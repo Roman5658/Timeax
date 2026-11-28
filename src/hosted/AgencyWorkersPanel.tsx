@@ -1,3 +1,5 @@
+import {Link} from 'react-router-dom';
+import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyWorkerCardForm,PendingWorkerList,readWorkerCards,type WorkerCards} from './AgencyWorkerCards';
@@ -188,6 +190,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  }
  const status=error?<p className="registration-error" role="alert">{copy('rejected')}</p>:notice?<p role="status">{notice==='approved'?t('workerEnrollment.approved'):notice==='nameSaved'?t('memberNames.saved'):copy(notice)}</p>:null;
  return <section ref={panel} className="agency-worker-panel" aria-label={copy('roster')}>
+  {estimatesEnabled&&!siteId&&section==='roster'&&<div className="form-actions"><Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/payslips#base-payroll'}>{payrollWorkspaceCopy(lang).base}</Link></div>}
   <nav className="agency-worker-tabs" aria-label={copy('roster')}>
    <button type="button" className={'button '+(section==='roster'?'button--primary':'button--outline')} aria-pressed={section==='roster'} disabled={busy} onClick={()=>{setSection('roster');U(undefined);E(false)}}>{copy('roster')}</button>
    {!siteId&&<button type="button" className={'button '+(section==='applications'?'button--primary':'button--outline')} aria-pressed={section==='applications'} disabled={busy} onClick={()=>{setSection('applications');U(undefined);E(false)}}>{copy('applications')}</button>}

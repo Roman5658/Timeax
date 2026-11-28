@@ -1,3 +1,4 @@
+import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
 import {Link} from 'react-router-dom';
@@ -47,14 +48,14 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
 function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k);
   const {value:team}=useTeam(organizationId);
-  const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false),[exportWages,setExportWages]=useState(false);
+  const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
   const wageCopy=payEstimateCopy(i18n.resolvedLanguage||i18n.language||'pl');
   const [data,setData]=useState<TimecardContext|FactoryHoursContext>(),[status,setStatus]=useState('checking'),[revision,setRevision]=useState(0);
   const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>agencyPeriodToday());
   const [search,setSearch]=useState(''),[days,setDays]=useState<readonly number[]>(weekdays),[detail,setDetail]=useState<string>();
   const dayName=new Intl.DateTimeFormat(i18n.language,{weekday:'long',timeZone:'UTC'});
   const [closeTarget,setCloseTarget]=useState<CloseTarget>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[snapshot,setSnapshot]=useState<TimecardReport>(),[excelError,setExcelError]=useState(false),[exporting,setExporting]=useState(false);
-  const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteWages,setSiteWages]=useState(false),[siteExportError,setSiteExportError]=useState('');
+  const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteExportError,setSiteExportError]=useState('');
   const pending=useRef<AbortController|null>(null);
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
   const {label,context:names}=useMemberNames(source==='internal'?organizationId:undefined,revision);
@@ -80,17 +81,19 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
   const factory=data&&'sites' in data?data:undefined;
   const canReadWages=estimatesEnabled&&source==='internal'&&internal?.role==='agency_admin';
   useEffect(()=>{
-   if(!canReadWages){setPaySettings(undefined);setExportWages(false);return}
+   if(!canReadWages){setPaySettings(undefined);return}
    let controller:AbortController|undefined;
    async function reloadWages(){
     controller?.abort();const active=new AbortController();controller=active;
-    setPayUnavailable(false);setPaySettings(undefined);setExportWages(false);
+    const deadline=window.setTimeout(()=>{if(!active.signal.aborted){setPayUnavailable(true);active.abort()}},8000);
+    setPayUnavailable(false);setPaySettings(undefined);
     try{const values=await loadPayEstimateSettings(organizationId,active.signal);if(!active.signal.aborted)setPaySettings(values)}
-    catch{if(!active.signal.aborted)setPayUnavailable(true)}
+    catch{if(!active.signal.aborted)setPayUnavailable(true)}finally{window.clearTimeout(deadline)}
    }
    void reloadWages();window.addEventListener('timeax-pay-estimate-settings-changed',reloadWages);
    return()=>{controller?.abort();window.removeEventListener('timeax-pay-estimate-settings-changed',reloadWages)};
   },[organizationId,canReadWages,revision]);
+  const ratesLoading=canReadWages&&!paySettings&&!payUnavailable;
   const baseScope={site,bounds,days,search,label,locale:i18n.language};
   const workers=agencyShiftGroups(internal?.shifts??[],{...baseScope,worker:''});
   const matchingWorkers=worker?workers.filter(group=>group.id===worker):workers;
@@ -135,9 +138,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
       const data='rows' in target?target:await readDocument(target.id,controller,target);
       const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
       if(!controller.signal.aborted)await downloadAgencyTimecardWorkbook(data,timecardWorkbookCopy(t,i18n.resolvedLanguage||i18n.language||'pl'),undefined,controller.signal,
-       data.source==='internal-live'&&canReadWages&&exportWages?wageEstimates:undefined);
+       data.source==='internal-live'&&canReadWages?wageEstimates:undefined);
     }catch{if(!controller.signal.aborted)setExcelError(true)}
-    finally{if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setExporting(false);setExportWages(false)}}
+    finally{if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setExporting(false)}}
   }
   const productionSites=internal?.worksites??[];
   const productionId=exportSite||site||(productionSites.length===1?productionSites[0].id:'');
@@ -152,13 +155,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
     window.clearTimeout(deadline);
     const locale=i18n.resolvedLanguage||i18n.language||'pl';
     const exportReport=productionTimecardExport(internal,setup,team,exportProduction.id,bounds,label,reportLabel,locale);
-    const estimates=canReadWages&&siteWages&&paySettings
+    const estimates=canReadWages&&paySettings
       ?agencyPayEstimates(exportReport,paySettings,payEstimateScopeIsFullMonth({kind:period.kind,month:period.month,site:exportProduction.id,days:weekdays,search:''})):undefined;
     if(controller.signal.aborted)return;
     const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
     if(!controller.signal.aborted)await downloadAgencyTimecardWorkbook(exportReport,timecardWorkbookCopy(t,locale),undefined,controller.signal,estimates);
    }catch(error){if(!controller.signal.aborted)setSiteExportError((error as Error).message==='empty'?'empty':'unavailable')}
-   finally{window.clearTimeout(deadline);if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setSiteExporting(false);setSiteWages(false)}}
+   finally{window.clearTimeout(deadline);if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setSiteExporting(false)}}
   }
   async function act(id:string|null){
     if(pending.current||(!id&&(!closeTarget||!canArchive||!archiveBounds||notice==='uncertain'||
@@ -208,7 +211,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
       if(!controller.signal.aborted)setBusy(false);
     }
   }
-  const updateFilters=()=>{setCloseTarget(undefined);setWorker('');setHistory(undefined);setDetail(undefined);setNotice('');setExcelError(false);setExportWages(false);setSiteExportError('');setSiteWages(false)};
+  const updateFilters=()=>{setCloseTarget(undefined);setWorker('');setHistory(undefined);setDetail(undefined);setNotice('');setExcelError(false);setSiteExportError('')};
   function shiftRow(row:TimecardShift){return <article className="notice-box timecards-row" key={row.id}>
     <strong>{row.worksiteName}</strong>
     <p>{row.data.localDate} &middot; {row.data.startTime}-{row.data.endTime} &middot; {tt('counted')}: <strong>{minutesLabel(row.data.paidMinutes)}</strong> &middot; {tt(row.state)}</p>
@@ -253,23 +256,22 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
        {source==='internal'&&<>
         <div className="form-actions">
          <button type="button" className="button button--primary" disabled={busy||!report} onClick={()=>{if(report){setSnapshot(report);setExcelError(false)}}}><ClipboardList size={17} aria-hidden="true"/>{c.timesheetPreview}</button>
-         <button type="button" className="button button--outline" disabled={busy||!report} onClick={()=>{if(report)void exportExcel(report)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?c.exporting:c.exportVisible}</button>
+         <button type="button" className="button button--outline" disabled={busy||ratesLoading||!report} onClick={()=>{if(report)void exportExcel(report)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting||ratesLoading?c.exporting:c.exportVisible}</button>
         </div>
-        {canReadWages&&wageEstimates&&wageEstimates.size>0&&<label className="timecards-check"><input type="checkbox" checked={exportWages} disabled={busy} onChange={e=>setExportWages(e.target.checked)}/>{wageCopy.include}</label>}
+        {canReadWages&&wageEstimates?.size? <p className="muted-copy">{payrollWorkspaceCopy(i18n.resolvedLanguage??'en').privateExport}</p>:null}
         {canReadWages&&payUnavailable&&<p role="status">{wageCopy.unavailable}</p>}
         <p>{report?c.liveNotice:c.exportUnavailable}</p>
         {productionSites.length>0&&<section className="notice-box agency-hour-production-export" aria-label={c.productionExcel}>
          <h3>{c.productionExcel}</h3><p>{c.productionExcelHint}</p>
          <div className="form-actions hosted-timecard-date">
-          <label className="field-label">{c.site}<select value={exportProduction?.id??''} disabled={busy} onChange={e=>{setExportSite(e.target.value);setSiteExportError('');setSiteWages(false)}}>
+          <label className="field-label">{c.site}<select value={exportProduction?.id??''} disabled={busy} onChange={e=>{setExportSite(e.target.value);setSiteExportError('')}}>
            <option value="" disabled>{c.chooseProductionExcel}</option>
            {[...productionSites].sort((a,b)=>a.name.localeCompare(b.name,i18n.language)).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
           </select></label>
-          <button type="button" className="button button--outline" disabled={busy||!bounds||!exportProduction} onClick={()=>void downloadProduction()}>
-           <FileSpreadsheet size={17} aria-hidden="true"/>{siteExporting?c.exporting:c.downloadProductionExcel}
+          <button type="button" className="button button--outline" disabled={busy||ratesLoading||!bounds||!exportProduction} onClick={()=>void downloadProduction()}>
+           <FileSpreadsheet size={17} aria-hidden="true"/>{siteExporting||ratesLoading?c.exporting:c.downloadProductionExcel}
           </button>
          </div>
-         {canReadWages&&paySettings?.length&&exportProduction?<label className="timecards-check"><input type="checkbox" checked={siteWages} disabled={busy} onChange={e=>setSiteWages(e.target.checked)}/>{wageCopy.include}</label>:null}
          {!bounds&&<p>{c.productionExcelPeriod}</p>}
          {siteExportError&&<p role="alert">{siteExportError==='empty'?c.productionExcelEmpty:c.productionExcelError}</p>}
         </section>}
@@ -303,7 +305,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
           </li>)}
         </ul>
         {detailGroup&&workerReport&&<TimecardReportDrawer key={detailGroup.id} title={detailGroup.name} snapshot={workerReport}
-          lockedWorker={detailGroup.id} estimates={wageEstimates} actionBusy={busy} onClose={()=>{setDetail(undefined);setHistory(undefined)}}
+          lockedWorker={detailGroup.id} estimates={wageEstimates} exportWaiting={ratesLoading} actionBusy={busy} onClose={()=>{setDetail(undefined);setHistory(undefined)}}
           extra={<details><summary>{tt('history')}</summary>
            <div className="agency-hours__rows">{detailGroup.rows.map(shiftRow)}</div>
            {notice&&<p role="alert">{tt(notice)}</p>}
@@ -320,7 +322,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
         </div>
       </article>)}</div>
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} onClose={()=>setSnapshot(undefined)}/>}
+      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} onClose={()=>setSnapshot(undefined)}/>}
     </>}
     {notice&&!closeTarget&&<p role={notice==='closedNotice'?'status':'alert'}>{tt(notice)}</p>}
     <button type="button" className="button button--outline" disabled={busy||status==='checking'} onClick={()=>{setNotice('');setSnapshot(undefined);setHistory(undefined);setRevision(n=>n+1)}}>{tt('refresh')}</button>

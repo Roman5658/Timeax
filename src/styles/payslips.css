@@ -21,3 +21,12 @@
 .payroll-flow-list li{display:flex;gap:.5rem .85rem;align-items:center;flex-wrap:wrap;padding:.6rem 0;border-block-end:1px solid var(--line)}
 .payroll-flow-list li small{overflow-wrap:anywhere}
 .payroll-flow-list li button:last-child:not(.monthly-worker-toggle){margin-inline-start:auto}
+
+.payroll-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:clamp(1rem,3vw,2.25rem);align-items:start}
+.payroll-workspace>*{min-width:0}
+.payroll-workspace__aside .payroll-flow-list{max-block-size:16rem}
+.payroll-live-preview{border:1px solid var(--line);padding:clamp(.8rem,2vw,1.3rem);background:var(--surface)}
+.payroll-live-preview>p{margin-block:.4rem .8rem}
+.payroll-live-preview dl{margin-block:.75rem 0}
+.payroll-rate-choices small{display:block;opacity:.8}
+@media(max-width:900px){.payroll-workspace{grid-template-columns:minmax(0,1fr)}}

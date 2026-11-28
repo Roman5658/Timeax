@@ -7,7 +7,6 @@ import {estimatesForRows,type PayEstimates,type TimecardRateOverride} from './ag
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardRateEditor} from './TimecardRateEditor';
 import {payEstimateCopy} from './pay-estimate-copy';
-import {TimecardPayEstimates} from './TimecardPayEstimates';
 import {EMPTY_MONTH_CELL,timecardMonth} from './timecard-calendar';
 import '../styles/hosted-monthly-timecard.css';
 
@@ -21,6 +20,9 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const rows=useMemo(()=>membershipId?snapshot.rows.filter(r=>r.membershipId===membershipId):snapshot.rows,[snapshot,membershipId]);
  const editable=useMemo(()=>new Map(snapshot.source==='internal-live'&&estimates&&onRateChange
   ?estimatesForRows(rows,estimates).map(person=>[person.workerId,person.months] as const):[]),[rows,snapshot.source,estimates,onRateChange]);
+ const shownEstimates=useMemo(()=>new Map(estimates?estimatesForRows(rows,estimates).map(p=>[p.workerId,p.months] as const):[]),[rows,estimates]);
+ const money=new Intl.NumberFormat(language,{style:'currency',currency:'PLN'});
+ const wage=(m:import('./agency-pay-estimate').PayEstimateMonth|undefined)=>m?.netCents!==undefined?money.format(m.netCents/100)+' netto':m?.hourlyBaseCents!==undefined?money.format(m.hourlyBaseCents/100)+' brutto':'–';
  const totals=timecardTotals(rows);
  const groups=timecardWorkerGroups(rows,t('memberNames.historicalMissing'),t('memberNames.reference'),language);
  const received=snapshot.status==='received',preview=snapshot.status==='preview';
@@ -157,6 +159,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
      {monthData.days.map((d,i)=><th scope="col" key={d.day} title={weekday.format(when(d.day))}
       data-weekend={d.weekend||undefined} data-outside={!d.inScope||undefined}>{i+1}</th>)}
      <th scope="col">{copy.monthTotal}</th>
+     {shownEstimates.size>0&&<><th scope="col">{payCopy.rate}</th><th scope="col">{payCopy.title}</th></>}
     </tr></thead><tbody>
      {monthData.workers.slice(offset,offset+pageSize).map(person=><tr key={person.id}>
       <th scope="row">{editableName(person.id,person.name,month)}</th>
@@ -170,12 +173,14 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
        </td>
       })}
       <td><strong>{minutesLabel(person.total)}</strong></td>
+      {shownEstimates.size>0&&(()=>{const m=shownEstimates.get(person.id)?.find(x=>x.month===month);return <><td>{m?.rateCents!==undefined?money.format(m.rateCents/100)+' / h '+(m.basis==='net'?'netto':'brutto'):'–'}</td><td>{wage(m)}</td></>})()}
      </tr>)}
     </tbody><tfoot><tr>
      <th scope="row">{copy.monthTotal}</th>
      {monthData.days.map(d=><td key={d.day} data-weekend={d.weekend||undefined} data-outside={!d.inScope||undefined}>
       {monthData.totals.has(d.day)?minutesLabel(monthData.totals.get(d.day)!):'–'}</td>)}
      <td><strong>{minutesLabel(monthData.total)}</strong></td>
+     {shownEstimates.size>0&&(()=>{const amounts=monthData.workers.filter(x=>x.total>0).map(p=>shownEstimates.get(p.id)?.find(x=>x.month===month));const complete=amounts.length>0&&amounts.every(m=>m?.netCents!==undefined);const gross=amounts.length>0&&amounts.every(m=>m?.basis==='gross'&&m.hourlyBaseCents!==undefined);return <><td></td><td><strong>{complete?money.format(amounts.reduce((n,m)=>n+m!.netCents!,0)/100)+' netto':gross?money.format(amounts.reduce((n,m)=>n+m!.hourlyBaseCents!,0)/100)+' brutto':'–'}</strong></td></>})()}
     </tr></tfoot></table>
    </div>}
    {absences?.length? <p className="monthly-method-note">* {copy.absenceCell}</p>:null}
@@ -195,6 +200,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
    <TimecardRateEditor key={edit.workerId+':'+editValue.month} workerId={edit.workerId} value={editValue} disabled={!!actionBusy}
     immediate onChange={rate=>onRateChange(edit.workerId,editValue.month,rate)} onDismiss={()=>setEdit(undefined)}/>
   </AgencyBookDrawer>}
-  {snapshot.source==='internal-live'&&estimates&&<TimecardPayEstimates report={snapshot} estimates={estimates} membershipId={membershipId} onRateChange={onRateChange} actionBusy={actionBusy}/>}
+  {shownEstimates.size>0&&<p className="monthly-method-note">{payCopy.private}</p>}
+  {editable.size>0&&[...editable.values()].some(months=>months.some(m=>m.override))&&<p className="monthly-method-note" role="status">{payCopy.override}</p>}
  </section>;
 }

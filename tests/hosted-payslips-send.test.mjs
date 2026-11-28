@@ -187,3 +187,14 @@ test('prepare stores drafts without publishing and publish only issues unchanged
  assert.deepEqual(await issueSimplePlans(changed,write,x=>x,undefined,'publish'),[{memberId:one,status:'conflict'}]);
  assert.equal(calls.length,0);
 });
+
+test('sent-only periods remain available for review without permitting any additional issue',()=>{
+ const ctx=context({sources:[a],published:[{document:{source:a}}]});
+ assert.deepEqual(simpleSourceGroups(ctx),[]);
+ const [review]=simpleSourceGroups(ctx,true);
+ assert.equal(review.siteId,west);
+ assert.equal(review.dateTo,to);
+ assert.deepEqual(review.targets,[]);
+ assert.equal(buildSimpleIssuePlan(review,ctx,new Map([[one,deductions]])),undefined);
+ assert.deepEqual(simpleSourceGroups({...ctx,role:'worker'},true),[]);
+});

@@ -87,7 +87,7 @@ export function simpleSavedGrossRate(target:SimpleTarget){
  return (rates[0].cents/100).toFixed(2);
 }
 export type SimpleSourceGroup={key:string;kind:PaySource['kind'];siteName:string;siteId:string;dateFrom:string;dateTo:string;targets:SimpleTarget[]};
-export function simpleSourceGroups(context:PayContext):SimpleSourceGroup[]{
+export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSourceGroup[]{
  if(context.role!=='agency_admin')return [];
  const groups=new Map<string,SimpleSourceGroup>(),duplicates=new Set<string>(),seen=new Set<string>();
  const published=context.published.map(p=>p.document.source);
@@ -97,7 +97,10 @@ export function simpleSourceGroups(context:PayContext):SimpleSourceGroup[]{
   const key=groupKey(source),personal=documentScope(source);
   if(seen.has(personal)){duplicates.add(key);continue}
   seen.add(personal);
-  if(published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&issued.siteId===source.siteId&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo))continue;
+  if(published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&issued.siteId===source.siteId&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo)){
+   if(retainSent&&!groups.has(key))groups.set(key,{key,kind:source.kind,siteName:source.siteName,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]});
+   continue;
+  }
   const drafts=context.drafts.filter(d=>d.kind===source.kind&&d.source_id===source.sourceId&&d.member_id===source.workerKey);
   if(drafts.length>1)continue;
   const draft=drafts[0];
