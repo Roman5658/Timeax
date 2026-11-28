@@ -1,18 +1,3 @@
-/* Opt-in: existing agency settings and invitation drawers stay on the edge. */
-.agency-book.agency-book--center {
- inset:0; margin:auto; width:min(calc(100% - 3rem),680px); height:fit-content; max-height:calc(100dvh - 3rem);
- border-radius:20px; box-shadow:0 18px 65px rgb(0 0 0 / .28);
-}
-.agency-book.agency-book--center[open] {animation-name:agency-book-center-open}
-.agency-book.agency-book--center.agency-book--closing[open] {animation-name:agency-book-center-close}
-@keyframes agency-book-center-open {
- from { transform:perspective(1100px) translateX(16%) rotateY(-42deg); opacity:.35 }
- to { transform:none; opacity:1 }
-}
-@keyframes agency-book-center-close {
- from { transform:none; opacity:1 }
- to { transform:perspective(1100px) translateX(16%) rotateY(-42deg); opacity:.35 }
-}
 .agency-worker-group .agency-worker-activity-link {
  display:grid; justify-items:start; align-content:center; gap:.15rem; min-height:44px; border:0; background:none; padding:0;
  font:inherit; font-weight:750; color:var(--ink); text-align:start; cursor:pointer;
@@ -33,12 +18,7 @@
 .agency-worker-activity__rows li div:nth-child(2) { text-align:end }
 .agency-worker-activity__rows li div:nth-child(2) span { white-space:nowrap }
 @media (max-width:640px) {
- .agency-book.agency-book--center { width:calc(100% - 1rem); max-height:calc(100dvh - 1rem); border-radius:14px }
- .agency-book.agency-book--center .agency-book__body { padding:.85rem }
  .agency-worker-activity__section { padding:.8rem }
-}
-@media (prefers-reduced-motion:reduce) {
- .agency-book.agency-book--center[open],.agency-book.agency-book--center.agency-book--closing[open] { animation:none }
 }
 
 .agency-worker-activity__wages .field-label{max-width:21rem}
