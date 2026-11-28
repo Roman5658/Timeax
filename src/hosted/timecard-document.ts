@@ -11,6 +11,7 @@ export type LiveTimekeepingReport={
  source:'internal-live';status:'preview';organizationId:string;worksiteId:string;worksiteName:string;
  dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:ReportRow[];
  absences?:Array<VisibleAbsence&{name:string}>;
+ exportRoster?:ReadonlyArray<{id:string;name:string}>;
 };
 export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport;
 type Row=ReportRow;

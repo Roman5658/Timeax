@@ -19,3 +19,6 @@
 .agency-hours__workers li{display:grid;grid-template-columns:minmax(8rem,1fr) repeat(3,max-content);gap:8px 12px;align-items:center;margin:0;min-width:0}
 .agency-hours__workers li > strong{overflow-wrap:anywhere}
 @media(max-width:620px){.agency-hours__workers li{grid-template-columns:repeat(2,minmax(0,1fr))}.agency-hours__workers li > strong{grid-column:1/-1}}
+
+.agency-hour-production-export .form-actions{align-items:end}
+.agency-hour-production-export .field-label{min-width:min(100%,14rem)}

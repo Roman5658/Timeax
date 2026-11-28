@@ -29,3 +29,18 @@ dialog.agency-book:has(.hosted-monthly-timecard){width:min(calc(100% - 1rem),70r
  .hosted-monthly-timecard .monthly-worker-table{min-width:34rem}
  .hosted-timesheet-grid .monthly-worker-table{min-width:59rem}
 }
+
+.hosted-timecard-date{align-items:end}
+.hosted-timecard-date .field-label{width:min(100%,14rem)}
+.hosted-timecard-month .monthly-worker-table{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}
+.hosted-timecard-month .monthly-worker-table :is(th,td){text-align:center;min-width:3.2rem;border-inline-end:1px solid var(--line)}
+.hosted-timecard-month .monthly-worker-table tr > th:first-child{position:sticky;inset-inline-start:0;z-index:1;min-width:10rem;text-align:start;background:var(--surface-muted)}
+.hosted-timecard-month [data-weekend=true]{background:var(--surface-muted)}
+.hosted-timecard-month [data-tone=shift]{background:color-mix(in srgb,var(--surface) 76%,#32ab6f)}
+.hosted-timecard-month [data-tone=absence]{background:color-mix(in srgb,var(--surface) 74%,#b18aec)}
+.hosted-timecard-month [data-tone=overlap]{background:color-mix(in srgb,var(--surface) 70%,#e49a38)}
+.hosted-timecard-month [data-outside=true]{opacity:.55}
+.hosted-timecard-month sup{padding-inline-start:.12em}
+@media(max-width:640px){
+ .hosted-timecard-month .monthly-worker-table tr > th:first-child{min-width:7.5rem;max-width:8rem}
+}

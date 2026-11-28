@@ -106,6 +106,7 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  const wageShortcut=wageLabels&&allowedWages.length?summary.addRow([wageLabels.title]):undefined;
  const top=headers(summary,[c.site,c.worker,c.shifts,c.gross,c.break,c.paid,preview?c.preview!.absences??c.absences:c.absences]);
  const remaining=new Map<string,NonNullable<typeof absences>>();
+ const coveredWorkers=new Set(group.map(person=>person.id));
  for(const row of absences??[]){const key=row.membershipId+'|'+row.worksiteId;if(!remaining.has(key))remaining.set(key,[]);remaining.get(key)!.push(row)}
  for(const person of group){
   const sites=new Map<string,typeof person.rows>();
@@ -122,8 +123,15 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
   }
  }
  for(const rows of remaining.values()){
+  coveredWorkers.add(rows[0].membershipId);
   const row=summary.addRow([rows[0].worksiteName,rows[0].name,0,0,0,0,rows.length]);
   fill(row,'FFE8DEFF',7);formatted(row,[4,5,6],'[h]:mm');
+ }
+ if(preview&&!membershipId)for(const person of snapshot.exportRoster??[]){
+  if(coveredWorkers.has(person.id))continue;
+  coveredWorkers.add(person.id);
+  const row=summary.addRow([snapshot.worksiteName,person.name,0,0,0,0,absences?0:'-']);
+  formatted(row,[4,5,6],'[h]:mm');
  }
  if(summary.rowCount>top)summary.autoFilter={from:'A'+top,to:'G'+summary.rowCount};
  const sums=summary.addRow([totalLabel,'',totals.shiftCount,duration(totals.grossMinutes),duration(totals.breakMinutes),duration(picked.paidMinutes),absences?.length??'—']);
