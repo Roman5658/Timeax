@@ -13,3 +13,11 @@
 .simple-payslip-send .simple-payslip-employee legend{padding-inline:5px;overflow-wrap:anywhere}
 .simple-payslip-send .payroll-rate-roster>button{margin:0 6px 6px 0}
 .simple-payslip-send .auth-form>button{min-height:44px}
+
+.payroll-flow-panel{display:grid;gap:.65rem;border-block-start:1px solid var(--line);padding-block:1rem}
+.payroll-flow-panel h4,.payroll-flow-panel p{margin:0}
+.payroll-flow-panel .field-label{max-width:32rem}
+.payroll-flow-list{list-style:none;padding:0;margin:0;max-block-size:28rem;overflow:auto}
+.payroll-flow-list li{display:flex;gap:.5rem .85rem;align-items:center;flex-wrap:wrap;padding:.6rem 0;border-block-end:1px solid var(--line)}
+.payroll-flow-list li small{overflow-wrap:anywhere}
+.payroll-flow-list li button:last-child:not(.monthly-worker-toggle){margin-inline-start:auto}

@@ -165,3 +165,25 @@ test('interrupted gross-rate draft resumes idempotently with its stored override
  const legacy=context({rates:[],drafts:[{...saved,calculation:{...saved.calculation,note:'Prior legacy note'}}]});
  assert.equal(chosen(legacy).targets.some(t=>t.source.workerKey===one),false);
 });
+
+test('prepare stores drafts without publishing and publish only issues unchanged saved drafts',async()=>{
+ const ctx=context({rates:[]}), display=chosen(ctx), input={...deductions,grossRateOverride:'33'};
+ const [plan]=buildSimpleIssuePlan(display,ctx,new Map([[one,input]]));
+ const d={...makeDraft(plan.target),rate_snapshot:[]};
+ const saved={...d,revision:2,calculation:makeCalc(plan)};
+ const calls=[];
+ const write=async(action,body)=>{calls.push([action,body]);return action==='create'?d:action==='save'?saved:fakeIssue(saved)};
+ assert.deepEqual(await issueSimplePlans([plan],write,x=>x,undefined,'prepare'),[{memberId:one,status:'saved'}]);
+ assert.deepEqual(calls.map(([action])=>action),['create','save']);
+ const fresh=context({rates:[],drafts:[saved]});
+ const [ready]=buildSimpleIssuePlan(chosen(fresh),fresh,new Map([[one,existingSimpleValues(saved)]]));
+ calls.length=0;
+ assert.deepEqual(await issueSimplePlans([ready],write,x=>x,undefined,'publish'),[{memberId:one,status:'issued'}]);
+ assert.deepEqual(calls.map(([action])=>action),['issue']);
+ assert.equal(calls[0][1].confirmed,true);
+ calls.length=0;
+ assert.deepEqual(await issueSimplePlans([plan],write,x=>x,undefined,'publish'),[{memberId:one,status:'conflict'}]);
+ const changed=buildSimpleIssuePlan(chosen(fresh),fresh,new Map([[one,{...input,grossRateOverride:'44'}]]));
+ assert.deepEqual(await issueSimplePlans(changed,write,x=>x,undefined,'publish'),[{memberId:one,status:'conflict'}]);
+ assert.equal(calls.length,0);
+});

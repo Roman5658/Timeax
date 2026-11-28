@@ -86,7 +86,7 @@ export function simpleSavedGrossRate(target:SimpleTarget){
  if(!rates?.length||rates[0].cents===null||rates.some(r=>r.cents!==rates[0].cents))return undefined;
  return (rates[0].cents/100).toFixed(2);
 }
-export type SimpleSourceGroup={key:string;kind:PaySource['kind'];siteName:string;dateFrom:string;dateTo:string;targets:SimpleTarget[]};
+export type SimpleSourceGroup={key:string;kind:PaySource['kind'];siteName:string;siteId:string;dateFrom:string;dateTo:string;targets:SimpleTarget[]};
 export function simpleSourceGroups(context:PayContext):SimpleSourceGroup[]{
  if(context.role!=='agency_admin')return [];
  const groups=new Map<string,SimpleSourceGroup>(),duplicates=new Set<string>(),seen=new Set<string>();
@@ -103,7 +103,7 @@ export function simpleSourceGroups(context:PayContext):SimpleSourceGroup[]{
   const draft=drafts[0];
   if(draft&&(draft.assignee_id!==null||!sameSource(draft.source,source)||
      (draft.calculation!==null&&(!['saved-rates','gross-rate'].includes(draft.calculation.mode)||draft.calculation.note!==SIMPLE_PAY_NOTE))))continue;
-  const group=groups.get(key)??{key,kind:source.kind,siteName:source.siteName,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]};
+  const group=groups.get(key)??{key,kind:source.kind,siteName:source.siteName,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]};
   const rates=draft?sourceRates(source,draft.rate_snapshot):currentRatePreview(context,source);
   group.targets.push({source,draft,rates});groups.set(key,group);
  }
@@ -141,16 +141,17 @@ const valuesMatch=(c:PayCalculation|null|undefined,pay:PlanEntry['pay'],target:S
  c.note===pay.values.note&&c.knownNetCents===null&&c.paidMinutes===target.source.paidMinutes&&rateFingerprint(c.rateSnapshot)===rateFingerprint(pay.rateSnapshot)&&c.grossCents===pay.grossCents&&c.netCents===pay.netCents&&
  c.deductionCents===pay.deductionCents&&Array.isArray(c.deductions)&&c.deductions.length===pay.values.deductions.length&&
  c.deductions.every((d,i)=>d.name===pay.values.deductions[i].name&&d.cents===pay.values.deductions[i].cents);
-type Outcome='issued'|'conflict'|'invalid'|'denied'|'uncertain'|'notAttempted';
+type Outcome='saved'|'issued'|'conflict'|'invalid'|'denied'|'uncertain'|'notAttempted';
 export type SimpleIssueResult={memberId:string;status:Outcome};
 type Call=(action:'create'|'save'|'issue',body:Record<string,unknown>)=>Promise<unknown>;
 export async function issueSimplePlans(plans:readonly PlanEntry[],call:Call,parseIssued:(x:unknown)=>PayPublication,
- newId=()=>crypto.randomUUID()):Promise<SimpleIssueResult[]>{
+ newId=()=>crypto.randomUUID(),phase:'prepare'|'publish'|'both'='both'):Promise<SimpleIssueResult[]>{
  const results:SimpleIssueResult[]=[];let stop=false;
  for(const {target,pay} of plans){
   const source=target.source,memberId=source.workerKey;
   if(stop){results.push({memberId,status:'notAttempted'});continue}
   try{
+   if(phase==='publish'&&(!target.draft||!valuesMatch(target.draft.calculation,pay,target)))throw Error('conflict');
    let d=target.draft??await call('create',{operationId:newId(),kind:source.kind,sourceId:source.sourceId,memberId}) as PayDraft;
    if(!draftMatches(d,target,pay))throw Error('uncertain');
    if(!target.draft&&d.calculation!==null)throw Error('conflict');
@@ -159,6 +160,7 @@ export async function issueSimplePlans(plans:readonly PlanEntry[],call:Call,pars
     if(!draftMatches(saved,target,pay)||saved.id!==d.id||saved.revision!==d.revision+1||saved.source_sha256!==d.source_sha256||!valuesMatch(saved.calculation,pay,target))throw Error('uncertain');
     d=saved;
    }
+   if(phase==='prepare'){results.push({memberId,status:'saved'});continue}
    const issued=parseIssued(await call('issue',{operationId:newId(),id:d.id,revision:d.revision,confirmed:true}));
    if(issued.id!==d.id||issued.document.sourceSha256!==d.source_sha256||!sameSource(issued.document.source,source)||
       !valuesMatch(issued.document.calculation,pay,target))throw Error('uncertain');

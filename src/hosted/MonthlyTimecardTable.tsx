@@ -3,7 +3,10 @@ import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import {timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport,type ReportRow} from './timecard-document';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
-import type {PayEstimates,TimecardRateOverride} from './agency-pay-estimate';
+import {estimatesForRows,type PayEstimates,type TimecardRateOverride} from './agency-pay-estimate';
+import {AgencyBookDrawer} from './AgencyBookDrawer';
+import {TimecardRateEditor} from './TimecardRateEditor';
+import {payEstimateCopy} from './pay-estimate-copy';
 import {TimecardPayEstimates} from './TimecardPayEstimates';
 import {EMPTY_MONTH_CELL,timecardMonth} from './timecard-calendar';
 import '../styles/hosted-monthly-timecard.css';
@@ -13,8 +16,11 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const {t,i18n}=useTranslation(),mt=(key:string)=>t('monthlyTimesheets.'+key),tt=(key:string)=>t('timecards.'+key);
  const disclosureId=useId(),[open,setOpen]=useState<string[]>([]),[view,setView]=useState<'sheet'|'workers'|'month'>('sheet');
  const [day,setDay]=useState(''),[selectedMonth,setMonth]=useState(snapshot.dateFrom.slice(0,7)),[page,setPage]=useState(0);
- const language=i18n.resolvedLanguage||'pl',copy=agencyTimecardsCopy(language);
+ const [edit,setEdit]=useState<{workerId:string;month?:string}>();
+ const language=i18n.resolvedLanguage||'pl',copy=agencyTimecardsCopy(language),payCopy=payEstimateCopy(language);
  const rows=useMemo(()=>membershipId?snapshot.rows.filter(r=>r.membershipId===membershipId):snapshot.rows,[snapshot,membershipId]);
+ const editable=useMemo(()=>new Map(snapshot.source==='internal-live'&&estimates&&onRateChange
+  ?estimatesForRows(rows,estimates).map(person=>[person.workerId,person.months] as const):[]),[rows,snapshot.source,estimates,onRateChange]);
  const totals=timecardTotals(rows);
  const groups=timecardWorkerGroups(rows,t('memberNames.historicalMissing'),t('memberNames.reference'),language);
  const received=snapshot.status==='received',preview=snapshot.status==='preview';
@@ -48,6 +54,13 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const pageSize=view==='sheet'?60:25,itemCount=view==='sheet'?sheetRows.length:view==='workers'?groups.length:monthData?.workers.length??0;
  const pageCount=Math.ceil(itemCount/pageSize),currentPage=Math.min(page,Math.max(0,pageCount-1)),offset=currentPage*pageSize;
  const selectView=(next:typeof view)=>{setView(next);setPage(0)};
+ function editableName(workerId:string,name:string|undefined,preferredMonth?:string){
+  if(!editable.get(workerId)?.length)return name;
+  return <button type="button" className="monthly-worker-toggle hosted-timecard-rate-link" title={payCopy.editRate} aria-haspopup="dialog"
+   disabled={actionBusy} onClick={()=>setEdit({workerId,month:preferredMonth})}>{name}</button>;
+ }
+ const editMonths=edit?editable.get(edit.workerId):undefined;
+ const editValue=editMonths?.find(m=>m.month===edit?.month)??editMonths?.[0];
  return <section className="monthly-timesheet-panel hosted-monthly-timecard" aria-label={mt('title')}>
   <div className="panel-heading monthly-timesheet-heading">
    <div><span className="eyebrow">{received?snapshot.factoryName+' · ':''}{snapshot.worksiteName}</span>
@@ -75,12 +88,12 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
      const dateAt=when(entry.day);
      if(entry.kind==='absence'){const a=entry.row;return <tr className="hosted-timesheet-grid__absence" key={'absence:'+entry.id}>
       <td>{date.format(dateAt)}{a.dateTo!==a.dateFrom?' – '+date.format(when(a.dateTo)):''}</td><td>{a.dateFrom===a.dateTo?weekday.format(dateAt):'—'}</td>
-      <td>{a.name}</td><td>{a.worksiteName}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+      <td>{editableName(a.membershipId,a.name,entry.day.slice(0,7))}</td><td>{a.worksiteName}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
       <td><span className="monthly-record-tag monthly-record-tag--absence">{copy.reportedAbsences}</span></td><td></td>
      </tr>}
      const row=entry.row as ReportRow,d=row.data;
      return <tr className="hosted-timesheet-grid__shift" key={'shift:'+row.id}>
-      <td>{date.format(dateAt)}</td><td>{weekday.format(dateAt)}</td><td>{nameById.get(row.membershipId)}</td><td>{row.worksiteName??snapshot.worksiteName}</td>
+      <td>{date.format(dateAt)}</td><td>{weekday.format(dateAt)}</td><td>{editableName(row.membershipId,nameById.get(row.membershipId),entry.day.slice(0,7))}</td><td>{row.worksiteName??snapshot.worksiteName}</td>
       <td>{d.startTime}</td><td>{d.endTime}</td><td>{minutesLabel(d.grossMinutes)}</td>
       <td>{d.breakStatus==='taken'&&d.breakMinutes>0?minutesLabel(d.breakMinutes)+' · ':''}{timecardBreakLabel(d,breaks)}</td>
       <td><strong>{minutesLabel(d.paidMinutes)}</strong></td>
@@ -101,8 +114,9 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
       const rowId=disclosureId+'-'+person.id,ownAbsence=absenceById.get(person.id)??[];
       return <Fragment key={person.id}>
        <tr className="monthly-worker-row"><th scope="row">
+        {editable.has(person.id)&&<div>{editableName(person.id,person.name)}</div>}
         <button type="button" className="monthly-worker-toggle" aria-expanded={expanded} aria-controls={expanded?rowId:undefined}
-         onClick={()=>setOpen(ids=>ids.includes(person.id)?ids.filter(id=>id!==person.id):[...ids,person.id])}>{person.name}</button>
+         onClick={()=>setOpen(ids=>ids.includes(person.id)?ids.filter(id=>id!==person.id):[...ids,person.id])}>{editable.has(person.id)?mt('shifts'):person.name}</button>
        </th>
         <td>{person.totals.shiftCount}</td><td>{minutesLabel(person.totals.grossMinutes)}</td><td>{minutesLabel(person.totals.breakMinutes)}</td>
         <td><strong>{minutesLabel(person.totals.paidMinutes)}</strong></td><td>{absences?ownAbsence.length:'—'}</td>
@@ -145,7 +159,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
      <th scope="col">{copy.monthTotal}</th>
     </tr></thead><tbody>
      {monthData.workers.slice(offset,offset+pageSize).map(person=><tr key={person.id}>
-      <th scope="row">{person.name}</th>
+      <th scope="row">{editableName(person.id,person.name,month)}</th>
       {monthData.days.map(d=>{
        const cell=person.cells.get(d.day)??EMPTY_MONTH_CELL;
        const tone=cell.absent&&cell.shifts?'overlap':cell.absent?'absence':cell.shifts?'shift':undefined;
@@ -171,6 +185,16 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
    <span role="status">{offset+1}–{Math.min(offset+pageSize,itemCount)} / {itemCount}</span>
    <button type="button" className="button button--outline button--small" disabled={currentPage+1===pageCount} onClick={()=>setPage(currentPage+1)}>{copy.next}</button>
   </div>}
+  {edit&&editMonths&&editValue&&onRateChange&&<AgencyBookDrawer centered title={nameById.get(edit.workerId)??payCopy.worker}
+   closeLabel={tt('close')} busy={actionBusy} onClose={()=>setEdit(undefined)}>
+   <h3>{payCopy.editRate}</h3>
+   {editMonths.length>1?<label className="field-label">{payCopy.month}<select value={editValue.month} disabled={actionBusy}
+    onChange={e=>setEdit({workerId:edit.workerId,month:e.target.value})}>
+    {editMonths.map(m=><option key={m.month} value={m.month}>{m.month}</option>)}
+   </select></label>:<p>{payCopy.month}: {editValue.month}</p>}
+   <TimecardRateEditor key={edit.workerId+':'+editValue.month} workerId={edit.workerId} value={editValue} disabled={!!actionBusy}
+    immediate onChange={rate=>onRateChange(edit.workerId,editValue.month,rate)} onDismiss={()=>setEdit(undefined)}/>
+  </AgencyBookDrawer>}
   {snapshot.source==='internal-live'&&estimates&&<TimecardPayEstimates report={snapshot} estimates={estimates} membershipId={membershipId} onRateChange={onRateChange} actionBusy={actionBusy}/>}
  </section>;
 }

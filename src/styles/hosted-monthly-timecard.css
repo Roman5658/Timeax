@@ -44,3 +44,6 @@ dialog.agency-book:has(.hosted-monthly-timecard){width:min(calc(100% - 1rem),70r
 @media(max-width:640px){
  .hosted-timecard-month .monthly-worker-table tr > th:first-child{min-width:7.5rem;max-width:8rem}
 }
+
+.hosted-timecard-rate-link{text-decoration:underline;text-underline-offset:.16em}
+.hosted-timecard-rate-link:disabled{cursor:default;opacity:.65}

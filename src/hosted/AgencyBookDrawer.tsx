@@ -20,7 +20,7 @@ export function AgencyBookDrawer({title,closeLabel,busy=false,centered=false,onC
   return()=>{window.clearTimeout(timer.current);if(el?.open)el.close();opener.current?.focus()};
  },[]);
  return <dialog ref={ref} className={'agency-book'+(centered?' agency-book--center':'')+(closing?' agency-book--closing':'')}
-  aria-labelledby={titleId} onCancel={e=>{e.preventDefault();dismiss()}}
+  aria-labelledby={titleId} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();dismiss()}}
   onClick={e=>{if(e.target===e.currentTarget){const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dismiss()}}}>
   <header><h2 id={titleId}>{title}</h2><button type="button" className="button button--outline" disabled={busy||closing} onClick={dismiss} aria-label={closeLabel} autoFocus>×</button></header>
   <div className="agency-book__body" inert={closing}>{children}</div>

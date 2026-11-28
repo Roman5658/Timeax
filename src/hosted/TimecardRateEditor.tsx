@@ -4,12 +4,14 @@ import {payEstimateCopy} from './pay-estimate-copy';
 import {parseEstimateDraft} from './worker-pay-estimate-form';
 import type {PayEstimateMonth,TimecardRateOverride} from './agency-pay-estimate';
 
-export function TimecardRateEditor({workerId,value,disabled,onChange}:{
- workerId:string;value:PayEstimateMonth;disabled:boolean;onChange:(rate:TimecardRateOverride|undefined)=>void;
+export function TimecardRateEditor({workerId,value,disabled,onChange,immediate=false,onDismiss}:{
+ workerId:string;value:PayEstimateMonth;disabled:boolean;onChange:(rate:TimecardRateOverride|undefined)=>void;immediate?:boolean;onDismiss?:()=>void;
 }){
  const {i18n}=useTranslation(),c=payEstimateCopy(i18n.resolvedLanguage||'pl');
- const [open,setOpen]=useState(false),[invalid,setInvalid]=useState(false);
- const [basis,setBasis]=useState<TimecardRateOverride['basis']>('gross'),[amount,setAmount]=useState('');
+ const [open,setOpen]=useState(immediate),[invalid,setInvalid]=useState(false);
+ const [basis,setBasis]=useState<TimecardRateOverride['basis']>(value.basis??'gross');
+ const [amount,setAmount]=useState(value.rateCents===undefined?'':(value.rateCents/100).toFixed(2));
+ const dismiss=()=>{if(onDismiss)onDismiss();else setOpen(false)};
  function begin(){
   setBasis(value.basis??'gross');setAmount(value.rateCents===undefined?'':(value.rateCents/100).toFixed(2));setOpen(true);setInvalid(false);
  }
@@ -22,7 +24,7 @@ export function TimecardRateEditor({workerId,value,disabled,onChange}:{
     e.preventDefault();if(disabled)return;
     const parsed=parseEstimateDraft(workerId,value.month,0,{basis,amount,deductions:[]});
     if(!parsed){setInvalid(true);return}
-    onChange({basis:parsed.basis,rateCents:parsed.rateCents});setOpen(false);
+    onChange({basis:parsed.basis,rateCents:parsed.rateCents});dismiss();
    }}>
    <p className="muted-copy">{c.overrideHelp}</p>
    <div className="form-actions">
@@ -35,7 +37,8 @@ export function TimecardRateEditor({workerId,value,disabled,onChange}:{
    {invalid&&<p role="alert">{c.overrideInvalid}</p>}
    <div className="form-actions">
     <button type="submit" className="button button--primary button--small" disabled={disabled}>{c.overrideApply}</button>
-    <button type="button" className="button button--quiet button--small" disabled={disabled} onClick={()=>setOpen(false)}>{c.overrideCancel}</button>
+    {immediate&&value.override&&<button className="button button--outline button--small" type="button" disabled={disabled} onClick={()=>{onChange(undefined);dismiss()}}>{c.overrideReset}</button>}
+    <button type="button" className="button button--quiet button--small" disabled={disabled} onClick={dismiss}>{c.overrideCancel}</button>
    </div>
   </form>}
  </div>;
