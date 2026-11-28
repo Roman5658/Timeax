@@ -85,20 +85,39 @@ export function managedAgencyOperations(env){
   return v;
  }catch{return null}
 }
+// Deployment overlap can briefly exhaust connections or hit the driver's
+// query deadline. Retry those failures once without weakening the DB checks.
+async function preflightAgencyLane(db){
+ try{await db.preflight()}catch(error){
+  const code=error?.code??'',message=error?.message??'';
+  if(!/^08[A-Z0-9]{3}$/.test(code)&&!['53300','57P01','57P02','57P03','57014','ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE'].includes(code)
+    &&!/^(Query read timeout|Connection terminated(?: due to connection timeout| unexpectedly)?|timeout exceeded when trying to connect)$/i.test(message))throw error;
+  await new Promise(resolve=>setTimeout(resolve,650));
+  await db.preflight();
+ }
+}
 export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null}={}){
  if(!config.agencyOperations||!config.selfService)return null;
  const common={host:config.host,ca:config.ca,namespace:'timeax_api'};
  const used=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.agencyProductions?.password,config.accountAdmin?.password];
- const ready=(await Promise.all(lanes.map(async l=>{
+ const checkLane=async l=>{
   const entry=config.agencyOperations[l.id];
   if(!key(entry?.password)||used.includes(entry.password)||lanes.some(other=>other.id!==l.id&&config.agencyOperations[other.id]?.password===entry.password)
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
    const db=lane({...common,role:l.role,password:entry.password,functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
-   await db.preflight();
+   await preflightAgencyLane(db);
    return [l.id,l.create(db),entry.inviteKey];
   }catch{return null}
- }))).filter(Boolean);
+ };
+ // Start roster/name checks early and bound concurrent PostgreSQL boot probes.
+ const ordered=[...lanes.filter(l=>l.id==='names'||l.id==='account'),...lanes.filter(l=>l.id!=='names'&&l.id!=='account')];
+ const results=new Array(ordered.length);
+ let cursor=0;
+ await Promise.all(Array.from({length:Math.min(4,ordered.length)},async()=>{
+  while(cursor<ordered.length){const index=cursor++;results[index]=await checkLane(ordered[index])}
+ }));
+ const ready=results.filter(Boolean);
  if(!ready.length)return null;
  let workerTerms;
  const terms=config.agencyOperations.workerTerms;
@@ -107,7 +126,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   try{
    const db=lane({...common,role:WORKER_TERMS_ROLE,password:terms.password,
     functions:[{signature:WORKER_TERMS_SIGNATURE,owner:'postgres',sha256:terms.sha}],statements:[WORKER_TERMS_SQL]});
-   await db.preflight();
+   await preflightAgencyLane(db);
    workerTerms=createWorkerTerms(db);
   }catch{}
  }
@@ -118,7 +137,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   try{
    const db=lane({...common,role:WORKER_PROVISIONING_ROLE,password:extra.password,
     functions:[{signature:WORKER_PROVISIONING_SIGNATURE,owner:'postgres',sha256:extra.sha}],statements:[WORKER_PROVISIONING_SQL]});
-   await db.preflight();
+   await preflightAgencyLane(db);
    provisioning=createWorkerProvisioning(db);
   }catch{}
  }

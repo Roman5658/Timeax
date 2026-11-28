@@ -1,5 +1,6 @@
 export const agencyWorkerCopy = {
  en:{
+  previous:"Previous", next:"Next", workerFallback:"Worker",
   roster:'Workers', applications:'Applications', add:'Add worker', allProductions:'All productions', unassigned:'Without assignment',
   production:'Production', fromProduction:'Current production', toProduction:'New production', settings:'Worker settings', options:'Settings',
   emptyRoster:'No workers yet.', noMatches:'No workers in this production.', rosterUnavailable:'Could not load the worker roster.',
@@ -13,6 +14,7 @@ export const agencyWorkerCopy = {
   pending:'Pending factory approval', noPermission:'This function is not available in this workspace.', close:'Close settings',
  },
  ru:{
+  previous:"Назад", next:"Далее", workerFallback:"Работник",
   roster:'Список работников', applications:'Заявки', add:'Добавить работника', allProductions:'Все производства', unassigned:'Без назначения',
   production:'Производство', fromProduction:'Текущее производство', toProduction:'Новое производство', settings:'Настройки работника', options:'Настройки',
   emptyRoster:'Работников пока нет.', noMatches:'По этому фильтру работников нет.', rosterUnavailable:'Не удалось загрузить список работников.',
@@ -26,6 +28,7 @@ export const agencyWorkerCopy = {
   pending:'Ожидает подтверждения завода', noPermission:'В этом кабинете действие недоступно.', close:'Закрыть настройки',
  },
  pl:{
+  previous:"Wstecz", next:"Dalej", workerFallback:"Pracownik",
   roster:'Lista pracowników', applications:'Zgłoszenia', add:'Dodaj pracownika', allProductions:'Wszystkie zakłady', unassigned:'Bez przydziału',
   production:'Zakład', fromProduction:'Obecny zakład', toProduction:'Nowy zakład', settings:'Ustawienia pracownika', options:'Ustawienia',
   emptyRoster:'Nie ma jeszcze pracowników.', noMatches:'Brak pracowników dla tego filtra.', rosterUnavailable:'Nie udało się wczytać listy pracowników.',
@@ -39,6 +42,7 @@ export const agencyWorkerCopy = {
   pending:'Czeka na potwierdzenie fabryki', noPermission:'Ta funkcja jest niedostępna w tym obszarze.', close:'Zamknij ustawienia',
  },
  uk:{
+  previous:"Назад", next:"Далі", workerFallback:"Працівник",
   roster:'Список працівників', applications:'Заявки', add:'Додати працівника', allProductions:'Усі виробництва', unassigned:'Без призначення',
   production:'Виробництво', fromProduction:'Поточне виробництво', toProduction:'Нове виробництво', settings:'Налаштування працівника', options:'Налаштування',
   emptyRoster:'Працівників ще немає.', noMatches:'За цим фільтром працівників немає.', rosterUnavailable:'Не вдалося завантажити список працівників.',

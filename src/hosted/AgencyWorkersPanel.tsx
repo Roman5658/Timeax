@@ -20,6 +20,7 @@ type WorkersResponse={organizationId:string;workers:Member[]};
 type UiDrawer={type:'invite'}|{type:'email';cardId?:string}|{type:'worker';id:string}|{type:'activity';id:string};
 type CopyKey=keyof typeof agencyWorkerCopy.en;
 type WorkAssignment={worksiteId:string;startsAt:string;endsAt?:string|null};
+const ROSTER_PAGE_SIZE=25;
 const uuid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
 const localDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const validDay=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'));
@@ -39,6 +40,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const [members,M]=useState<WorkersResponse>();
  const [rosterFailures,setRosterFailures]=useState<string[]>([]);
  const [approvedWorkers,setApprovedWorkers]=useState<Record<string,string>>({});
+ const [page,setPage]=useState(0);
  const [filter,G]=useState(siteId??''),[query,Search]=useState('');
  const [drawer,open]=useState<UiDrawer>(),[invite,I]=useState<{code:string;link:string}>();
  const [workerCards,WC]=useState<WorkerCards>(),[cardsError,WE]=useState(false),[cardsRevision,WR]=useState(0);
@@ -87,13 +89,15 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   return()=>{window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)};
  },[section,organizationId,siteId]);
  useEffect(()=>{
-  setSection(initialSection);G(siteId??'');Search('');open(undefined);U(undefined);E(false);
+  setSection(initialSection);setPage(0);G(siteId??'');Search('');open(undefined);U(undefined);E(false);
  },[organizationId,siteId,initialSection]);
  useEffect(()=>setApprovedWorkers({}),[organizationId]);
  useEffect(()=>{
   if(!scopedMembers||!scopedNames)return;
+  const knownMembers=new Set(scopedMembers.workers.map(w=>w.membershipId));
+  const knownNames=new Set(scopedNames.workers.filter(w=>w.organizationId===organizationId&&w.name).map(w=>w.membershipId));
   setApprovedWorkers(previous=>{
-   const ids=Object.keys(previous).filter(id=>scopedMembers.workers.some(w=>w.membershipId===id)&&scopedNames.workers.some(w=>w.membershipId===id&&w.organizationId===organizationId&&w.name));
+   const ids=Object.keys(previous).filter(id=>knownMembers.has(id)&&knownNames.has(id));
    if(!ids.length)return previous;
    const next={...previous};for(const id of ids)delete next[id];return next;
   });
@@ -106,29 +110,40 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const dateNow=Date.now();
  const currentAt=(a:WorkAssignment,at:number)=>Date.parse(a.startsAt)<=at&&(!a.endsAt||Date.parse(a.endsAt)>at);
  const startInstant=day===localDay()?dateNow:Date.parse(day+'T00:00:00Z');
- function workAssignments(id:string):WorkAssignment[]{
-  const own=scopedSetup?.assignments.filter(a=>a.organizationId===organizationId&&a.membershipId===id&&a.state==='active'&&internalSites.some(s=>s.id===a.worksiteId))??[];
-  const external=scopedFactory?.placements.filter(a=>a.agencyId===organizationId&&a.membershipId===id&&a.state==='approved'&&connectedSites.some(s=>s.id===a.worksiteId))??[];
-  return [...own,...external];
- }
+ const siteById=new Map(sites.map(site=>[site.id,site]));
+ const internalIds=new Set(internalSites.map(site=>site.id));
+ const connectedIds=new Set(connectedSites.map(site=>site.id));
+ const assignmentsByWorker=new Map<string,WorkAssignment[]>();
+ const addAssignment=(id:string,a:WorkAssignment)=>{const rows=assignmentsByWorker.get(id);if(rows)rows.push(a);else assignmentsByWorker.set(id,[a])};
+ for(const a of scopedSetup?.assignments??[])if(a.organizationId===organizationId&&a.state==='active'&&internalIds.has(a.worksiteId))addAssignment(a.membershipId,a);
+ for(const a of scopedFactory?.placements??[])if(a.agencyId===organizationId&&a.state==='approved'&&connectedIds.has(a.worksiteId))addAssignment(a.membershipId,a);
+ const workAssignments=(id:string)=>assignmentsByWorker.get(id)??[];
+ const entries=new Map(scopedNames?.workers.filter(w=>w.organizationId===organizationId).map(w=>[w.membershipId,w]));
+ const lifecycle=new Map(scopedMembers?.workers.map(w=>[w.membershipId,w]));
  const active=new Set([...(scopedMembers?.workers.filter(w=>w.state==='active'&&!w.endedAt).map(w=>w.membershipId)
   ??[...(scopedSetup?.workers.filter(w=>w.organizationId===organizationId).map(w=>w.id)??[]),
-     ...(scopedNames?.workers.filter(w=>w.organizationId===organizationId&&w.state==='active').map(w=>w.membershipId)??[])]),
-  ...Object.keys(approvedWorkers).filter(id=>!scopedMembers?.workers.some(w=>w.membershipId===id&&(w.state!=='active'||w.endedAt)))]);
- const effectiveFilter=siteId??filter;
- const roster=[...active].map(id=>{
+     ...Array.from(entries.values()).filter(w=>w.state==='active').map(w=>w.membershipId)]),
+  ...Object.keys(approvedWorkers).filter(id=>{const w=lifecycle.get(id);return !w||w.state==='active'&&!w.endedAt})]);
+ const effectiveFilter=siteId??filter,q=query.trim().toLocaleLowerCase(lang);
+ const fallbackName=(id:string)=>copy('workerFallback')+' · '+id.slice(-8);
+ const displayName=(id:string)=>entries.get(id)?.name?label(id):approvedWorkers[id]||(entries.has(id)?label(id):fallbackName(id));
+ const namesPending=namesEnabled&&!scopedNames&&nameState==='checking';
+ const roster=[...active].flatMap(id=>{
   const assignments=workAssignments(id).filter(a=>currentAt(a,dateNow));
-  const entry=scopedNames?.workers.find(w=>w.membershipId===id&&w.organizationId===organizationId);
-  return {id,display:entry?.name?label(id):approvedWorkers[id]||(entry?label(id):t('memberNames.checking')),assignments,group:(effectiveFilter&&effectiveFilter!=='none'&&assignments.some(a=>a.worksiteId===effectiveFilter)?sites.find(s=>s.id===effectiveFilter):sites.find(s=>assignments.some(a=>a.worksiteId===s.id)))?.name??''};
- }).filter(w=>{
-  const q=query.trim().toLocaleLowerCase(lang);
-  return (!q||w.display.toLocaleLowerCase(lang).includes(q))&&(!effectiveFilter||(effectiveFilter==='none'?!w.assignments.length:w.assignments.some(a=>a.worksiteId===effectiveFilter)));
- }).sort((a,b)=>a.group.localeCompare(b.group,lang)||a.display.localeCompare(b.display,lang,{numeric:true}));
- const groups=[...new Set(roster.map(w=>w.group))];
+  if(effectiveFilter&&(effectiveFilter==='none'?assignments.length>0:!assignments.some(a=>a.worksiteId===effectiveFilter)))return [];
+  const display=displayName(id);
+  if(q&&!display.toLocaleLowerCase(lang).includes(q))return [];
+  const assignedSites=[...new Set(assignments.map(a=>a.worksiteId))].flatMap(id=>{const site=siteById.get(id);return site?[site]:[]}).sort((a,b)=>a.name.localeCompare(b.name,lang));
+  const group=(effectiveFilter&&effectiveFilter!=='none'?siteById.get(effectiveFilter):assignedSites[0])?.name??'';
+  return [{id,display,assignedSites,group}];
+ }).sort((a,b)=>a.group.localeCompare(b.group,lang)||a.display.localeCompare(b.display,lang,{numeric:true})||a.id.localeCompare(b.id));
+ const totalPages=Math.ceil(roster.length/ROSTER_PAGE_SIZE),currentPage=Math.min(page,Math.max(0,totalPages-1));
+ const visibleRows=roster.slice(currentPage*ROSTER_PAGE_SIZE,(currentPage+1)*ROSTER_PAGE_SIZE);
+ const groups=[...new Set(visibleRows.map(w=>w.group))];
  const id=drawer?.type==='worker'?drawer.id:undefined;
  const activityId=drawer?.type==='activity'?drawer.id:undefined;
- const displayName=(personId:string)=>scopedNames?.workers.some(w=>w.membershipId===personId&&w.organizationId===organizationId&&w.name)?label(personId):approvedWorkers[personId]||label(personId);
- const current=id?scopedNames?.workers.find(w=>w.membershipId===id&&w.organizationId===organizationId&&w.state==='active'):undefined;
+ const entry=id?entries.get(id):undefined;
+ const current=entry?.state==='active'?entry:undefined;
  const moves= id?workAssignments(id).filter(a=>internalSites.some(s=>s.id===a.worksiteId)&&currentAt(a,startInstant)):[];
  const originAssignment=moves.find(a=>a.worksiteId===source)??(moves.length===1?moves[0]:undefined);
  const targetSite=sites.find(s=>s.id===target);
@@ -141,7 +156,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const reset=()=>{I(undefined);T(siteId??'');From('');D(localDay());N('');CE(false);U(undefined);E(false)};
  const dismiss=()=>{const id=drawer?.type==='worker'?drawer.id:'';open(undefined);reset();if(id)requestAnimationFrame(()=>{(panel.current?.querySelector<HTMLElement>('[data-worker-settings='+CSS.escape(id)+']')??panel.current?.querySelector<HTMLElement>('.agency-worker-tabs button'))?.focus()})};
  function selectWorker(id:string){
-  if(busy)return;reset();N(scopedNames?.workers.find(w=>w.membershipId===id)?.name??'');open({type:'worker',id});
+  if(busy)return;reset();N(entries.get(id)?.name??'');open({type:'worker',id});
  }
  async function run(task:()=>Promise<void>,done?:CopyKey|'nameSaved'|'approved'){
   if(pending.current||estimateBusy)return;
@@ -182,22 +197,28 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   <div key={section} className="agency-production-leaf">
   {section==='roster'?<section className="dashboard-panel" aria-busy={rosterEnabled&&!rosterReady&&!loadFailed}>
    <div className="agency-worker-filter">
-    {!siteId&&<label className="field-label">{copy('production')}<select value={filter} onChange={e=>G(e.target.value)}>
+    {!siteId&&<label className="field-label">{copy('production')}<select value={filter} onChange={e=>{G(e.target.value);setPage(0)}}>
      <option value="">{copy('allProductions')}</option><option value="none">{copy('unassigned')}</option>
      {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-    <label className="field-label">{copy('search')}<input type="search" maxLength={120} value={query} onChange={e=>Search(e.target.value)}/></label>
+    <label className="field-label">{copy('search')}<input type="search" maxLength={120} value={query} onChange={e=>{Search(e.target.value);setPage(0)}}/></label>
    </div>
    {loadFailed&&<div className="agency-worker-status" role="alert"><p>{copy('rosterUnavailable')}</p><button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></div>}
    {!rosterEnabled&&<p>{copy('noPermission')}</p>}
    {rosterEnabled&&!rosterReady&&!loadFailed&&<p role="status">{copy('load')}</p>}
-   {rosterReady&&namesEnabled&&nameState==='unavailable'&&<p role="status">{t('memberNames.unavailable')} <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></p>}
+   {rosterReady&&namesPending&&<p role="status">{t('memberNames.checking')}</p>}
+   {rosterReady&&active.size>0&&(!namesEnabled||nameState==='unavailable')&&<p role="status">{t('memberNames.unavailable')}{namesEnabled&&<> <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></>}</p>}
    {filterUnavailable&&<p role="status">{copy('rosterUnavailable')} <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></p>}
-   {rosterReady&&!loadFailed&&!filterUnavailable&&!roster.length&&<p>{copy(active.size?'noMatches':'emptyRoster')}</p>}
+   {rosterReady&&!loadFailed&&!filterUnavailable&&!(namesPending&&q)&&!roster.length&&<p>{copy(active.size?'noMatches':'emptyRoster')}</p>}
    {groups.map(group=><section className="agency-worker-group" key={group||'unassigned'}>
-    <h3>{group||copy('unassigned')}</h3><ul>{roster.filter(w=>w.group===group).map(w=><li key={w.id}>
-     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}</strong><span className="muted-copy">{sites.filter(s=>w.assignments.some(a=>a.worksiteId===s.id)).map(s=>s.name).join(' · ')||copy('unassigned')}</span></button>
+    <h3>{group||copy('unassigned')}</h3><ul>{visibleRows.filter(w=>w.group===group).map(w=><li key={w.id}>
+     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}</strong><span className="muted-copy">{w.assignedSites.map(s=>s.name).join(' · ')||copy('unassigned')}</span></button>
      <button type="button" className="button button--outline button--small" data-worker-settings={w.id} onClick={()=>selectWorker(w.id)}>{copy('options')}</button>
     </li>)}</ul></section>)}
+   {totalPages>1&&<div className="agency-worker-status" role="group" aria-label={copy('roster')}>
+    <button type="button" className="button button--outline button--small" disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>{copy('previous')}</button>
+    <span role="status">{(currentPage*ROSTER_PAGE_SIZE)+1}–{Math.min((currentPage+1)*ROSTER_PAGE_SIZE,roster.length)} / {roster.length}</span>
+    <button type="button" className="button button--outline button--small" disabled={currentPage+1>=totalPages} onClick={()=>setPage(currentPage+1)}>{copy('next')}</button>
+   </div>}
    {provisioningEnabled&&!siteId&&<PendingWorkerList value={workerCards} error={cardsError} onOpen={cardId=>{reset();open({type:'email',cardId});WR(n=>n+1)}}/>}
   </section>:<section className="dashboard-panel" aria-busy={enrollmentEnabled&&!applications&&!queueFailed}>
    <h2>{copy('applications')}</h2>

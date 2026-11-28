@@ -32,12 +32,13 @@ function useActivity<T>({organizationId,membershipId,siteId}:WorkerActivityScope
  useEffect(()=>{
   if(!enabled)return;
   const controller=new AbortController();
+  const deadline=window.setTimeout(()=>{setResult({key,data:{state:'failed'}});controller.abort()},8500);
   void load({organizationId,membershipId,siteId},controller.signal).then(value=>{
    if(!controller.signal.aborted)setResult({key,data:{state:'ready',value}});
   }).catch(()=>{
    if(!controller.signal.aborted)setResult({key,data:{state:'failed'}});
-  });
-  return()=>controller.abort();
+  }).finally(()=>window.clearTimeout(deadline));
+  return()=>{window.clearTimeout(deadline);controller.abort()};
  },[key,organizationId,membershipId,siteId,enabled,load]);
  return {result:result?.key===key?result.data:{state:'loading'} as const,retry};
 }

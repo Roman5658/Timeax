@@ -114,3 +114,18 @@ test('time entry settings only accept the four planned modes and do not accept a
  assert.equal((await ops.find(path)(request(path,{plannedTimeMode:'manual'},false))).status,401);
  assert.equal(writes.length,5);
 });
+
+test('a transient names-lane preflight timeout is retried and only a verified lane is enabled',async()=>{
+ const namesSignature='timeax_api.member_names(text,text,text,jsonb)',role='timeax_member_names_login';
+ const config={origin,selfService:true,workspaceReadPassword:'x'.repeat(43),agencyOperations:{
+   names:{password:'n'.repeat(43),hashes:{[namesSignature]:'a'.repeat(64)}}}};
+ let attempts=0;
+ const binder=await assembleAgencyOperations(config,({role:lane})=>({async preflight(){
+  assert.equal(lane,role);
+  if(++attempts===1)throw Error('Query read timeout');
+ },async query(){throw Error('A bootstrap cannot read worker data')}}));
+ assert.equal(attempts,2);
+ assert.deepEqual(binder(()=>{}).enabled,['names']);
+ const rejected=await assembleAgencyOperations(config,()=>({async preflight(){throw Error('RPC fingerprint preflight denied')},async query(){}}));
+ assert.equal(rejected,null);
+});
