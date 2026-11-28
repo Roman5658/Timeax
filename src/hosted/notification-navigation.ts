@@ -37,7 +37,13 @@ export function useBellAnchor(enabled:boolean){
   return()=>{observer.disconnect();cancelAnimationFrame(check);cancelAnimationFrame(frame);clear()};
  },[enabled,target,key]);
 }
-export const noticeDestination=(anchor:string)=>anchor.startsWith('agency-application-')?'workers?tab=applications':anchor.startsWith('earlier-shift-')?'timecards':anchor.startsWith('payslip-')?'payslips':'messages';
+export const noticeDestination=(anchor:string)=>anchor.startsWith('agency-application-')?'workers?tab=applications':anchor.startsWith('earlier-shift-')?'timecards':anchor.startsWith('payslip-')?'payslips':anchor.startsWith('team-message-')?'messages':'notifications';
+// Work notices previously lived on /messages. Keep old typed links usable.
+export function communicationAnchorSection(section:'messages'|'notifications',hash:string){
+ const anchor=bellTarget(hash);
+ if(!anchor)return section;
+ return anchor.startsWith('team-message-')?'messages':'notifications';
+}
 export function previewText(v:unknown){
  return typeof v==='string'?v.replace(/\s+/gu,' ').trim().slice(0,130):'';
 }

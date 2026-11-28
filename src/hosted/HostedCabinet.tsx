@@ -18,7 +18,7 @@ import {TeamBell,TeamPanel,type TeamSection} from './TeamWorkflow';
 import {TeamContextProvider} from './team-workflow';
 import {readWithRetry,TemporaryReadError} from './retry-read.ts';
 
-import { Building2, Calculator, CalendarDays, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
+import { Bell, Building2, Calculator, CalendarDays, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -56,17 +56,18 @@ const WorkerShiftHistory=lazy(()=>loadWorkerHistory().then(m=>({default:m.Worker
 const WorkerCalendar=lazy(()=>loadWorkerCalendar().then(m=>({default:m.WorkerCalendar})));
 const FactoryRolePanel=lazy(()=>loadFactoryRole().then(m=>({default:m.FactoryRolePanel})));
 
-const sectionLane:Record<string,string>={settings:'profile',workers:'worker',timecards:'timecards','factory-timecards':'factoryTimecards',payslips:'payroll',messages:'team',schedule:'team',accountants:'team'};
+const sectionLane:Record<string,string>={settings:'profile',workers:'worker',timecards:'timecards','factory-timecards':'factoryTimecards',payslips:'payroll',messages:'team',notifications:'team',schedule:'team',accountants:'team'};
 type Section = TeamSection | FactoryRoleSection | 'timecards' | 'payslips';
-type Item = {section: Section; label: string; group: 'workspace'|'people'|'operations'|'reports'|'account'; Icon: typeof LayoutDashboard};
+type Item = {section: Section; label: string; group: 'workspace'|'people'|'operations'|'communication'|'reports'|'account'; Icon: typeof LayoutDashboard};
 const item = (section: Section, label: string, group: Item['group'], Icon: Item['Icon']): Item => ({section, label, group, Icon});
+const communications=[item('messages','team.messages','communication',MessageCircle),item('notifications','nav.notifications','communication',Bell)];
 const agencyMenu = [
  item('home','nav.agencyHome','workspace',LayoutDashboard),
  item('setup','nav.productions','people',Building2),
  item('workers','nav.workers','people',UsersRound),
  item('timecards','nav.timekeeping','operations',CalendarDays),
  item('schedule','team.schedule','operations',CalendarDays),
- item('messages','team.messages','operations',MessageCircle),
+ ...communications,
  item('factory-timecards','factoryHours.title','reports',ClipboardList),
  item('payslips','canonicalPayslips.title','reports',ClipboardList),
  item('accountants','team.accountants','account',UsersRound),
@@ -76,15 +77,15 @@ const workerMenu = [
  item('home','nav.workerHome','workspace',LayoutDashboard),
  item('timecards','nav.shifts','operations',CalendarDays),
  item('schedule','team.schedule','operations',CalendarDays),
- item('messages','team.messages','operations',MessageCircle),
+ ...communications,
  item('payslips','canonicalPayslips.title','reports',ClipboardList),
 ];
-const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),item('messages','team.messages','operations',MessageCircle)];
+const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),...communications];
 const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),item('setup','workflow.factory.sections.agencies','people',Building2),
- item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.sections.teams','people',UsersRound),item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),item('messages','team.messages','operations',MessageCircle),item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
+ item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.sections.teams','people',UsersRound),item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
 const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.teams','people',UsersRound),
  item('factory-timecards','nav.reviews','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
- item('messages','nav.messages','operations',MessageCircle),item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
+ ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
 type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean};
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
@@ -161,6 +162,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const loadModules=!agency||agencyProfile?.public===false;
  const uses=(lane:string)=>loadModules||agencyProfile?.ops.includes(lane)===true;
  const sectionReady=uses(sectionLane[section]);
+ const notices=section==='notifications', communication=section==='messages'||notices;
  const root='/workspace/'+access.organization.id;
  const route=(id:Section)=>root+(id==='home'?'':'/'+id);
  const home=t(menu[0].label);
@@ -192,7 +194,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const joinCards=useAgencyJoinCards(async id=>{await joins.mark(id);inbox.refresh()});
  const openedJoin=useRef('');
  useEffect(()=>{
-  if(section!=='messages'||!where.hash.startsWith('#agency-join-'))return;
+  if(!notices||!where.hash.startsWith('#agency-join-'))return;
   const id=where.hash.slice('#agency-join-'.length);
   if(!joinEntries.some(j=>j.id===id&&!j.read)||inbox.state('agency-join-'+id)!=='active')return;
   const key=where.key+'/'+org+'/'+id;
@@ -200,13 +202,13 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
   openedJoin.current=key;
   void joinCards.read(id);
  },[section,where.key,where.hash,org,joinEntries,inbox,joinCards]);
- const shiftCards=useBackdatedCards(publicAgency&&section==='messages'&&uses('timecards')?org:undefined,()=>{backdated.refresh();inbox.refresh()});
+ const shiftCards=useBackdatedCards(publicAgency&&notices&&uses('timecards')?org:undefined,()=>{backdated.refresh();inbox.refresh()});
  const requests=inbox.data?.requests??backdated.feed?.requests??[];
  const needsReview=inbox.data?requests.filter(e=>e.state==='pending').length:backdated.feed?.pending??0;
  const shiftFeed={notices:shiftEntries,requests,pending:needsReview,unread:backdated.feed?.unread??0};
  const bellEntries=[...agencyJoinPreviews({entries:joinEntries,unread:0},i18n.resolvedLanguage),...agencyShiftPreviews(shiftFeed,i18n.resolvedLanguage)];
  const extraUnread=applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
- const externalNotices=section==='messages'?[...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
+ const externalNotices=notices?[...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
   ...shiftEntries.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,at:e.submittedAt,card:()=>shiftCards.card(e)})),
   ...pay.rows.map(n=>({anchor:'payslip-'+n.id,at:n.at,card:()=> <><h3>{pc.title}</h3><p>{pc.summary}</p>
     <Link to={route('payslips')+'#payslip-'+n.id}>{pc.open}</Link></>}))]:[];
@@ -261,15 +263,15 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
    </header>
    <main className="portal-content">
     <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={t(unifiedHours?'nav.timekeeping':heading)} />
-    {canonical&&!agencyProfile&&(agency||section==='messages')&&(agencyProfile===undefined?<HostedLoading compact/>:
+    {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<HostedLoading compact/>}>
-    {production&&section!=='messages'&&(section!=='schedule'||factoryAdmin)&&!(factoryAdmin&&['factory-timecards','timesheets'].includes(section))&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection}/>}
+    {production&&!communication&&(section!=='schedule'||factoryAdmin)&&!(factoryAdmin&&['factory-timecards','timesheets'].includes(section))&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection}/>}
     {factoryAdmin&&(section==='factory-timecards'||section==='timesheets')&&<FactoryTimecardsPanel key={org+section} organizationId={org} expectedRole='factory_admin' expectedMembershipId={access.membership.id} archiveOnly={section==='timesheets'} leaderSection={section==='timesheets'?'timesheets':'hours'}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
-    {uses('team')&&(!canonical||!!agencyProfile||section!=='messages')&&!(factoryAdmin&&section==='schedule')&&(['messages','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
-     notificationExtras={section==='messages'?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
+    {uses('team')&&(!canonical||!!agencyProfile||!communication)&&!(factoryAdmin&&section==='schedule')&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
+     notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}
     {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}

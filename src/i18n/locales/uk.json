@@ -116,6 +116,7 @@
     "notifications": "Сповіщення"
   },
   "nav": {
+    "notifications": "Сповіщення",
     "product": "Можливості",
     "howItWorks": "Як це працює",
     "workerHome": "Мій кабінет",
@@ -138,6 +139,7 @@
     "reviews": "На перевірку",
     "teams": "Команди",
     "groups": {
+      "communication": "Зв’язок",
       "workspace": "Простір",
       "people": "Команда",
       "operations": "Операції",

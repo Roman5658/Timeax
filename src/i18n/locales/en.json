@@ -116,6 +116,7 @@
     "notifications": "Notifications"
   },
   "nav": {
+    "notifications": "Notifications",
     "product": "Product",
     "howItWorks": "How it works",
     "workerHome": "My office",
@@ -138,6 +139,7 @@
     "reviews": "Reviews",
     "teams": "Teams",
     "groups": {
+      "communication": "Communication",
       "workspace": "Workspace",
       "people": "Team",
       "operations": "Operations",

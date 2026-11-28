@@ -116,6 +116,7 @@
     "notifications": "Уведомления"
   },
   "nav": {
+    "notifications": "Уведомления",
     "product": "Возможности",
     "howItWorks": "Как это устроено",
     "workerHome": "Мой кабинет",
@@ -138,6 +139,7 @@
     "reviews": "На проверку",
     "teams": "Команды",
     "groups": {
+      "communication": "Связь",
       "workspace": "Рабочее пространство",
       "people": "Команда",
       "operations": "Операции",

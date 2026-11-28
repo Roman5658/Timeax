@@ -16,7 +16,7 @@ import {inboxPage,inboxPageSize,type Inbox} from './inbox';
 import {InboxActions,InboxPagination,useInboxCopy} from './InboxControls';
 import {bellTarget,isActionNotice,latestBellPreviews,noticeDestination,previewText,useBellAnchor,type BellPreview} from './notification-navigation';
 import '../styles/team-workflow.css';
-export type TeamSection='messages'|'schedule'|'templates'|'absence'|'accountants';
+export type TeamSection='messages'|'notifications'|'schedule'|'templates'|'absence'|'accountants';
 const workerHelp={
  en:{noSite:'To report an absence here, you need an assigned production site. You can message your agency in the meantime.',fill:'Fill in from a shift template'},
  ru:{noSite:'Прежде чем сообщить об отсутствии здесь, нужно быть назначенным на производство. Пока можно написать своему агентству.',fill:'Заполнить по шаблону смены'},
@@ -28,7 +28,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const {t,i18n}=useTranslation(),{value,error,refresh}=useTeam(organizationId),route=useLocation();
  const [expanded,setExpanded]=useState(false),wrap=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panelId=useId();
  const {label}=useMemberNames(expanded?organizationId:undefined);
- const [page,setPage]=useState(0),root='/workspace/'+organizationId+'/',inbox=root+'messages';
+ const [page,setPage]=useState(0),root='/workspace/'+organizationId+'/';
  const inboxLoading=inboxState?.enabled===true&&!inboxState.data;
  const isVisible=(anchor:string)=>isActionNotice(anchor)||!inboxLoading&&(!inboxState||inboxState.state(anchor)==='active');
  const teamRows=(value?.entries??[]).filter(e=>!e.outgoing);
@@ -74,7 +74,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
    <time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time>
   </Link></li>)}</ul>:<p role="status">{t(!value&&error==='unavailable'||inboxLoading&&inboxState?.failure?'team.unavailable':!value||inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
   <InboxPagination page={currentPage.page} pages={currentPage.pages} onPage={setPage}/>
-  <Link to={inbox} onClick={()=>setExpanded(false)}>{t('team.messages')}</Link>
+  <div className="form-actions"><Link to={root+'messages'} onClick={()=>setExpanded(false)}>{t('team.messages')}</Link><Link to={root+'notifications'} onClick={()=>setExpanded(false)}>{t('nav.notifications')}</Link></div>
  </section>}</div>;
 }
 export function TemplatePicker({organizationId,onApply,disabled}:{organizationId:string;onApply:(v:ShiftTemplate['data'])=>void;disabled:boolean}){
@@ -90,13 +90,13 @@ export function TemplatePicker({organizationId,onApply,disabled}:{organizationId
  </div>;
 }
 export function TeamStandalone({organizationId,section}:{organizationId:string;section:TeamSection}){
- const {t}=useTranslation();return <RegistrationFrame title={t('team.'+section)} lead={t('team.scope')}><TeamContextProvider key={organizationId} org={organizationId}><TeamBell organizationId={organizationId}/><TeamPanel organizationId={organizationId} section={section}/></TeamContextProvider><Link to={'/workspace/'+organizationId}>{t('team.back')}</Link></RegistrationFrame>;
+ const {t}=useTranslation();return <RegistrationFrame title={t(section==='notifications'?'nav.notifications':'team.'+section)} lead={t('team.scope')}><TeamContextProvider key={organizationId} org={organizationId}><TeamBell organizationId={organizationId}/><TeamPanel organizationId={organizationId} section={section}/></TeamContextProvider><Link to={'/workspace/'+organizationId}>{t('team.back')}</Link></RegistrationFrame>;
 }
 type ExternalNotice={anchor:string;at:string;card:()=>ReactNode};
 export function TeamPanel({organizationId,section,initialDay,compact=false,notificationExtras,externalNotices=[],inboxState}:{organizationId:string;section:TeamSection;initialDay?:string;compact?:boolean;notificationExtras?:ReactNode;externalNotices?:ExternalNotice[];inboxState?:Inbox}){
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('team.'+k),{value,error,refresh}=useTeam(organizationId),{label}=useMemberNames(organizationId);
  const workerCopy=localized(i18n.resolvedLanguage),copy=teamCommunicationCopy(i18n.resolvedLanguage),route=useLocation();
- useBellAnchor(section==='messages');
+ useBellAnchor(section==='messages'||section==='notifications');
  const absenceDay=section==='absence'?(cleanTeamDay(initialDay??null)||cleanTeamDay(new URLSearchParams(route.search).get('date'))):'';
  const [compose,Compose]=useState(false),[audience,SetAudience]=useState<TeamAudience>('workers'),[folder,Folder]=useState<'inbox'|'sent'|'unread'|'archived'>('inbox');
  const inboxCopy=useInboxCopy(),inboxLoading=inboxState?.enabled===true&&!inboxState.data;
@@ -159,7 +159,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   ReplyTo(entry);Compose(true);SetAudience(next.mode);S(next.chosen);C([next.target.id]);T('');Subject(typeof entry.payload.subject==='string'?entry.payload.subject:'');dirty();
  }
  const threads=useMemo(()=>indexMessageThreads(value?.messageThreads&&section==='messages'?value.entries:[]),[value,section]);
- const conversations=useMemo(()=>groupInboxConversations(value?.entries??[],threads),[value,threads]);
+ const conversations=useMemo(()=>groupInboxConversations(section==='messages'?value?.entries??[]:[],threads),[value,threads,section]);
  const visibleConversations=(inboxLoading?[]:conversations).map(group=>({...group,messages:group.messages.filter(e=>(inboxState?.state('team-message-'+e.id)??'active')===(folder==='archived'?'archived':'active'))})).filter(group=>group.messages.length);
  const openConversation=visibleConversations.find(group=>group.id===conversation);
  const readPending=useRef(new Set<string>());
@@ -192,16 +192,16 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   Folder(state==='archived'?'archived':messages.some(m=>!m.outgoing)?'inbox':'sent');viewConversation({...selected,messages},true);
  },[route.hash,route.key,section,conversations,inboxLoading,inboxState?.data?.states]);
  const messageUnread=inboxLoading?0:value?.entries.filter(e=>e.kind==='message'&&!e.outgoing&&!e.read&&!opened.includes(e.id)&&(inboxState?.state('team-message-'+e.id)??'active')==='active').length??0;
- const visibleEntries=value?.entries.filter(v=>section==='messages'
+ const visibleEntries=value?.entries.filter(v=>section==='notifications'
   ?v.kind!=='message'
   :v.kind===(section==='schedule'?'schedule':'absence'))??[];
  const workerSchedule=section==='schedule'&&value?.role==='worker';
- const allNotices:ExternalNotice[]=section==='messages'&&!inboxLoading?[...visibleEntries.map(e=>({anchor:'team-notice-'+e.id,at:e.createdAt,card:()=>noticeCard(e,true)})),...externalNotices]
+ const allNotices:ExternalNotice[]=section==='notifications'&&!inboxLoading?[...visibleEntries.map(e=>({anchor:'team-notice-'+e.id,at:e.createdAt,card:()=>noticeCard(e,true)})),...externalNotices]
   .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.anchor.localeCompare(b.anchor)):[];
  const listedNotices=allNotices.filter(p=>(inboxState?.state(p.anchor)??'active')===noticeFolder);
  const noticeAnchor=useRef<string|undefined>(undefined);
  useEffect(()=>{
-  if(section!=='messages'||noticeAnchor.current===route.key)return;
+  if(section!=='notifications'||noticeAnchor.current===route.key)return;
   const anchor=bellTarget(route.hash),found=allNotices.find(v=>v.anchor===anchor);
   if(!found)return;
   const state=inboxState?.state(found.anchor)??'active';
@@ -311,9 +311,9 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  {invite&&<div className="notice-box"><label className="field-label">{tx('inviteLink')}<input readOnly value={invite} onFocus={e=>e.target.select()}/></label><p>{tx('noMail')}</p><button className="button button--outline" onClick={()=>{void navigator.clipboard.writeText(invite).then(()=>N('copied')).catch(()=>N('copyManually'))}}>{tx('copy')}</button></div>}
  {value.invitations.map(v=><article className="notice-box" key={v.id}><strong>{v.email}</strong><p>{tx(v.state)} · {new Date(v.expiresAt).toLocaleString()}</p>{!['revoked','expired'].includes(v.state)&&<button className="button button--outline" disabled={busy} onClick={()=>{if(window.confirm(tx('revokeConfirm'))){dirty();void run('revoke-accountant',{id:v.id})}}}>{tx('revoke')}</button>}</article>)}</>}
  {edit&&<button className="button button--outline" onClick={()=>{E(undefined);setAbsenceComment('');dirty()}}>{tx('stopEditing')}</button>}
- {['messages','schedule','absence'].includes(section)&&!(section==='schedule'&&(value.role==='agency_admin'||workerSchedule))&&<>{section!=='messages'&&!compact&&<h2>{tx('history')}</h2>}
+ {['notifications','schedule','absence'].includes(section)&&!(section==='schedule'&&(value.role==='agency_admin'||workerSchedule))&&<>{section!=='notifications'&&!compact&&<h2>{tx('history')}</h2>}
 
- {section==='messages'?<section className="dashboard-panel team-work-notices" aria-label={tx('workNotifications')}>
+ {section==='notifications'?<section className="dashboard-panel team-work-notices" aria-label={tx('workNotifications')}>
  <h2>{tx('workNotifications')}</h2>{notificationExtras}
  {inboxState?.data&&<div className="form-actions team-message-folders" role="group" aria-label={tx('workNotifications')}>
   {(['active','archived'] as const).map(f=><button key={f} type="button" className={'button button--small '+(noticeFolder===f?'button--primary':'button--outline')}

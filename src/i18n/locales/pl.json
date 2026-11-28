@@ -116,6 +116,7 @@
     "notifications": "Powiadomienia"
   },
   "nav": {
+    "notifications": "Powiadomienia",
     "product": "Możliwości",
     "howItWorks": "Jak to działa",
     "workerHome": "Mój panel",
@@ -138,6 +139,7 @@
     "reviews": "Do sprawdzenia",
     "teams": "Zespoły",
     "groups": {
+      "communication": "Komunikacja",
       "workspace": "Przestrzeń",
       "people": "Zespół",
       "operations": "Operacje",

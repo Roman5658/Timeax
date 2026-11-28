@@ -88,14 +88,23 @@ test('bell previews prioritize unread events and accept only known exact anchor 
 
 test('inbox pages list at most ten and earlier requests go to timekeeping',async()=>{
  const {inboxPage}=await import('../src/hosted/inbox.ts');
- const {noticeDestination}=await import('../src/hosted/notification-navigation.ts');
+ const {noticeDestination,communicationAnchorSection}=await import('../src/hosted/notification-navigation.ts');
  const rows=Array.from({length:23},(_,i)=>i);
  assert.deepEqual(inboxPage(rows,0),{page:0,pages:3,rows:rows.slice(0,10)});
  assert.deepEqual(inboxPage(rows,1).rows,rows.slice(10,20));
  assert.deepEqual(inboxPage(rows,99),{page:2,pages:3,rows:[20,21,22]});
  assert.deepEqual(inboxPage([],4),{page:0,pages:1,rows:[]});
  assert.equal(noticeDestination('earlier-shift-any'),'timecards');
- assert.equal(noticeDestination('backdated-internal-any'),'messages');
+ assert.equal(noticeDestination('backdated-internal-any'),'notifications');
+ assert.equal(noticeDestination('backdated-factory-any'),'notifications');
+ assert.equal(noticeDestination('team-notice-'+own),'notifications');
+ assert.equal(noticeDestination('agency-join-'+own),'notifications');
+ assert.equal(noticeDestination('team-message-'+own),'messages');
+ assert.equal(communicationAnchorSection('messages','#team-notice-'+own),'notifications');
+ assert.equal(communicationAnchorSection('messages','#agency-join-'+own),'notifications');
+ assert.equal(communicationAnchorSection('notifications','#team-message-'+own),'messages');
+ assert.equal(communicationAnchorSection('messages','#unrecognized'),'messages');
+ assert.equal(communicationAnchorSection('notifications',''),'notifications');
  assert.equal(noticeDestination('agency-application-any'),'workers?tab=applications');
 });
 

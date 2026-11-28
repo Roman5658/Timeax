@@ -6,13 +6,14 @@ import {PASSWORD_RESET_PATH,PasswordResetForm,passwordResetHeading} from './Pass
 import {workerRegistrationCopy} from './worker-registration-copy';
 const publicWorkerPaths=['/register/worker','/worker/join','/worker/register'];
 import type {TeamSection} from './TeamWorkflow';
+import {communicationAnchorSection} from './notification-navigation';
 import {OwnerQaPage,OwnerQaLink} from './OwnerQaPage';
 import {HostedTermsPage} from './HostedTermsPage';
 import {HostedPrivacyPage} from './HostedPrivacyPage';
 import {HostedLegalSheet} from "./HostedLegalSheet";
 import {PrivateAccess} from "./PrivateAccess";
 import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
-import {Link,useLocation,useNavigate} from "react-router-dom";
+import {Link,Navigate,useLocation,useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {X} from "lucide-react";
 import {AuthPanelContext, LegalSheetContext, type LegalDocument, RegistrationChoices, RegistrationFrame, RegistrationProgress} from "../components/PublicExperience";
@@ -168,7 +169,11 @@ export function HostedApp(){
 function HostedRoutes(){
  const {t,i18n}=useTranslation(),loc=useLocation(),tx=(k:string)=>t("closedHosted."+k);
  const workerCopy=workerRegistrationCopy(i18n.resolvedLanguage),canonical=isCanonicalEmailOrigin(location.origin);
- const teamRoute=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/(messages|schedule|templates|absence|accountants)$/);
+ const teamRoute=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/(messages|notifications|schedule|templates|absence|accountants)$/);
+ if(teamRoute&&(teamRoute[2]==='messages'||teamRoute[2]==='notifications')){
+  const section=communicationAnchorSection(teamRoute[2],loc.hash);
+  if(section!==teamRoute[2])return <Navigate replace to={{pathname:'/workspace/'+teamRoute[1]+'/'+section,search:loc.search,hash:loc.hash}}/>;
+ }
  if(teamRoute)return <HostedCabinetRoute key={teamRoute[1]} organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection} fallback={<TeamStandalone organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection}/>}/>;
  if(loc.pathname==='/accountant/invitation')return <AccountantInvitePage/>;
  const workspace=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)$/);
