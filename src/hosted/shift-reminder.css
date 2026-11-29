@@ -1,0 +1,6 @@
+.shift-reminder-trigger{display:inline-flex;align-items:center;gap:.4rem;min-height:40px;white-space:nowrap}
+.shift-reminder-preview{padding:.7rem .85rem;border:1px solid var(--line);border-radius:.7rem;background:var(--surface-2,var(--surface))}
+.shift-reminder-choices{padding:.6rem .8rem;max-height:35dvh;overflow:auto;border:1px solid var(--line);border-radius:.65rem;margin-block:.6rem}
+.shift-reminder-choices label{min-height:40px;display:flex;align-items:center;gap:.6rem;overflow-wrap:anywhere}
+.shift-reminder-choices small{margin-inline-start:auto}
+@media(max-width:850px){.shift-reminder-trigger span{display:none}.shift-reminder-trigger{padding:.5rem;min-width:40px;justify-content:center}}

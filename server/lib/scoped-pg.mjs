@@ -117,6 +117,8 @@ function rpcFingerprintMatches(expected,definition){
   'timeax_api.account_lifecycle(text,text,text,jsonb)':['185ca20355303ae01801381d4e5a41e255991120625bf92debf17050e293326f','32b4f1d0453723efc0da00786e95447317e22ee4099b8a0716fad85834d0f065'],
   'timeax_api.admin_accounts(text,uuid,text)':['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'],
  };
+ if(expected.signature===PUSH_SIGNATURE&&transitions[PUSH_SIGNATURE].includes(expected.sha256)
+    &&digest==='9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

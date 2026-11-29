@@ -28,7 +28,8 @@ test('sends encrypted generic Web Push on a pinned provider endpoint, never foll
  assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4)}),'delivered');
  assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4),payslipId:id(5),amount:9999}),'delivered');
  assert.equal(await send({subscription:{...sub,endpoint:'https://example.com/'},organizationId:id(4)}),'discard');
- assert.deepEqual(topics,['timeax-bell',pushDestination(id(4),id(5)).topic]);
+ assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4),hoursReminder:true}),'delivered');
+ assert.deepEqual(topics,['timeax-bell',pushDestination(id(4),id(5)).topic,'timeax-hours-reminder']);
  assert.match(topics[1],/^[\w-]{32}$/);
  assert.notEqual(topics[1],pushDestination(id(4),id(6)).topic);
 });
@@ -56,6 +57,9 @@ test('push service worker opens the exact payslip in the right workspace and kee
  assert.equal(notification.data.path,payslip);assert.equal(JSON.stringify(notification).includes('9999'),false);
  const click=path=>fire('notificationclick',{notification:{data:{path},close:()=>{}}});
  await click(payslip);assert.deepEqual(events.pop(),['open',origin+payslip]);
+ const reminder=pushDestination(id(4),undefined,true).path;
+ assert.equal(reminder,'/workspace/'+id(4));
+ await click(reminder);assert.deepEqual(events.pop(),['open',origin+reminder]);
  const wrong={url:origin+'/workspace/'+id(9),navigate:async()=>{throw Error('wrong workspace')}};
  const current={url:origin+generic,navigate:async url=>{events.push(['navigate',url]);return {focus:async()=>events.push('focus')}}};
  windows=[wrong,current];
@@ -149,7 +153,8 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
    CREATE TABLE timeax_core.agency_worker_applications(agency_id uuid,approved_at timestamptz);
    CREATE TABLE timeax_core.backdated_shift_notices(agency_id uuid);
    CREATE TABLE timeax_core.earlier_shift_requests(agency_id uuid);
-   CREATE TABLE timeax_team.deliveries(recipient uuid,read_at timestamptz);
+   CREATE TABLE timeax_team.entries(id uuid PRIMARY KEY,sender uuid,kind text,state text,payload jsonb);
+   CREATE TABLE timeax_team.deliveries(recipient uuid,read_at timestamptz,entry_id uuid);
    INSERT INTO timeax_core.identity_issuers VALUES('fixture',true);
    INSERT INTO timeax_core.organizations VALUES('${id(1)}','agency','active'),('${id(2)}','agency','active');
    INSERT INTO timeax_core.identities VALUES('${id(3)}','fixture','${id(4)}',true),('${id(5)}','fixture','${id(6)}',true);
@@ -218,6 +223,24 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
    assert.deepEqual(hits[0].subscription,agencySub,source);
    await run('finish',{lease,id:hits[0].id,outcome:'delivered'});
   }
+  const reminderSql=(await readMigration('web-push-hours-reminder.sql')).replace(/DO \$guard\$[\s\S]*?\$guard\$;\n/g,'');
+  await db.exec(reminderSql.replace(guard,"session_user<>'postgres'"));
+  assert.equal(pin(await definition()),'9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5');
+  await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'agency_admin','active')",[id(40),id(1),id(5)]);
+  const insertEntry=async (idValue,sender,text)=>{
+   await db.query("INSERT INTO timeax_team.entries VALUES($1,$2,'message','active',$3::jsonb)",[idValue,sender,JSON.stringify({text})]);
+   await db.query('INSERT INTO timeax_team.deliveries VALUES($1,NULL,$2)',[id(7),idValue]);
+  };
+  await insertEntry(id(42),id(40),'Please enter your working hours in Timeax.');
+  await insertEntry(id(43),id(40),'Пожалуйста, внесите свои рабочие часы в Timeax.');
+  await insertEntry(id(44),id(40),'Ordinary message');
+  await insertEntry(id(45),id(8),'Please enter your working hours in Timeax.');
+  await db.query("INSERT INTO timeax_core.payroll_publications VALUES($1,'cabinet',now(),$2::jsonb)",[id(46),JSON.stringify({source:{agencyId:id(1),workerKey:id(7)}})]);
+  const allKinds=await run('claim',{lease:id(47)});
+  assert.equal(allKinds.length,3);
+  assert.equal(allKinds.filter(j=>j.hoursReminder).length,1);
+  assert.equal(allKinds.filter(j=>j.payslipId===id(46)).length,1);
+  for(const job of allKinds)await run('finish',{lease:id(47),id:job.id,outcome:'delivered'});
   await run('disable',{session:'b'.repeat(64),endpoint:agencySub.endpoint},id(6));
   await db.exec(`UPDATE timeax_core.web_sessions SET expires_at=now()-interval '1 minute' WHERE token_digest='${'a'.repeat(64)}';
    DELETE FROM timeax_core.web_sessions WHERE token_digest='${'a'.repeat(64)}';

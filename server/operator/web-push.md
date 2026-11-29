@@ -15,3 +15,7 @@ The bell remains the authoritative inbox. Web Push is an optional, out-of-app hi
 ### Delivery diagnostics
 
 Look for the `[timeax-web-push]` prefix in the hosted service's application logs. Entries give UTC time, provider, HTTP status where available, and a coarse outcome. `provider-accepted` means the push provider accepted the request, not that a phone displayed it. `transport-error` means no HTTP response was observed. Queue errors are rate-limited. The entries omit account, device, workspace, endpoint, header, error and message details.
+
+### Enable hours reminders
+
+After deploying the app with the matching RPC fingerprint transition, apply the LF version of web-push-hours-reminder.sql on installations that already have web-push-payslips.sql. The agency action uses the existing checked Team message recipients. A fixed reminder from the worker's own agency also queues an independent push to the worker's workspace home; the phone copy follows its notification language. If phone notifications are disabled, the Team message still appears. No earlier messages are backfilled.

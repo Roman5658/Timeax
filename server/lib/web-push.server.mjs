@@ -6,11 +6,11 @@ export const PUSH_ROLE='timeax_web_push_login';
 export const PUSH_SIGNATURE='timeax_api.web_push(text,text,text,jsonb)';
 export const PUSH_SQL='SELECT timeax_api.web_push($1::text,$2::text,$3::text,$4::jsonb) AS value';
 const uuid=v=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
-export function pushDestination(organizationId,payslipId){
+export function pushDestination(organizationId,payslipId,hoursReminder=false){
  const workspace='/workspace/'+organizationId;
  return uuid(payslipId)
   ?{path:workspace+'/payslips#payslip-'+payslipId,topic:createHash('sha256').update(workspace+':'+payslipId).digest('base64url').slice(0,32)}
-  :{path:workspace+'/messages',topic:'timeax-bell'};
+  :hoursReminder===true?{path:workspace,topic:'timeax-hours-reminder'}:{path:workspace+'/messages',topic:'timeax-bell'};
 }
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const bytes=(s,len)=>{
@@ -36,6 +36,7 @@ export function validatePushSubscription(v){
   const e=createECDH('prime256v1');e.generateKeys();e.computeSecret(key);return true}catch{return false}
 }
 const labels={en:'New notification in Timeax',ru:'Новое уведомление в Timeax',pl:'Nowe powiadomienie w Timeax',uk:'Нове сповіщення в Timeax'};
+const reminderLabels={en:'Please enter your working hours in Timeax.',ru:'Пожалуйста, внесите свои рабочие часы в Timeax.',pl:'Wpisz swoje godziny pracy w Timeax.',uk:'Будь ласка, внесіть свої робочі години в Timeax.'};
 const diagnostic=(report,event)=>{try{report?.({...event,at:new Date().toISOString()})}catch{}};
 export function createPushSender({publicKey,privateKey,subject='mailto:push@timeax.pl',report},fetchImpl=fetch){
  const pub=bytes(publicKey,65),key=bytes(privateKey,32);
@@ -50,9 +51,10 @@ export function createPushSender({publicKey,privateKey,subject='mailto:push@time
   const provider=host==='fcm.googleapis.com'?'google':host==='updates.push.services.mozilla.com'?'mozilla':'apple';
   let r;
   try{
-   const {path,topic}=pushDestination(job.organizationId,job.payslipId);
+   const reminder=job.hoursReminder===true&&!uuid(job.payslipId),copy=reminder?reminderLabels:labels;
+   const {path,topic}=pushDestination(job.organizationId,job.payslipId,reminder);
    const details=webPush.generateRequestDetails(job.subscription,JSON.stringify({
-    body:labels[job.language]??labels.en,path
+    body:copy[job.language]??copy.en,path
    }),{TTL:3600,urgency:'normal',topic,vapidDetails:{subject,publicKey,privateKey}});
    r=await fetchImpl(details.endpoint,{method:'POST',headers:details.headers,body:details.body,redirect:'error',signal:AbortSignal.timeout(8000)});
   }catch(error){diagnostic(report,{phase:'delivery',provider,outcome:'transport-error'});throw error}
