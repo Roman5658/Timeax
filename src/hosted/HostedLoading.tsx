@@ -1,14 +1,33 @@
-import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useContext,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import {useTranslation} from "react-i18next";
 import "./hosted-loading.css";
 
 const copy={
- pl:["Otwieramy panel…","Uruchamianie serwera może chwilę potrwać.","Kalendarz","Ewidencja godzin","Rozliczenie","Otwórz ewidencję","Przygotuj rozliczenie","Wyślij","Wysłano"],
- en:["Opening your workspace…","The server may take a moment to start.","Calendar","Timesheet","Payslip","Open timesheet","Prepare payslip","Send","Sent"],
- ru:["Открываем кабинет…","Серверу может понадобиться время на запуск.","Календарь","Табель","Расчётный листок","Открыть табель","Сформировать расчётку","Отправить","Отправлено"],
- uk:["Відкриваємо кабінет…","Серверу може знадобитися час для запуску.","Календар","Табель","Розрахунковий листок","Відкрити табель","Сформувати розрахунок","Надіслати","Надіслано"],
+ pl:["Otwieramy panel…","Panel otworzy się automatycznie, gdy serwer będzie gotowy.","Kalendarz","Ewidencja godzin","Rozliczenie","Otwórz ewidencję","Przygotuj rozliczenie","Wyślij","Wysłano"],
+ en:["Opening your workspace…","Your workspace will open automatically when the server is ready.","Calendar","Timesheet","Payslip","Open timesheet","Prepare payslip","Send","Sent"],
+ ru:["Открываем кабинет…","Кабинет откроется автоматически, когда сервер будет готов.","Календарь","Табель","Расчётный листок","Открыть табель","Сформировать расчётку","Отправить","Отправлено"],
+ uk:["Відкриваємо кабінет…","Кабінет відкриється автоматично, коли сервер буде готовий.","Календар","Табель","Розрахунковий листок","Відкрити табель","Сформувати розрахунок","Надіслати","Надіслано"],
 } as const;
-const particles=Array.from({length:24},(_,i)=>({left:`${(i*47+13)%100}%`,top:`${(i*29+8)%100}%`,animationDelay:`-${(i*19)%75/10}s`}));
+const serverStatus={pl:"Serwer się uruchamia…",en:"Starting the server…",ru:"Сервер загружается…",uk:"Сервер завантажується…"} as const;
+const cloudPoint=(x:number,y:number,index:number,spread:number)=>({
+ left:x+"%",top:y+"%","--dx":Math.round(Math.cos(index*2.399)*spread)+"px","--dy":Math.round(Math.sin(index*2.399)*spread*.72)+"px",
+}) as CSSProperties;
+const outlineDots=Array.from({length:44},(_,i)=>{
+ const j=i%22;
+ const primary=i<22;
+ return cloudPoint(primary?3+(j%11)*9.4:j<11?1:99,primary?j<11?3:97:5+(j%11)*9,i,58+(i*23)%72);
+});
+const glyphs=[
+ ["11111","00100","00100","00100","00100","00100","00100"],
+ ["111","010","010","010","010","010","111"],
+ ["10001","11011","10101","10101","10001","10001","10001"],
+ ["11111","10000","10000","11110","10000","10000","11111"],
+ ["01110","10001","10001","11111","10001","10001","10001"],
+ ["10001","10001","01010","00100","01010","10001","10001"],
+];
+const letterDots=glyphs.flatMap((rows,letter)=>rows.flatMap((row,y)=>Array.from(row,(bit,x)=>bit==="1"
+ ?cloudPoint(2+16.4*letter+(x+(letter===1?1:0))*2.8+(6-y)*.38,13+y*12,letter*43+y*7+x,60+(letter*43+y*7+x)*17%85):null).filter(dot=>dot!==null)));
+const particles=Array.from({length:24},(_,i)=>({left:`${(i*47+13)%100}%`,top:`${(i*29+8)%100}%`,animationDelay:`-${(i*19)%30/10}s`}));
 
 const cycleMs=3000;
 const BootRequests=createContext<{register:(delta:1|-1)=>void;ready:(delta:1|-1)=>void}|undefined>(undefined);
@@ -74,12 +93,9 @@ export function HostedLoading({compact=false}:{compact?:boolean}){
 
 function HostedLoadingScene({active}:{active:boolean}){
  const words=useLoadingWords();
- const [slow,setSlow]=useState(false);
- useEffect(()=>{
-  if(!active){setSlow(false);return;}
-  const explain=window.setTimeout(()=>setSlow(true),4500);
-  return()=>window.clearTimeout(explain);
- },[active]);
+ const {i18n}=useTranslation();
+ const lang=(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0];
+ const status=serverStatus[lang as keyof typeof serverStatus]??serverStatus.pl;
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
   <div className="boot-atmosphere" aria-hidden="true">
    <svg viewBox="0 0 720 1280" preserveAspectRatio="xMidYMid slice">
@@ -94,14 +110,17 @@ function HostedLoadingScene({active}:{active:boolean}){
   </div>
   <div className="boot-content">
    <div className="boot-pages" aria-hidden="true">
+    {["calendar","timesheet","pay"].map(kind=><div key={kind} className={"boot-panel-sparks boot-beat--"+kind}>
+     {outlineDots.map((style,i)=><i key={i} style={style}/>)}
+    </div>)}
      <div className="boot-page boot-page--calendar"><header>{words[2]}</header><div className="boot-grid">{Array.from({length:28},(_,i)=><span key={i} data-shift={[7,8,9,10,14,15,16,17,18,21,22].includes(i)||undefined}>{i+1}</span>)}</div><div className="boot-action">{words[5]} ›<i/></div></div>
      <div className="boot-page boot-page--timesheet"><header>{words[3]}</header><div className="boot-rows">{[17,18,19].map((d,i)=><div key={d}><span>{d}</span><span>{i===2?"14:00–22:00":"06:00–14:00"}</span><span>8 h</span></div>)}</div><div className="boot-action">{words[6]} ›<i/></div></div>
      <div className="boot-page boot-page--pay"><header>{words[4]}</header><div className="boot-amount"><span>3 200 zł − 320 zł</span><strong>2 880 zł</strong></div><div className="boot-action"><span>{words[7]} ›</span><span className="boot-sent">✓ {words[8]}</span><i/></div></div>
    </div>
    <div className="boot-wordmark" aria-hidden="true"><b>TIME<span>AX</span></b>
-    {Array.from({length:18},(_,i)=><i key={i} style={{left:(9+i*4.8)+"%",top:(22+i*31%57)+"%",translate:"-50% -50%", "--dx":Math.round(Math.cos(i*2.4)*135)+"px","--dy":Math.round(Math.sin(i*2.4)*100)+"px"} as import("react").CSSProperties}/>)}
+    {letterDots.map((style,i)=><i key={i} style={style}/>)}
    </div>
-   <div className="boot-status" role="status">{words[0]}{slow&&<small>{words[1]}</small>}</div>
+   <div className="boot-status" role="status">{status}<small>{words[1]}</small></div>
   </div>
  </div>;
 }
