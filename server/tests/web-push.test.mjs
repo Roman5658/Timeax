@@ -61,7 +61,7 @@ test('push service worker opens the exact payslip in the right workspace and kee
  const click=path=>fire('notificationclick',{notification:{data:{path},close:()=>{}}});
  await click(payslip);assert.deepEqual(events.pop(),['open',origin+payslip]);
  const reminder=pushDestination(id(4),undefined,true).path;
- assert.equal(reminder,'/workspace/'+id(4));
+ assert.equal(reminder,'/workspace/'+id(4)+'/notifications');
  await click(reminder);assert.deepEqual(events.pop(),['open',origin+reminder]);
  const wrong={url:origin+'/workspace/'+id(9),navigate:async()=>{throw Error('wrong workspace')}};
  const current={url:origin+generic,navigate:async url=>{events.push(['navigate',url]);return {focus:async()=>events.push('focus')}}};

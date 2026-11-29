@@ -10,7 +10,7 @@ export function pushDestination(organizationId,payslipId,hoursReminder=false){
  const workspace='/workspace/'+organizationId;
  return uuid(payslipId)
   ?{path:workspace+'/payslips#payslip-'+payslipId,topic:createHash('sha256').update(workspace+':'+payslipId).digest('base64url').slice(0,32)}
-  :hoursReminder===true?{path:workspace,topic:createHash('sha256').update(workspace+':hours-reminder').digest('base64url').slice(0,32)}:{path:workspace+'/messages',topic:'timeax-bell'};
+  :hoursReminder===true?{path:workspace+'/notifications',topic:createHash('sha256').update(workspace+':hours-reminder').digest('base64url').slice(0,32)}:{path:workspace+'/messages',topic:'timeax-bell'};
 }
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const bytes=(s,len)=>{

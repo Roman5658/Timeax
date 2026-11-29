@@ -1,6 +1,6 @@
 // Push only. Do not intercept requests or cache private workspace content.
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const cabinet=new RegExp('^/workspace/'+id+'(?:/messages|/payslips#payslip-'+id+')?$');
+const cabinet=new RegExp('^/workspace/'+id+'(?:/messages|/notifications|/payslips#payslip-'+id+')$');
 const href=v=>typeof v==='string'&&cabinet.exec(v)?.[0]===v?v:'/';
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('push',event=>{
@@ -18,9 +18,9 @@ self.addEventListener('notificationclick',event=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   const exact=windows.find(client=>client.url===target);
   if(exact)return exact.focus();
-  // Reuse an open window in this workspace for a receipt, without redirecting
+  // Reuse an open window in this workspace for a receipt or reminder, without redirecting
   // another workspace or changing the behavior of generic notifications.
-  if(path.includes('/payslips#')||path.startsWith('/workspace/')&&path.split('/').length===3){
+  if(path.includes('/payslips#')||path.endsWith('/notifications')){
    const workspace=path.split('/').slice(0,3).join('/');
    const same=windows.find(client=>{
     const url=new URL(client.url);
