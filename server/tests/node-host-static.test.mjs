@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {request} from 'node:http';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {brotliDecompressSync,gunzipSync} from 'node:zlib';
@@ -17,11 +17,10 @@ const origin='https://timeax.pl';
 const runtime={state:'test',handler:async ()=>new Response(JSON.stringify({state:'synthetic-session'}),{
  headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','Vary':'Cookie'}})};
 
-async function fixture(t,localReload=false) {
+async function fixture(t,localReload=false,html='<!doctype html><body><main>Test source</main></body>',siteOrigin=origin) {
  const publicDir=await mkdtemp(join(tmpdir(),'timeax-static-http-test-'));
  t.after(()=>rm(publicDir,{recursive:true,force:true}));
  await mkdir(join(publicDir,'assets'));
- const html='<!doctype html><body><main>Test source</main></body>';
  await Promise.all([
   writeFile(join(publicDir,'index.html'),html),
   writeFile(join(publicDir,asset.slice(1)),body),
@@ -31,12 +30,12 @@ async function fixture(t,localReload=false) {
   writeFile(join(publicDir,'assets','helper.js'),body),
   writeFile(join(publicDir,'assets','ticket-Aa1Bb2Cc.svg'),'<svg xmlns="http://www.w3.org/2000/svg"/>'),
  ]);
- const server=await createRuntimeServer({runtime,origin:localReload?'http://127.0.0.1:55081':origin,publicDir,localReload});
+ const server=await createRuntimeServer({runtime,origin:localReload?'http://127.0.0.1:55081':siteOrigin,publicDir,localReload});
  await new Promise((resolve,reject)=>server.on('error',reject).listen(0,'127.0.0.1',resolve));
  t.after(()=>new Promise(resolve=>server.close(resolve)));
- const get=(path,encoding,method='GET')=>new Promise((resolve,reject)=>{
+ const get=(path,encoding,method='GET',host=localReload?'127.0.0.1:55081':'timeax.pl')=>new Promise((resolve,reject)=>{
   const r=request({host:'127.0.0.1',port:server.address().port,path,method,headers:{
-   host:localReload?'127.0.0.1:55081':'timeax.pl',...(encoding===undefined?{}:{'Accept-Encoding':encoding}),
+   host,...(encoding===undefined?{}:{'Accept-Encoding':encoding}),
   }},res=>{
    const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,h:res.headers,body:Buffer.concat(chunks)}));res.on('error',reject);
   });
@@ -77,6 +76,41 @@ test('content-hashed text negotiates Brotli, GZip or identity and caches each re
  for(const key of ['content-type','content-encoding','cache-control','content-length','vary']){
   assert.equal(head.h[key],br.h[key]);
  }
+});
+
+test('only the canonical production homepage is indexable and appears in the sitemap',async t=>{
+ const html=await readFile(new URL('../../hosted.html',import.meta.url),'utf8');
+ const {get}=await fixture(t,false,html);
+ for(const path of ['/','/?utm_source=demo']){
+  const page=await get(path);
+  assert.equal(page.status,200);
+  assert.equal(page.h['x-robots-tag'],undefined);
+  assert.doesNotMatch(page.body.toString(),/noindex/);
+  assert.match(page.body.toString(),/<link rel="canonical" href="https:\/\/timeax\.pl\/"/);
+  assert.match(page.body.toString(),/<title>Timeax \| Ewidencja czasu pracy dla agencji<\/title>/);
+  assert.match(page.body.toString(),/<meta name="description" content="Timeax/);
+ }
+ for(const path of ['/app','/login','/register','/workspace/test','/privacy','/index.html']){
+  const page=await get(path);
+  assert.equal(page.h['x-robots-tag'],'noindex, nofollow');
+  assert.match(page.body.toString(),/noindex,nofollow/);
+ }
+ const robots=await get('/robots.txt');
+ assert.match(robots.h['content-type'],/^text\/plain/);
+ assert.match(robots.body.toString(),/Sitemap: https:\/\/timeax\.pl\/sitemap\.xml/);
+ const sitemap=await get('/sitemap.xml');
+ assert.match(sitemap.h['content-type'],/^application\/xml/);
+ assert.deepEqual([...sitemap.body.toString().matchAll(/<loc>(.*?)<\/loc>/g)].map(match=>match[1]),['https://timeax.pl/']);
+ assert.equal((await get('/sitemap.xml',undefined,'HEAD')).body.length,0);
+ for(const host of ['www.timeax.pl','preview.onrender.com']){
+  assert.equal((await get('/',undefined,'GET',host)).h['x-robots-tag'],'noindex, nofollow');
+  assert.doesNotMatch((await get('/robots.txt',undefined,'GET',host)).body.toString(),/Sitemap:/);
+  assert.equal((await get('/sitemap.xml',undefined,'GET',host)).status,404);
+ }
+ const stage=await fixture(t,false,html,'https://staging.invalid');
+ assert.equal((await stage.get('/')).h['x-robots-tag'],'noindex, nofollow');
+ const dev=await fixture(t,true,html);
+ assert.equal((await dev.get('/')).h['x-robots-tag'],'noindex, nofollow');
 });
 
 test('HTML, auth, SVG and unhashed JS preserve existing uncached and uncompressed responses',async t=>{

@@ -10,6 +10,15 @@ const hashedText=/^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,32}\.(?:js|css)$/;
 const hashedWebImage=/^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,32}\.webp$/;
 const immutable='public, max-age=31536000, immutable';
 const brotliOptions={params:{[constants.BROTLI_PARAM_QUALITY]:5}};
+const publicHome='https://timeax.pl/';
+const robotsMeta=/<meta name="robots" content="noindex,nofollow"\s*\/?>/;
+const seoHead='<meta name="description" content="Timeax to ewidencja czasu pracy dla agencji zatrudnienia i zakładów. Zapisuj zmiany, zarządzaj nieobecnościami i twórz karty czasu pracy."/>\n'+
+ '<link rel="canonical" href="'+publicHome+'"/>\n'+
+ '<meta property="og:type" content="website"/><meta property="og:locale" content="pl_PL"/>\n'+
+ '<meta property="og:site_name" content="Timeax"/><meta property="og:url" content="'+publicHome+'"/>\n'+
+ '<meta property="og:title" content="Timeax | Ewidencja czasu pracy dla agencji"/>\n'+
+ '<meta property="og:description" content="Zmiany, nieobecności i karty czasu pracy w jednym miejscu."/>';
+const publicSitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n <url><loc>'+publicHome+'</loc></url>\n</urlset>\n';
 
 function preferredEncoding(header) {
  const weights=new Map();
@@ -30,8 +39,9 @@ function preferredEncoding(header) {
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 export async function createRuntimeServer({runtime,origin,publicDir,localReload=false}){
- let assets=new Map(),compressed=new Map(),revision=0;
+ let assets=new Map(),compressed=new Map(),revision=0,publicHomeHtml;
  const base=new URL(origin);
+ const publicSite=!localReload&&['https://timeax.pl','https://www.timeax.pl'].includes(base.origin);
  if(localReload&&(base.hostname!=='127.0.0.1'||!base.port))throw Error('Live reload is local only');
  async function scan(dir,next){for(const e of await readdir(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isSymbolicLink())throw Error('Static symlink denied');if(e.isDirectory())await scan(p,next);else if(e.isFile())next.set('/'+path.relative(publicDir,p).split(path.sep).join('/'),await readFile(p))}}
  async function reloadAssets(){
@@ -49,6 +59,9 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    const [br,gz]=await Promise.all([brotli(value,brotliOptions),zipped(value)]);
    variants.set(key,{br,gzip:gz});
   }));
+  const fallback=next.get('/index.html')?.toString('utf8');
+  publicHomeHtml=publicSite&&fallback&&robotsMeta.test(fallback)&&fallback.includes('<title>Timeax</title>')
+   ?Buffer.from(fallback.replace(robotsMeta,seoHead).replace('<title>Timeax</title>','<title>Timeax | Ewidencja czasu pracy dla agencji</title>')):undefined;
   assets=next;compressed=variants;revision++;
  }
  await reloadAssets();
@@ -91,10 +104,19 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    return;
   }
   if(!['GET','HEAD'].includes(req.method))return send(405,'Method not allowed');
+  // Only the canonical production homepage may enter search. Staging and app routes keep noindex.
+  const canonicalHost=publicHomeHtml&&req.headers.host?.toLowerCase()==='timeax.pl';
+  const indexable=canonicalHost&&target.pathname==='/';
+  if(target.pathname==='/robots.txt')return send(200,req.method==='HEAD'?undefined:
+   'User-agent: *\nDisallow:\n'+(canonicalHost?'Sitemap: '+publicHome+'sitemap.xml\n':''),{'Content-Type':'text/plain; charset=utf-8'});
+  if(target.pathname==='/sitemap.xml')return canonicalHost
+   ?send(200,req.method==='HEAD'?undefined:publicSitemap,{'Content-Type':'application/xml; charset=utf-8'})
+   :send(404,req.method==='HEAD'?undefined:'Not found',{'X-Robots-Tag':'noindex'});
   let key=target.pathname;
   if(!assets.has(key)){if(!/^\/(?:[a-z0-9-]+\/?)*$/.test(key))return send(404,'Not found');key='/index.html'}
-  const value=assets.get(key);if(!value)return send(404,'Not found');
+  const value=indexable?publicHomeHtml:assets.get(key);if(!value)return send(404,'Not found');
   const responseHeaders={'Content-Type':types[path.extname(key)]??'application/octet-stream'};
+  if(!indexable&&path.extname(key)==='.html')responseHeaders['X-Robots-Tag']='noindex, nofollow';
   const variants=compressed.get(key);
   let body=value;
   if(!localReload&&hashedWebImage.test(key))responseHeaders['Cache-Control']=immutable;

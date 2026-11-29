@@ -16,6 +16,7 @@ export function StartPage() {
     </section>
     <section className="public-section public-how" id="how-it-works" aria-labelledby="timeax-how-title">
       <h2 id="timeax-how-title">{t("nav.howItWorks")}</h2>
+      <p>{tx("howTimeaxWorks")}</p>
     </section>
     <section className="public-section public-videos" id="video-guides" aria-labelledby="timeax-videos-title">
       <div className="public-video-placeholder">
