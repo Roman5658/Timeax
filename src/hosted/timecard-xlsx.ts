@@ -11,9 +11,9 @@ export type WorkbookCopy={
  weekday:string;agency:string;shifts:string;status:string;archived:string;received:string;absences:string;notInSnapshot:string;shiftLabel:string;preview?:{status:string;source:string;notice:string;total:string;recorded:string;absences?:string;absenceNote?:string;absenceUnavailable?:string};
  wages?:PayEstimateCopy;
 };
-export const timecardFileName=(s:TimecardReport,membershipId?:string)=>
+export const timecardFileName=(s:TimecardReport,membershipId?:string,withEstimates=false)=>
  'Timeax-'+(s.source==='internal-live'?'preview':s.source==='internal-agency'?'agency':'factory')+'-'+s.dateFrom+'-'+s.dateTo+'-'+(s.worksiteId.slice(0,8)||'all')
- +(membershipId?'-worker-'+membershipId.replaceAll('-','').slice(0,12):'')+'.xlsx';
+ +(membershipId?'-worker-'+membershipId.replaceAll('-','').slice(0,12):'')+(withEstimates&&s.source==='internal-live'?'-agency-pay-estimates':'')+'.xlsx';
 
 const xp={head:'FF385A48',shift:'FFDDF1DF',weekendShift:'FFD5EBE9',total:'FFDCE7F2',confirmed:'FFBDE6C4',border:'FFD5DDD7',primary:'FF263B30'};
 const duration=(minutes:number)=>minutes/1440;
@@ -191,9 +191,10 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  return wb;
 }
 export async function downloadAgencyTimecardWorkbook(snapshot:TimecardReport,copy:WorkbookCopy,membershipId?:string,signal?:AbortSignal,estimates?:PayEstimates){
+ const withEstimates=snapshot.source==='internal-live'&&!!copy.wages&&!!estimates&&estimatesForRows(snapshotExportRows(snapshot,membershipId).rows,estimates,membershipId).length>0;
  const bytes=await buildAgencyTimecardWorkbook(snapshot,copy,membershipId,estimates).xlsx.writeBuffer();
  if(signal?.aborted)return;
  const blob=new Blob([new Uint8Array(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob);
- const link=document.createElement('a');link.href=url;link.download=timecardFileName(snapshot,membershipId);
+ const link=document.createElement('a');link.href=url;link.download=timecardFileName(snapshot,membershipId,withEstimates);
  document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

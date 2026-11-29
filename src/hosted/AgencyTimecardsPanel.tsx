@@ -272,6 +272,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
            <FileSpreadsheet size={17} aria-hidden="true"/>{siteExporting||ratesLoading?c.exporting:c.downloadProductionExcel}
           </button>
          </div>
+         {canReadWages&&!!paySettings?.length&&<p className="muted-copy">{payrollWorkspaceCopy(i18n.resolvedLanguage??'en').possiblePrivateExport}</p>}
          {!bounds&&<p>{c.productionExcelPeriod}</p>}
          {siteExportError&&<p role="alert">{siteExportError==='empty'?c.productionExcelEmpty:c.productionExcelError}</p>}
         </section>}
