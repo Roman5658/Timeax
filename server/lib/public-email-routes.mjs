@@ -28,7 +28,7 @@ export const isPublicEmailRoute=path=>[START,VERIFY,RESET_START,RESET_VERIFY,RES
 
 // Single-process challenge lane. A deployment must supply an independent send
 // admission/abuse check and its own identity-only session issuer before enabling.
-export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,readSessionId=()=>null,workerReauth=null}){
+export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,readSessionId=()=>null,workerReauth=null,revokeResetSessions=null}){
  if(!(localLoopback?/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/.test(origin):['https://timeax.pl','https://www.timeax.pl'].includes(origin))||![6,8].includes(otpLength)
   ||typeof provider?.requestCode!=='function'||typeof provider?.verifyCode!=='function'
   ||typeof admitSend!=='function'||typeof issueIdentitySession!=='function'
@@ -72,7 +72,13 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
     // Consume before the provider write, including on a timeout.
     challenges.delete(id);
     let saved=false;
-    try{saved=await provider.setPassword(challenge.resetCredential,body.password)===true}catch{}
+    try{
+     // Revoke before the provider call so a fault cannot leave existing long-lived sessions active.
+     await revokeResetSessions?.(challenge.resetCredential);
+     saved=await provider.setPassword(challenge.resetCredential,body.password)===true;
+     // Catch sessions created while the password change was in flight.
+     if(saved)await revokeResetSessions?.(challenge.resetCredential);
+    }catch{return respond(503,{error:'service-unavailable'},[issueCookie(resetName)]);}
     return respond(saved?200:409,saved?{status:'password-reset'}:{error:'password-not-set'},[issueCookie(resetName)]);
    }
    if(start){

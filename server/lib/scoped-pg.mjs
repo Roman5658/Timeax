@@ -1,6 +1,6 @@
 import {WORKER_PROVISIONING_SIGNATURE} from './worker-provisioning.mjs';
 import {WORKER_TERMS_ROLE,WORKER_TERMS_SIGNATURE} from './worker-terms.mjs';
-import {SESSION_ROLE,SESSION_RPC} from './web-session-store.mjs';
+import {SESSION_ROLE,SESSION_RPC,PERSISTENT_SESSION_ROLE,PERSISTENT_SESSION_RPC} from './web-session-store.mjs';
 import {AGENCY_PROFILE_SIGNATURE} from './agency-profile.mjs';
 import {PUSH_SIGNATURE} from './web-push.server.mjs';
 import {PAY_NOTICE_SIGNATURE} from './pay-notices.server.mjs';
@@ -100,7 +100,7 @@ const WORKSPACE_READ_FUNCTIONS=new Set(WORKSPACE_FUNCTIONS.map(f=>f.signature));
 const PENDING_FUNCTIONS=new Set(['timeax_api.self_service_agency(text,text,text,text)','timeax_api.request_agency_registration(text,text,text,text)','timeax_api.my_agency_registration(text,text)']);
 export function isApprovedRpcOwner(signature,owner){
  return ENROLLMENT_FUNCTIONS.has(signature)?owner==='timeax_enrollment_owner'
-  :(signature===TEAM_FUNCTION.signature&&owner===TEAM_FUNCTION.owner)||(signature===OWNER_FUNCTION.signature&&owner===OWNER_FUNCTION.owner)||INTEGRATED_FUNCTIONS.some(f=>f.signature===signature&&f.owner===owner)||(signature===PAY_NOTICE_SIGNATURE||signature===PAY_ESTIMATE_SIGNATURE||signature===INBOX_SIGNATURE||signature===PUSH_SIGNATURE||signature===WORKER_PROVISIONING_SIGNATURE||signature===WORKER_TERMS_SIGNATURE||signature===SESSION_RPC||signature===AGENCY_PROFILE_SIGNATURE||signature===ACCOUNT_ADMIN_SIGNATURE||signature===ACCOUNT_SUPPORT_SIGNATURE||PENDING_FUNCTIONS.has(signature)||WORKSPACE_READ_FUNCTIONS.has(signature))&&owner==='postgres';
+  :(signature===TEAM_FUNCTION.signature&&owner===TEAM_FUNCTION.owner)||(signature===OWNER_FUNCTION.signature&&owner===OWNER_FUNCTION.owner)||INTEGRATED_FUNCTIONS.some(f=>f.signature===signature&&f.owner===owner)||(signature===PAY_NOTICE_SIGNATURE||signature===PAY_ESTIMATE_SIGNATURE||signature===INBOX_SIGNATURE||signature===PUSH_SIGNATURE||signature===WORKER_PROVISIONING_SIGNATURE||signature===WORKER_TERMS_SIGNATURE||signature===SESSION_RPC||signature===PERSISTENT_SESSION_RPC||signature===AGENCY_PROFILE_SIGNATURE||signature===ACCOUNT_ADMIN_SIGNATURE||signature===ACCOUNT_SUPPORT_SIGNATURE||PENDING_FUNCTIONS.has(signature)||WORKSPACE_READ_FUNCTIONS.has(signature))&&owner==='postgres';
 }
 
 /* Reviewed exact definition transitions keep existing lanes available while
@@ -165,7 +165,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const inboxLane=role===INBOX_ROLE,teamLane=role==='timeax_team_login';
  // Team role cap is 3 and inbox role cap is 6. Leave room for an overlapping deploy.
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
- const maxPool=role===SESSION_ROLE?4:role===WORKSPACE_ROLE||teamLane?1:inboxLane||interactiveLane?2:0;
+ const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane?1:inboxLane||interactiveLane?2:0;
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;

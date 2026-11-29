@@ -1,6 +1,6 @@
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
 import {createHash,randomBytes} from 'node:crypto';
-import {SESSION_TTL_SECONDS} from './web-session-store.mjs';
+import {SESSION_RENEWAL_WINDOW_MS,SESSION_TTL_SECONDS} from './web-session-store.mjs';
 import {createPublicEmailRoutes} from './public-email-routes.mjs';
 import {createWorkerPasswordHandler,WORKER_PASSWORD_PATH} from './worker-password.server.mjs';
 import {createAgencyOnboardingRoutes} from './agency-onboarding.server.mjs';
@@ -31,6 +31,8 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
  const cookieEnd='=; Max-Age=0; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
+ const cookie=(id,age)=>name+'='+id+'; Max-Age='+age+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
+ const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
  const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),sessionUpgrades=new Map();
  function purge(){
   const current=now();
@@ -57,7 +59,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    await sessionStore.put(id,identity);
    if(prior)sessions.delete(prior);
    keepWorkerProof();
-   return {id,maxAge:SESSION_TTL_SECONDS};
+   return {id,maxAge:sessionMaxAge};
   }
   if(sessions.size>=1000&&!sessions.has(prior))throw Error('Session capacity reached');
   if(prior){if(!sessions.has(prior))await sessionStore?.delete(prior);sessions.delete(prior)}
@@ -80,7 +82,12 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   }
  };
  const auth=createPublicEmailRoutes({origin,provider,otpLength,tagKey:randomBytes(32),localLoopback,now,admitSend,
-  retainPasswordSetup:onboardingStore!==null,retainWorkerPassword:()=>Boolean(ops?.workerPassword),maxSessionAge:sessionStore?SESSION_TTL_SECONDS:ttl,
+  retainPasswordSetup:onboardingStore!==null,retainWorkerPassword:()=>Boolean(ops?.workerPassword),maxSessionAge:sessionStore?sessionMaxAge:ttl,
+  revokeResetSessions:sessionStore?.revokeSubject?async identity=>{
+   await sessionStore.revokeSubject(identity.subject);
+   for(const [id,s] of sessions)if(s.subject===identity.subject)sessions.delete(id);
+   for(const [id,proof] of workerProofs)if(proof.credential.subject===identity.subject)workerProofs.delete(id);
+  }:undefined,
   allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
  const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,
@@ -136,7 +143,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    }
    try{
     const status=await upgrade;
-    return status===204?reply(204,undefined,{'Set-Cookie':name+'='+id+'; Max-Age='+SESSION_TTL_SECONDS+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict'}):
+    return status===204?reply(204,undefined,{'Set-Cookie':cookie(id,sessionMaxAge)}):
      reply(status,{error:status===401?'login':'worker-session-unavailable'});
    }finally{if(sessionUpgrades.get(id)===upgrade)sessionUpgrades.delete(id)}
   }catch{return reply(503,{error:'service-unavailable'})}
@@ -150,9 +157,20 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:ops.enabled,workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};
   if(url.pathname===endpoint){
    if(request.method!=='GET')return reply(405,{error:'not-allowed'});
-   let s;try{s=await resolve(request)}catch{return reply(503,{error:'service-unavailable'})}
+   let s,renewed;
+   try{
+    s=await resolve(request);
+    const id=idFrom(request,name);
+    if(s.state==='verified'&&!sessions.has(id)&&sessionStore?.renew&&s.expiresAt-now()<=SESSION_RENEWAL_WINDOW_MS){
+     const next=await sessionStore.renew(id);
+     if(next?.subject===s.subject&&next.expiresAt>now()){
+      s={...s,expiresAt:next.expiresAt};
+      renewed=cookie(id,Math.floor((next.expiresAt-now())/1000));
+     }else s={state:'anonymous'};
+    }
+   }catch{return reply(503,{error:'service-unavailable'})}
    if(s.state==='verified')return reply(200,{version:1,state:'verified',verified:true,...service,serverTime:new Date(now()).toISOString(),
-    expiresAt:new Date(s.expiresAt).toISOString(),grants:[],capabilities:{login:false,verify:false,agencyRegistration:true,logout:true}});
+    expiresAt:new Date(s.expiresAt).toISOString(),grants:[],capabilities:{login:false,verify:false,agencyRegistration:true,logout:true}},renewed?{'Set-Cookie':renewed}:{});
    const emailChallengeFlow=auth.challengeFlow(request);
    return reply(200,{version:1,state:emailChallengeFlow?'verification-required':'anonymous',otpLength,...service,...(emailChallengeFlow?{emailChallengeFlow}:{}),
     capabilities:{login:true,verify:!!emailChallengeFlow,agencyRegistration:false,logout:false}});

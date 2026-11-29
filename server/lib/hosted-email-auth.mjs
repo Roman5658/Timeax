@@ -2,7 +2,7 @@ import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} fr
 import {assembleAgencyOperations} from './agency-operations.mjs';
 import {ACCOUNT_ADMIN_ROLE,ACCOUNT_ADMIN_SIGNATURE,ACCOUNT_ADMIN_SQL,ACCOUNT_SUPPORT_ROLE,ACCOUNT_SUPPORT_SIGNATURE,ACCOUNT_SUPPORT_SQL,createAccountAdminHandler} from './account-admin.mjs';
 import {createFactorySetupHandler,createFactorySetupStore,FACTORY_SQL} from './factory-enrollment.server.mjs';
-import {SESSION_ROLE,SESSION_RPC,SESSION_SQL,createWebSessionStore} from './web-session-store.mjs';
+import {SESSION_ROLE,SESSION_RPC,SESSION_SQL,PERSISTENT_SESSION_ROLE,PERSISTENT_SESSION_RPC,PERSISTENT_SESSION_SQL,createWebSessionStore} from './web-session-store.mjs';
 import {createScopedPgLane} from './scoped-pg.mjs';
 import {createWorkspaceReadStore,createWorkspaceReadHandler,WORKSPACE_SQL} from './workspace-read.server.mjs';
 import {WORKSPACE_ROLE,WORKSPACE_FUNCTIONS} from './workspace-read.contract.mjs';
@@ -39,12 +39,15 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  const scoped=laneFactory??createScopedPgLane;
  let sessionStore=null;
  if(config.webSessions){
-  const {password,sha}=config.webSessions;
+  const {password,sha,persistent}=config.webSessions;
+  const role=persistent?PERSISTENT_SESSION_ROLE:SESSION_ROLE;
+  const signature=persistent?PERSISTENT_SESSION_RPC:SESSION_RPC;
+  const statement=persistent?PERSISTENT_SESSION_SQL:SESSION_SQL;
   if([config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password,config.agencyProductions?.password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(password))throw Error('Independent session credential required');
-  const lane=scoped({host:config.host,ca:config.ca,role:SESSION_ROLE,password,namespace:'timeax_api',
-   functions:[{signature:SESSION_RPC,owner:'postgres',sha256:sha}],statements:[SESSION_SQL]});
+  const lane=scoped({host:config.host,ca:config.ca,role,password,namespace:'timeax_api',
+   functions:[{signature,owner:'postgres',sha256:sha}],statements:[statement]});
   await lane.preflight();
-  sessionStore=createWebSessionStore(lane);
+  sessionStore=createWebSessionStore(lane,{persistent});
  }
  let onboardingStore=null,workspaceFactory=null,sharedWorkspaceStore=null,accountAdminFactory=null,agencyProductionsFactory=null;
  if(config.accountAdmin&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword].includes(config.accountAdmin.password)){
