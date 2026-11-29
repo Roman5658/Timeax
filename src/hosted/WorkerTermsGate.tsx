@@ -1,4 +1,5 @@
 import {HostedLoading} from "./HostedLoading";
+import {readWithRetry,retryableStatus,TemporaryReadError} from "./retry-read";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LegalLink} from '../components/PublicExperience';
@@ -18,6 +19,7 @@ async function termsState(signal:AbortSignal,accept=false):Promise<Status>{
   ...(accept?{method:'POST',body:JSON.stringify({version:HOSTED_TERMS_VERSION,accepted:true})}:{})});
  if(r.status===401)return 'expired';
  if(r.status===409)return 'changed';
+ if(!accept&&retryableStatus(r.status))throw new TemporaryReadError();
  if(!r.ok)return 'unavailable';
  const value=await r.json();
  if(value?.version!==HOSTED_TERMS_VERSION||value?.documentSha256!==HOSTED_TERMS_SHA256)return 'changed';
@@ -32,7 +34,7 @@ export function WorkerTermsGate({children,onSessionExpired}:{children:ReactNode;
  const operation=useRef<AbortController|null>(null),expired=useRef(onSessionExpired);expired.current=onSessionExpired;
  useEffect(()=>{
   const controller=new AbortController();operation.current=controller;S('loading');C(false);E(false);
-  void termsState(controller.signal).catch(()=>'unavailable' as const).then(next=>{
+  void readWithRetry(termsState,controller.signal,1).catch(()=>'unavailable' as const).then(next=>{
    if(controller.signal.aborted)return;
    S(next);if(next==='expired')expired.current?.();if(operation.current===controller)operation.current=null;
   });

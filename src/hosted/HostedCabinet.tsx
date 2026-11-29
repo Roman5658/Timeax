@@ -1,6 +1,8 @@
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
-import {HostedLoading} from "./HostedLoading";
+import {HostedLoading,WorkspaceArrival} from "./HostedLoading";
+import {LaunchCabinetFeatures} from './launch-cabinet-features';
+import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
 import {WorkerPasswordPanel} from './WorkerPasswordPanel';
 import {AgencyProfile} from './AgencyProfile';
@@ -20,7 +22,7 @@ import {TeamContextProvider} from './team-workflow';
 import {readWithRetry,TemporaryReadError} from './retry-read.ts';
 
 import { Bell, Building2, Calculator, CalendarDays, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BrandMark } from '../components/BrandMark';
@@ -88,11 +90,12 @@ const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item
  item('factory-timecards','nav.reviews','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
-type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean};
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
  const navigate=useNavigate(),{t}=useTranslation();
  const canonical=/^https:\/\/(?:www\.)?timeax\.pl$/.test(location.origin);
- const [status,setStatus]=useState<WorkspaceResult>(),[profile,setProfile]=useState<CabinetFeatures|null>(),[revision,retry]=useState(0);
+ const launchFeatures=useContext(LaunchCabinetFeatures);
+ const initialFeatures=useRef(launchFeatures);
+ const [status,setStatus]=useState<WorkspaceResult>(),[profile,setProfile]=useState<CabinetFeatures|null|undefined>(()=>initialFeatures.current),[revision,retry]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();
   setStatus(undefined);
@@ -107,7 +110,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  },[organizationId,revision]);
  useEffect(()=>{
   const controller=new AbortController();
-  if(!canonical)return;
+  if(!canonical||revision===0&&initialFeatures.current)return;
   setProfile(undefined);
   void readWithRetry(async signal=>{
    const r=await fetch('/v1/session/timeax-email',{credentials:'same-origin',cache:'no-store',signal});
@@ -236,7 +239,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
   window.addEventListener('keydown',dismiss);
   return()=>window.removeEventListener('keydown',dismiss);
  },[menuOpen]);
- return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')}>
+ return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><WorkspaceArrival/><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')}>
   {menuOpen&&<button className="portal-sidebar-backdrop" type="button" aria-label={t('common.closeMenu')} onClick={()=>setMenuOpen(false)}/>}
   <aside id="hosted-cabinet-menu" className={'portal-sidebar'+(menuOpen?' is-open':'')}>
    <BrandMark/>

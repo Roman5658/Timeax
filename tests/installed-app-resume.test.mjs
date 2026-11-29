@@ -62,7 +62,7 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
  const setup='/api/timeax/agency/setup',team='/api/worker-enrollment/context',invites='/api/worker-enrollment/email-invitations';
  const agency={status:403,value:{error:'registration-required'}};
  const worker={organizationId:'11111111-1111-4111-8111-111111111111',membershipId:'22222222-2222-4222-8222-222222222222',kind:'agency',role:'worker'};
- function run({desk=agency,rows=[worker],pending=[],inviteStatus=200}={}){
+ function run({desk=agency,rows=[worker],pending=[],inviteStatus=200,onWorkspace}={}){
   const seen=[];
   const paths={
    '/v1/session/timeax-email':{status:200,value:{...granted,selfService:true,workerSelfService:true,agencyOperations:['workerProvisioning']}},
@@ -73,14 +73,17 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
    assert.equal(new URL(url).origin,origin);assert.equal(init.method,'GET');assert.equal(init.credentials,'same-origin');
    if(path===setup){await Promise.resolve();assert.ok(seen.includes(team));assert.ok(!seen.includes(invites));}
    return transportForPath(url,paths[path]);
-  },new AbortController().signal,'app');
+  },new AbortController().signal,'app',onWorkspace);
  }
  function transportForPath(url,{value,status}){
   const r=Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
   Object.defineProperty(r,'url',{value:url});return r;
  }
  const direct={state:'workspace',path:'/workspace/'+worker.organizationId},fallback={state:'profile',path:'/account'};
- assert.deepEqual(await run(),direct);
+ const seenFeatures=[];
+ assert.deepEqual(await run({onWorkspace:(path,features)=>seenFeatures.push({path,features})}),direct);
+ assert.deepEqual(seenFeatures,[{path:direct.path,features:{public:true,productions:false,ops:['workerProvisioning'],logout:true}}]);
+ assert.deepEqual(await run({rows:[],onWorkspace:()=>assert.fail('non-workspace preflight must not hand off features')}),fallback);
  assert.deepEqual(await run({pending:[{}]}),direct);
  assert.deepEqual(await run({inviteStatus:503}),direct);
  assert.deepEqual(await run({rows:[worker,{...worker,kind:'factory',role:'team_leader'}]}),fallback);

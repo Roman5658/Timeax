@@ -51,7 +51,7 @@ export function createWorkerEnrollmentHandler({origin,store=null,provisioning,in
     try{body=JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{return reply(400,{error:'invalid-request'})}
    }
    if(path==='/api/worker-enrollment/terms'){
-    return workerTerms?workerTerms.handle(actor,mutate,body,active):reply(503,{error:'worker-terms-unavailable'});
+    return workerTerms?await workerTerms.handle(actor,mutate,body,active):reply(503,{error:'worker-terms-unavailable'});
    }
    if(mutate&&['/api/worker-enrollment/request','/api/worker-enrollment/claim','/api/worker-enrollment/application-details','/api/worker-enrollment/accept-email-invitation'].includes(path)
     &&(workerTerms||requireWorkerTerms)&&!await workerTerms?.accepted(actor)){

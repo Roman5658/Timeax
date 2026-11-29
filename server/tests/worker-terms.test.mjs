@@ -49,6 +49,20 @@ test('a verified session enters worker terms; explicit current checkbox records 
  assert.deepEqual(calls,[['status',ISSUER,subject,null],['accept',ISSUER,subject,WORKER_TERMS_VERSION],['accept',ISSUER,subject,WORKER_TERMS_VERSION]]);
 });
 
+test('a temporary worker terms read failure becomes a retryable private 503',async()=>{
+ let attempts=0;
+ const workerTerms=createWorkerTerms({async query(){
+  if(++attempts===1)throw Error('database unavailable');
+  return {rows:[{value:projection(true)}]};
+ }});
+ const handler=createWorkerEnrollmentHandler({origin,store:{},workerTerms,requireWorkerTerms:true,now:()=>1,
+  resolveSession:async()=>({state:'verified',issuer:ISSUER,subject,emailConfirmed:true,isAnonymous:false,expiresAt:10,isActive:async()=>true})});
+ const failure=await handler(req());
+ assert.equal(failure.status,503);
+ assert.match(failure.headers.get('cache-control'),/no-store/);
+ assert.deepEqual(await (await handler(req())).json(),projection(true));
+});
+
 test('owner list alone projects the version, evidence and time without unrelated data',async()=>{
  const token='a'.repeat(43);let calls=0;
  const h=createAccountAdminHandler({origin,keySha:createHash('sha256').update(token).digest('hex'),revoked:()=>{},lane:{async query(){calls++;

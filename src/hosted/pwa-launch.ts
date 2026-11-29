@@ -1,4 +1,4 @@
-import {createWorkingRegistrationClient,isEmailIdentityOrigin} from "../modules/auth/registration/contract/registration-client.ts";
+import {createWorkingRegistrationClient,isEmailIdentityOrigin,type CabinetFeatures} from "../modules/auth/registration/contract/registration-client.ts";
 
 export const installedAppPath="/app";
 type LaunchLocation=Pick<Location,"pathname"|"search"|"hash">;
@@ -11,12 +11,16 @@ export function installedLaunch(location:LaunchLocation,origin:string,standalone
  if(standalone&&(location.pathname==="/"||location.pathname==="/login"))return "home-icon";
 }
 
-export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch):Promise<LaunchResult>{
+export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures)=>void):Promise<LaunchResult>{
  try{
   if(!isEmailIdentityOrigin(origin)||signal.aborted)return {state:"unavailable"};
   const context=await createWorkingRegistrationClient(origin,transport,"existing").context(signal);
   if(!context||signal.aborted)return {state:"unavailable"};
   if(context.state==="verified"){
+   const resume=(path:`/workspace/${string}`):LaunchResult=>{
+    if(context.cabinet)onWorkspace?.(path,context.cabinet);
+    return {state:"workspace",path};
+   };
    if(context.selfService){
     const desk='/api/timeax/agency/setup';
     const members='/api/worker-enrollment/context';
@@ -26,11 +30,11 @@ export async function checkInstalledLaunch(origin:string,transport:typeof fetch,
     if(signal.aborted)return {state:"unavailable"};
     const own=object(agency?.data);
     if(agency?.status===200&&own?.state==='ready'&&org(own.organizationId))
-     return {state:"workspace",path:`/workspace/${own.organizationId}`};
+     return resume(`/workspace/${own.organizationId}`);
     const memberResult=await memberRead;
     if(signal.aborted)return {state:"unavailable"};
     const path=installedWorkspace(agency,memberResult);
-    if(path)return {state:"workspace",path};
+    if(path)return resume(path);
    }
    return {state:"profile",path:"/account"};
   }

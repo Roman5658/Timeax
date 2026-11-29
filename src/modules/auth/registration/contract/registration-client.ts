@@ -2,9 +2,10 @@ import { instant, projection, type SessionProjection } from "./access-boundary.t
 
 const registrationPath="/api/agency-registration";
 const logoutPath="/api/timeax/auth/logout";
+export type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean};
 type Capabilities={login:boolean;verify:boolean;agencyRegistration:boolean;logout:boolean};
 export type AccessContext =({state:"anonymous"|"verification-required";capabilities:Capabilities}
-  |{state:"verified";capabilities:Capabilities;session:SessionProjection}) & {otpLength?:6|8;emailChallengeFlow?:'login'|'registration';selfService?:boolean;workerSelfService?:boolean;workerProvisioning?:boolean};
+  |{state:"verified";capabilities:Capabilities;session:SessionProjection;cabinet?:CabinetFeatures}) & {otpLength?:6|8;emailChallengeFlow?:'login'|'registration';selfService?:boolean;workerSelfService?:boolean;workerProvisioning?:boolean};
 export type PendingRegistration={requestId:string;status:"pending";requestedAt:string};
 export type RegistrationOutcome={state:"none"|"session"|"unavailable"}|{state:"pending";registration:PendingRegistration};
 export type ActionState="accepted"|"verified"|"invalid"|"unavailable";
@@ -32,7 +33,9 @@ export function parseAccessContext(raw:unknown):AccessContext|undefined{
   const workerProvisioning=Array.isArray(value.agencyOperations)&&value.agencyOperations.includes('workerProvisioning');
   if(value.state==="verified"){
     const session=projection(value);
-    return session?{state:"verified",capabilities,session,...(value.selfService===true?{selfService:true as const}:{}),...(workerSelfService?{workerSelfService}:{}),...(workerProvisioning?{workerProvisioning}:{})}:undefined;
+    const cabinet=typeof value.agencyProductions==="boolean"||Array.isArray(value.agencyOperations)
+      ?{public:value.selfService===true,productions:value.agencyProductions===true,ops:Array.isArray(value.agencyOperations)?value.agencyOperations.filter((entry):entry is string=>typeof entry==="string"):[],logout:capabilities.logout}:undefined;
+    return session?{state:"verified",capabilities,session,...(cabinet?{cabinet}:{}),...(value.selfService===true?{selfService:true as const}:{}),...(workerSelfService?{workerSelfService}:{}),...(workerProvisioning?{workerProvisioning}:{})}:undefined;
   }
   if(value.state==="anonymous"||value.state==="verification-required"){
     if(capabilities.agencyRegistration||capabilities.logout)return undefined;

@@ -5,6 +5,8 @@ import {useLocation,useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import brandLogo from "../components/timeax-brand.webp";
 import {checkInstalledLaunch,installedLaunch} from "./pwa-launch";
+import {LaunchCabinetFeatures} from "./launch-cabinet-features";
+import type {CabinetFeatures} from "../modules/auth/registration/contract/registration-client";
 
 const launchTimeoutMs=8_000;
 function isStandalone(){
@@ -18,6 +20,10 @@ export function InstalledAppResume({children}:{children:ReactNode}){
  const location=useLocation(),navigate=useNavigate(),{t}=useTranslation();
  const [initialIconPath,setInitialIconPath]=useState(()=>installedLaunch(location,window.location.origin,isStandalone())==="home-icon"?location.pathname:undefined);
  const launch=installedLaunch(location,window.location.origin,initialIconPath===location.pathname);
+ const [handoff,setHandoff]=useState<{token:string;path:string;features:CabinetFeatures}>();
+ useEffect(()=>{
+  if(!launch&&handoff&&location.state?.timeaxResume!==handoff.token)setHandoff(undefined);
+ },[handoff,launch,location.state]);
  const [attempt,setAttempt]=useState(0),[unavailable,setUnavailable]=useState(false);
  useEffect(()=>{
   if(!launch){setUnavailable(false);return;}
@@ -25,21 +31,26 @@ export function InstalledAppResume({children}:{children:ReactNode}){
   void loadHostedCabinetModule().catch(()=>{});
   const controller=new AbortController();
   const timer=window.setTimeout(()=>{setUnavailable(true);controller.abort();},launchTimeoutMs);
-  void checkInstalledLaunch(window.location.origin,window.fetch.bind(window),controller.signal,launch).then(result=>{
+  let features:CabinetFeatures|undefined;
+  void checkInstalledLaunch(window.location.origin,window.fetch.bind(window),controller.signal,launch,(_,value)=>{features=value;}).then(result=>{
    if(controller.signal.aborted)return;
    window.clearTimeout(timer);
    if(result.state==="unavailable"){setUnavailable(true);return;}
    setInitialIconPath(undefined);
    if(result.state==="workspace"||result.state==="profile"){
     // The workspace still verifies current access before showing any private data.
-    navigate(result.path,{replace:true});
+    if(result.state==="workspace"&&features){
+     const token=location.key+":"+attempt;
+     setHandoff({token,path:result.path,features});
+     navigate(result.path,{replace:true,state:{timeaxResume:token}});
+    }else navigate(result.path,{replace:true});
    }else if(location.pathname!=="/")navigate("/",{replace:true});
   });
   return()=>{window.clearTimeout(timer);controller.abort();};
- },[attempt,launch,navigate,location.pathname]);
+ },[attempt,launch,navigate,location.key,location.pathname]);
  // A route change during verification cancels this launch, even if later returning to '/'.
  useEffect(()=>{if(location.pathname!==initialIconPath||location.search||location.hash)setInitialIconPath(undefined);},[location.pathname,location.search,location.hash,initialIconPath]);
- if(!launch)return children;
+ if(!launch)return <LaunchCabinetFeatures.Provider value={handoff&&handoff.path===location.pathname&&location.state?.timeaxResume===handoff.token?handoff.features:undefined}>{children}</LaunchCabinetFeatures.Provider>;
  if(!unavailable)return <HostedLoading/>;
  return <main className="auth-page">
   <div className="auth-main"><section className="auth-card" aria-label="Timeax">

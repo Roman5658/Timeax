@@ -54,13 +54,20 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const [siteLimit,moreSites]=useState(8),[workerLimit,moreWorkers]=useState(8);
  const [worker,open]=useState<string>(),[day,select]=useState<string>();
  const root='/workspace/'+org;
+ const [summaryEnabled,enableSummary]=useState(false);
+ // Give the main cabinet and basic directory a paint before requesting full reports.
+ useEffect(()=>{
+  let second=0;
+  const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>enableSummary(true));});
+  return()=>{cancelAnimationFrame(first);if(second)cancelAnimationFrame(second);};
+ },[]);
  const team=useTeam(org);
  const memberNames=useMemberNames(names?org:undefined,revision);
- const internalRead=useRead(org,member,internal,revision,async signal=>{
+ const internalRead=useRead(org,member,internal&&summaryEnabled,revision,async signal=>{
   const v=parseTimecards(await timecardCall(org,'context',undefined,signal),org);
   if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
  });
- const factoryRead=useRead(org,member,factory,revision,async signal=>{
+ const factoryRead=useRead(org,member,factory&&summaryEnabled,revision,async signal=>{
   const v=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal),org);
   if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
  });

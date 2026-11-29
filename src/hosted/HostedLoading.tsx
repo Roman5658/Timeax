@@ -47,3 +47,16 @@ export function HostedLoading({compact=false}:{compact?:boolean}){
   </div>
  </main>;
 }
+
+export function WorkspaceArrival(){
+ const [visible,setVisible]=useState(true);
+ useEffect(()=>{
+  const clear=window.setTimeout(()=>setVisible(false),360);
+  return()=>window.clearTimeout(clear);
+ },[]);
+ if(!visible)return null;
+ return <div className="boot-arrival" aria-hidden="true"><div className="boot-arrival__logo">
+  {Array.from({length:12},(_,index)=><i key={index}/>)}
+  <b>TIME<span>AX</span></b>
+ </div></div>;
+}
