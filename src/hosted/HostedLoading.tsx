@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useLayoutEffect,useState,type ReactNode} from "react";
+import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {useTranslation} from "react-i18next";
 import "./hosted-loading.css";
 
@@ -10,12 +10,48 @@ const copy={
 } as const;
 const particles=Array.from({length:24},(_,i)=>({left:`${(i*47+13)%100}%`,top:`${(i*29+8)%100}%`,animationDelay:`-${(i*19)%75/10}s`}));
 
-const BootRequests=createContext<((delta:1|-1)=>void)|undefined>(undefined);
+const cycleMs=3000;
+const BootRequests=createContext<{register:(delta:1|-1)=>void;ready:(delta:1|-1)=>void}|undefined>(undefined);
 
 export function HostedLoadingProvider({children}:{children:ReactNode}){
- const [requests,setRequests]=useState(0);
- const [register]=useState(()=> (delta:1|-1)=>setRequests(count=>count+delta));
- return <BootRequests.Provider value={register}>{children}<HostedLoadingScene active={requests>0}/></BootRequests.Provider>;
+ const [requests,setRequests]=useState(0),[workspaces,setWorkspaces]=useState(0);
+ const [hold,setHold]=useState(false);
+ const [callbacks]=useState(()=>({
+  register:(delta:1|-1)=>setRequests(count=>count+delta),
+  ready:(delta:1|-1)=>setWorkspaces(count=>count+delta),
+ }));
+ const started=useRef<number|null>(null);
+ const waiting=requests>0;
+ useLayoutEffect(()=>{
+  if(waiting){
+   if(started.current===null)started.current=performance.now();
+   setHold(true);
+   return;
+  }
+  if(started.current===null)return;
+  const end=()=>{
+   started.current=null;
+   setHold(false);
+  };
+  // Errors and sign-in prompts remain visible immediately; no artificial wait for reduced motion.
+  if(!workspaces||window.matchMedia("(prefers-reduced-motion: reduce)").matches){end();return;}
+  const elapsed=performance.now()-started.current;
+  const boundary=Math.max(1,Math.ceil(elapsed/cycleMs))*cycleMs;
+  const timer=window.setTimeout(end,Math.max(0,boundary-elapsed));
+  return()=>window.clearTimeout(timer);
+ },[waiting,workspaces]);
+ const active=waiting||hold;
+ return <BootRequests.Provider value={callbacks}><div className="boot-app" inert={active||undefined}>{children}</div><HostedLoadingScene active={active}/></BootRequests.Provider>;
+}
+
+export function WorkspaceBootReady(){
+ const ready=useContext(BootRequests)?.ready;
+ useLayoutEffect(()=>{
+  if(!ready)return;
+  ready(1);
+  return()=>ready(-1);
+ },[ready]);
+ return null;
 }
 
 function useLoadingWords(){
@@ -25,7 +61,7 @@ function useLoadingWords(){
 }
 
 export function HostedLoading({compact=false}:{compact?:boolean}){
- const register=useContext(BootRequests);
+ const register=useContext(BootRequests)?.register;
  const words=useLoadingWords();
  useLayoutEffect(()=>{
   if(compact||!register)return;
@@ -62,21 +98,10 @@ function HostedLoadingScene({active}:{active:boolean}){
      <div className="boot-page boot-page--timesheet"><header>{words[3]}</header><div className="boot-rows">{[17,18,19].map((d,i)=><div key={d}><span>{d}</span><span>{i===2?"14:00–22:00":"06:00–14:00"}</span><span>8 h</span></div>)}</div><div className="boot-action">{words[6]} ›<i/></div></div>
      <div className="boot-page boot-page--pay"><header>{words[4]}</header><div className="boot-amount"><span>3 200 zł − 320 zł</span><strong>2 880 zł</strong></div><div className="boot-action"><span>{words[7]} ›</span><span className="boot-sent">✓ {words[8]}</span><i/></div></div>
    </div>
-   <div className="boot-wordmark" aria-hidden="true">TIME<span>AX</span></div>
+   <div className="boot-wordmark" aria-hidden="true"><b>TIME<span>AX</span></b>
+    {Array.from({length:18},(_,i)=><i key={i} style={{left:(9+i*4.8)+"%",top:(22+i*31%57)+"%",translate:"-50% -50%", "--dx":Math.round(Math.cos(i*2.4)*135)+"px","--dy":Math.round(Math.sin(i*2.4)*100)+"px"} as import("react").CSSProperties}/>)}
+   </div>
    <div className="boot-status" role="status">{words[0]}{slow&&<small>{words[1]}</small>}</div>
   </div>
  </div>;
-}
-
-export function WorkspaceArrival(){
- const [visible,setVisible]=useState(true);
- useEffect(()=>{
-  const clear=window.setTimeout(()=>setVisible(false),360);
-  return()=>window.clearTimeout(clear);
- },[]);
- if(!visible)return null;
- return <div className="boot-arrival" aria-hidden="true"><div className="boot-arrival__logo">
-  {Array.from({length:12},(_,index)=><i key={index}/>)}
-  <b>TIME<span>AX</span></b>
- </div></div>;
 }

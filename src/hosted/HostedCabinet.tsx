@@ -1,6 +1,6 @@
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
-import {HostedLoading,WorkspaceArrival} from "./HostedLoading";
+import {HostedLoading,WorkspaceBootReady} from "./HostedLoading";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
@@ -239,7 +239,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
   window.addEventListener('keydown',dismiss);
   return()=>window.removeEventListener('keydown',dismiss);
  },[menuOpen]);
- return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><WorkspaceArrival/><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')}>
+ return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><WorkspaceBootReady/><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')}>
   {menuOpen&&<button className="portal-sidebar-backdrop" type="button" aria-label={t('common.closeMenu')} onClick={()=>setMenuOpen(false)}/>}
   <aside id="hosted-cabinet-menu" className={'portal-sidebar'+(menuOpen?' is-open':'')}>
    <BrandMark/>
