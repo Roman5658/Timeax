@@ -14,4 +14,4 @@ test('review reason is relative to the original submission date in Warsaw',()=>{
 test('malformed timestamps do not get a misleading early or late label',()=>{
  assert.equal(shiftReviewDay('2026-11-29','invalid'),'same');
  assert.equal(shiftReviewDay('', '2026-11-29T15:40:00Z'),'same');
-});n
+});
