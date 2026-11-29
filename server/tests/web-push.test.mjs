@@ -29,7 +29,10 @@ test('sends encrypted generic Web Push on a pinned provider endpoint, never foll
  assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4),payslipId:id(5),amount:9999}),'delivered');
  assert.equal(await send({subscription:{...sub,endpoint:'https://example.com/'},organizationId:id(4)}),'discard');
  assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4),hoursReminder:true}),'delivered');
- assert.deepEqual(topics,['timeax-bell',pushDestination(id(4),id(5)).topic,'timeax-hours-reminder']);
+ assert.deepEqual(topics,['timeax-bell',pushDestination(id(4),id(5)).topic,pushDestination(id(4),undefined,true).topic]);
+ assert.match(topics[2],/^[\w-]{32}$/);
+ assert.equal(Buffer.from(topics[2],'base64url').toString('base64url'),topics[2]);
+ assert.notEqual(topics[2],topics[1]);
  assert.match(topics[1],/^[\w-]{32}$/);
  assert.notEqual(topics[1],pushDestination(id(4),id(6)).topic);
 });
@@ -252,4 +255,16 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
   assert.equal((await db.query('SELECT count(*)::int n FROM timeax_push.subscriptions')).rows[0].n,0);
   assert.equal((await db.query('SELECT count(*)::int n FROM timeax_push.jobs')).rows[0].n,0);
  }finally{await db.close()}
+});
+
+test('Apple failures record a known reason but never an arbitrary provider response',async()=>{
+ const events=[];
+ const apple={...sub,endpoint:'https://web.push.apple.com/fixture-reminder-receipt-token'};
+ for(const reason of ['BadWebPushTopic','not-a-public-reason-private-token']){
+  const sender=createPushSender({...key(),report:e=>events.push(e)},async()=>Response.json({reason,endpoint:apple.endpoint},{status:400}));
+  assert.equal(await sender({subscription:apple,language:'ru',organizationId:id(4),hoursReminder:true}),'discard');
+ }
+ assert.equal(events[0].reason,'BadWebPushTopic');
+ assert.equal(events[1].reason,undefined);
+ assert.equal(JSON.stringify(events).includes(apple.endpoint),false);
 });

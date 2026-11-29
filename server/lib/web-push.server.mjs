@@ -10,7 +10,7 @@ export function pushDestination(organizationId,payslipId,hoursReminder=false){
  const workspace='/workspace/'+organizationId;
  return uuid(payslipId)
   ?{path:workspace+'/payslips#payslip-'+payslipId,topic:createHash('sha256').update(workspace+':'+payslipId).digest('base64url').slice(0,32)}
-  :hoursReminder===true?{path:workspace,topic:'timeax-hours-reminder'}:{path:workspace+'/messages',topic:'timeax-bell'};
+  :hoursReminder===true?{path:workspace,topic:createHash('sha256').update(workspace+':hours-reminder').digest('base64url').slice(0,32)}:{path:workspace+'/messages',topic:'timeax-bell'};
 }
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const bytes=(s,len)=>{
@@ -38,6 +38,23 @@ export function validatePushSubscription(v){
 const labels={en:'New notification in Timeax',ru:'Новое уведомление в Timeax',pl:'Nowe powiadomienie w Timeax',uk:'Нове сповіщення в Timeax'};
 const reminderLabels={en:'Please enter your working hours in Timeax.',ru:'Пожалуйста, внесите свои рабочие часы в Timeax.',pl:'Wpisz swoje godziny pracy w Timeax.',uk:'Будь ласка, внесіть свої робочі години в Timeax.'};
 const diagnostic=(report,event)=>{try{report?.({...event,at:new Date().toISOString()})}catch{}};
+const appleReasons=new Set(['BadTtl','BadUrgency','BadWebPushRequest','BadWebPushTopic','VapidPkHashMismatch','BadAuthorizationHeader','BadJwtToken','BadVapidPublicKey','BadPath','PayloadTooLarge']);
+async function appleReason(response){
+ const reader=response.body?.getReader();
+ if(!reader)return;
+ const parts=[];let bytes=0,timer;
+ try{
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),750)});
+  for(;;){
+   const part=await Promise.race([reader.read(),deadline]);
+   if(part.done)break;
+   bytes+=part.value.length;if(bytes>1024)return;parts.push(part.value);
+  }
+  const reason=JSON.parse(Buffer.concat(parts).toString('utf8'))?.reason;
+  if(appleReasons.has(reason))return reason;
+ }catch{}finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
+}
+
 export function createPushSender({publicKey,privateKey,subject='mailto:push@timeax.pl',report},fetchImpl=fetch){
  const pub=bytes(publicKey,65),key=bytes(privateKey,32);
  if(!pub||!key||!/^mailto:[A-Za-z0-9._+-]+@timeax\.pl$/.test(subject))throw Error('Invalid Web Push configuration');
@@ -59,8 +76,9 @@ export function createPushSender({publicKey,privateKey,subject='mailto:push@time
    r=await fetchImpl(details.endpoint,{method:'POST',headers:details.headers,body:details.body,redirect:'error',signal:AbortSignal.timeout(8000)});
   }catch(error){diagnostic(report,{phase:'delivery',provider,outcome:'transport-error'});throw error}
   const result=r.ok?'delivered':r.status===404||r.status===410?'expired':r.status===429||r.status>=500?'retry':'discard';
-  diagnostic(report,{phase:'delivery',provider,status:r.status,outcome:result==='delivered'?'provider-accepted':result});
-  await r.body?.cancel();
+  const reason=provider==='apple'&&r.status===400?await appleReason(r):undefined;
+  diagnostic(report,{phase:'delivery',provider,status:r.status,outcome:result==='delivered'?'provider-accepted':result,...(reason?{reason}:{})});
+  if(!r.bodyUsed&&!r.body?.locked)await r.body?.cancel();
   return result;
  };
 }
