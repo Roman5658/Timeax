@@ -87,6 +87,7 @@ export function PhonePushSettings(){
  const supported=window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
  const usable=supported&&(!ios||installed);
  const [permission,setPermission]=useState<NotificationPermission>(()=>supported?Notification.permission:'default');
+ const prepareNow=usable&&(open||permission==='granted');
  useEffect(()=>{
   if(!usable)return;
   const observe=()=>{if(!document.hidden)setPermission(Notification.permission)};
@@ -94,7 +95,7 @@ export function PhonePushSettings(){
   return()=>{window.removeEventListener('focus',observe);document.removeEventListener('visibilitychange',observe)};
  },[usable]);
  useEffect(()=>{
-  if(!usable)return;
+  if(!prepareNow)return;
   const ctrl=new AbortController();
   let failed:Preparation='unavailable';
   const timeout=window.setTimeout(()=>{setPhase(failed);ctrl.abort()},8000);
@@ -116,7 +117,7 @@ export function PhonePushSettings(){
    K(data.publicKey);registration.current=reg;currentSubscription.current=subscription;E(status.enabled);setPhase('ready');
   })().catch(e=>{if(!ctrl.signal.aborted){setPhase(e?.message==='login'?'login':failed);ctrl.abort()}}).finally(()=>window.clearTimeout(timeout));
   return()=>{window.clearTimeout(timeout);ctrl.abort()};
- },[usable,revision]);
+ },[prepareNow,revision]);
  function retry(){N(0);setActivationError(undefined);setPhase('loading');setRevision(v=>v+1)}
  async function toggle(){
   const reg=registration.current;if(phase!=='ready'||!reg||updating.current)return;
@@ -168,7 +169,7 @@ export function PhonePushSettings(){
   uk:"Отримуйте робочі сповіщення на цьому пристрої, навіть коли Timeax закрито. Вимкнення не впливає на дзвіночок і сповіщення в застосунку.",
  }[locale]??"The bell still shows work notifications when push is off.";
  const on=enabled&&supported&&permission==='granted';
- const indicator=usable&&phase!=='ready'?'-':on?'ON':'OFF';
+ const indicator=prepareNow&&phase!=='ready'?'-':on?'ON':'OFF';
  return <>
   <button type="button" className="button button--outline button--small phone-push-trigger" data-state={on?'on':'off'}
    aria-haspopup="dialog" aria-expanded={open} aria-label={c[0]+': '+indicator} onClick={()=>setOpen(true)}>

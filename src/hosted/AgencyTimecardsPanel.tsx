@@ -124,8 +124,11 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
 
   async function readDocument(id:string,controller:AbortController,expected?:DocumentRow):Promise<AgencyTimecardSnapshot>{
     if(!uuid(id))throw Error('invalid');
-    const raw=await (source==='internal'?timecardCall:factoryHoursCall)(organizationId,'read/'+id,undefined,controller.signal);
-    const saved=source==='internal'?parseSnapshot(raw,organizationId):parseFactorySnapshot((raw as {snapshot?:unknown})?.snapshot);
+    // Factory context includes the full received snapshot; internal context only lists metadata.
+    const cached=source==='factory'&&factory?.role==='agency_admin'&&factory.organizationId===organizationId
+      ?factory.archive.find(row=>row.id===id&&row.agencyId===organizationId)?.snapshot:undefined;
+    const raw=cached?undefined:await (source==='internal'?timecardCall:factoryHoursCall)(organizationId,'read/'+id,undefined,controller.signal);
+    const saved=cached??(source==='internal'?parseSnapshot(raw,organizationId):parseFactorySnapshot((raw as {snapshot?:unknown})?.snapshot));
     if(saved.organizationId!==organizationId||expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||
      saved.dateTo!==expected.dateTo||saved.paidMinutes!==expected.paidMinutes||saved.source==='connected-factory'&&saved.factoryId!==expected.factoryId))throw Error('denied');
     return saved;

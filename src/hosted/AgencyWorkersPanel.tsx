@@ -45,24 +45,27 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const [page,setPage]=useState(0);
  const [filter,G]=useState(siteId??''),[query,Search]=useState('');
  const [drawer,open]=useState<UiDrawer>(),[invite,I]=useState<{code:string;link:string}>();
+ const rosterShown=section==='roster';
+ const cardsNeeded=rosterShown||drawer?.type==='email';
  const [workerCards,WC]=useState<WorkerCards>(),[cardsError,WE]=useState(false),[cardsRevision,WR]=useState(0);
  const [target,T]=useState(''),[source,From]=useState(''),[day,D]=useState(localDay);
  const [name,N]=useState(''),[confirmedEnd,CE]=useState(false);
  const [busy,B]=useState(false),[estimateBusy,setEstimateBusy]=useState(false),[notice,U]=useState<CopyKey|'nameSaved'|'approved'>(),[error,E]=useState(false);
  const pending=useRef(false),panel=useRef<HTMLElement>(null),lastWake=useRef(0);
- const {context:names,state:nameState,label}=useMemberNames(namesEnabled?organizationId:undefined,revision);
+ const {context:names,state:nameState,label}=useMemberNames(namesEnabled&&rosterShown?organizationId:undefined,revision);
  const scopedNames=names?.organizationId===organizationId?names:undefined;
  const scopedSetup=setup?.memberships.some(row=>row.organizationId===organizationId&&row.role==='agency_admin')?setup:undefined;
  const scopedFactory=factory?.organizationId===organizationId&&factory.role==='agency_admin'?factory:undefined;
  const scopedMembers=members?.organizationId===organizationId?members:undefined;
  useEffect(()=>{
-  if(!provisioningEnabled||siteId)return;
+  if(!provisioningEnabled||siteId||!cardsNeeded)return;
   const c=new AbortController();WE(false);
   void workerCall(queuePath+'/cards',undefined,c.signal).then(readWorkerCards).then(v=>{if(!c.signal.aborted)WC(v)}).catch(()=>{if(!c.signal.aborted)WE(true)});
   return()=>c.abort();
- },[queuePath,cardsRevision,provisioningEnabled,siteId]);
+ },[queuePath,cardsRevision,provisioningEnabled,siteId,cardsNeeded]);
 
  useEffect(()=>{
+  if(!rosterShown)return;
   const c=new AbortController();setRosterFailures([]);
   const waiting=new Set([...(productionsEnabled?['setup']:[]),...(lifecycleEnabled?['roster']:[]),...(factoryHoursEnabled?['factory']:[])]);
   const fail=(key:string)=>{if(!c.signal.aborted)setRosterFailures(v=>v.includes(key)?v:[...v,key])};
@@ -83,7 +86,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
    if(!c.signal.aborted)F(v);
   }).catch(()=>fail('factory')).finally(()=>waiting.delete('factory'));
   return()=>{window.clearTimeout(timer);c.abort()};
- },[organizationId,productionsEnabled,lifecycleEnabled,factoryHoursEnabled,revision]);
+ },[organizationId,productionsEnabled,lifecycleEnabled,factoryHoursEnabled,revision,rosterShown]);
  useEffect(()=>{
   if(section!=='roster')return;
   const wake=()=>{const at=Date.now();if(!document.hidden&&!pending.current&&at-lastWake.current>=5000){lastWake.current=at;R(n=>n+1)}};
