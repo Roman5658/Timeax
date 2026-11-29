@@ -10,9 +10,10 @@ import {PayrollRatesPanel} from './PayrollRatesPanel';
 import {PayslipDraftEditor} from './PayslipDraftEditor';
 import {PayslipAmounts} from './PayslipAmounts';
 import {SimplePayslipSend} from './SimplePayslipSend';
+import {loadedWorkerPayslip} from './worker-payslip-open';
 import '../styles/timecards.css';import '../styles/worker-enrollment.css';import '../styles/payslips.css';
 const money=(c:number)=>(c/100).toFixed(2)+' PLN';
-function Source({s}:{s:PaySource}){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k);return <div className="pay-source"><strong>{s.agencyName} / {s.siteName}</strong><p>{tx(s.kind)}  /  {s.dateFrom}  -  {s.dateTo}</p><p>{tx('worker')}: {workerLabelText(s.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))}</p><strong>{tx('hours')}: {minutesLabel(s.paidMinutes)}</strong><details><summary>{tx('sourceRows')}</summary>{s.rows.map(r=><p key={r.id}>{r.data.localDate}: {r.data.startTime}-{r.data.endTime}, {minutesLabel(r.data.paidMinutes)}</p>)}<p>Europe/Warsaw</p></details></div>}
+function Source({s}:{s:PaySource}){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),[showRows,setShowRows]=useState(false);return <div className="pay-source"><strong>{s.agencyName} / {s.siteName}</strong><p>{tx(s.kind)}  /  {s.dateFrom}  -  {s.dateTo}</p><p>{tx('worker')}: {workerLabelText(s.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))}</p><strong>{tx('hours')}: {minutesLabel(s.paidMinutes)}</strong><details onToggle={e=>setShowRows(e.currentTarget.open)}><summary>{tx('sourceRows')}</summary>{showRows&&<>{s.rows.map(r=><p key={r.id}>{r.data.localDate}: {r.data.startTime}-{r.data.endTime}, {minutesLabel(r.data.paidMinutes)}</p>)}<p>Europe/Warsaw</p></>}</details></div>}
 function Preliminary(){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k);const [hours,H]=useState(''),[rate,R]=useState(''),[basis,B]=useState('gross'),[add,A]=useState('0');const rateC=cents(rate),addC=cents(add),v=hours.trim()&&rateC!==undefined&&addC!==undefined?calculatePayroll({dayHours:Number(hours.replace(',','.')),nightHours:0,dayRate:rateC/100,nightRate:0,additions:addC/100,deductions:0,note:''}):undefined;
 return <details className="notice-box"><summary>{tx('preliminary')}</summary><p>{tx('preliminaryHint')}</p><label className="field-label">{tx('estimatedHours')}<input inputMode="decimal" value={hours} onChange={e=>H(e.target.value)}/></label><label className="field-label">{tx('rate')}<input inputMode="decimal" value={rate} onChange={e=>R(e.target.value)}/></label><label className="field-label">{tx('basis')}<select value={basis} onChange={e=>B(e.target.value)}><option value="gross">{tx('gross')}</option><option value="net">{tx('net')}</option></select></label><label className="field-label">{tx('additions')}<input inputMode="decimal" value={add} onChange={e=>A(e.target.value)}/></label>{v&&<p role="status">{tx('estimate')}: {money(Math.round(v.gross*100))} {tx(basis)}</p>}</details>}
 export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublicationOpened}:{organizationId:string;revision?:number;showTitle?:boolean;onPublicationOpened?:(id:string)=>void}){
@@ -23,24 +24,28 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   if(hash.startsWith('#payslip-'))navigate(where.pathname+where.search,{replace:true,preventScrollReset:true,state:where.state});
  }
  useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void payslipsCall(organizationId,'context',undefined,abort.signal).then(v=>parsePayslips(v,organizationId)).then(v=>{if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh]);
- const {context:names,label:memberLabel}=useMemberNames(organizationId,revision+refresh);
+ const {context:names,label:memberLabel}=useMemberNames(!onPublicationOpened&&c?.role!=='worker'?organizationId:undefined,revision+refresh);
  const label=(id:string)=>names?.workers.some(w=>w.membershipId===id)?memberLabel(id):id.slice(0,8);
  async function act(action:string,body?:Record<string,unknown>){
   if(pending.current)return;
   const readId=action.startsWith('read/')?action.slice(5):undefined;
   const scope=c?.organizationId===organizationId?c:undefined;
   if(readId&&(!scope||!scope.published.some(p=>p.id===readId)))return;
+  if(readId&&scope?.role==='worker'){
+   const receipt=loadedWorkerPayslip(scope,organizationId,readId);
+   if(!receipt)return;
+   N('');D(receipt);
+   const key=scope.organizationId+':'+scope.membershipId+':'+receipt.id;
+   if(onPublicationOpened&&!opened.current.has(key)){opened.current.add(key);onPublicationOpened(receipt.id)}
+   return;
+  }
   pending.current=true;B(true);N('');
   try{
    const v=await payslipsCall(organizationId,action,body?{...body,operationId:crypto.randomUUID()}:undefined);
    if(readId){
     const receipt=parsePublication(v,organizationId);
-    if(receipt.id!==readId||scope?.role==='worker'&&receipt.document.source.workerKey!==scope.membershipId)throw Error('unavailable');
+    if(receipt.id!==readId)throw Error('unavailable');
     D(receipt);
-    if(scope?.role==='worker'&&onPublicationOpened){
-     const key=scope.organizationId+':'+scope.membershipId+':'+receipt.id;
-     if(!opened.current.has(key)){opened.current.add(key);onPublicationOpened(receipt.id)}
-    }
    }else{N('saved');R(n=>n+1)}
   }catch(e){N(['login','denied','conflict','invalid'].includes((e as Error).message)?(e as Error).message:'uncertain');if(!readId)R(n=>n+1)}
   finally{pending.current=false;B(false)}
