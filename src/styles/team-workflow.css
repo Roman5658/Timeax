@@ -47,3 +47,20 @@
  background:color-mix(in srgb,var(--surface) 86%,var(--accent,#38a98a));
 }
 .team-inbox__unread{width:fit-content;border-radius:999px;padding:.12rem .5rem;background:var(--surface);color:var(--ink)}
+
+/* Content comes first; sender, timestamp and controls stay secondary. */
+.team-panel .team-body,.team-inbox .team-inbox__preview,.team-bell-popover .team-bell-summary{
+ color:var(--ink);font-size:1rem;line-height:1.55;font-weight:550;
+}
+.team-work-notices .team-body,.team-panel .notice-box .team-body,.team-inbox__bubble .team-body{margin:.28rem 0 .55rem}
+.team-inbox__subject{font-size:1rem;font-weight:700}
+.team-inbox__sender,.team-inbox__meta,.team-notice__meta{color:var(--muted-strong,var(--ink));font-size:.83rem;line-height:1.4;overflow-wrap:anywhere}
+.team-inbox__open>.team-inbox__sender,.team-inbox__open>time{margin-block-start:.15rem}
+.team-inbox__meta,.team-notice__meta{display:flex;flex-wrap:wrap;gap:.2rem .6rem}
+.team-notice__meta{margin-block:.35rem .6rem}
+.team-message-thread-heading{margin-block:0 .2rem}
+@media(max-width:480px){
+ .team-inbox__open{padding:.75rem}
+ .team-inbox__item>div:not([hidden]){padding-inline:.75rem}
+ .team-inbox__bubble{padding:.65rem .75rem}
+}

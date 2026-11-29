@@ -73,7 +73,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
   <h2>{t('workflow.notifications.title')}</h2>
   {previews.length>0?<ul>{currentPage.rows.map(p=><li key={p.anchor}><Link className="team-bell-preview" data-unread={p.unread}
    to={root+noticeDestination(p.anchor)+'#'+p.anchor} onPointerEnter={()=>warmSection?.(noticeDestination(p.anchor).split('?')[0])} onFocus={()=>warmSection?.(noticeDestination(p.anchor).split('?')[0])} onClick={()=>setExpanded(false)}>
-   <strong>{p.title}</strong>{p.summary&&<span>{previewText(p.summary)}</span>}
+   <strong>{p.title}</strong>{p.summary&&<span className="team-bell-summary">{previewText(p.summary)}</span>}
    <time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time>
   </Link></li>)}</ul>:<p role="status">{t(!value&&error==='unavailable'||inboxLoading&&inboxState?.failure?'team.unavailable':!value||inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
   <InboxPagination page={currentPage.page} pages={currentPage.pages} onPage={setPage}/>
@@ -281,15 +281,15 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
     const responder=group.messages.filter(v=>!v.outgoing&&responseMode(v)).at(-1);
     return <li key={group.id} className="team-inbox__item" data-unread={unread>0}>
      <button type="button" className="team-inbox__open" aria-expanded={active} aria-controls={'team-thread-'+group.id} onClick={()=>viewConversation(group)}>
-      <strong>{who}</strong><time dateTime={summary.createdAt}>{new Date(summary.createdAt).toLocaleString()}</time>
       {subject&&<span className="team-inbox__subject">{subject}</span>}
       <span className="team-inbox__preview">{previewText(summary.payload.text)}</span>
+      <span className="team-inbox__sender">{who}</span><time dateTime={summary.createdAt}>{new Date(summary.createdAt).toLocaleString(i18n.resolvedLanguage)}</time>
       {unread>0&&<span className="team-inbox__unread">{tx('unread')} · {unread}</span>}
      </button>
      <div id={'team-thread-'+group.id} hidden={!active}>{active&&<>
       <ol className="team-inbox__messages">{group.messages.map(v=><li key={v.id} id={'team-message-'+v.id} tabIndex={-1} data-unread={!read(v)} className={v.outgoing?'team-inbox__bubble is-outgoing':'team-inbox__bubble'}>
-       <div><strong>{v.outgoing?tx('you'):person(v.sender)}</strong> <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString()}</time></div>
        <p className="team-body">{String(v.payload.text)}</p>
+       <div className="team-inbox__meta"><span>{v.outgoing?tx('you'):person(v.sender)}</span> <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString(i18n.resolvedLanguage)}</time></div>
        <InboxActions inbox={inboxState} anchor={'team-message-'+v.id}/>
       </li>)}</ol>
       {readError===group.id&&<p role="status">{tx('closed')}</p>}
@@ -342,11 +342,15 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  const reminder=isShiftReminder(v),reminderWords=reminderCopy(i18n.resolvedLanguage??'pl');
  const contents=<>
 
- <h3 className="team-message-thread-heading">{reminder?reminderWords.title:tx(v.kind)} · {tx(v.outgoing?'outgoing':v.read?'read':'unread')}</h3><p>{v.outgoing?tx('you'):person(v.sender)} · {new Date(v.createdAt).toLocaleString()}</p>
- <strong>{tx(v.state)}</strong>{v.outgoing&&<p>{tx('delivered')}: {v.recipientCount}</p>}
- {!v.outgoing&&!v.read&&!opened.includes(v.id)&&<button className="button button--outline" disabled={busy} onClick={()=>void run('read',{id:v.id})}>{t('workflow.notifications.markRead')}</button>}
+ <h3 className="team-message-thread-heading">{reminder?reminderWords.title:tx(v.kind)}</h3>
  {
- reminder?<p className="team-body">{reminderWords.preview}</p>:v.kind==='absence'?<><p>{String(v.payload.dateFrom)} - {String(v.payload.dateTo)}</p>{typeof v.payload.comment==='string'&&v.payload.comment&&<p className='team-body'>{v.payload.comment}</p>}</>:<p>{String(v.payload.localDate)} · {String(v.payload.startTime)}-{String(v.payload.endTime)} · Europe/Warsaw · {tx('planned')}</p>}
+ reminder?<p className="team-body">{reminderWords.preview}</p>:v.kind==='absence'?<><p className="team-body">{String(v.payload.dateFrom)} - {String(v.payload.dateTo)}</p>{typeof v.payload.comment==='string'&&v.payload.comment&&<p className='team-body'>{v.payload.comment}</p>}</>:<p className="team-body">{String(v.payload.localDate)} · {String(v.payload.startTime)}-{String(v.payload.endTime)} · Europe/Warsaw · {tx('planned')}</p>}
+ <div className="team-notice__meta">
+  <span>{v.outgoing?tx('you'):person(v.sender)} · <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString(i18n.resolvedLanguage)}</time></span>
+  <span>{tx(v.outgoing?'outgoing':v.read?'read':'unread')} · {tx(v.state)}</span>
+  {v.outgoing&&<span>{tx('delivered')}: {v.recipientCount}</span>}
+ </div>
+ {!v.outgoing&&!v.read&&!opened.includes(v.id)&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>void run('read',{id:v.id})}>{t('workflow.notifications.markRead')}</button>}
  {!reminder&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
  </>;
  return embedded?contents:<article className="notice-box" key={v.id} id={'team-notice-'+v.id} tabIndex={-1}>{contents}</article>}
