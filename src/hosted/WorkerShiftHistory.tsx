@@ -10,6 +10,7 @@ import {workerShiftCopy} from './worker-shift-copy';
 import {calendarDate,workerCalendarRecords} from './worker-calendar-data';
 import {workerHistoryDays,workerHistoryMonth} from './worker-shift-history';
 import {WorkerShiftRows} from './WorkerShiftRows';
+import {WorkerReviewRequests} from './WorkerReviewRequests';
 import '../styles/worker-history-hosted.css';
 
 type Revision={revision:number;reason:string;data:{localDate:string;startTime:string;endTime:string}};
@@ -79,6 +80,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
    if(!ctrl.signal.aborted)H({shiftId:id,state:'ready',rows:[...rows].sort((a,b)=>b.revision-a.revision)});
   }catch{if(!ctrl.signal.aborted)H({shiftId:id,state:'failed'})}
  }
+ const reviews=(internal?.organizationId===organizationId&&internal.membershipId===membershipId?internal?.reviewRequests??[]:[]).filter(r=>r.day.startsWith(month));
  const paid=days.flatMap(d=>d.shifts).reduce((sum,row)=>sum+row.data.paidMinutes,0);
  return <section className="dashboard-panel worker-history-hosted" aria-labelledby={anchor} aria-busy={waiting}>
   <div className="panel-heading"><h2 id={anchor}>{t('workflow.history.open')}</h2>
@@ -93,7 +95,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   </div>
   {waiting&&<p role="status">{t('timecards.checking')}</p>}
   {incomplete&&<p role="status">{calendar.partial}</p>}
-  {!waiting&&!incomplete&&!days.length&&<p>{shift.monthEmpty}</p>}
+  {!waiting&&!incomplete&&!days.length&&!reviews.length&&<p>{shift.monthEmpty}</p>}
   {!!days.length&&<p className="muted-copy">{t('workflow.calendar.periodHours',{hours:minutesLabel(paid)})}</p>}
   {days.length>0&&<WorkerShiftRows focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days.map(d=>({...d,notes:d.absences.length||d.plans.length?<>
    {d.absences.map(absence=><p className="inline-notice" key={absence.id}>{calendar.absence}{absence.site?' · '+absence.site:''}</p>)}
@@ -103,6 +105,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
      {history.state!=='ready'?<p>{t('timecards.'+(history.state==='loading'?'checking':'unavailable'))}</p>:history.rows?.map(v=><p key={v.revision}>{t('timecards.version')} {v.revision}: {v.data.localDate} · {v.data.startTime}–{v.data.endTime} · {v.reason==='created'?t('timecards.created'):v.reason}</p>)}
     </div>}
    </>}/>}
+  <WorkerReviewRequests organizationId={organizationId} requests={reviews}/>
   <button className="button button--outline" type="button" disabled={waiting} onClick={()=>{refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
  </section>;
 }

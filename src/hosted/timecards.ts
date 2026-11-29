@@ -3,7 +3,8 @@ import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';
 export type ShiftData={localDate:string;startTime:string;endTime:string;startAt:string;endAt:string;grossMinutes:number;paidMinutes:number;breakMinutes:number;breakStatus:'taken'|'not-taken'|'not-reported';breakTreatment:'paid'|'unpaid';comment:string;timeZone:'Europe/Warsaw'};
 export type TimecardShift={id:string;worksiteId:string;worksiteName:string;membershipId:string;revision:number;state:'recorded'|'archived';data:ShiftData};
-export type TimecardContext={organizationId:string;role:'worker'|'agency_admin';membershipId:string;timeZone:'Europe/Warsaw';worksites:{id:string;name:string;manualEntry?:boolean}[];shifts:TimecardShift[];archive:{id:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;paidMinutes:number;createdAt:string}[]};
+export type WorkerReviewRequest={id:string;day:string;startTime:string;endTime:string;submittedAt:string;site:string;state:'pending'|'rejected';workerResponse?:'waiting'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
+export type TimecardContext={organizationId:string;role:'worker'|'agency_admin';membershipId:string;timeZone:'Europe/Warsaw';worksites:{id:string;name:string;manualEntry?:boolean}[];shifts:TimecardShift[];reviewRequests?:WorkerReviewRequest[];archive:{id:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;paidMinutes:number;createdAt:string}[]};
 export type Snapshot={version:1;source:'internal-agency';status:'archived';organizationId:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:{id:string;membershipId:string;revision:number;data:ShiftData;workerLabel?:WorkerLabel}[]};
 export async function timecardCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
@@ -20,6 +21,7 @@ export function parseTimecards(v:unknown,org:string):TimecardContext{
  for(const s of c.shifts)if(!id(s.id)||!id(s.membershipId)||!id(s.worksiteId)||!Number.isInteger(s.revision)||!['recorded','archived'].includes(s.state)||!dataValid(s.data))throw Error('unavailable');
  for(const a of c.archive)if(!id(a.id)||typeof a.dateFrom!=='string'||typeof a.dateTo!=='string')throw Error('unavailable');
  if(c.role==='worker'&&(c.archive.length||c.shifts.some(s=>s.membershipId!==c.membershipId)))throw Error('unavailable');
+ if(c.reviewRequests!==undefined&&(!Array.isArray(c.reviewRequests)||c.reviewRequests.length>150||c.role!=='worker'&&c.reviewRequests.length>0||c.reviewRequests.some(r=>!id(r.id)||!/^\d{4}-\d\d-\d\d$/.test(r.day)||!/^\d\d:\d\d$/.test(r.startTime)||!/^\d\d:\d\d$/.test(r.endTime)||!['pending','rejected'].includes(r.state)||r.proposal!=null&&(!dataValid(r.proposal)||!Number.isSafeInteger(r.proposalRevision)||typeof r.reviewComment!=='string'))))throw Error('unavailable');
  return c;
 }
 export function parseSnapshot(v:unknown,org:string):Snapshot{

@@ -110,6 +110,7 @@ function rpcFingerprintMatches(expected,definition){
  const digest=createHash('sha256').update(definition).digest('hex');
  if(digest===expected.sha256)return true;
  const transitions={
+  'timeax_api.timecards(text,text,text,jsonb)':['4029f751f4ab0d6920b578a38485455d7ef5b3f351bc3d445e0b4fb53bbe78e3','168278948547d33033c00de1cd3d88ee91788780904cdf96c485403be1773361'],
   [PUSH_SIGNATURE]:['e3541d6fb0be3ac5c30fa99d50fcde449b93bac69cecb44a049e32d394d4188f','c94ef33a0a9ecb9f1e2ff1bc1199b76d8f7b9ed97d66c2b1e54ab4e7f33b548c'],
   [INBOX_SIGNATURE]:['e69f5e968803ecf74e5a1c2748603e42a8ccce73e6562839d2f01ff3d5ac425a','1d3cf474b619e7205682c6211313d43c998068f9da7cf4f322a27c6dcbdd4923'],
   [WORKER_PROVISIONING_SIGNATURE]:['60e0d2a0cf091e454f8baa60777895c4de14a81d19ea97d837de5e8902f7a878','27ecd91ddddf38cebcde7f1bd1ead78a834582f37b43f1275779dc6ec78b0f56'],

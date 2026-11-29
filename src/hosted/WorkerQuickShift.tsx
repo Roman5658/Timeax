@@ -9,6 +9,7 @@ import {factoryHoursCall} from './factory-timecards';
 import type {ShiftTemplate} from './team-workflow';
 import {warsawTeamDay} from './team-communication';
 import {workerShiftCopy} from './worker-shift-copy';
+import {reviewCopy} from './WorkerReviewRequests';
 
 export type WorkerShiftSource='internal'|'factory';
 export type QuickTemplate=ShiftTemplate['data'];
@@ -41,7 +42,7 @@ export function WorkerQuickShift({organizationId,source,day,template,onClose,onS
     const result=await call(organizationId,'create',{operationId:operation.current,localDate:draft.localDate,
      startTime:draft.startTime,endTime:draft.endTime,comment:draft.comment.replace(/[\r\n]+/g,' '),
      breakStatus:draft.breakStatus,breakTreatment:draft.breakTreatment,breakMinutes:minutes}) as {id?:unknown;revision?:unknown;saved?:unknown;state?:unknown};
-    if(source==='internal'&&result.state==='pending'&&uuid(result.id)){onSaved(draft.localDate,true);return}
+    if(source==='internal'&&result.state==='pending'&&uuid(result.id)){window.dispatchEvent(new Event('timeax-timecards-changed'));onSaved(draft.localDate,true);return}
     if(result.saved!==true||!uuid(result.id)||typeof result.revision!=='number'||!Number.isSafeInteger(result.revision)||result.revision<1)throw Error('uncertain');
     window.dispatchEvent(new Event('timeax-timecards-changed'));onSaved(draft.localDate);
    }catch(e){const message=(e as Error).message;setNotice(['login','denied','invalid','conflict','period-closed','assignment-required','outside-assignment-period'].includes(message)?message:'uncertain')}
@@ -63,6 +64,7 @@ export function WorkerQuickShift({organizationId,source,day,template,onClose,onS
     <span><small>{t('workflow.fields.paid')}</small><strong>{valid?minutesLabel(gross-minutes):'—'}</strong></span>
    </div>
    {draft.localDate&&draft.localDate<warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{copy.pastDate}</p>}
+   {source==='internal'&&draft.localDate>warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{reviewCopy(i18n.resolvedLanguage).future}</p>}
    {notice&&<p className="notice-box field-label--wide" role="alert">{notice==='assignment-required'?copy.assignmentChanged:notice==='outside-assignment-period'?copy.outsideAssignment:t('timecards.'+notice)}</p>}
    <div className="form-actions field-label--wide">
     <button type="submit" className="button button--primary" disabled={busy||!valid}>{t('workflow.worker.submitShift')}</button>

@@ -25,9 +25,9 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|create|correct|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|create|correct|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
-  const [,organizationId,action,recordId]=m,write=['create','correct','archive','backdated-read','earlier-approve','earlier-reject'].includes(action);
+  const [,organizationId,action,recordId]=m,write=['create','correct','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
   if(request.method!==(write?'POST':'GET')||(['read','history'].includes(action)?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
@@ -35,7 +35,7 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
-  if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action))return reply(403,{error:'denied'});
+  if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action)&&!['earlier-accept','earlier-dispute'].includes(action))return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -49,6 +49,20 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
     }else if(['earlier-approve','earlier-reject'].includes(action)){
      if(!exact(body,['id'])||!id(body.id))return reply(400,{error:'invalid'});
      value=body;
+    }else if(['earlier-edit','earlier-accept','earlier-dispute'].includes(action)){
+     const workerAction=action!=='earlier-edit';
+     if((s.workspaceRole==='worker')!==workerAction)return reply(403,{error:'denied'});
+     const fields=action==='earlier-edit'?['id','proposalRevision','reviewComment','draft']:action==='earlier-dispute'?['id','proposalRevision','disputeComment']:['id','proposalRevision'];
+     if(!exact(body,fields)||!id(body.id)||!Number.isSafeInteger(body.proposalRevision)||body.proposalRevision<(workerAction?1:0))return reply(400,{error:'invalid'});
+     if(action==='earlier-edit'){
+      if(!clean(body.reviewComment)||!exact(body.draft,ownFields))return reply(400,{error:'invalid'});
+      const draft=normalizeTimecard({...body.draft,worksiteId:organizationId});
+      if(!draft)return reply(400,{error:'invalid'});
+      value={id:body.id,proposalRevision:body.proposalRevision,reviewComment:body.reviewComment.trim(),data:draft.data};
+     }else{
+      if(action==='earlier-dispute'&&!clean(body.disputeComment))return reply(400,{error:'invalid'});
+      value=body;
+     }
     }else if(action==='archive'){
      if(!exact(body,['worksiteId','dateFrom','dateTo','confirmed'])||!id(body.worksiteId)||body.confirmed!==true||![body.dateFrom,body.dateTo].every(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)))return reply(400,{error:'invalid'});
      value=body;

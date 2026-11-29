@@ -2,14 +2,15 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {bellTarget,useBellAnchor,type BellPreview} from './notification-navigation';
-import {timecardCall} from './timecards';
+import {timecardCall,type ShiftData} from './timecards';
+import {reviewCopy} from './WorkerReviewRequests';
 import {useMemberNames} from './MemberNames';
 import {InboxPagination} from './InboxControls';
 import {inboxPage,inboxPageSize} from './inbox';
 import {groupShiftReviews,shiftReviewDay,type ShiftReviewState} from './shift-review';
 
 export type Notice={id:string;source:'internal'|'factory';workerId:string;day:string;submittedAt:string;read:boolean};
-export type Request={id:string;workerId:string;day:string;startTime:string;endTime:string;site:string;submittedAt:string;state:'pending'|'approved'|'rejected'};
+export type Request={id:string;workerId:string;day:string;startTime:string;endTime:string;site:string;submittedAt:string;state:'pending'|'approved'|'rejected';original?:ShiftData;workerResponse?:'waiting'|'accepted'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
 export type Feed={notices:Notice[];unread:number;requests:Request[];pending:number};
 const id=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const day=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -69,10 +70,25 @@ const sectionCopy={
 };
 export function AgencyBackdatedShifts({organizationId,feed,refresh}:{organizationId:string;feed:Feed;refresh:()=>void}){
  useBellAnchor(true);
- const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof copy,c=copy[lang]??copy.en,w=sectionCopy[lang]??sectionCopy.en;
+ const {i18n,t}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof copy,c=copy[lang]??copy.en,w=sectionCopy[lang]??sectionCopy.en;
  const {hash,key}=useLocation(),lastLink=useRef('');
  const [pages,P]=useState<Record<ShiftReviewState,number>>({pending:0,approved:0,rejected:0});
- const groups=useMemo(()=>groupShiftReviews(feed.requests),[feed.requests]);
+ const [detailVersion,V]=useState(0),[details,D]=useState<Request[]>(),[editing,S]=useState<{id:string;start:string;end:string;comment:string}>();
+ const review=reviewCopy(i18n.resolvedLanguage),hasRequests=feed.requests.length>0;
+ useEffect(()=>{
+  if(!hasRequests)return;
+  const control=new AbortController();
+  void timecardCall(organizationId,'earlier-list',undefined,control.signal).then(v=>{
+   const rows=(v as {entries?:Request[]})?.entries;
+   if(!Array.isArray(rows)||rows.length>50||rows.some(r=>!id(r?.id)))return;
+   if(!control.signal.aborted)D(rows);
+  }).catch(()=>{if(!control.signal.aborted)D(undefined)});
+  return()=>control.abort();
+ },[organizationId,detailVersion,hasRequests,feed.requests]);
+ const groups=useMemo(()=>{
+  const byId=new Map(details?.map(r=>[r.id,r]));
+  return groupShiftReviews(feed.requests.map(r=>({...r,...byId.get(r.id),state:r.state})));
+ },[feed.requests,details]);
  useEffect(()=>{
   if(lastLink.current===key)return;
   const anchor=bellTarget(hash);
@@ -85,12 +101,12 @@ export function AgencyBackdatedShifts({organizationId,feed,refresh}:{organizatio
  },[groups,hash,key]);
  const {label}=useMemberNames(organizationId),[busy,B]=useState(false),[error,E]=useState(false);
  const when=new Intl.DateTimeFormat(i18n.resolvedLanguage,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Warsaw'});
- async function action(kind:string,input:{id:string},expected:string){
+ async function action(kind:string,input:{id:string;[key:string]:unknown},expected:string){
   if(busy)return;B(true);E(false);
   try{
    const r=await timecardCall(organizationId,kind,input) as {id?:string;state?:string};
    if(r?.state!==expected||r?.id!==input.id)throw Error();
-   refresh();
+   S(undefined);V(n=>n+1);refresh();
   }catch{E(true)}finally{B(false)}
  }
  if(!feed.requests.length)return null;
@@ -102,9 +118,23 @@ export function AgencyBackdatedShifts({organizationId,feed,refresh}:{organizatio
     <h2>{w[state]}{current.rows.length>0&&<small> ({state==='pending'?feed.pending:groups[state].length})</small>}</h2>
     {current.rows.length>0?<ul>{current.rows.map(e=><li key={e.id} id={'earlier-shift-'+e.id} tabIndex={-1}>
      <div><strong>{label(e.workerId)}</strong><p>{(reviewReasons[lang]??reviewReasons.en)[shiftReviewDay(e.day,e.submittedAt)]}</p><p>{e.site} · {e.day} · {e.startTime}–{e.endTime}</p><p>{c[8]}: {when.format(new Date(e.submittedAt))}</p></div>
+     {e.workerResponse==='waiting'&&<p>{review.waiting}: {e.proposal?.startTime}–{e.proposal?.endTime} · {e.reviewComment}</p>}
+     {e.workerResponse==='disputed'&&<p>{review.disputed}: {e.disputeComment}</p>}
+     {state==='pending'&&editing?.id===e.id&&e.original&&<form className="auth-form" onSubmit={event=>{
+      event.preventDefault();const original=e.original;if(!original||editing.comment.trim().length<2)return;
+      void action('earlier-edit',{id:e.id,proposalRevision:e.proposalRevision??0,reviewComment:editing.comment.trim(),
+       draft:{operationId:crypto.randomUUID(),localDate:e.day,startTime:editing.start,endTime:editing.end,
+        breakStatus:original.breakStatus,breakMinutes:original.breakMinutes,breakTreatment:original.breakTreatment,comment:original.comment}},'waiting');
+     }}>
+      <label className="field-label">{t('workflow.fields.start')}<input type="time" required value={editing.start} onChange={event=>S({...editing,start:event.target.value})}/></label>
+      <label className="field-label">{t('workflow.fields.end')}<input type="time" required value={editing.end} onChange={event=>S({...editing,end:event.target.value})}/></label>
+      <label className="field-label">{review.comment}<textarea required minLength={2} maxLength={500} value={editing.comment} onChange={event=>S({...editing,comment:event.target.value})}/></label>
+      <button className="button button--primary button--small" disabled={busy||editing.comment.trim().length<2} type="submit">{review.send}</button>
+     </form>}
      {state==='pending'&&<div className="form-actions team-template-tools">
-      <button type="button" className="button button--primary button--small" disabled={busy} onClick={()=>{if(window.confirm(c[9]))void action('earlier-approve',{id:e.id},'approved')}}>{c[3]}</button>
+      <button type="button" className="button button--primary button--small" disabled={busy||e.workerResponse==='waiting'} onClick={()=>{if(window.confirm(c[9]))void action('earlier-approve',{id:e.id},'approved')}}>{c[3]}</button>
       <button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>{if(window.confirm(c[10]))void action('earlier-reject',{id:e.id},'rejected')}}>{c[4]}</button>
+      {e.original&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>S(editing?.id===e.id?undefined:{id:e.id,start:e.proposal?.startTime??e.startTime,end:e.proposal?.endTime??e.endTime,comment:''})}>{review.edit}</button>}
      </div>}
     </li>)}</ul>:<p>{w.empty}</p>}
     {state==='pending'&&error&&<p role="alert">{c[7]}</p>}

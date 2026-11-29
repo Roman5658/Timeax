@@ -14,6 +14,7 @@ import {workerShiftCopy} from './worker-shift-copy';
 import {TeamPanel} from './TeamWorkflow';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {WorkerShiftRows} from './WorkerShiftRows';
+import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
 import {RightDrawer} from '../modules/workflows/components/RightDrawer';
 import '../styles/worker-hosted-calendar.css';
 
@@ -53,6 +54,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  },[organizationId,membershipId,revision,enableInternal,enableFactory]);
  useEffect(()=>{const update=()=>refresh(n=>n+1);window.addEventListener('timeax-timecards-changed',update);return()=>{window.removeEventListener('timeax-timecards-changed',update)}},[]);
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
+ const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
+ const dayReviews=ownReviews.filter(r=>r.day===selected);
  const detailRecords=calendarDayRecords(selected,records);
  const assignment=resolveWorkerShiftAssignment({organizationId,membershipId,internal,factory,internalKnown:!enableInternal||!!internal,factoryKnown:!enableFactory||!!factory});
  function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setEntry({source:assignment.source,day:selected,template})}}
@@ -70,7 +73,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const cards=[
   {title:t('dashboard.statHours'),value:minutesLabel(paid),icon:Clock3,color:'mint'},
   {title:t('dashboard.statShifts'),value:monthly.length,icon:CalendarDays,color:'blue'},
-  {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>['needs-review','needs-confirmation'].includes(s.status)).length,icon:MessageCircleWarning,color:'peach'},
+  {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>['needs-review','needs-confirmation'].includes(s.status)).length+ownReviews.filter(r=>r.state==='pending'&&r.day.startsWith(dateKey(month).slice(0,7))).length,icon:MessageCircleWarning,color:'peach'},
   {title:t('workflow.dispute.eyebrow'),value:monthly.filter(s=>s.status==='disputed').length,icon:AlertCircle,color:'peach'},
  ];
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
@@ -96,9 +99,11 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {Array.from({length:(month.getUTCDay()+6)%7},(_,i)=><span key={'blank-'+i} aria-hidden="true"/>)}
    {Array.from({length:count},(_,i)=>{
     const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=calendarDayRecords(day,records);
-    const name=[dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
+    const pendingDay=ownReviews.some(r=>r.day===day&&r.state==='pending');
+    const name=[pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
     return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
      <span>{i+1}</span><span className="worker-hosted-calendar__daymarks" aria-hidden="true">
+      {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
       {!!entry.shifts.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
       {!!entry.absences.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
       {!!entry.plans.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
@@ -125,7 +130,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {!loading&&assignment.state!=='ready'&&<p className="muted-copy">{shiftCopy[assignment.state]}</p>}
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
-   {!loading&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
+   {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
+   <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
    {detailRecords.absences.map(a=><p key={a.id}>{c.absence}{a.site?' · '+a.site:''}{a.to!==a.from?' · '+a.from+' – '+a.to:''}</p>)}
    {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}
