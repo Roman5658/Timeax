@@ -7,7 +7,7 @@ const env={
  TIMEAX_WORKER_INVITE_RESEND_API_KEY:'re_synthetic_not_a_real_key',
  TIMEAX_WORKER_INVITE_MAIL_FROM:'no-reply@timeax.pl',
 };
-const invitation={email:'worker@example.test',deliveryId:'fb2974d0-2eed-48f1-a396-2631865c61a6',language:'uk'};
+const invitation={email:'worker@example.test',deliveryId:'fb2974d0-2eed-48f1-a396-2631865c61a6',language:'uk',firstName:'Олена',lastName:'Коваль'};
 const make=fetchImpl=>createWorkerInvitationMailer({env,fetchImpl});
 
 test('worker invitation mail requires explicit activation, scoped sender and syntactically valid server-only key',()=>{
@@ -20,7 +20,7 @@ test('worker invitation mail requires explicit activation, scoped sender and syn
  }
 });
 
-test('worker invitation sends minimal localized transaction with a fixed public login link and stable idempotency',async()=>{
+test('worker invitation sends localized account details and instructions with a fixed public login link and stable idempotency',async()=>{
  const calls=[];
  const mailer=make(async(url,init)=>{
   calls.push({url,init});
@@ -43,15 +43,18 @@ test('worker invitation sends minimal localized transaction with a fixed public 
  assert.deepEqual(Object.keys(body).sort(),['from','subject','text','to']);
  assert.deepEqual(body.to,['worker@example.test']);
  assert.equal(body.from,'Timeax <no-reply@timeax.pl>');
- assert.equal(body.subject,'Запрошення до Timeax');
+ assert.equal(body.subject,'Ваш обліковий запис працівника в Timeax готовий');
  assert.deepEqual(body.text.match(/https:\S+/g),['https://timeax.pl/login?method=code']);
- assert.doesNotMatch(body.text,/wrong|disclose|@/i);
+ assert.match(body.text,/Олена Коваль/);
+ assert.match(body.text,/worker@example\.test/);
+ assert.match(body.text,/Після входу встановіть пароль/);
+ assert.doesNotMatch(body.text,/wrong|disclose|00000001/i);
 });
 
 test('worker invitation rejects malformed or multiple recipients and non-UUID delivery keys without any network call',async()=>{
  const mailer=make(()=>assert.fail('no provider call'));
  for(const changes of [{email:'plain'}, {email:'user@example.test,bcc@example.test'}, {email:'Worker <worker@example.test>'},
-   {email:'user@example.test\nBcc:other@example.test'}, {deliveryId:'invalid'}, {email:['a@b.test','b@b.test']}])
+   {email:'user@example.test\nBcc:other@example.test'}, {deliveryId:'invalid'}, {firstName:'X\nY'}, {lastName:' '}, {email:['a@b.test','b@b.test']}])
   assert.deepEqual(await mailer.send({...invitation,...changes}),{status:'rejected'});
 });
 

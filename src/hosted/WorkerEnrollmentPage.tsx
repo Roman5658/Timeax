@@ -57,21 +57,19 @@ export function WorkerEnrollmentPanel({revision=0}:{revision?:number}){
 }
 export function AgencyWorkerPanel({organizationId,verifiedAgency=false,namesEnabled=true,lifecycleEnabled=true}:{organizationId:string;verifiedAgency?:boolean;namesEnabled?:boolean;lifecycleEnabled?:boolean}){
  const {t}=useTranslation(),tx=(k:string)=>t('workerEnrollment.'+k),{value,status,reload}=useContext(0,!verifiedAgency);
- const [queue,setQueue]=useState<{application_id:string;claimed_at:string}[]>(),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[queueRevision,setQueueRevision]=useState(0);
+ const [queue,setQueue]=useState<{application_id:string;claimed_at:string}[]>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[queueRevision,setQueueRevision]=useState(0);
  const allowed=verifiedAgency||value?.memberships.some(m=>m.organizationId===organizationId&&m.role==='agency_admin');
  useEffect(()=>{setQueue(undefined);if(!allowed)return;const c=new AbortController();
  void workerCall('agency/'+organizationId,undefined,c.signal).then(v=>{if(!c.signal.aborted){const rows=(v as {applications:typeof queue}).applications;if(!Array.isArray(rows))throw Error();setQueue(rows)}}).catch(()=>{if(!c.signal.aborted)setNotice('unavailable')});return()=>c.abort()
  },[allowed,organizationId,queueRevision]);
- async function act(action:string,body:unknown){if(busy)return;setBusy(true);setNotice('');try{const v=await workerCall('agency/'+organizationId+'/'+action,body) as {invitation?:{invite_code:string}};
- if(action==='invite')setCode(v.invitation?.invite_code??'');else setQueueRevision(n=>n+1);
+ async function approve(applicationId:string){if(busy)return;setBusy(true);setNotice('');try{await workerCall('agency/'+organizationId+'/approve',{applicationId});
+ setQueueRevision(n=>n+1);
  }catch{setQueue(undefined);setNotice('uncertain');reload()}finally{setBusy(false)}}
  const name=value?.memberships.find(m=>m.organizationId===organizationId)?.name;
  return <section className="worker-enrollment"><p className="notice-box" role="status">{tx(allowed?'adminScope':value?'denied':status)}</p>
- {allowed&&<>{name&&<h2>{name}</h2>}<button className="button button--primary button--full" disabled={busy} onClick={()=>void act('invite',{minutes:60})}>{tx('createInvite')}</button>
- {code&&<div className="notice-box"><p>{tx('inviteCreated')}</p><label className="field-label">{tx('inviteCode')}<textarea readOnly rows={3} value={code}/></label><label className="field-label">{tx('inviteLink')}<textarea readOnly rows={4} value={location.origin+'/register/worker#invite='+code}/></label></div>}
- <h2>{tx('queue')}</h2><p>{tx('reviewHint')}</p>
+ {allowed&&<>{name&&<h2>{name}</h2>} <h2>{tx('queue')}</h2><p>{tx('reviewHint')}</p>
  {queue?.length===0&&<p>{tx('emptyQueue')}</p>}
- {queue?.map(a=><article className="notice-box" key={a.application_id}><p>{tx('reference')}: <code>{a.application_id}</code></p><p>{new Date(a.claimed_at).toLocaleString()}</p><button className="button button--primary button--full" disabled={busy} onClick={()=>void act('approve',{applicationId:a.application_id})}>{tx('approve')}</button></article>)}</>}
+ {queue?.map(a=><article className="notice-box" key={a.application_id}><p>{tx('reference')}: <code>{a.application_id}</code></p><p>{new Date(a.claimed_at).toLocaleString()}</p><button className="button button--primary button--full" disabled={busy} onClick={()=>void approve(a.application_id)}>{tx('approve')}</button></article>)}</>}
  {allowed&&namesEnabled&&<MemberNamesPanel organizationId={organizationId} revision={queueRevision} onChanged={()=>setQueueRevision(n=>n+1)}/>}{allowed&&lifecycleEnabled&&<AgencyLifecyclePanel organizationId={organizationId} refreshKey={queueRevision}/>}
  {notice&&<p role="alert">{tx(notice)}</p>}<button className="button button--outline button--full" disabled={busy} onClick={()=>{reload();setQueueRevision(n=>n+1)}}>{tx('refresh')}</button>
  {!verifiedAgency&&<Link to="/register/worker">{tx('join')}</Link>}</section>;

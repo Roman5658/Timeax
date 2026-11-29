@@ -30,6 +30,24 @@ export function createWorkerEnrollmentStore(lane){
  return {call,workspace:createWorkspaceReadStore(lane)};
 }
 export function createWorkerEnrollmentHandler({origin,store=null,provisioning,invitationMailer,workerTerms,requireWorkerTerms=false,resolveSession,now=Date.now}){
+ const languages=['pl','uk','ru','en'];
+ async function notifyCreated(actor,active,input){
+  if(!invitationMailer)return 'unavailable';
+  if(!await active())return 'not-sent';
+  // The email uses the saved card, including on retries. Never send arbitrary
+  // browser-supplied names or send to an address not reserved for this card.
+  const {cards}=await provisioning.call('list-cards',actor,{agencyId:input.agencyId});
+  const card=cards?.find(row=>row.id===input.cardId);
+  if(!validName(card?.firstName,59)||!validName(card?.lastName,60))return 'not-sent';
+  const reservation=await provisioning.call('reserve-mail',actor,input);
+  if(reservation.state!=='reserved')return reservation.state==='submitted'?'submitted':'not-sent';
+  if(!await active()||!normalizePublicEmail(reservation.email)||reservation.email!==card.email||!uuid(reservation.deliveryId))return 'not-sent';
+  const outcome=await invitationMailer.send({email:reservation.email,deliveryId:reservation.deliveryId,language:reservation.language,
+   firstName:card.firstName,lastName:card.lastName});
+  if(outcome.status!=='submitted')return 'not-sent';
+  const receipt=await provisioning.call('complete-mail',actor,{...input,deliveryId:reservation.deliveryId});
+  return receipt?.state==='submitted'?'submitted':'not-sent';
+ }
  const base=new URL(origin);if(base.origin!==origin||base.protocol!=='https:'||typeof resolveSession!=='function')throw Error('Guarded worker dependencies required');
  return async request=>{
   try{
@@ -105,20 +123,20 @@ export function createWorkerEnrollmentHandler({origin,store=null,provisioning,in
     }
     else if(agency[2]==='cards'&&provisioning){
      if(mutate){
-      const email=exact(body,['email','firstName','lastName','worksiteId'])&&normalizePublicEmail(body.email);
+      const fields=['email','firstName','lastName','worksiteId'];
+      const hasLanguage=exact(body,[...fields,'language']);
+      const email=(hasLanguage&&languages.includes(body.language)||exact(body,fields))&&normalizePublicEmail(body.email);
       if(!email||!validName(body.firstName,59)||!validName(body.lastName,60)||(body.worksiteId!==null&&!uuid(body.worksiteId)))return reply(400,{error:'invalid-request'});
       result=await provisioning.call('create-card',actor,{agencyId:agency[1],email,firstName:body.firstName.trim(),lastName:body.lastName.trim(),worksiteId:body.worksiteId});
+      if(result?.state!=='prepared'||!uuid(result.cardId))throw Error();
+      // The worker can still request their own code if provider delivery fails.
+      const delivery=await notifyCreated(actor,active,{agencyId:agency[1],cardId:result.cardId,language:body.language??'pl'}).catch(()=>'not-sent');
+      result={...result,delivery};
      }else result={...await provisioning.call('list-cards',actor,{agencyId:agency[1]}),mailEnabled:!!invitationMailer};
     }else if(agency[2]==='send-invitation'&&mutate&&provisioning){
-     if(!exact(body,['cardId','language'])||!uuid(body.cardId)||!['pl','uk','ru','en'].includes(body.language))return reply(400,{error:'invalid-request'});
-     if(!invitationMailer)return reply(503,{error:'invitation-mail-unconfigured'});
-     const input={agencyId:agency[1],cardId:body.cardId,language:body.language};
-     const reservation=await provisioning.call('reserve-mail',actor,input);
-     if(reservation.state!=='reserved')return reply(reservation.state==='submitted'?200:409,{state:reservation.state});
-     if(!await active()||!normalizePublicEmail(reservation.email)||!uuid(reservation.deliveryId))return reply(403,{error:'not-permitted'});
-     const outcome=await invitationMailer.send({email:reservation.email,deliveryId:reservation.deliveryId,language:reservation.language});
-     if(outcome.status!=='submitted')return reply(502,{error:'invitation-mail-failed'});
-     result=await provisioning.call('complete-mail',actor,{...input,deliveryId:reservation.deliveryId});
+     if(!exact(body,['cardId','language'])||!uuid(body.cardId)||!languages.includes(body.language))return reply(400,{error:'invalid-request'});
+     const state=await notifyCreated(actor,active,{agencyId:agency[1],cardId:body.cardId,language:body.language});
+     result={state};
     }
     else if(agency[2]==='provision'&&mutate&&provisioning){
      const email=exact(body,['email'])&&normalizePublicEmail(body.email);

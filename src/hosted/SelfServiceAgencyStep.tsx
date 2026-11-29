@@ -71,7 +71,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
     if(productions.length>0){setProductionDestinations(memberships.filter(m=>m===member||productions.includes(m)));setStage('destinations');return;}
     if(pending&&!member){navigate('/account',{replace:true});return;}
     if(onlyKnown&&!member){setStage('password');return;}
-    navigate(member?'/workspace/'+member.organizationId:'/register/worker',{replace:true,...(!member?{state:{fromWorkerLogin:true}}:{})});
+    navigate(member?'/workspace/'+member.organizationId:'/register/worker',{replace:true});
     return;
    }catch{if(signal.aborted)return}
   }

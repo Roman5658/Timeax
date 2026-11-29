@@ -19,7 +19,7 @@ import {useBellAnchor} from './notification-navigation';
 type Props={organizationId:string;enrollmentEnabled:boolean;applicationQueue:ReturnType<typeof useAgencyApplications>;provisioningEnabled?:boolean;productionsEnabled:boolean;lifecycleEnabled:boolean;namesEnabled:boolean;factoryHoursEnabled?:boolean;timecardsEnabled?:boolean;absencesEnabled?:boolean;estimatesEnabled?:boolean;siteId?:string;initialSection?:'roster'|'applications'};
 type Member={membershipId:string;state:string;endedAt:string|null};
 type WorkersResponse={organizationId:string;workers:Member[]};
-type UiDrawer={type:'invite'}|{type:'email';cardId?:string}|{type:'worker';id:string}|{type:'activity';id:string};
+type UiDrawer={type:'email';cardId?:string}|{type:'worker';id:string}|{type:'activity';id:string};
 type CopyKey=keyof typeof agencyWorkerCopy.en;
 type WorkAssignment={worksiteId:string;startsAt:string;endsAt?:string|null};
 const ROSTER_PAGE_SIZE=25;
@@ -44,7 +44,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const [approvedWorkers,setApprovedWorkers]=useState<Record<string,string>>({});
  const [page,setPage]=useState(0);
  const [filter,G]=useState(siteId??''),[query,Search]=useState('');
- const [drawer,open]=useState<UiDrawer>(),[invite,I]=useState<{code:string;link:string}>();
+ const [drawer,open]=useState<UiDrawer>();
  const rosterShown=section==='roster';
  const cardsNeeded=rosterShown||drawer?.type==='email';
  const [workerCards,WC]=useState<WorkerCards>(),[cardsError,WE]=useState(false),[cardsRevision,WR]=useState(0);
@@ -158,7 +158,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const filterUnavailable=Boolean(effectiveFilter&&(rosterFailures.includes('setup')||rosterFailures.includes('factory')));
  const rosterEnabled=productionsEnabled||lifecycleEnabled||namesEnabled;
  const loadFailed=!rosterReady&&(rosterFailures.some(k=>k==='roster'||k==='setup')||namesEnabled&&nameState==='unavailable');
- const reset=()=>{I(undefined);T(siteId??'');From('');D(localDay());N('');CE(false);U(undefined);E(false)};
+ const reset=()=>{T(siteId??'');From('');D(localDay());N('');CE(false);U(undefined);E(false)};
  const dismiss=()=>{const id=drawer?.type==='worker'?drawer.id:'';open(undefined);reset();if(id)requestAnimationFrame(()=>{(panel.current?.querySelector<HTMLElement>('[data-worker-settings='+CSS.escape(id)+']')??panel.current?.querySelector<HTMLElement>('.agency-worker-tabs button'))?.focus()})};
  function selectWorker(id:string){
   if(busy)return;reset();N(entries.get(id)?.name??'');open({type:'worker',id});
@@ -183,21 +183,12 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
    R(x=>x+1);T('');From('');
   },originAssignment?'moved':'assigned');
  }
- function createInvite(){
-  void run(async()=>{
-   const result=await workerCall(queuePath+'/invite',{minutes:60}) as {invitation?:{invite_code?:string}};
-   const code=result?.invitation?.invite_code;
-   if(typeof code!=='string'||!/^([0-9a-f]{64})$/.test(code))throw Error('invalid invite');
-   I({code,link:location.origin+'/register/worker#invite='+code});
-  });
- }
  const status=error?<p className="registration-error" role="alert">{copy('rejected')}</p>:notice?<p role="status">{notice==='approved'?t('workerEnrollment.approved'):notice==='nameSaved'?t('memberNames.saved'):copy(notice)}</p>:null;
  return <section ref={panel} className="agency-worker-panel" aria-label={copy('roster')}>
   {estimatesEnabled&&!siteId&&section==='roster'&&<div className="form-actions"><Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/payslips#base-payroll'}>{payrollWorkspaceCopy(lang).base}</Link></div>}
   <nav className="agency-worker-tabs" aria-label={copy('roster')}>
    <button type="button" className={'button '+(section==='roster'?'button--primary':'button--outline')} aria-pressed={section==='roster'} disabled={busy} onClick={()=>{setSection('roster');U(undefined);E(false)}}>{copy('roster')}</button>
    {!siteId&&<button type="button" className={'button '+(section==='applications'?'button--primary':'button--outline')} aria-pressed={section==='applications'} disabled={busy} onClick={()=>{setSection('applications');U(undefined);E(false)}}>{copy('applications')}</button>}
-   {enrollmentEnabled&&<button type="button" className="button button--outline agency-worker-add" disabled={busy} onClick={()=>{reset();open({type:'invite'})}}>{copy('add')}</button>}
    {provisioningEnabled&&!siteId&&<button type="button" className="button button--primary" disabled={busy} onClick={()=>{reset();open({type:'email'})}}>{provision.createAccount}</button>}
   </nav>
   <div key={section} className="agency-production-leaf">
@@ -250,20 +241,12 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
    {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} factoryContext={scopedFactory} factoryLoading={!scopedFactory&&!rosterFailures.includes('factory')} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled}/>
     :<p role="status">{copy('rosterUnavailable')}</p>}
   </AgencyBookDrawer>}
-  {drawer&&drawer.type!=='activity'&&<AgencyBookDrawer title={drawer.type==='email'?provision.createAccount:drawer.type==='invite'?copy('add'):copy('settings')} closeLabel={copy('close')} busy={busy||estimateBusy} onClose={dismiss}>
+  {drawer&&drawer.type!=='activity'&&<AgencyBookDrawer title={drawer.type==='email'?provision.createAccount:copy('settings')} closeLabel={copy('close')} centered={drawer.type==='email'} busy={busy||estimateBusy} onClose={dismiss}>
    {drawer.type==='email'?(drawer.cardId&&!workerCards?.cards.some(c=>c.id===drawer.cardId)
     ?<p role="status">{copy(cardsError?'rosterUnavailable':'load')}</p>
     :<AgencyWorkerCardForm key={drawer.cardId??'new'} organizationId={organizationId} sites={internalSites}
       card={workerCards?.cards.find(c=>c.id===drawer.cardId)} mailEnabled={workerCards?.mailEnabled===true}
-      onSaved={cardId=>{open({type:'email',cardId});WR(n=>n+1)}}/>):drawer.type==='invite'?<>
-    <p>{copy('inviteInfo')}</p>
-    {!invite?<button type="button" className="button button--primary" disabled={busy} onClick={createInvite}>{t('workerEnrollment.createInvite')}</button>:
-    <div className="notice-box"><p>{t('workerEnrollment.inviteCreated')}</p><label className="field-label">{t('workerEnrollment.inviteLink')}<textarea rows={2} readOnly value={invite.link}/></label>
-     <label className="field-label">{t('workerEnrollment.inviteCode')}<textarea rows={2} readOnly value={invite.code}/></label>
-     <div className="form-actions">
-      <a className="button button--primary" href={'mailto:?subject='+encodeURIComponent(copy('emailSubject'))+'&body='+encodeURIComponent(copy('emailBody')+'\n\n'+invite.link+'\n\n'+t('workerEnrollment.inviteCode')+': '+invite.code)}>{copy('emailInvite')}</a>
-     {navigator.clipboard&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>navigator.clipboard.writeText(invite.link),'copied')}>{copy('copy')}</button>}</div><p className="muted-copy">{copy('emailDraft')}</p></div>}
-   </>:id&&<>
+      onSaved={cardId=>{open({type:'email',cardId});WR(n=>n+1)}}/>):id&&<>
     <p className="agency-worker-person">{displayName(id)}</p>
     {id&&workAssignments(id).length>0&&<ul className="agency-worker-placement-list">{workAssignments(id).map(a=>{
      const site=sites.find(s=>s.id===a.worksiteId);return site?<li key={a.worksiteId}>{site.name}{Date.parse(a.startsAt)>dateNow?' · '+copy('planned').replace('{{date}}',dates.format(new Date(a.startsAt))):''}</li>:null;

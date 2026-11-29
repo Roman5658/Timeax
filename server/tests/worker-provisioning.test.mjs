@@ -74,26 +74,28 @@ test('worker connection mutations derive identity from authenticated session and
  assert.ok(calls.every(x=>x.actor.issuer===ISSUER&&x.actor.subject===subject));
 });
 
-test('agency cards save the selected site but only send to an address reserved from a stored card',async()=>{
- const calls=[],sends=[];
+test('creating an agency worker card automatically notifies its saved address once, with saved data',async()=>{
+ const calls=[],sends=[];let submitted=false;
  const app=createWorkerEnrollmentHandler({origin,resolveSession,now:()=>1,store:{},provisioning:{async call(action,actor,payload){
   assert.equal(actor.subject,subject);calls.push([action,payload]);
   if(action==='create-card')return {state:'prepared',cardId:invitation};
-  if(action==='list-cards')return {cards:[]};
-  if(action==='reserve-mail')return {state:'reserved',email,deliveryId:invitation,language:'pl'};
-  if(action==='complete-mail')return {state:'submitted'};
+  if(action==='list-cards')return {cards:[{id:invitation,firstName:'Alice',lastName:'Example',email}]};
+  if(action==='reserve-mail')return submitted?{state:'submitted'}:{state:'reserved',email,deliveryId:invitation,language:payload.language};
+  if(action==='complete-mail'){submitted=true;return {state:'submitted'};}
   throw Error('unexpected');
  }},invitationMailer:{async send(p){sends.push(p);return {status:'submitted'}}}});
  const cards='agency/'+org+'/cards',send='agency/'+org+'/send-invitation';
  const worker={firstName:' Alice ',lastName:'Example',worksiteId:org,email};
  assert.equal((await app(req(cards,worker,false))).status,401);
  assert.equal((await app(req(cards,{...worker,lastName:'x@example.test'}))).status,400);
- assert.equal((await app(req(cards,worker))).status,200);
- assert.deepEqual(await (await app(req(cards))).json(),{cards:[],mailEnabled:true});
+ assert.equal((await app(req(cards,{...worker,language:'de'}))).status,400);
+ assert.deepEqual(await (await app(req(cards,{...worker,language:'uk'}))).json(),{state:'prepared',cardId:invitation,delivery:'submitted'});
+ assert.deepEqual(calls[0],['create-card',{agencyId:org,...worker,firstName:'Alice'}]);
+ assert.equal((await (await app(req(cards))).json()).mailEnabled,true);
  assert.equal((await app(req(send,{cardId:invitation,email,language:'pl'}))).status,400);
- assert.equal((await app(req(send,{cardId:invitation,language:'pl'}))).status,200);
- assert.deepEqual(sends,[{email,deliveryId:invitation,language:'pl'}]);
- assert.deepEqual(calls.map(x=>x[0]),['create-card','list-cards','reserve-mail','complete-mail']);
+ assert.deepEqual(await (await app(req(send,{cardId:invitation,language:'pl'}))).json(),{state:'submitted'});
+ assert.deepEqual(sends,[{email,deliveryId:invitation,language:'uk',firstName:'Alice',lastName:'Example'}]);
+ assert.deepEqual(calls.map(x=>x[0]),['create-card','list-cards','reserve-mail','complete-mail','list-cards','list-cards','reserve-mail']);
 });
 
 test('worker join notifications expose only the organization scoped by the authenticated agency operation',async()=>{
@@ -134,4 +136,25 @@ test('worker submits names with verified identity, cannot supply an email, and c
   ['application-submit',data],['application-submit',{code,...names}],['application-complete',existing],['application-queue',{agencyId:org}],
  ]);
  assert.ok(calls.every(([,actor])=>actor.issuer===ISSUER&&actor.subject===subject));
+});
+
+test('mail failure never rolls back the prepared card, and a mismatched reservation never sends',async()=>{
+ const cards='agency/'+org+'/cards', data={firstName:'Alice',lastName:'Example',worksiteId:null,email};
+ let wrong=false,sends=0,completions=0;
+ const app=createWorkerEnrollmentHandler({origin,resolveSession,now:()=>1,store:{},
+  provisioning:{async call(action){
+   if(action==='create-card')return {state:'prepared',cardId:invitation};
+   if(action==='list-cards')return {cards:[{id:invitation,...data}]};
+   if(action==='reserve-mail')return {state:'reserved',email:wrong?'other@example.test':email,deliveryId:invitation,language:'pl'};
+   if(action==='complete-mail')completions++;
+   throw Error('unexpected');
+  }},invitationMailer:{async send(){sends++;return {status:'retry'}}}});
+ for(const mismatch of [false,true]){
+  wrong=mismatch;
+  const result=await app(req(cards,data));
+  assert.equal(result.status,200);
+  assert.deepEqual(await result.json(),{state:'prepared',cardId:invitation,delivery:'not-sent'});
+ }
+ assert.equal(sends,1);
+ assert.equal(completions,0);
 });

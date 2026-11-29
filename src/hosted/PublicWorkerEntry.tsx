@@ -30,10 +30,8 @@ function normalizeNip(raw:string){
 
 export function PublicWorkerEntry(){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),loc=useLocation();
- const fromLogin=loc.state?.fromWorkerLogin===true;
  const [initialInvite]=useState(()=>invitation(new URLSearchParams(loc.hash.slice(1)).get('invite')??new URLSearchParams(loc.search).get('invite')??new URLSearchParams(loc.search).get('invitation')??''));
  const client=useMemo(()=>createWorkingRegistrationClient(location.origin,fetch.bind(window),'enrollment'),[]);
- const [purpose,setPurpose]=useState<'enrollment'|'existing'>('enrollment');
  const [scope,S]=useState<AccessContext>(),[checking,C]=useState(true),[revision,R]=useState(0);
  useEffect(()=>{
   const c=new AbortController();C(true);
@@ -50,14 +48,10 @@ export function PublicWorkerEntry(){
   <ol className="enrollment-progress"><li aria-current={!confirmed?'step':undefined} className={confirmed?'complete':undefined}>{copy.account}</li><li aria-current={confirmed?'step':undefined}>{copy.connect}</li></ol>
   {!scope&&checking?<p role="status">{t('closedHosted.checking')}</p>:!ready?
    <div role="status" className="notice-box"><p>{copy.unavailable}</p><button className="button button--outline" type="button" onClick={()=>R(n=>n+1)}>{copy.retry}</button></div>:
-   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerAgencyConnection provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} autoConnect={fromLogin&&!initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
+   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerAgencyConnection provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} autoConnect={!initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
    :<>
-    <div className="form-actions">
-     <button className={'button '+(purpose==='enrollment'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='enrollment'} onClick={()=>setPurpose('enrollment')}>{copy.newAccount}</button>
-     <button className={'button '+(purpose==='existing'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='existing'} onClick={()=>setPurpose('existing')}>{copy.existingAccount}</button>
-    </div>
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
-    <StagingSessionPanel key={purpose} purpose={purpose} guided simple signup={purpose==='enrollment'} onChanged={()=>R(n=>n+1)}/>
+    <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>
     <p><Link to="/login">{copy.loginRoute}</Link></p>
    </>}
  </RegistrationFrame>;
@@ -66,7 +60,7 @@ export function PublicWorkerEntry(){
 function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,autoConnect}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean;autoConnect:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),inviteCopy=workerProvisionCopy(i18n.resolvedLanguage),navigate=useNavigate();
  const [invitations,Inv]=useState<EmailInvitation[]>([]),[invitationError,InviteError]=useState(false);
- const [method,M]=useState<'nip'|'invite'>(initialInvite?'invite':'nip'),[nip,N]=useState(''),[code,I]=useState(initialInvite);
+ const [legacyCode,I]=useState(initialInvite),[nip,N]=useState('');
  const [value,V]=useState<EnrollmentContext>(),[agency,A]=useState<FoundAgency|null>(),[notice,T]=useState(''),[err,E]=useState('');
  const [busy,B]=useState(false),[revision,R]=useState(0),pending=useRef(false),autoAttempted=useRef(false);
  const [firstName,setFirstName]=useState(''),[lastName,setLastName]=useState('');
@@ -116,7 +110,7 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,aut
   },inviteCopy.searchError);
  }
  function apply(kind:'request'|'claim'){
-  const body=kind==='request'&&agency?.nip===normalized?{agencyId:agency.agency_id,nip:normalized}:kind==='claim'&&invitation(code)?{code:invitation(code)}:null;
+  const body=kind==='request'&&agency?.nip===normalized?{agencyId:agency.agency_id,nip:normalized}:kind==='claim'&&legacyCode?{code:legacyCode}:null;
   if(!body){E(kind==='request'?copy.invalidNip:copy.invalidInvite);return}
   void run(async()=>{
    const result=await workerCall(kind,{...body,firstName:firstName.trim(),lastName:lastName.trim()}) as {application?:{application_id?:string;status?:string}};
@@ -145,12 +139,8 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,aut
   {workers.map(m=><p key={m.membershipId}><Link className="button button--primary" to={'/workspace/'+m.organizationId}
    >{copy.workspace}: {m.name}</Link></p>)}
   {value?.applications.some(a=>a.status==='pending')&&<button className="button button--outline" type="button" disabled={busy} onClick={()=>{E('');R(n=>n+1)}}>{copy.checkApplication}</button>}
-  <div className="form-actions">
-   <button className={'button '+(method==='nip'?'button--primary':'button--outline')} type="button" aria-pressed={method==='nip'} disabled={busy} onClick={()=>{M('nip');E('');T('')}}>{copy.nipMethod}</button>
-   <button className={'button '+(method==='invite'?'button--primary':'button--outline')} type="button" aria-pressed={method==='invite'} disabled={busy} onClick={()=>{M('invite');E('');T('')}}>{copy.invitationMethod}</button>
-  </div>
-  <div key={method} className="agency-production-leaf">
-   {method==='nip'?<>
+  <div className="agency-production-leaf">
+   {!legacyCode?<>
     <p id="worker-nip-help" className="muted-copy">{copy.nipHelp}</p>
     <form className="auth-form" onSubmit={search}>
      <label className="field-label" htmlFor="worker-nip-connection"><span>{copy.nipLabel}</span><input id="worker-nip-connection" aria-describedby="worker-nip-help" inputMode="numeric" autoComplete="off" required maxLength={24} value={nip} disabled={busy} onChange={e=>{N(e.target.value);A(undefined);E('');T('')}}/></label>
@@ -160,12 +150,12 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,aut
     {agency&&<article className="notice-box"><strong>{agency.name}</strong><p>NIP: {agency.nip}</p>{agency.verified===false&&<p>{inviteCopy.unverified}</p>}
       <form className="auth-form" onSubmit={e=>{e.preventDefault();apply('request')}}>{names}
        <button type="submit" className="button button--primary" disabled={busy||!value||!firstName.trim()||!lastName.trim()}>{copy.apply}</button></form></article>}
-   </>:<><p id="worker-invite-help" className="muted-copy">{copy.inviteHelp}</p>
+   </>:<><p id="worker-invite-help" className="muted-copy">{copy.invitationMethod}</p>
     <form className="auth-form" onSubmit={e=>{e.preventDefault();apply('claim')}}>
-     <label className="field-label" htmlFor="worker-invite-connection"><span>{copy.inviteLabel}</span><input id="worker-invite-connection" aria-describedby="worker-invite-help" autoComplete="off" spellCheck={false} required maxLength={300} value={code} disabled={busy} onChange={e=>{I(e.target.value);E('');T('')}}/></label>
      {names}
      <button className="button button--primary" disabled={busy||!value||!firstName.trim()||!lastName.trim()}>{copy.inviteAction}</button>
     </form>
+    <button type="button" className="button button--outline" disabled={busy} onClick={()=>{I('');E('');T('')}}>{copy.nipMethod}</button>
    </>}
   </div>
   {notice&&<p role="status">{notice}</p>}
