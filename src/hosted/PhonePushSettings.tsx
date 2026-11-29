@@ -51,6 +51,7 @@ async function preparePush(signal:AbortSignal){
 }
 // Watch the specific registration, not the page's ready promise. Freshly
 // installed WebKit apps may have an active worker but no page controller yet.
+let pushWorkerUpdateStarted=false;
 async function activePushRegistration(signal:AbortSignal){
  const root=new URL('/',location.href).href,script=new URL('/timeax-push-sw.js',root).href;
  const current=await navigator.serviceWorker.getRegistration(root);
@@ -58,6 +59,11 @@ async function activePushRegistration(signal:AbortSignal){
  const reg=current?.scope===root&&current.active?.scriptURL===script&&current.active.state==='activated'?current:
   await navigator.serviceWorker.register(script,{scope:'/',updateViaCache:'none'});
  if(signal.aborted||reg.scope!==root||!reg.pushManager)throw Error('device');
+ if(current===reg&&!pushWorkerUpdateStarted){
+  pushWorkerUpdateStarted=true;
+  // Refresh the click handler without blocking push settings or enrollment.
+  void reg.update().catch(()=>{});
+ }
  return new Promise<ServiceWorkerRegistration>((resolve,reject)=>{
   const finish=(ok:boolean)=>{window.clearInterval(poll);signal.removeEventListener('abort',cancel);ok?resolve(reg):reject(Error('device'))};
   const cancel=()=>finish(false);

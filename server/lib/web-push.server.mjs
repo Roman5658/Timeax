@@ -1,11 +1,17 @@
-import {createECDH,randomUUID,timingSafeEqual} from 'node:crypto';
+import {createECDH,createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import webPush from 'web-push';
 import {ISSUER} from './provider-adapters.mjs';
 
 export const PUSH_ROLE='timeax_web_push_login';
 export const PUSH_SIGNATURE='timeax_api.web_push(text,text,text,jsonb)';
 export const PUSH_SQL='SELECT timeax_api.web_push($1::text,$2::text,$3::text,$4::jsonb) AS value';
-const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
+const uuid=v=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
+export function pushDestination(organizationId,payslipId){
+ const workspace='/workspace/'+organizationId;
+ return uuid(payslipId)
+  ?{path:workspace+'/payslips#payslip-'+payslipId,topic:createHash('sha256').update(workspace+':'+payslipId).digest('base64url').slice(0,32)}
+  :{path:workspace+'/messages',topic:'timeax-bell'};
+}
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const bytes=(s,len)=>{
  if(typeof s!=='string'||!/^[A-Za-z0-9_-]+$/.test(s))return null;
@@ -44,9 +50,10 @@ export function createPushSender({publicKey,privateKey,subject='mailto:push@time
   const provider=host==='fcm.googleapis.com'?'google':host==='updates.push.services.mozilla.com'?'mozilla':'apple';
   let r;
   try{
+   const {path,topic}=pushDestination(job.organizationId,job.payslipId);
    const details=webPush.generateRequestDetails(job.subscription,JSON.stringify({
-    body:labels[job.language]??labels.en,path:'/workspace/'+job.organizationId+'/messages'
-   }),{TTL:3600,urgency:'normal',topic:'timeax-bell',vapidDetails:{subject,publicKey,privateKey}});
+    body:labels[job.language]??labels.en,path
+   }),{TTL:3600,urgency:'normal',topic,vapidDetails:{subject,publicKey,privateKey}});
    r=await fetchImpl(details.endpoint,{method:'POST',headers:details.headers,body:details.body,redirect:'error',signal:AbortSignal.timeout(8000)});
   }catch(error){diagnostic(report,{phase:'delivery',provider,outcome:'transport-error'});throw error}
   const result=r.ok?'delivered':r.status===404||r.status===410?'expired':r.status===429||r.status>=500?'retry':'discard';

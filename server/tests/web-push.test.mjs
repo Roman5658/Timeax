@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {createECDH,randomBytes} from 'node:crypto';
+import {createECDH,createHash,randomBytes} from 'node:crypto';
+import {runInNewContext} from 'node:vm';
 import {PGlite} from '@electric-sql/pglite';
-import {createPushSender,createPushService,PUSH_SQL,validatePushSubscription} from '../lib/web-push.server.mjs';
+import {createPushSender,createPushService,PUSH_SQL,validatePushSubscription,pushDestination} from '../lib/web-push.server.mjs';
 import {ISSUER} from '../lib/provider-adapters.mjs';
 const id=n=>'12345678-1234-4123-8123-'+String(n).padStart(12,'0');
 const auth=randomBytes(16).toString('base64url');
@@ -17,15 +18,55 @@ test('sends encrypted generic Web Push on a pinned provider endpoint, never foll
   assert.equal(validatePushSubscription({...sub,endpoint:`https://${outsideApple}/fixture-registration-token`}),false);
  for(const unsafe of ['https://127.0.0.1/fcm/send/a','https://fcm.googleapis.com.evil.example/fcm/send/a','https://fcm.googleapis.com:444/fcm/send/a','https://user@fcm.googleapis.com/fcm/send/a','https://fcm.googleapis.com/fcm/send/abc?redirect=bad'])
   assert.equal(validatePushSubscription({...sub,endpoint:unsafe}),false);
- let calls=0;
+ const topics=[];
  const send=createPushSender(key(),async (url,options)=>{
-  calls++;assert.equal(url,sub.endpoint);assert.equal(options.redirect,'error');assert.equal(options.method,'POST');
+  topics.push(options.headers.Topic);assert.equal(url,sub.endpoint);assert.equal(options.redirect,'error');assert.equal(options.method,'POST');
   assert.equal(options.headers['Content-Encoding'],'aes128gcm');assert.match(options.headers.Authorization,/^vapid /i);
   assert.ok(Buffer.isBuffer(options.body));assert.equal(options.body.includes(Buffer.from('Timeax')),false);
   return new Response(null,{status:201});
  });
- assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4)}),'delivered');assert.equal(calls,1);
- assert.equal(await send({subscription:{...sub,endpoint:'https://example.com/'},organizationId:id(4)}),'discard');assert.equal(calls,1);
+ assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4)}),'delivered');
+ assert.equal(await send({subscription:sub,language:'ru',organizationId:id(4),payslipId:id(5),amount:9999}),'delivered');
+ assert.equal(await send({subscription:{...sub,endpoint:'https://example.com/'},organizationId:id(4)}),'discard');
+ assert.deepEqual(topics,['timeax-bell',pushDestination(id(4),id(5)).topic]);
+ assert.match(topics[1],/^[\w-]{32}$/);
+ assert.notEqual(topics[1],pushDestination(id(4),id(6)).topic);
+});
+
+test('push service worker opens the exact payslip in the right workspace and keeps generic clicks unchanged',async()=>{
+ const origin='https://timeax.pl',handlers=new Map(),events=[];
+ let windows=[];
+ const self={
+  location:{origin},skipWaiting:async()=>events.push('skip'),
+  registration:{showNotification:async(title,opts)=>events.push([title,opts])},
+  clients:{matchAll:async()=>windows,openWindow:async url=>events.push(['open',url])},
+  addEventListener:(type,cb)=>handlers.set(type,cb),
+ };
+ runInNewContext(await readFile(new URL('../../public/timeax-push-sw.js',import.meta.url),'utf8'),{self,URL});
+ async function fire(type,rest){let waited;handlers.get(type)({...rest,waitUntil:x=>{waited=x}});await waited}
+ const generic=pushDestination(id(4)).path,payslip=pushDestination(id(4),id(5)).path;
+ assert.equal(payslip,`/workspace/${id(4)}/payslips#payslip-${id(5)}`);
+ assert.equal(pushDestination(id(4),'../secret').path,generic);
+ await fire('install',{});
+ assert.equal(events.shift(),'skip');
+ const payPayload={path:payslip,body:'New notification in Timeax',amount:9999};
+ await fire('push',{data:{json:()=>payPayload}});
+ const [title,notification]=events.shift();
+ assert.equal(title,'Timeax');assert.equal(notification.body,'New notification in Timeax');
+ assert.equal(notification.data.path,payslip);assert.equal(JSON.stringify(notification).includes('9999'),false);
+ const click=path=>fire('notificationclick',{notification:{data:{path},close:()=>{}}});
+ await click(payslip);assert.deepEqual(events.pop(),['open',origin+payslip]);
+ const wrong={url:origin+'/workspace/'+id(9),navigate:async()=>{throw Error('wrong workspace')}};
+ const current={url:origin+generic,navigate:async url=>{events.push(['navigate',url]);return {focus:async()=>events.push('focus')}}};
+ windows=[wrong,current];
+ await click(payslip);assert.deepEqual(events.splice(0),[['navigate',origin+payslip],'focus']);
+ current.navigate=async()=>{throw Error('could not navigate')};
+ await click(payslip);assert.deepEqual(events.pop(),['open',origin+payslip]);
+ current.focus=async()=>events.push('generic-focus');
+ await click(generic);assert.equal(events.pop(),'generic-focus');
+ await click('https://elsewhere.invalid'+payslip);assert.deepEqual(events.pop(),['open',origin+'/']);
+ await click(payslip+'?redirect=/elsewhere');assert.deepEqual(events.pop(),['open',origin+'/']);
+ await click(payslip+'\n');assert.deepEqual(events.pop(),['open',origin+'/']);
 });
 
 test('Web Push settings allow only the current verified browser and drain bounded claimed jobs',async()=>{
@@ -101,7 +142,8 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
    CREATE TABLE timeax_core.identities(id uuid PRIMARY KEY,issuer text,subject text,active boolean);
    CREATE TABLE timeax_core.identity_issuers(issuer text PRIMARY KEY,active boolean);
    CREATE TABLE timeax_core.organizations(id uuid PRIMARY KEY,kind text,state text);
-   CREATE TABLE timeax_core.memberships(id uuid PRIMARY KEY,organization_id uuid,identity_id uuid,role text,state text);
+   CREATE TABLE timeax_core.memberships(id uuid PRIMARY KEY,organization_id uuid,identity_id uuid,role text,state text,organization_kind text DEFAULT 'agency',UNIQUE(organization_id,id));
+   CREATE TABLE timeax_core.payroll_publications(id uuid PRIMARY KEY,delivery text,issued_at timestamptz,document jsonb);
    CREATE TABLE timeax_core.web_sessions(token_digest text PRIMARY KEY,subject uuid,expires_at timestamptz);
    CREATE TABLE timeax_core.agency_worker_join_events(agency_id uuid);
    CREATE TABLE timeax_core.agency_worker_applications(agency_id uuid,approved_at timestamptz);
@@ -116,13 +158,25 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
    INSERT INTO timeax_core.web_sessions VALUES('${'a'.repeat(64)}','${id(4)}',now()+interval '1 hour'),
       ('${'b'.repeat(64)}','${id(6)}',now()+interval '1 hour');
   `);
-  const migration=await readFile(new URL('../operator/web-push.sql',import.meta.url),'utf8');
+  const readMigration=async file=>(await readFile(new URL('../operator/'+file,import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+  const migration=await readMigration('web-push.sql');
   const guard="session_user<>'timeax_web_push_login'";
   assert.ok(migration.includes(guard));
   // PGlite does not restore session_user after a SET LOCAL SESSION AUTHORIZATION.
   // Run the RPC as owner in this fixture only and independently assert its grants.
   await db.exec(migration.replace(guard,"session_user<>'postgres'"));
+  const definition=async()=>((await db.query("SELECT pg_get_functiondef('timeax_api.web_push(text,text,text,jsonb)'::regprocedure) AS def")).rows[0].def)
+   .replace("session_user<>'postgres'",guard);
+  const pin=def=>createHash('sha256').update(def).digest('hex');
+  assert.equal(pin(await definition()),'e3541d6fb0be3ac5c30fa99d50fcde449b93bac69cecb44a049e32d394d4188f');
   await db.exec(await readFile(new URL('../operator/web-push-worker-application.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../operator/payroll-notifications.sql',import.meta.url),'utf8'));
+  const payslipMigration=await readMigration('web-push-payslips.sql');
+  // The fixture runs as postgres rather than the actual login role; the
+  // normalized production digests are asserted on both sides above/below.
+  const unpinnedFixture=payslipMigration.replace(/DO \$guard\$[\s\S]*?\$guard\$;\n/g,'');
+  await db.exec(unpinnedFixture.replace(guard,"session_user<>'postgres'"));
+  assert.equal(pin(await definition()),'c94ef33a0a9ecb9f1e2ff1bc1199b76d8f7b9ed97d66c2b1e54ab4e7f33b548c');
   const acl=(await db.query("SELECT has_function_privilege('anon','timeax_api.web_push(text,text,text,jsonb)','execute') anon, has_function_privilege('timeax_web_push_login','timeax_api.web_push(text,text,text,jsonb)','execute') lane")).rows[0];
   assert.deepEqual(acl,{anon:false,lane:true});
   const run=async(action,input,subj=null)=>{
@@ -133,6 +187,7 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
   await db.exec(`INSERT INTO timeax_team.deliveries VALUES('${id(7)}',NULL),('${id(7)}',NULL),('${id(8)}',NULL)`);
   const one=await run('claim',{lease:id(10)});assert.equal(one.length,1);assert.equal(one[0].organizationId,id(1));
   assert.deepEqual(one[0].subscription,sub);
+  assert.equal(Object.hasOwn(one[0],'payslipId'),false);
   assert.deepEqual(await run('claim',{lease:id(11)}),[]);
   await run('finish',{lease:id(11),id:one[0].id,outcome:'delivered'});
   assert.equal((await db.query('SELECT count(*)::int n FROM timeax_push.jobs')).rows[0].n,1);
@@ -140,6 +195,19 @@ test('SQL queues a generic push for enrolled recipients even without a worksite,
   assert.equal((await db.query('SELECT count(*)::int n FROM timeax_push.jobs')).rows[0].n,0);
   const agencySub={...sub,endpoint:'https://fcm.googleapis.com/fcm/send/fixture-agency-registration-token'};
   await run('enable',{session:'b'.repeat(64),language:'pl',...agencySub},id(6));
+  const publications=[id(31),id(32)],foreignPublication=id(34);
+  for(const [pub,org] of [...publications.map(pub=>[pub,id(1)]),[foreignPublication,id(2)]]){
+   await db.query('INSERT INTO timeax_core.payroll_publications VALUES($1,\'cabinet\',now(),$2::jsonb)',[pub,JSON.stringify({source:{agencyId:org,workerKey:id(7)},calculation:{netCents:987654}})]);
+  }
+  await db.exec(`INSERT INTO timeax_team.deliveries VALUES('${id(7)}',NULL),('${id(7)}',NULL)`);
+  const payJobs=await run('claim',{lease:id(35)});
+  assert.equal(payJobs.length,3);
+  assert.deepEqual(payJobs.filter(j=>j.payslipId).map(j=>j.payslipId).sort(),publications);
+  for(const job of payJobs){
+   assert.equal(job.organizationId,id(1));assert.deepEqual(job.subscription,sub);
+   assert.equal(JSON.stringify(job).includes('987654'),false);
+   await run('finish',{lease:id(35),id:job.id,outcome:'delivered'});
+  }
   await db.exec(`INSERT INTO timeax_core.agency_worker_applications VALUES('${id(2)}',now()),('${id(1)}',NULL)`);
   assert.deepEqual(await run('claim',{lease:id(19)}),[]);
   for(const [i,source] of ['agency_worker_join_events','backdated_shift_notices','earlier_shift_requests','agency_worker_applications'].entries()){

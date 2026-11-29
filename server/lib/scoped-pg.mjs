@@ -103,13 +103,14 @@ export function isApprovedRpcOwner(signature,owner){
   :(signature===TEAM_FUNCTION.signature&&owner===TEAM_FUNCTION.owner)||(signature===OWNER_FUNCTION.signature&&owner===OWNER_FUNCTION.owner)||INTEGRATED_FUNCTIONS.some(f=>f.signature===signature&&f.owner===owner)||(signature===PAY_NOTICE_SIGNATURE||signature===PAY_ESTIMATE_SIGNATURE||signature===INBOX_SIGNATURE||signature===PUSH_SIGNATURE||signature===WORKER_PROVISIONING_SIGNATURE||signature===WORKER_TERMS_SIGNATURE||signature===SESSION_RPC||signature===AGENCY_PROFILE_SIGNATURE||signature===ACCOUNT_ADMIN_SIGNATURE||signature===ACCOUNT_SUPPORT_SIGNATURE||PENDING_FUNCTIONS.has(signature)||WORKSPACE_READ_FUNCTIONS.has(signature))&&owner==='postgres';
 }
 
-/* One reviewed Team definition transition, so old records remain available
- * while the additive comment migration is activated after the app deploy. */
+/* Reviewed exact definition transitions keep existing lanes available while
+ * the corresponding additive migrations are activated after the app deploy. */
 function rpcFingerprintMatches(expected,definition){
  if(typeof definition!=='string')return false;
  const digest=createHash('sha256').update(definition).digest('hex');
  if(digest===expected.sha256)return true;
  const transitions={
+  [PUSH_SIGNATURE]:['e3541d6fb0be3ac5c30fa99d50fcde449b93bac69cecb44a049e32d394d4188f','c94ef33a0a9ecb9f1e2ff1bc1199b76d8f7b9ed97d66c2b1e54ab4e7f33b548c'],
   [INBOX_SIGNATURE]:['e69f5e968803ecf74e5a1c2748603e42a8ccce73e6562839d2f01ff3d5ac425a','1d3cf474b619e7205682c6211313d43c998068f9da7cf4f322a27c6dcbdd4923'],
   [WORKER_PROVISIONING_SIGNATURE]:['60e0d2a0cf091e454f8baa60777895c4de14a81d19ea97d837de5e8902f7a878','27ecd91ddddf38cebcde7f1bd1ead78a834582f37b43f1275779dc6ec78b0f56'],
   'timeax_api.team_workflow(text,text,text,jsonb,jsonb)':['bc946a1d445103b82b39512e08afaf73545fe3d29b7b30ad671bc418a54f9fa2','c8d09a03067adccecffc7bfd1ff41eb10d1a80553ec2a637ca831664b053d721'],

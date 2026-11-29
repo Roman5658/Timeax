@@ -63,3 +63,26 @@
 @media (prefers-reduced-motion:reduce) {
  .agency-book.agency-book--center[open],.agency-book.agency-book--center.agency-book--closing[open] { animation:none }
 }
+
+@media (min-width:901px) {
+ .agency-book.agency-book--adjacent {
+  inset:clamp(.75rem,var(--book-top),calc(100dvh - 21rem)) auto auto clamp(.75rem,var(--book-left),calc(100dvw - min(32rem,var(--book-width)) - .75rem)); margin:0;
+  width:min(32rem,var(--book-width)); max-height:min(760px,calc(100dvh - clamp(.75rem,var(--book-top),calc(100dvh - 21rem)) - .75rem));
+ }
+ .agency-book.agency-book--adjacent::backdrop {background:rgb(12 22 36 / .15)}
+ .agency-book.agency-book--adjacent-right {transform-origin:left center;--flip-direction:1}
+ .agency-book.agency-book--adjacent-left {transform-origin:right center;--flip-direction:-1}
+ .agency-book.agency-book--adjacent[open] {animation-name:payroll-book-in}
+ .agency-book.agency-book--adjacent.agency-book--closing[open] {animation-name:payroll-book-out}
+}
+@keyframes payroll-book-in {
+ from {transform:perspective(1000px) translateX(calc(-12% * var(--flip-direction))) rotateY(calc(42deg * var(--flip-direction)));opacity:.2}
+ to {transform:none;opacity:1}
+}
+@keyframes payroll-book-out {
+ from {transform:none;opacity:1}
+ to {transform:perspective(1000px) translateX(calc(-12% * var(--flip-direction))) rotateY(calc(42deg * var(--flip-direction)));opacity:.2}
+}
+@media (prefers-reduced-motion:reduce) {
+ .agency-book.agency-book--adjacent[open],.agency-book.agency-book--adjacent.agency-book--closing[open] {animation:none}
+}

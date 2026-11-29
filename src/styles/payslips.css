@@ -30,3 +30,25 @@
 .payroll-live-preview dl{margin-block:.75rem 0}
 .payroll-rate-choices small{display:block;opacity:.8}
 @media(max-width:900px){.payroll-workspace{grid-template-columns:minmax(0,1fr)}}
+
+.payslips .simple-payslip-send{padding:clamp(.8rem,2vw,1.45rem)}
+.payroll-workspace__settings,.payroll-workspace__aside{display:grid;align-content:start;gap:.5rem;min-width:0}
+.payroll-workspace select,.payroll-workspace input:not([type=checkbox]){width:100%;max-width:100%;box-sizing:border-box}
+.payroll-live-preview,.payroll-book__preview{margin:0;border:1px solid var(--line);border-radius:14px;padding:1rem;overflow-wrap:anywhere}
+.payroll-live-preview:focus-visible{outline:2px solid var(--accent,currentColor);outline-offset:2px}
+.payroll-flow-list li > span{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.payroll-flow-list li .monthly-worker-toggle{max-width:100%;overflow-wrap:anywhere;text-align:start}
+.payroll-flow-list li .monthly-worker-toggle[aria-pressed=true]{text-decoration:underline;text-underline-offset:.2em}
+.payroll-book .auth-form{gap:.7rem}
+.payroll-book .pay-deduction{padding:.7rem}
+.payroll-book .pay-deduction .field-label{margin:0}
+.payroll-book__preview{margin-top:1rem}
+.payroll-book__preview h3{margin:0 0 .5rem}
+.payroll-book__preview p{margin:.25rem 0}
+.payslip-receipt .pay-source{overflow-wrap:anywhere}
+@media(max-width:640px){
+ .payroll-flow-list li{gap:.55rem}
+ .payroll-flow-list li > span{flex-basis:100%;order:4}
+ .payroll-book input,.payslip-receipt input{font-size:16px}
+ .payroll-book .pay-deduction button{justify-self:start}
+}

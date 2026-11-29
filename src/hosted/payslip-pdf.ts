@@ -110,11 +110,15 @@ function packPayslipPdf(pages:Uint8Array<ArrayBuffer>[],imageWidth:number,imageH
  return new Blob(chunks,{type:'application/pdf'});
 }
 
-export function downloadPayslipPdf(pdf:Blob,p:PayPublication){
+export function payslipPdfFileName(p:PayPublication){
  const period=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';
  const name=[period(p.document.source.dateFrom),period(p.document.source.dateTo)].filter(Boolean).join('_');
+ return 'Timeax-payslip'+(name?'-'+name:'')+'.pdf';
+}
+export function downloadPayslipPdf(pdf:Blob,p:PayPublication,keepCurrentPage=false){
  const link=document.createElement('a'),url=URL.createObjectURL(pdf);
- link.href=url;link.download='Timeax-payslip'+(name?'-'+name:'')+'.pdf';
+ link.href=url;link.download=payslipPdfFileName(p);
+ if(keepCurrentPage){link.target='_blank';link.rel='noopener noreferrer'}
  document.body.append(link);
  try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60_000)}
 }
