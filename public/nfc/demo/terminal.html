@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow"><title>Timeax · Репетиция NFC</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;color:#eaf9f6;background:#101923}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:clamp(14px,4vw,42px);background:radial-gradient(ellipse at top,#15434a,transparent 65%)}
+main,header,nav{max-width:620px;margin:auto}
+header,nav{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+header strong{margin-right:auto;letter-spacing:.12em;color:#8cf5dc}
+main,dialog{border:1px solid #4e7d80;border-radius:20px;background:#15232d;padding:clamp(16px,4vw,30px)}
+dialog{width:min(94vw,510px);max-height:92dvh;color:inherit}
+dialog::backdrop{background:#030a10c9}
+h1,h2{margin:.35em 0} p{line-height:1.5}.muted{color:#bfd4d6}
+button,a{min-height:44px;border:1px solid #629691;border-radius:11px;padding:8px 13px;font:inherit;font-weight:600}
+a{display:inline-grid;place-items:center;color:inherit;text-decoration:none}
+button{cursor:pointer;color:#e9f8f5;background:#223842}
+button:disabled{cursor:default;color:#cad7d8;background:#39454e;border-color:#6a7880}
+.primary:not(:disabled){background:#86f0d6;color:#101c27}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px}
+.status{min-height:3em;border-left:3px solid #86f0d6;padding-left:10px}
+.tag{font-size:.85rem;font-weight:700;color:#9bf4db}.close{float:right}
+[hidden]{display:none!important}
+</style>
+<header><strong>TIMEAX</strong><button id="bell" type="button" aria-label="Уведомления (демо)" hidden>🔔</button><button id="open" type="button" hidden>NFC</button></header>
+<nav id="menu" aria-label="Режим репетиции">
+<a href="?mode=terminal">Android-терминал</a><a href="?mode=worker">Кабинет работника</a>
+<a href="./stationary.html">Karta stacjonarna · test</a>
+</nav>
+<main id="dashboard">
+ <div class="tag">РЕПЕТИЦИЯ · ВЫМЫШЛЕННЫЕ ДАННЫЕ</div>
+ <h1 id="title">Два сценария NFC</h1><p id="intro" class="muted">Выбери экран. Репетиция не считывает карты и не записывает рабочие часы.</p>
+ <div id="screen"></div><p id="ledger" hidden></p>
+</main>
+<dialog id="modal" aria-labelledby="modal-title">
+ <button id="close" class="close" type="button" aria-label="Закрыть">×</button>
+ <h2 id="modal-title">Отметка по NFC</h2><p class="muted">Репетиция без карты. Ручной ввод часов отключён.</p>
+ <div id="inside"></div>
+</dialog>
+<template id="controls">
+ <p class="status" role="status"></p>
+ <div class="actions" aria-label="Имитация касания"></div>
+ <button class="record primary" type="button" disabled>Записать отметку</button>
+</template>
+<script type="module" src="./terminal-ui.js"></script>
+</html>
