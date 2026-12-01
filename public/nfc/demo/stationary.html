@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Timeax · Próba karty stacjonarnej</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;color:#edfaf6;background:#0b141e}*{box-sizing:border-box}
+body{margin:0;padding:clamp(16px,5vw,48px);background:radial-gradient(ellipse at top,#163a42,transparent 58%);min-height:100vh}
+header,main{max-width:680px;margin:auto}header{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}header strong{flex:1;color:#92f6dc;letter-spacing:.13em}
+section,dialog{background:#142631;border:1px solid #517e82;border-radius:20px;padding:clamp(16px,4vw,25px);margin-bottom:14px}
+dialog{max-width:min(94vw,560px);width:100%;margin:auto;color:inherit}dialog::backdrop{background:#030b13d0}
+h1,h2{margin:.25em 0}p{line-height:1.55}.muted{color:#c1d9df}.demo{color:#98f7dd;font-weight:650}label{display:grid;gap:5px;margin-bottom:14px}button,select{min-height:44px;background:#23404c;color:inherit;font:inherit;border:1px solid #759b99;border-radius:10px;padding:7px 12px}
+button:disabled{opacity:.52}button:not(:disabled){cursor:pointer}.primary:not(:disabled){color:#09221e;background:#90efd4}.row{display:flex;gap:8px;flex-wrap:wrap}.close{float:right}a{color:#a1f2de}.status{border-left:3px solid #90efd4;padding-left:9px;min-height:2em}
+</style>
+<header><strong>TIMEAX</strong><span>Powiadomienia</span><button id="open" class="primary" type="button" aria-label="Otwórz próbę NFC">NFC</button></header>
+<main>
+<p class="demo">TRYB PRÓBNY · fikcyjne dane · bez zapisu godzin pracy</p>
+<section><h1>Karta stacjonarna</h1><p class="muted">Tryb: telefon pracownika przy karcie w zakładzie. Tu testujesz przypisanie karty bez urządzenia.</p>
+<label>Agencja i zakład<select id="agency-site"></select></label>
+<div class="row"><button id="bind" type="button"></button><button id="disable" type="button">Wyłącz kartę</button></div>
+<p id="agency-status" role="status"></p></section>
+<section><h2>Panel pracownika (próba)</h2><label>Fikcyjny przydział<select id="worker-site"></select></label><p id="ledger" role="status"></p></section>
+<p><a href="/nfc/check.html">Test odczytu karty NFC</a></p>
+</main>
+<dialog id="modal" aria-labelledby="modal-heading"><button id="close" class="close" type="button" aria-label="Zamknij">×</button>
+<h2 id="modal-heading">Oznacz zmianę NFC</h2><p id="worker-scope" class="muted"></p>
+<label>Karta do symulacji<select id="tap-tag"></select></label><button id="tap" type="button">Symuluj zbliżenie karty</button>
+<p id="status" class="status" role="status"></p>
+<div class="row"><button id="start" type="button" class="primary" disabled>Rozpocznij zmianę</button><button id="end" type="button" class="primary" disabled>Zakończ zmianę</button></div>
+</dialog><script type="module" src="./stationary-ui.js"></script>
+</html>
