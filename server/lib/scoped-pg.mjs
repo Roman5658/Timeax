@@ -120,6 +120,9 @@ function rpcFingerprintMatches(expected,definition){
  };
  if(expected.signature===PUSH_SIGNATURE&&transitions[PUSH_SIGNATURE].includes(expected.sha256)
     &&digest==='9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5')return true;
+ // Worker shift edit migration changes only the reviewed timecards definition.
+ if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'&&transitions[expected.signature].includes(expected.sha256)
+    &&digest==='d53eea7c5e48b9b1e02c9b261061a810b041dd106773a6fa4afea47274718981')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)
