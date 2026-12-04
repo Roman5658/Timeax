@@ -1,3 +1,4 @@
+import {readWithRetry} from './retry-read';
 import {useEffect,useMemo,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
@@ -47,8 +48,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    catch{if(!ctl.signal.aborted){save(undefined);setPartial(true)}}
   };
   void Promise.all([
-   part(enableInternal,async()=>exact(parseTimecards(await timecardCall(organizationId,'context',undefined,ctl.signal),organizationId)),setInternal),
-   part(enableFactory,async()=>exact(parseFactoryHours(await factoryHoursCall(organizationId,'context',undefined,ctl.signal),organizationId)),setFactory),
+   part(enableInternal,async()=>exact(parseTimecards(await readWithRetry(signal=>timecardCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setInternal),
+   part(enableFactory,async()=>exact(parseFactoryHours(await readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setFactory),
   ]).then(()=>{if(!ctl.signal.aborted)setLoading(false)});
   return()=>ctl.abort();
  },[organizationId,membershipId,revision,enableInternal,enableFactory]);
@@ -132,7 +133,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
    {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
-   <WorkerShiftRows groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
+   <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
    {detailRecords.absences.map(a=><p key={a.id}>{c.absence}{a.site?' · '+a.site:''}{a.to!==a.from?' · '+a.from+' – '+a.to:''}</p>)}
    {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}
   </div>

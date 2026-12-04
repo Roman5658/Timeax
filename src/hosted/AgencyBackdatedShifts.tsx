@@ -10,7 +10,7 @@ import {inboxPage,inboxPageSize} from './inbox';
 import {groupShiftReviews,shiftReviewDay,type ShiftReviewState} from './shift-review';
 
 export type Notice={id:string;source:'internal'|'factory';workerId:string;day:string;submittedAt:string;read:boolean};
-export type Request={id:string;workerId:string;day:string;startTime:string;endTime:string;site:string;submittedAt:string;state:'pending'|'approved'|'rejected';original?:ShiftData;workerResponse?:'waiting'|'accepted'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
+export type Request={id:string;targetShiftId?:string|null;workerId:string;day:string;startTime:string;endTime:string;site:string;submittedAt:string;state:'pending'|'approved'|'rejected';original?:ShiftData;workerResponse?:'waiting'|'accepted'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
 export type Feed={notices:Notice[];unread:number;requests:Request[];pending:number};
 const id=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const day=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -28,8 +28,9 @@ const reviewReasons={
  pl:{past:'Pracownik wpisał godziny wstecz.',tomorrow:'Pracownik wpisał godziny na jutro.',future:'Pracownik wpisał godziny na przyszłą datę.',same:'Pracownik wpisał godziny za dzień zgłoszenia.'},
  uk:{past:'Працівник записав години заднім числом.',tomorrow:'Працівник записав години на завтра.',future:'Працівник записав години на майбутню дату.',same:'Працівник записав години за день подання.'},
 };
-export function reviewReason(language:string|undefined,day:string,submittedAt:string){
+export function reviewReason(language:string|undefined,day:string,submittedAt:string,targetShiftId?:string|null){
  const lang=(language??'en').split('-')[0] as keyof typeof reviewReasons;
+ if(targetShiftId)return ({en:'The worker requested a correction to saved hours.',pl:'Pracownik prosi o korektę zapisanych godzin.',ru:'Работник попросил исправить записанные часы.',uk:'Працівник просить виправити записані години.'})[lang]??'The worker requested a correction to saved hours.';
  return (reviewReasons[lang]??reviewReasons.en)[shiftReviewDay(day,submittedAt)];
 }
 export function useBackdatedShifts(organizationId:string|undefined,poll=true){
@@ -59,7 +60,7 @@ export function useBackdatedShifts(organizationId:string|undefined,poll=true){
 export function agencyShiftPreviews(feed:Feed|undefined,language:string|undefined):BellPreview[]{
  if(!feed)return [];
  const lang=(language??'en').split('-')[0] as keyof typeof copy,c=copy[lang]??copy.en;
- return [...feed.requests.filter(e=>e.state==='pending').map(e=>({anchor:'earlier-shift-'+e.id,title:c[2],summary:reviewReason(language,e.day,e.submittedAt)+' '+e.site+' · '+e.day+' · '+e.startTime+'–'+e.endTime,at:e.submittedAt,unread:e.state==='pending'})),
+ return [...feed.requests.filter(e=>e.state==='pending').map(e=>({anchor:'earlier-shift-'+e.id,title:c[2],summary:reviewReason(language,e.day,e.submittedAt,e.targetShiftId)+' '+e.site+' · '+e.day+' · '+e.startTime+'–'+e.endTime,at:e.submittedAt,unread:e.state==='pending'})),
   ...feed.notices.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,title:c[0],summary:c[1]+' · '+e.day,at:e.submittedAt,unread:!e.read}))];
 }
 const sectionCopy={
@@ -117,7 +118,7 @@ export function AgencyBackdatedShifts({organizationId,feed,refresh}:{organizatio
    return <section key={state} className="dashboard-panel agency-worker-group agency-shift-review" data-review-state={state} aria-label={w[state]}>
     <h2>{w[state]}{current.rows.length>0&&<small> ({state==='pending'?feed.pending:groups[state].length})</small>}</h2>
     {current.rows.length>0?<ul>{current.rows.map(e=><li key={e.id} id={'earlier-shift-'+e.id} tabIndex={-1}>
-     <div><strong>{label(e.workerId)}</strong><p>{(reviewReasons[lang]??reviewReasons.en)[shiftReviewDay(e.day,e.submittedAt)]}</p><p>{e.site} · {e.day} · {e.startTime}–{e.endTime}</p><p>{c[8]}: {when.format(new Date(e.submittedAt))}</p></div>
+     <div><strong>{label(e.workerId)}</strong><p>{reviewReason(i18n.resolvedLanguage,e.day,e.submittedAt,e.targetShiftId)}</p><p>{e.site} · {e.day} · {e.startTime}–{e.endTime}</p><p>{c[8]}: {when.format(new Date(e.submittedAt))}</p></div>
      {e.workerResponse==='waiting'&&<p>{review.waiting}: {e.proposal?.startTime}–{e.proposal?.endTime} · {e.reviewComment}</p>}
      {e.workerResponse==='disputed'&&<p>{review.disputed}: {e.disputeComment}</p>}
      {state==='pending'&&editing?.id===e.id&&e.original&&<form className="auth-form" onSubmit={event=>{

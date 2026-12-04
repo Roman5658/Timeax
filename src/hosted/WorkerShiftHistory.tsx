@@ -1,3 +1,4 @@
+import {readWithRetry} from './retry-read';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -39,8 +40,8 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   };
   setLoading(true);setPartial(false);I(undefined);F(undefined);
   void Promise.allSettled([
-   enableInternal?timecardCall(organizationId,'context',undefined,ctl.signal).then(v=>exact(parseTimecards(v,organizationId))):Promise.resolve(undefined),
-   enableFactory?factoryHoursCall(organizationId,'context',undefined,ctl.signal).then(v=>exact(parseFactoryHours(v,organizationId))):Promise.resolve(undefined),
+   enableInternal?readWithRetry(signal=>timecardCall(organizationId,'context',undefined,signal),ctl.signal).then(v=>exact(parseTimecards(v,organizationId))):Promise.resolve(undefined),
+   enableFactory?readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal).then(v=>exact(parseFactoryHours(v,organizationId))):Promise.resolve(undefined),
   ]).then(([a,b])=>{
    if(ctl.signal.aborted)return;
    if(a.status==='fulfilled')I(a.value);
@@ -97,7 +98,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   {incomplete&&<p role="status">{calendar.partial}</p>}
   {!waiting&&!incomplete&&!days.length&&!reviews.length&&<p>{shift.monthEmpty}</p>}
   {!!days.length&&<p className="muted-copy">{t('workflow.calendar.periodHours',{hours:minutesLabel(paid)})}</p>}
-  {days.length>0&&<WorkerShiftRows focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days.map(d=>({...d,notes:d.absences.length||d.plans.length?<>
+  {days.length>0&&<WorkerShiftRows organizationId={organizationId} focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days.map(d=>({...d,notes:d.absences.length||d.plans.length?<>
    {d.absences.map(absence=><p className="inline-notice" key={absence.id}>{calendar.absence}{absence.site?' · '+absence.site:''}</p>)}
    {d.plans.map(plan=><p className="inline-notice" key={plan.id}>{t('team.planned')}:  {plan.start} – {plan.end}{plan.site?' · '+plan.site:''}</p>)}
   </>:undefined}))} revisionDetails={row=>row.source==='internal'&&<><button className="button button--outline button--small" type="button" aria-expanded={history?.shiftId===row.id} onClick={()=>void showHistory(row.id)}>{t('timecards.history')}</button>

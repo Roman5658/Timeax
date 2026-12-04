@@ -2,7 +2,7 @@ import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
 
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory'};
+export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;pendingCorrection?:boolean};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{
@@ -18,8 +18,13 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
  const absences:CalendarAbsence[]=[];
  const plans:CalendarPlan[]=[];
  const validShift=(d:ShiftData)=>d&&calendarDate(d.localDate)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(d.startTime)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(d.endTime);
- if(internal&&same(internal))for(const s of internal.shifts)
-  if(s.membershipId===membershipId&&validShift(s.data))shifts.push({id:s.id,site:typeof s.worksiteName==='string'?s.worksiteName:'',data:s.data,status:s.state,source:'internal'});
+ if(internal&&same(internal)){
+  const manual=new Set(internal.worksites.filter(w=>w.manualEntry===true).map(w=>w.id));
+  const pending=new Set(internal.reviewRequests?.filter(r=>r.state==='pending').map(r=>r.targetShiftId));
+  for(const s of internal.shifts)if(s.membershipId===membershipId&&validShift(s.data))
+   shifts.push({id:s.id,site:typeof s.worksiteName==='string'?s.worksiteName:'',data:s.data,status:s.state,source:'internal',
+    ...(internal.workerShiftEdit===true?{revision:s.revision,worksiteId:s.worksiteId,editable:s.state==='recorded'&&manual.has(s.worksiteId),pendingCorrection:pending.has(s.id)}:{})});
+ }
  if(factory&&same(factory)){
   const names=new Map(factory.sites.map(s=>[s.id,s.name]));
   for(const s of factory.shifts)if(s.membership_id===membershipId&&s.agency_id===organizationId&&validShift(s.data))

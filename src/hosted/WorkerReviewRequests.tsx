@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {timecardCall,type WorkerReviewRequest} from './timecards';
+import {workerEditCopy} from './WorkerShiftEdit';
 
 const text={
  ru:{pending:'На проверке',waiting:'Агентство предложило правку',disputed:'Оспорено, ждём агентство',rejected:'Отклонено',accept:'Принять правку',dispute:'Оспорить',reason:'Причина оспаривания',comment:'Комментарий агентства',error:'Не удалось сохранить решение. Возможно, смена ещё не закончилась или запись уже изменилась. Обновите страницу.',notCounted:'Эти часы пока не входят в табель и зарплату.',edit:'Изменить часы',send:'Отправить работнику',future:'Часы за будущую дату уйдут агентству на проверку.'},
@@ -22,7 +23,7 @@ export function WorkerReviewRequests({organizationId,requests}:{organizationId:s
  }
  return <>{requests.map(r=><article key={r.id} className="notice-box">
   <strong>{r.day} · {r.startTime}–{r.endTime}</strong> <span className="status-pill">{r.state==='rejected'?c.rejected:r.workerResponse==='waiting'?c.waiting:r.workerResponse==='disputed'?c.disputed:c.pending}</span>
-  <p>{c.notCounted}</p>
+  <p>{r.targetShiftId?workerEditCopy(i18n.resolvedLanguage).kept:c.notCounted}</p>
   {r.proposal&&<p><strong>{r.proposal.startTime}–{r.proposal.endTime}</strong> · {c.comment}: {r.reviewComment}</p>}
   {r.state==='pending'&&r.workerResponse==='waiting'&&<div className="form-actions">
    <button type="button" className="button button--primary button--small" disabled={!!busy} onClick={()=>void decide(r,false)}>{c.accept}</button>

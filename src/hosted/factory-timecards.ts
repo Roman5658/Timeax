@@ -1,3 +1,4 @@
+import {retryableStatus,TemporaryReadError} from './retry-read';
 import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';import type {ShiftData,Snapshot} from './timecards';
 export type FactoryShift={id:string;worksite_id:string;agency_id:string;membership_id:string;revision:number;source:'self'|'attendance';state:'needs-review'|'needs-confirmation'|'disputed'|'ready';sent:boolean;data:ShiftData};
@@ -6,8 +7,10 @@ export type FactoryHoursContext={factoryAdminRead?:boolean;organizationId:string
 export async function factoryHoursCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/factory-timecards/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const contextRead=action==='context'&&body===undefined;
+ if(contextRead&&retryableStatus(r.status))throw new TemporaryReadError();
  if(!r.ok){const v=await r.json().catch(()=>({}));throw Error(r.status===401?'login':r.status===403?'denied':['invalid','conflict','period-closed','unresolved','assignment-required'].includes(v.error)?v.error:'uncertain')}
- if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('unavailable');return r.json();
+ if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(contextRead)throw new TemporaryReadError();throw Error('unavailable')}return r.json();
 }
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 export function parseFactorySnapshot(v:unknown):FactorySnapshot{

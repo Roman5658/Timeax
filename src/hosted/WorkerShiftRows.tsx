@@ -3,6 +3,7 @@ import {ChevronDown,ChevronUp,CircleAlert} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
+import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
 
 const copy={
@@ -13,16 +14,17 @@ const copy={
 } as const;
 
 type DayGroup={day:string;shifts:CalendarShift[];notes?:ReactNode};
-export function WorkerShiftRows({groups,focusDay,focusRef,revisionDetails}:{
- groups:DayGroup[];focusDay?:string;focusRef?:(element:HTMLTableSectionElement|null)=>void;revisionDetails?:(row:CalendarShift)=>ReactNode;
+export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisionDetails}:{
+ groups:DayGroup[];organizationId?:string;focusDay?:string;focusRef?:(element:HTMLTableSectionElement|null)=>void;revisionDetails?:(row:CalendarShift)=>ReactNode;
 }){
  const {t,i18n}=useTranslation(),language=i18n.resolvedLanguage||'pl';
  const c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
- const [expanded,setExpanded]=useState<string>(),prefix=useId();
+ const [expanded,setExpanded]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift}>(),prefix=useId();
+ const editCopy=workerEditCopy(language);
  const day=new Intl.DateTimeFormat(language,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  const dayCell=(value:string)=><th scope="row"><time dateTime={value}>{day.format(new Date(value+'T12:00:00Z'))}</time></th>;
  if(!groups.length)return null;
- return <table className="worker-shift-rows" aria-label={t('dashboard.statShifts')}>
+ return <><table className="worker-shift-rows" aria-label={t('dashboard.statShifts')}>
   <thead><tr><th scope="col">{c.day}</th><th scope="col">{c.time}</th><th scope="col">{c.duration}</th></tr></thead>
   {groups.map(group=><tbody key={group.day} ref={group.day===focusDay?focusRef:undefined} tabIndex={group.day===focusDay?-1:undefined}>
    {group.shifts.map(row=>{
@@ -35,7 +37,7 @@ export function WorkerShiftRows({groups,focusDay,focusRef,revisionDetails}:{
      <tr>
       {dayCell(localDate)}
       <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}</td>
-      <td className="worker-shift-rows__duration"><span>{minutesLabel(paidMinutes)}</span><button type="button" className="worker-shift-rows__toggle" title={moreLabel} aria-label={moreLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
+      <td className="worker-shift-rows__duration"><span>{minutesLabel(paidMinutes)}{row.pendingCorrection&&<span className="status-pill"> {editCopy.pending}</span>}</span><button type="button" className="worker-shift-rows__toggle" title={moreLabel} aria-label={moreLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
        {needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
       </button></td>
      </tr>
@@ -43,12 +45,14 @@ export function WorkerShiftRows({groups,focusDay,focusRef,revisionDetails}:{
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
      {comment&&<p>{comment}</p>}
+     {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&<button type="button" className="button button--outline button--small" onClick={()=>setEdit({organizationId,row})}>{editCopy.edit}</button>}
+     {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
      {isOpen&&revisionDetails?.(row)}
     </div></td></tr>}/>;
    })}
    {group.notes&&<tr>{dayCell(group.day)}<td colSpan={2}><div className="worker-shift-rows__notes">{group.notes}</div></td></tr>}
   </tbody>)}
- </table>;
+ </table>{edit&&organizationId&&edit.organizationId===organizationId&&<WorkerShiftEdit key={edit.row.id} row={edit.row} organizationId={organizationId} onClose={()=>setEdit(undefined)}/>}</>;
 }
 
 function WorkerShiftTableRow({row,details}:{row:ReactNode;details:ReactNode}){
