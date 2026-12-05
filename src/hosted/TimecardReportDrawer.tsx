@@ -1,5 +1,5 @@
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
-import {useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {MonthlyTimecardTable} from './MonthlyTimecardTable';
@@ -8,14 +8,30 @@ import {agencyTimecardsCopy} from './agency-timecards-copy';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {applyPayEstimateOverrides,payRateOverrideKey,type PayEstimates,type TimecardRateOverrides,type TimecardRateOverride} from './agency-pay-estimate';
 
+const loadWorkbook=()=>import('./timecard-xlsx');
+const workbookReloadCopy={
+ pl:['Nie udało się wczytać eksportu Excel. Odśwież stronę, potem otwórz ewidencję ponownie.','Odśwież stronę'],
+ ru:['Не удалось загрузить экспорт Excel. Обновите страницу, затем откройте табель снова.','Обновить страницу'],
+ uk:['Не вдалося завантажити експорт Excel. Оновіть сторінку, потім знову відкрийте табель.','Оновити сторінку'],
+ en:['The Excel export could not load. Refresh the page, then reopen the timecard.','Refresh page'],
+};
+
 export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false}:{snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),m=(k:string)=>t('monthlyTimesheets.'+k);
   const saving=useRef(false);
-  const [busy,setBusy]=useState(false),[failed,setFailed]=useState(false),[selectedWorker,setWorker]=useState('');
+  const workbook=useRef<ReturnType<typeof loadWorkbook>|undefined>(undefined);
+  const [busy,setBusy]=useState(false),[failure,setFailure]=useState<'load'|'generate'>(),[selectedWorker,setWorker]=useState('');
   const [overrides,setOverrides]=useState<TimecardRateOverrides>(()=>new Map());
   const worker=lockedWorker??selectedWorker;
   const locale=i18n.resolvedLanguage||'pl';
   const c=agencyTimecardsCopy(locale),preview=snapshot.source==='internal-live';
+  const [reloadExplanation,reloadLabel]=workbookReloadCopy[locale.split('-')[0] as keyof typeof workbookReloadCopy]??workbookReloadCopy.en;
+  useEffect(()=>{
+   // Fetch the version-matched module when the report opens, not on initial app load or first export click.
+   if(actionBusy||exportWaiting)return;
+   workbook.current??=loadWorkbook();
+   void workbook.current.catch(()=>{});
+  },[actionBusy,exportWaiting]);
   const editedEstimates=useMemo(()=>preview&&estimates?applyPayEstimateOverrides(estimates,overrides):undefined,[preview,estimates,overrides]);
   function changeRate(workerId:string,month:string,rate:TimecardRateOverride|undefined){
    if(!preview||!estimates||busy||actionBusy)return;
@@ -29,24 +45,29 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
   const labelCounts=new Map<string,number>();
   for(const {name} of workerOptions)labelCounts.set(name,(labelCounts.get(name)??0)+1);
   async function download(){
-    if(saving.current||exportWaiting)return;saving.current=true;setBusy(true);setFailed(false);
+    if(saving.current||actionBusy||exportWaiting||failure==='load')return;
+    saving.current=true;setBusy(true);setFailure(undefined);
     try{
-      const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
+      workbook.current??=loadWorkbook();
+      const exporter=await workbook.current.catch(()=>undefined);
+      if(!exporter){setFailure('load');return}
+      const {downloadAgencyTimecardWorkbook}=exporter;
       await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,editedEstimates);
-    }catch{setFailed(true)}finally{saving.current=false;setBusy(false)}
+    }catch{setFailure('generate')}finally{saving.current=false;setBusy(false)}
   }
   return <AgencyBookDrawer centered title={title??(preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy} onClose={onClose}>
     <div className="monthly-toolbar hosted-monthly-timecard__export">
-     {!lockedWorker&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);setFailed(false)}}>
+     {!lockedWorker&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
       <option value="">{preview?c.selectWorker:c.fullDocument}</option>{workerOptions.map(({id,name})=><option key={id} value={id}>{name}{(labelCounts.get(name)??0)>1?' · '+id.slice(0,8):''}</option>)}
      </select></label>}
-     <button type="button" className="button button--primary" disabled={busy||actionBusy||exportWaiting} onClick={()=>void download()}>{busy||exportWaiting?c.exporting:c.download}</button>
+     <button type="button" className="button button--primary" disabled={busy||actionBusy||exportWaiting||failure==='load'} onClick={()=>void download()}>{busy||exportWaiting?c.exporting:c.download}</button>
      {csv&&!worker&&<a className="button button--outline" href={csv.url} download={csv.filename}>{tt('download')}</a>}
     </div>
     {editedEstimates?.size? <p className="muted-copy">{payrollWorkspaceCopy(locale).privateExport}</p>:null}
     {preview&&<p className="muted-copy">{c.liveNotice}</p>}
     {worker&&<p className="muted-copy">{preview?c.liveExtract:c.extractNotice}</p>}
-    {failed&&<p role="alert">{c.exportError}</p>}
+    {failure==='generate'&&<p role="alert">{c.exportError}</p>}
+    {failure==='load'&&<div><p role="alert">{reloadExplanation}</p><button type="button" className="button button--outline" onClick={()=>window.location.reload()}>{reloadLabel}</button></div>}
     <MonthlyTimecardTable key={worker} snapshot={snapshot} sent={sent} membershipId={worker||undefined} estimates={editedEstimates} onRateChange={preview&&editedEstimates?changeRate:undefined} actionBusy={busy||actionBusy}/>
     {extra}
   </AgencyBookDrawer>;

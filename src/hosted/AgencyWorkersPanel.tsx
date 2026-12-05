@@ -1,6 +1,6 @@
 import {Link} from 'react-router-dom';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyWorkerCardForm,PendingWorkerList,readWorkerCards,type WorkerCards} from './AgencyWorkerCards';
 import {workerProvisionCopy} from './worker-provisioning-copy';
@@ -15,6 +15,9 @@ import {accountCall} from './worker-account';
 import {workerCall} from './worker-enrollment';
 import type {useAgencyApplications} from './agency-applications';
 import {useBellAnchor} from './notification-navigation';
+import {minutesLabel,parseTimecards,timecardCall,type TimecardContext,type ShiftData} from './timecards';
+import {warsawEstimateMonth} from './worker-pay-estimate-form';
+import {calendarDate} from './worker-calendar-data';
 
 type Props={organizationId:string;enrollmentEnabled:boolean;applicationQueue:ReturnType<typeof useAgencyApplications>;provisioningEnabled?:boolean;productionsEnabled:boolean;lifecycleEnabled:boolean;namesEnabled:boolean;factoryHoursEnabled?:boolean;timecardsEnabled?:boolean;absencesEnabled?:boolean;estimatesEnabled?:boolean;siteId?:string;initialSection?:'roster'|'applications'};
 type Member={membershipId:string;state:string;endedAt:string|null};
@@ -23,6 +26,27 @@ type UiDrawer={type:'email';cardId?:string}|{type:'worker';id:string}|{type:'act
 type CopyKey=keyof typeof agencyWorkerCopy.en;
 type WorkAssignment={worksiteId:string;startsAt:string;endsAt?:string|null};
 const ROSTER_PAGE_SIZE=25;
+const hoursCopy={
+ en:{month:'Hours month',total:'Hours',unavailable:'Could not load worked hours.'},
+ pl:{month:'Miesiąc rozliczenia godzin',total:'Godziny',unavailable:'Nie udało się wczytać przepracowanych godzin.'},
+ ru:{month:'Месяц учёта часов',total:'Часы',unavailable:'Не удалось загрузить отработанные часы.'},
+ uk:{month:'Місяць обліку годин',total:'Години',unavailable:'Не вдалося завантажити відпрацьовані години.'},
+};
+type HoursRead={org:string;context?:TimecardContext;failed?:true};
+function rosterHourRows(org:string,internal?:TimecardContext,factory?:FactoryHoursContext){
+ const shifts=new Map<string,{worker:string;site:string;month:string;minutes:number;revision:number}>();
+ function add(key:string,worker:string,site:string,revision:number,data:ShiftData){
+  if(!calendarDate(data.localDate)||!Number.isSafeInteger(data.paidMinutes)||data.paidMinutes<=0)return;
+  if((shifts.get(key)?.revision??0)<revision)
+   shifts.set(key,{worker,site,month:data.localDate.slice(0,7),minutes:data.paidMinutes,revision});
+ }
+ if(internal?.organizationId===org&&internal.role==='agency_admin')for(const s of internal.shifts)
+  add('internal:'+s.id,s.membershipId,s.worksiteId,s.revision,s.data);
+ if(factory?.organizationId===org&&factory.role==='agency_admin')for(const a of factory.archive)
+  if(a.agencyId===org&&a.snapshot.organizationId===org&&a.snapshot.worksiteId===a.worksiteId)for(const s of a.snapshot.rows)
+   add('factory:'+s.id,s.membershipId,a.worksiteId,s.revision,s.data);
+ return [...shifts.values()];
+}
 const uuid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
 const localDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const validDay=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'));
@@ -32,6 +56,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const lang=(i18n.resolvedLanguage??'en').toLowerCase().split('-')[0];
  const strings=agencyWorkerCopy[lang as keyof typeof agencyWorkerCopy]??agencyWorkerCopy.en;
  const copy=(key:CopyKey)=>strings[key];
+ const hoursText=hoursCopy[lang as keyof typeof hoursCopy]??hoursCopy.en;
  const provision=workerProvisionCopy(lang);
  const dates=new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeZone:'Europe/Warsaw'});
  const queuePath='agency/'+organizationId;
@@ -43,6 +68,8 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const [rosterFailures,setRosterFailures]=useState<string[]>([]);
  const [approvedWorkers,setApprovedWorkers]=useState<Record<string,string>>({});
  const [page,setPage]=useState(0);
+ const [selectedMonth,setSelectedMonth]=useState('');
+ const [hoursRead,setHoursRead]=useState<HoursRead>(),[hoursRevision,refreshHours]=useState(0);
  const [filter,G]=useState(siteId??''),[query,Search]=useState('');
  const [drawer,open]=useState<UiDrawer>();
  const rosterShown=section==='roster';
@@ -57,6 +84,21 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const scopedSetup=setup?.memberships.some(row=>row.organizationId===organizationId&&row.role==='agency_admin')?setup:undefined;
  const scopedFactory=factory?.organizationId===organizationId&&factory.role==='agency_admin'?factory:undefined;
  const scopedMembers=members?.organizationId===organizationId?members:undefined;
+ const scopedHours=hoursRead?.org===organizationId?hoursRead:undefined;
+ const scopedInternal=timecardsEnabled&&!scopedHours?.failed?scopedHours?.context:undefined;
+ useEffect(()=>{
+  if(!rosterShown||!timecardsEnabled)return;
+  const c=new AbortController();
+  const fail=()=>setHoursRead({org:organizationId,failed:true});
+  const deadline=window.setTimeout(()=>{fail();c.abort()},8500);
+  const deferred=window.setTimeout(()=>{
+   void timecardCall(organizationId,'context',undefined,c.signal).then(result=>parseTimecards(result,organizationId)).then(context=>{
+    if(context.role!=='agency_admin')throw Error('denied');
+    if(!c.signal.aborted)setHoursRead({org:organizationId,context});
+   }).catch(()=>{if(!c.signal.aborted)fail()}).finally(()=>window.clearTimeout(deadline));
+  },0);
+  return()=>{window.clearTimeout(deferred);window.clearTimeout(deadline);c.abort()};
+ },[organizationId,rosterShown,timecardsEnabled,hoursRevision]);
  useEffect(()=>{
   if(!provisioningEnabled||siteId||!cardsNeeded)return;
   const c=new AbortController();WE(false);
@@ -96,7 +138,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  useEffect(()=>{
   setSection(initialSection);setPage(0);G(siteId??'');Search('');open(undefined);U(undefined);E(false);
  },[organizationId,siteId,initialSection]);
- useEffect(()=>setApprovedWorkers({}),[organizationId]);
+ useEffect(()=>{setApprovedWorkers({});setSelectedMonth('')},[organizationId]);
  useEffect(()=>{
   if(!scopedMembers||!scopedNames)return;
   const knownMembers=new Set(scopedMembers.workers.map(w=>w.membershipId));
@@ -130,6 +172,30 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
      ...Array.from(entries.values()).filter(w=>w.state==='active').map(w=>w.membershipId)]),
   ...Object.keys(approvedWorkers).filter(id=>{const w=lifecycle.get(id);return !w||w.state==='active'&&!w.endedAt})]);
  const effectiveFilter=siteId??filter,q=query.trim().toLocaleLowerCase(lang);
+ const hoursSite=effectiveFilter==='none'?undefined:effectiveFilter||undefined;
+ const siteKind=hoursSite?siteById.get(hoursSite)?.kind:undefined;
+ const needsInternal=timecardsEnabled&&siteKind!=='factory';
+ const needsFactory=factoryHoursEnabled&&siteKind!=='internal';
+ const hoursAvailable=needsInternal||needsFactory;
+ const factoryHoursFailed=rosterFailures.includes('factory');
+ const hoursFailed=Boolean(needsInternal&&scopedHours?.failed||needsFactory&&factoryHoursFailed);
+ const hoursReady=hoursAvailable&&!hoursFailed&&(!needsInternal||!!scopedInternal)&&(!needsFactory||!!scopedFactory);
+ const currentMonth=warsawEstimateMonth();
+ const month=selectedMonth||currentMonth;
+ const hourRows=useMemo(()=>rosterHourRows(organizationId,scopedInternal,factoryHoursEnabled?scopedFactory:undefined),
+  [organizationId,scopedInternal,scopedFactory,factoryHoursEnabled]);
+ const {hourTotals,months}=useMemo(()=>{
+  const hourTotals=new Map<string,number>(),choices=new Set([currentMonth,month]);
+  for(const s of hourRows)if(!hoursSite||s.site===hoursSite){
+   choices.add(s.month);
+   if(s.month===month)hourTotals.set(s.worker,(hourTotals.get(s.worker)??0)+s.minutes);
+  }
+  return {hourTotals,months:[...choices].sort().reverse()};
+ },[hourRows,hoursSite,month,currentMonth]);
+ const monthLabel=useMemo(()=>new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}),[lang]);
+ const retryHours=()=>{setHoursRead(undefined);refreshHours(n=>n+1)};
+ const retryFactoryHours=()=>R(n=>n+1);
+ const totalFor=(worker:string)=>hoursReady?minutesLabel(hourTotals.get(worker)??0):'\u2014';
  const fallbackName=(id:string)=>copy('workerFallback')+' · '+id.slice(-8);
  const displayName=(id:string)=>entries.get(id)?.name?label(id):approvedWorkers[id]||(entries.has(id)?label(id):fallbackName(id));
  const namesPending=namesEnabled&&!scopedNames&&nameState==='checking';
@@ -198,17 +264,21 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
      <option value="">{copy('allProductions')}</option><option value="none">{copy('unassigned')}</option>
      {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
     <label className="field-label">{copy('search')}<input type="search" maxLength={120} value={query} onChange={e=>{Search(e.target.value);setPage(0)}}/></label>
+    {hoursAvailable&&<label className="field-label">{hoursText.month}<select value={month} onChange={e=>setSelectedMonth(e.target.value)}>
+     {months.map(value=><option key={value} value={value}>{monthLabel.format(new Date(value+'-01T12:00:00Z'))}</option>)}
+    </select></label>}
    </div>
    {loadFailed&&<div className="agency-worker-status" role="alert"><p>{copy('rosterUnavailable')}</p><button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></div>}
    {!rosterEnabled&&<p>{copy('noPermission')}</p>}
    {rosterEnabled&&!rosterReady&&!loadFailed&&<p role="status">{copy('load')}</p>}
    {rosterReady&&namesPending&&<p role="status">{t('memberNames.checking')}</p>}
+   {rosterReady&&hoursFailed&&<p className="muted-copy" role="status">{hoursText.unavailable} <button type="button" className="button button--outline button--small" onClick={()=>{if(needsInternal&&scopedHours?.failed)retryHours();if(needsFactory&&factoryHoursFailed)retryFactoryHours()}}>{copy('retry')}</button></p>}
    {rosterReady&&active.size>0&&(!namesEnabled||nameState==='unavailable')&&<p role="status">{t('memberNames.unavailable')}{namesEnabled&&<> <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></>}</p>}
    {filterUnavailable&&<p role="status">{copy('rosterUnavailable')} <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></p>}
    {rosterReady&&!loadFailed&&!filterUnavailable&&!(namesPending&&q)&&!roster.length&&<p>{copy(active.size?'noMatches':'emptyRoster')}</p>}
    {groups.map(group=><section className="agency-worker-group" key={group||'unassigned'}>
     <h3>{group||copy('unassigned')}</h3><ul>{visibleRows.filter(w=>w.group===group).map(w=><li key={w.id}>
-     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}</strong><span className="muted-copy">{w.assignedSites.map(s=>s.name).join(' · ')||copy('unassigned')}</span></button>
+     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}{hoursAvailable&&<> {'\u00b7'} {hoursText.total}: {totalFor(w.id)}</>}</strong><span className="muted-copy">{w.assignedSites.map(s=>s.name).join(' · ')||copy('unassigned')}</span></button>
      <button type="button" className="button button--outline button--small" data-worker-settings={w.id} onClick={()=>selectWorker(w.id)}>{copy('options')}</button>
     </li>)}</ul></section>)}
    {totalPages>1&&<div className="agency-worker-status" role="group" aria-label={copy('roster')}>
@@ -238,7 +308,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   </div>
   {!drawer&&status}
   {activityId&&<AgencyBookDrawer key={'activity/'+activityId} centered title={displayName(activityId)} closeLabel={copy('close')} onClose={dismiss}>
-   {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} factoryContext={scopedFactory} factoryLoading={!scopedFactory&&!rosterFailures.includes('factory')} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled}/>
+   {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId:hoursSite}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled} sharedInternal={{context:scopedInternal,loading:!scopedHours,retry:retryHours}} sharedFactory={{context:factoryHoursFailed?undefined:scopedFactory,loading:!scopedFactory&&!factoryHoursFailed,retry:retryFactoryHours}} initialMonth={month} onMonthChange={setSelectedMonth}/>
     :<p role="status">{copy('rosterUnavailable')}</p>}
   </AgencyBookDrawer>}
   {drawer&&drawer.type!=='activity'&&<AgencyBookDrawer title={drawer.type==='email'?provision.createAccount:copy('settings')} closeLabel={copy('close')} centered={drawer.type==='email'} busy={busy||estimateBusy} onClose={dismiss}>

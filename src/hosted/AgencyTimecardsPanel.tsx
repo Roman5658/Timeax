@@ -5,6 +5,7 @@ import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {useMemberNames} from './MemberNames';
 import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGroups,weekdays,type AgencyPeriodKind} from './agency-hours-scope';
+import {readWithRetry} from './retry-read';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
@@ -62,9 +63,10 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
   useEffect(()=>{
     const controller=new AbortController();
     setStatus('checking');setData(undefined);
-    const promise=source==='internal'
-      ?timecardCall(organizationId,'context',undefined,controller.signal).then(v=>parseTimecards(v,organizationId))
-      :factoryHoursCall(organizationId,'context',undefined,controller.signal).then(v=>parseFactoryHours(v,organizationId));
+    // A cold or restarting server can briefly return 502/503. Retry only the read, never a write.
+    const promise=readWithRetry<TimecardContext|FactoryHoursContext>(signal=>source==='internal'
+      ?timecardCall(organizationId,'context',undefined,signal).then(v=>parseTimecards(v,organizationId))
+      :factoryHoursCall(organizationId,'context',undefined,signal).then(v=>parseFactoryHours(v,organizationId)),controller.signal,1);
     void promise.then(result=>{
       if(result.role!=='agency_admin')throw Error('denied');
       if(!controller.signal.aborted){setData(result);setStatus('ready')}

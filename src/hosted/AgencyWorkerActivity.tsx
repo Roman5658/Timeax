@@ -2,7 +2,7 @@ import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
 import {useTeam} from './team-workflow';
-import {minutesLabel,timecardCall} from './timecards';
+import {minutesLabel,timecardCall,type TimecardContext} from './timecards';
 import {selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences,type ActivityShift,type WorkerActivityScope} from './agency-worker-activity';
 import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {applicableEstimate,warsawEstimateMonth} from './worker-pay-estimate-form';
@@ -19,6 +19,13 @@ const copy={
 type Words=typeof copy.en;
 type Load<T>=(scope:WorkerActivityScope,signal:AbortSignal)=>Promise<T>;
 type LoadState<T>={state:'loading'|'failed'}|{state:'ready';value:T};
+type SharedActivitySource<T>={context?:T;loading:boolean;retry:()=>void};
+const validMonth=/^\d{4}-(0[1-9]|1[0-2])$/;
+function readSharedHours<T>(context:T|undefined,loading:boolean,scope:WorkerActivityScope,select:(context:T,scope:WorkerActivityScope)=>ActivityShift[]):LoadState<ActivityShift[]>{
+ if(!context)return {state:loading?'loading':'failed'};
+ try{return {state:'ready',value:select(context,scope)}}
+ catch{return {state:'failed'}}
+}
 const internal:Load<ReturnType<typeof selectInternalWorkerShifts>>=async(scope,signal)=>
  selectInternalWorkerShifts(await timecardCall(scope.organizationId,'context',undefined,signal),scope);
 const factory:Load<ReturnType<typeof selectReceivedWorkerShifts>>=async(scope,signal)=>
@@ -45,41 +52,34 @@ function useActivity<T>({organizationId,membershipId,siteId}:WorkerActivityScope
 const estimates:Load<Awaited<ReturnType<typeof loadPayEstimateSettings>>>=async(scope,signal)=>
  (await loadPayEstimateSettings(scope.organizationId,signal)).filter(r=>r.workerId===scope.membershipId);
 const wageDetails={
- en:{period:'Estimate month',unconfigured:'No hourly rate set for this month.',noHours:'No internal shifts for the selected month.',source:'Internal work hours only.'},
- ru:{period:'Месяц расчёта',unconfigured:'На этот месяц ставка не задана.',noHours:'В выбранном месяце нет смен на внутренних производствах.',source:'Расчёт только по внутренним часам.'},
- pl:{period:'Miesiąc rozliczenia',unconfigured:'Na ten miesiąc nie ustawiono stawki godzinowej.',noHours:'W tym miesiącu nie ma zmian wewnętrznych.',source:'Szacunek tylko na podstawie godzin wewnętrznych.'},
- uk:{period:'Місяць розрахунку',unconfigured:'На цей місяць ставки не задано.',noHours:'У вибраному місяці немає змін на внутрішніх виробництвах.',source:'Розрахунок лише за внутрішніми годинами.'},
+ en:{unconfigured:'No hourly rate set for this month.',noHours:'No internal shifts for the selected month.',source:'Internal work hours only.'},
+ ru:{unconfigured:'На этот месяц ставка не задана.',noHours:'В выбранном месяце нет смен на внутренних производствах.',source:'Расчёт только по внутренним часам.'},
+ pl:{unconfigured:'Na ten miesiąc nie ustawiono stawki godzinowej.',noHours:'W tym miesiącu nie ma zmian wewnętrznych.',source:'Szacunek tylko na podstawie godzin wewnętrznych.'},
+ uk:{unconfigured:'На цей місяць ставки не задано.',noHours:'У вибраному місяці немає змін на внутрішніх виробництвах.',source:'Розрахунок лише за внутрішніми годинами.'},
 };
-function WageCard({scope,lang,rows,hoursEnabled,settings,feedback}:{
- scope:WorkerActivityScope;lang:keyof typeof wageDetails;rows?: ActivityShift[];hoursEnabled:boolean;
+function WageCard({scope,lang,month,rows,hoursEnabled,settings,feedback}:{
+ scope:WorkerActivityScope;lang:keyof typeof wageDetails;month:string;rows?: ActivityShift[];hoursEnabled:boolean;
  settings:ReturnType<typeof useActivity<Awaited<ReturnType<typeof loadPayEstimateSettings>>>>;
  feedback:ReactNode;
 }){
- const c=payEstimateCopy(lang),details=wageDetails[lang]??wageDetails.en,now=warsawEstimateMonth();
- const [selected,setSelected]=useState(now);
- const months=[...new Set([now,...(rows??[]).map(r=>r.data.localDate.slice(0,7))])].sort().reverse();
- const month=months.includes(selected)?selected:now;
+ const c=payEstimateCopy(lang),details=wageDetails[lang]??wageDetails.en;
  const number=new Intl.NumberFormat(lang,{style:'currency',currency:'PLN'});
- const monthLabel=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'});
  const source=settings.result.state==='ready'?settings.result.value:undefined;
  const rate=source&&applicableEstimate(source,scope.membershipId,month);
- const knownRows=rows?.filter(r=>r.data.localDate.startsWith(month+'-'));
- const result=source&&knownRows?.length?agencyPayEstimates({rows:knownRows.map(r=>({membershipId:scope.membershipId,data:r.data}))},source,
+ const result=source&&rows?.length?agencyPayEstimates({rows:rows.map(r=>({membershipId:scope.membershipId,data:r.data}))},source,
   !scope.siteId?month:undefined).get(scope.membershipId)?.months[0]:undefined;
  const displayNet=result?.netCents!==undefined;
  const value=displayNet?result.netCents:result?.hourlyBaseCents;
  const money=(amount:number|undefined)=>amount===undefined?'—':number.format(amount/100);
  return <section className="agency-worker-activity__section agency-worker-activity__wages"><h3>{c.title}</h3>
   {!source?feedback:<>
-   <label className="field-label">{details.period}<select value={month} onChange={e=>setSelected(e.target.value)}>{months.map(m=>
-    <option key={m} value={m}>{monthLabel.format(new Date(m+'-01T00:00:00Z'))}</option>)}</select></label>
    {!rate?<p>{details.unconfigured}</p>:<dl className="agency-worker-activity__summary">
     <div><dt>{c.rate} ({rate.basis==='gross'?'brutto':'netto'})</dt><dd>{money(rate.rateCents)} / h</dd></div>
     <div><dt>{displayNet||rate.basis==='net'?c.net:c.gross}</dt><dd>{money(value)}</dd></div>
    </dl>}
    <p className="muted-copy">{details.source}</p>
    {result&&result.status!=='direct-net'&&result.status!=='gross-with-deductions'?<p className="muted-copy">{c[result.status]}</p>:
-    rate&&knownRows?.length===0?<p className="muted-copy">{details.noHours}</p>:rate&&(!hoursEnabled||!rows)?<p className="muted-copy">{(copy[lang]??copy.en).unavailable}</p>:null}
+    rate&&rows?.length===0?<p className="muted-copy">{details.noHours}</p>:rate&&(!hoursEnabled||!rows)?<p className="muted-copy">{(copy[lang]??copy.en).unavailable}</p>:null}
   </>}
  </section>;
 }
@@ -98,29 +98,46 @@ function Hours({rows,labels,format}:{rows:ActivityShift[];labels:Words;format:(d
   {rows.length>limit&&<button className="button button--outline button--small" type="button" onClick={()=>setLimit(n=>n+12)}>{labels.more}</button>}
  </>;
 }
-export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled,factoryContext,factoryLoading,absencesEnabled,estimatesEnabled=false}:{
- scope:WorkerActivityScope;timecardsEnabled:boolean;factoryHoursEnabled:boolean;factoryContext?:FactoryHoursContext;factoryLoading:boolean;absencesEnabled:boolean;estimatesEnabled?:boolean;
+export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled,factoryContext,factoryLoading=false,absencesEnabled,estimatesEnabled=false,
+ sharedInternal,sharedFactory,initialMonth,onMonthChange}:{
+ scope:WorkerActivityScope;timecardsEnabled:boolean;factoryHoursEnabled:boolean;factoryContext?:FactoryHoursContext;factoryLoading?:boolean;absencesEnabled:boolean;estimatesEnabled?:boolean;
+ sharedInternal?:SharedActivitySource<TimecardContext>;sharedFactory?:SharedActivitySource<FactoryHoursContext>;initialMonth?:string;onMonthChange?:(month:string)=>void;
 }){
- const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof copy,labels=copy[lang]??copy.en;
+ const {t,i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof copy,labels=copy[lang]??copy.en;
  const displayDate=new Intl.DateTimeFormat(lang,{timeZone:'UTC',dateStyle:'medium'});
  const format=(day:string)=>displayDate.format(new Date(day+'T00:00:00Z'));
  const {organizationId,membershipId,siteId}=scope;
  const team=useTeam(organizationId);
- const shifts=useActivity(scope,timecardsEnabled,internal);
+ const shiftsFallback=useActivity(scope,timecardsEnabled&&!sharedInternal,internal);
+ const {context:internalContext,loading:internalLoading=false}=sharedInternal??{};
+ const internalData=useMemo(()=>readSharedHours(internalContext,internalLoading,{organizationId,membershipId,siteId},selectInternalWorkerShifts),
+  [internalContext,internalLoading,organizationId,membershipId,siteId]);
+ const shifts=sharedInternal?{result:internalData,retry:sharedInternal.retry}:shiftsFallback;
  const [reloadFactory,setReloadFactory]=useState(false);
- const factoryFallback=useActivity(scope,factoryHoursEnabled&&(reloadFactory||!factoryContext&&!factoryLoading),factory);
- const receivedData=useMemo<LoadState<ActivityShift[]>|undefined>(()=>{
-  if(!factoryContext)return undefined;
-  try{return {state:'ready',value:selectReceivedWorkerShifts(factoryContext,{organizationId,membershipId,siteId})}}
-  catch{return {state:'failed'}}
- },[factoryContext,organizationId,membershipId,siteId]);
- const received={result:reloadFactory?factoryFallback.result:receivedData??factoryFallback.result,retry:()=>{setReloadFactory(true);factoryFallback.retry()}};
+ const receivedContext=sharedFactory?sharedFactory.context:factoryContext;
+ const receivedLoading=sharedFactory?sharedFactory.loading:factoryLoading;
+ const factoryFallback=useActivity(scope,factoryHoursEnabled&&!sharedFactory&&(reloadFactory||!factoryContext&&!factoryLoading),factory);
+ const receivedData=useMemo(()=>readSharedHours(receivedContext,receivedLoading,{organizationId,membershipId,siteId},selectReceivedWorkerShifts),
+  [receivedContext,receivedLoading,organizationId,membershipId,siteId]);
+ const received=sharedFactory?{result:receivedData,retry:sharedFactory.retry}:{
+  result:!reloadFactory&&(factoryContext||factoryLoading)?receivedData:factoryFallback.result,
+  retry:()=>{setReloadFactory(true);factoryFallback.retry()},
+ };
  const reports={retry:team.refresh,result:useMemo<LoadState<ReturnType<typeof selectWorkerAbsences>>>(()=>{
   if(!team.value)return {state:team.error==='loading'?'loading':'failed'};
   try{return {state:'ready',value:selectWorkerAbsences(team.value,{organizationId,membershipId,siteId})}}
   catch{return {state:'failed'}}
  },[team.value,team.error,organizationId,membershipId,siteId])};
  const pay=useActivity(scope,estimatesEnabled,estimates);
+ const [month,setMonth]=useState(()=>initialMonth&&validMonth.test(initialMonth)?initialMonth:warsawEstimateMonth());
+ const internalRows=shifts.result.state==='ready'?shifts.result.value:undefined;
+ const factoryRows=received.result.state==='ready'?received.result.value:undefined;
+ const months=useMemo(()=>[...new Set([warsawEstimateMonth(),month,
+  ...(internalRows??[]).map(row=>row.data.localDate.slice(0,7)),
+  ...(factoryRows??[]).map(row=>row.data.localDate.slice(0,7))])].sort().reverse(),[month,internalRows,factoryRows]);
+ const monthLabel=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'});
+ const monthRows=(rows:ActivityShift[]|undefined)=>rows?.filter(row=>row.data.localDate.startsWith(month+'-'));
+ const internalMonthRows=monthRows(internalRows),factoryMonthRows=monthRows(factoryRows);
  const {retry:refreshPay}=pay;
  useEffect(()=>{if(!estimatesEnabled)return;window.addEventListener('timeax-pay-estimate-settings-changed',refreshPay);
   return()=>window.removeEventListener('timeax-pay-estimate-settings-changed',refreshPay)
@@ -133,11 +150,15 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
  }
  if(!timecardsEnabled&&!factoryHoursEnabled&&!absencesEnabled&&!estimatesEnabled)return <p>{labels.noHistory}</p>;
  return <div className="agency-worker-activity">
-  {estimatesEnabled&&<WageCard scope={scope} lang={lang} rows={shifts.result.state==='ready'?shifts.result.value:undefined}
+  {(timecardsEnabled||factoryHoursEnabled||estimatesEnabled)&&<label className="field-label">{t('exports.periodMonth')}
+   <select value={month} onChange={e=>{setMonth(e.target.value);onMonthChange?.(e.target.value)}}>{months.map(m=>
+    <option key={m} value={m}>{monthLabel.format(new Date(m+'-01T00:00:00Z'))}</option>)}</select>
+  </label>}
+  {estimatesEnabled&&<WageCard scope={scope} lang={lang} month={month} rows={internalMonthRows}
    hoursEnabled={timecardsEnabled} settings={pay} feedback={feedback(pay)}/>}
-  {([[timecardsEnabled,labels.internal,shifts],[factoryHoursEnabled,labels.factory,received]] as const).map(([enabled,label,source])=>enabled&&
+  {([[timecardsEnabled,labels.internal,shifts,internalMonthRows],[factoryHoursEnabled,labels.factory,received,factoryMonthRows]] as const).map(([enabled,label,source,rows])=>enabled&&
    <section key={label} className="agency-worker-activity__section"><h3>{label}</h3>
-    {source.result.state==='ready'?<Hours labels={labels} format={format} rows={source.result.value}/>:feedback(source)}
+    {rows?<Hours key={month} labels={labels} format={format} rows={rows}/>:feedback(source)}
    </section>)}
   {absencesEnabled&&<section className="agency-worker-activity__section">
    <h3>{labels.absences}</h3>
