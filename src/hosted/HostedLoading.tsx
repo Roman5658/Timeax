@@ -1,5 +1,6 @@
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {useTranslation} from "react-i18next";
+import {BootRibbons} from "./BootRibbons";
 import "./hosted-loading.css";
 
 const copy={
@@ -78,7 +79,7 @@ export function HostedLoadingScene({active,lang}:{active:boolean;lang:string}){
  const words=copy[lang as keyof typeof copy]??copy.pl;
  const status=serverStatus[lang as keyof typeof serverStatus]??serverStatus.pl;
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
-  {active&&<div className="boot-atmosphere" aria-hidden="true"/>}
+  {active&&<div className="boot-atmosphere" aria-hidden="true"><BootRibbons/></div>}
   <div className="boot-content">
    <div className="boot-wordmark" aria-hidden="true">TIME<span>AX</span></div>
    <div className="boot-status" role="status">{status}<small>{words[1]}</small></div>

@@ -7,6 +7,10 @@
 .boot-scene[data-active="false"]{visibility:hidden;pointer-events:none}
 .boot-scene[data-active="false"] *{animation:none!important}
 .boot-atmosphere{position:absolute;inset:0;z-index:-1;pointer-events:none;background:url("./boot-ribbons.svg") center/100% 100% no-repeat}
+.boot-atmosphere[data-ribbons-ready="true"]{background-image:none}
+.boot-ribbon-surface{position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden}
+.boot-atmosphere[data-ribbons-ready="true"] .boot-ribbon-surface{visibility:visible}
+@media(prefers-reduced-motion:reduce){.boot-ribbon-surface{display:none}}
 .boot-atmosphere::after{content:"";position:absolute;inset:clamp(12px,3vw,26px);border:1px solid #9deafa28;border-radius:clamp(19px,4vw,36px)}
 .boot-content{width:min(86vw,36rem);text-align:center;transform:translateY(-3vh)}
 .boot-wordmark{
