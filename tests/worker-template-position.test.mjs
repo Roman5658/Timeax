@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {shortcutPosition,shortcutOffset,migrateViewportShortcut,migratePageShortcut,formatShortcutHours} from '../src/hosted/worker-template-position.ts';
+import {shortcutPosition,shortcutOffset,migrateViewportShortcut,migratePageShortcut,formatShortcutHours,moveShortcutBetweenBounds} from '../src/hosted/worker-template-position.ts';
 
 const workspace={left:0,top:-600,width:390,height:1900};
 test('drop and reload preserve the page location through scrolling',()=>{
@@ -34,4 +34,20 @@ test("moving the anchor to the calendar preserves an existing drop",()=>{
  const p=migratePageShortcut({x:.5,y:880},workspace,{...workspace,left:14,top:-530,width:362});
  const at=shortcutOffset(p,{...workspace,left:14,top:-530,width:362});
  assert.equal(at.left+14,160);assert.equal(at.top-530,290);
+});
+
+test("the header is a valid drop area and still moves with the cabinet",()=>{
+ const cabinet={left:0,top:0,width:390,height:1900};
+ const point=shortcutPosition(cabinet,160,20);
+ assert.equal(shortcutOffset(point,cabinet).top,20);
+ const scrolled={...cabinet,top:-100};
+ assert.equal(shortcutOffset(point,scrolled).top+scrolled.top,-80);
+});
+test("enlarging the drop surface keeps the existing calendar shortcut in place",()=>{
+ const cabinet={left:0,top:-600,width:390,height:1900};
+ const calendar={left:14,top:-480,width:362,height:1550};
+ const point=shortcutPosition(calendar,125,200);
+ const migrated=moveShortcutBetweenBounds(point,calendar,cabinet);
+ const at=shortcutOffset(migrated,cabinet);
+ assert.ok(Math.abs(at.left-125)<.001);assert.equal(at.top+cabinet.top,200);
 });

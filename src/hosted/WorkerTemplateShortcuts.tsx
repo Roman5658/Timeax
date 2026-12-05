@@ -3,7 +3,7 @@ import {useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent
 import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 import type {QuickTemplate} from './WorkerQuickShift';
-import {formatShortcutHours,migratePageShortcut,migrateViewportShortcut,shortcutOffset,shortcutPosition,type ShortcutPosition as Point} from './worker-template-position';
+import {formatShortcutHours,migratePageShortcut,migrateViewportShortcut,moveShortcutBetweenBounds,shortcutOffset,shortcutPosition,type ShortcutPosition as Point} from './worker-template-position';
 import '../styles/worker-template-shortcuts.css';
 
 type Template={id:string;name:string;data:QuickTemplate};
@@ -30,7 +30,7 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
  const {t,i18n}=useTranslation();
  const lang=(i18n.resolvedLanguage??'en').split('-')[0];
  const copy=words[lang as keyof typeof words]??words.en;
- const key='timeax:worker-template-shortcuts:v3:'+scope;
+ const key='timeax:worker-template-shortcuts:v4:'+scope;
  const [editing,setEditing]=useState(false),[placed,setPlaced]=useState(()=>initial(key));
  const [preview,setPreview]=useState<{id:string;point:Point}>();
  const [stage,setStage]=useState<HTMLElement|null>(null);
@@ -42,11 +42,14 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
   setStage(parent);
   try{
    if(localStorage.getItem(key)===null){
-    const v2=initial('timeax:worker-template-shortcuts:v2:'+scope),v1=initial('timeax:worker-template-shortcuts:v1:'+scope,1);
-    const bounds=parent.getBoundingClientRect(),oldBounds=parent.closest('.portal-content')?.getBoundingClientRect();
-    const next=v2.size&&oldBounds?new Map([...v2].map(([id,point])=>[id,migratePageShortcut(point,oldBounds,bounds)])):
+    const v3key='timeax:worker-template-shortcuts:v3:'+scope,v2key='timeax:worker-template-shortcuts:v2:'+scope;
+    const hasV3=localStorage.getItem(v3key)!==null,hasV2=localStorage.getItem(v2key)!==null;
+    const v3=initial(v3key),v2=initial(v2key),v1=initial('timeax:worker-template-shortcuts:v1:'+scope,1);
+    const bounds=parent.getBoundingClientRect(),calendarBounds=block.current?.closest('[data-worker-shortcut-calendar]')?.getBoundingClientRect(),oldBounds=block.current?.closest('.portal-content')?.getBoundingClientRect();
+    const next=hasV3&&calendarBounds?new Map([...v3].map(([id,point])=>[id,moveShortcutBetweenBounds(point,calendarBounds,bounds)])):
+     hasV2&&oldBounds?new Map([...v2].map(([id,point])=>[id,migratePageShortcut(point,oldBounds,bounds)])):
      new Map([...v1].map(([id,point])=>[id,migrateViewportShortcut(point,bounds,window.innerWidth,window.innerHeight)]));
-    if(next.size){setPlaced(next);localStorage.setItem(key,JSON.stringify([...next]));}
+    if(hasV3||hasV2||next.size){setPlaced(next);localStorage.setItem(key,JSON.stringify([...next]));}
    }
   }catch{/* Preferences are optional. */}
   const update=()=>resize(n=>n+1), observer=new ResizeObserver(update);

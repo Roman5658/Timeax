@@ -241,7 +241,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
   window.addEventListener('keydown',dismiss);
   return()=>window.removeEventListener('keydown',dismiss);
  },[menuOpen]);
- return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><WorkspaceBootReady/><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')}>
+ return <TeamContextProvider org={org} membershipId={access.membership.id} enabled={uses('team')}><WorkspaceBootReady/><div className={'portal-layout hosted-cabinet portal-layout--'+(agency?'agency':production?(access.membership.role==='factory_admin'?'factory':'leader'):'worker')} data-worker-shortcut-surface={agencyWorker&&section==='home'?'cabinet':undefined} style={agencyWorker&&section==='home'?{position:'relative'}:undefined}>
   {menuOpen&&<button className="portal-sidebar-backdrop" type="button" aria-label={t('common.closeMenu')} onClick={()=>setMenuOpen(false)}/>}
   <aside id="hosted-cabinet-menu" className={'portal-sidebar'+(menuOpen?' is-open':'')}>
    <BrandMark/>

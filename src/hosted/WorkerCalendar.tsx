@@ -81,7 +81,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
  const root='/workspace/'+organizationId,orgShortcutKey=organizationId+':'+membershipId;
  return <>
- <div className="worker-shortcut-surface" data-worker-shortcut-surface style={{position:'relative'}}>
+ <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
  <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
   {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{loading||partial?'—':value}</strong>
    {index===0&&estimate!==undefined&&<small className="worker-personal-earnings">{estimatedLabel}: <b>{new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}</b></small>}

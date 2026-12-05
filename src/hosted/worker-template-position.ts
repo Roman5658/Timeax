@@ -14,6 +14,10 @@ export function formatShortcutHours(start:string,end:string){
  const compact=(time:string)=>time.endsWith(":00")?String(Number(time.slice(0,2))):time.replace(/^0/,"");
  return compact(start)+"/"+compact(end);
 }
+export function moveShortcutBetweenBounds(position:ShortcutPosition,oldBounds:ShortcutBounds,bounds:ShortcutBounds){
+ const offset=shortcutOffset(position,oldBounds);
+ return shortcutPosition(bounds,oldBounds.left+offset.left,oldBounds.top+offset.top);
+}
 export function migratePageShortcut(position:ShortcutPosition,oldBounds:ShortcutBounds,bounds:ShortcutBounds){
  const left=oldBounds.left+padding+position.x*length(oldBounds.width,70);
  return shortcutPosition(bounds,left,oldBounds.top+padding+position.y);
