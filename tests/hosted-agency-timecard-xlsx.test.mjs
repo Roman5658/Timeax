@@ -32,19 +32,20 @@ test('legacy visual workbook has worksite totals, separate workers and proper Ex
  assert.ok([first.name,second.name].includes('Name not recorded'));
  const shiftSheet=[first,second].find(sheet=>sheet.name!=='Name not recorded'),
   sundaySheet=[first,second].find(sheet=>sheet.name==='Name not recorded');
- assert.equal(shiftSheet.getCell('A5').type,ExcelJS.ValueType.String);
- assert.match(shiftSheet.getCell('A5').value,/No. 15$/);
- assert.equal(shiftSheet.getCell('D5').value.toISOString().slice(0,10),monday);
- assert.equal(shiftSheet.getCell('E5').value,'Monday');
- assert.equal(minutes(shiftSheet.getCell('F5').value),21*60);
- assert.equal(minutes(shiftSheet.getCell('G5').value),5*60);
- assert.equal(minutes(shiftSheet.getCell('J5').value),450);
- assert.equal(shiftSheet.getCell('K5').value,'Deducted');
- assert.equal(shiftSheet.getCell('M5').value,'@test');
- assert.equal(shiftSheet.getCell('A5').fill.fgColor.argb,'FFDDF1DF');
+ assert.equal(shiftSheet.getCell('A6').type,ExcelJS.ValueType.String);
+ assert.match(shiftSheet.getCell('A6').value,/No. 15$/);
+ assert.equal(shiftSheet.getCell('D5').value.toISOString().slice(0,10),sunday);
+ assert.equal(shiftSheet.getCell('D6').value.toISOString().slice(0,10),monday);
+ assert.equal(shiftSheet.getCell('E6').value,'Monday');
+ assert.equal(minutes(shiftSheet.getCell('F6').value),21*60);
+ assert.equal(minutes(shiftSheet.getCell('G6').value),5*60);
+ assert.equal(minutes(shiftSheet.getCell('J6').value),450);
+ assert.equal(shiftSheet.getCell('K6').value,'Deducted');
+ assert.equal(shiftSheet.getCell('M6').value,'@test');
+ assert.equal(shiftSheet.getCell('A6').fill.fgColor.argb,'FFDDF1DF');
  assert.equal(sundaySheet.getCell('A5').fill.fgColor.argb,'FFD5EBE9');
  assert.equal(sundaySheet.getCell('I5').value,'Not reported');
- assert.equal(shiftSheet.autoFilter,'A4:M5');
+ assert.equal(shiftSheet.autoFilter,'A4:M6');
  assert.equal(snapshot.rows[0].id,'bbb','does not mutate server snapshot');
  assert.match(timecardFileName(snapshot),/^Timeax-agency-.*\.xlsx$/);
 });
@@ -56,6 +57,8 @@ test('factory-supplied tab shows intact factory and recipient labels, source and
  assert.equal(summary.getCell('B4').value,'Example factory');
  assert.equal(summary.getCell('D4').value,'Example recipient');
  assert.equal(worker.getCell('B5').value,'Example recipient');
+ assert.equal(worker.getCell('D5').value.toISOString().slice(0,10),sunday);
+ assert.equal(worker.getCell('F5').value,null);
  assert.match(timecardFileName(source),/^Timeax-factory-.*\.xlsx$/);
 });
 test('single-worker file isolates membership and marks its scope without changing the whole saved timecard',async()=>{
@@ -68,10 +71,44 @@ test('single-worker file isolates membership and marks its scope without changin
  assert.equal(extract.worksheets.length,2);
  const [summary,sheet]=extract.worksheets;
  assert.equal(summary.getCell('B4').value,'Worker extract');
- assert.equal(sheet.getCell('D5').value.toISOString().slice(0,10),monday);
+ assert.equal(sheet.getCell('D5').value.toISOString().slice(0,10),sunday);
+ assert.equal(sheet.getCell('D6').value.toISOString().slice(0,10),monday);
  assert.equal(minutes(summary.getCell('F8').value),450);
  assert.equal(minutes(full.worksheets[0].getCell('F8').value),930);
  assert.throws(()=>snapshotExportRows(original,'other-member'));
  assert.match(timecardFileName(original,first.membershipId),/-worker-a10000000000\.xlsx$/);
  assert.equal(original.rows.length,2);
+});
+test('December live export lists every calendar date, with explicit absences and separate same-day shifts',async()=>{
+ const labels={...copy,emptyDay:'No entries',preview:{status:'Preview',source:'Live',notice:'Live records',total:'Live total',recorded:'Recorded',absences:'Reported absence'}};
+ const shift=snapshot.rows[0],member=shift.membershipId,worksiteId=snapshot.worksiteId;
+ const report={...snapshot,source:'internal-live',status:'preview',dateFrom:'2026-12-01',dateTo:'2026-12-31',paidMinutes:930,
+  rows:[{...shift,liveState:'recorded',workerLabel:{name:'Recording worker'},data:{...shift.data,localDate:'2026-12-02'}},
+   {...shift,id:'shift-two',liveState:'recorded',workerLabel:{name:'Recording worker'},data:{...shift.data,localDate:'2026-12-02',startTime:'08:00',endTime:'16:00',grossMinutes:480,breakMinutes:0,paidMinutes:480}}],
+  absences:[{membershipId:member,worksiteId,worksiteName:'Example',name:'Recording worker',ranges:[{from:'2026-12-04',to:'2026-12-04'}]},
+   {membershipId:'absence-only',worksiteId,worksiteName:'Example',name:'Absence only',ranges:[{from:'2026-12-03',to:'2026-12-03'}]}],
+  exportRoster:[{id:'empty-roster',name:'No records'}]};
+ const workbook=await roundtrip(buildAgencyTimecardWorkbook(report,labels));
+ const dateAt=(sheet,row)=>sheet.getCell('D'+row).value.toISOString().slice(0,10);
+ const recording=workbook.getWorksheet('Recording worker');
+ assert.deepEqual([5,6,7,8,9,36].map(row=>dateAt(recording,row)),
+  ['2026-12-01','2026-12-02','2026-12-02','2026-12-03','2026-12-04','2026-12-31']);
+ for(const column of ['F','G','H','I','J','K','M'])assert.equal(recording.getCell(column+'5').value,null);
+ assert.equal(minutes(recording.getCell('F6').value),8*60);
+ assert.equal(minutes(recording.getCell('F7').value),21*60);
+ assert.equal(recording.getCell('L8').value,'No entries');
+ assert.equal(recording.getCell('L9').value,'Reported absence');
+ assert.equal(recording.getCell('F9').value,null);
+ assert.equal(minutes(recording.getCell('J37').value),930);
+ const roster=workbook.getWorksheet('No records');
+ assert.equal(dateAt(roster,5),'2026-12-01');
+ assert.equal(dateAt(roster,35),'2026-12-31');
+ assert.equal(roster.getCell('L5').value,'No entries');
+ assert.equal(workbook.getWorksheet('Absence only').getCell('L7').value,'Reported absence');
+ assert.ok(workbook.getWorksheet('Reported absence'));
+ const extract=await roundtrip(buildAgencyTimecardWorkbook(report,labels,'absence-only'));
+ assert.equal(extract.worksheets[0].getCell('C4').value,'Absence only');
+ assert.equal(extract.getWorksheet('Recording worker'),undefined);
+ assert.equal(extract.getWorksheet('No records'),undefined);
+ assert.equal(extract.getWorksheet('Absence only').getCell('L7').value,'Reported absence');
 });

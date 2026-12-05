@@ -28,8 +28,8 @@ type Copy=ReturnType<typeof agencyTimecardsCopy>;
 type CloseTarget={worksiteId:string;name:string;dateFrom:string;dateTo:string};
 type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
-export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false}:{
-  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode;estimatesEnabled?:boolean;
+export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false}:{
+  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;
 }){
   const {t,i18n}=useTranslation(),c=agencyTimecardsCopy(i18n.language);
   const [selected,setSelected]=useState<Source>(initialSource);
@@ -42,11 +42,11 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
       <button type="button" className={'button '+(source==='internal'?'button--primary':'button--outline')} aria-pressed={source==='internal'} disabled={!internalEnabled} onClick={()=>setSelected('internal')}>{c.internal}</button>
       <button type="button" className={'button '+(source==='factory'?'button--primary':'button--outline')} aria-pressed={source==='factory'} disabled={!factoryEnabled} onClick={()=>setSelected('factory')}>{c.factory}</button>
     </div>
-    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled}/>
+    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled}/>
   </section>;
 }
 
-function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean}){
+function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k);
   const {value:team}=useTeam(organizationId);
   const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
@@ -58,6 +58,8 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
   const [closeTarget,setCloseTarget]=useState<CloseTarget>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[snapshot,setSnapshot]=useState<TimecardReport>(),[excelError,setExcelError]=useState(false),[exporting,setExporting]=useState(false);
   const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteExportError,setSiteExportError]=useState('');
   const pending=useRef<AbortController|null>(null);
+  const [snapshotId,setSnapshotId]=useState<string>();
+  const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
   const {label,context:names}=useMemberNames(source==='internal'?organizationId:undefined,revision);
   useEffect(()=>{
@@ -114,8 +116,14 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
   const workerReport=internal&&detailGroup
    ?liveTimekeepingReport(internal,[detailGroup],bounds,c.selectSite,reportLabel,absences?.filter(a=>a.membershipId===detailGroup.id))
    :undefined;
-  const fullWageMonth=payEstimateScopeIsFullMonth({kind:period.kind,month:period.month,site,days,search});
+  // A single-site filter is equivalent to all internal sites only when the data has no other site rows in that month.
+  const onlySite=!!site&&internal?.worksites.length===1&&internal.worksites[0].id===site&&
+   !internal.shifts.some(s=>s.worksiteId!==site&&s.data.localDate.startsWith(period.month));
+  const fullWageMonth=payEstimateScopeIsFullMonth({kind:period.kind,month:period.month,site:onlySite?'':site,days,search});
   const wageEstimates=canReadWages&&paySettings&&report?agencyPayEstimates(report,paySettings,fullWageMonth):undefined;
+  const pay=canReadWages?{settings:paySettings,unavailable:payUnavailable,onSaved:(setting:PayEstimateSetting)=>{
+    setPaySettings(previous=>[...(previous??[]).filter(row=>row.workerId!==setting.workerId||row.effectiveMonth!==setting.effectiveMonth),setting]);
+  }}:undefined;
   // Don't silently apply screen-only employee/search/weekday filters to the whole site archive.
   const archiveBounds=bounds&&period.kind!=='year'?{from:bounds.from,to:[bounds.to,agencyPeriodToday().date].sort()[0]}:null;
   const archiveScope=!!archiveBounds&&archiveBounds.from<=archiveBounds.to&&days.length===weekdays.length&&!search.trim()&&!worker;
@@ -123,6 +131,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
   const closingSite=internal?.worksites.find(w=>w.id===archiveSite);
   const canArchive=source==='internal'&&archiveScope&&!!closingSite&&
    workers.some(g=>g.rows.some(row=>row.worksiteId===archiveSite&&row.state==='recorded'&&row.data.localDate<=archiveBounds!.to));
+
+  function requestSave(){
+    if(!canArchive||!archiveBounds||!closingSite)return;
+    setNotice('');setCloseTarget({worksiteId:closingSite.id,name:closingSite.name,dateFrom:archiveBounds.from,dateTo:archiveBounds.to});
+  }
+  const saveButton=canArchive?<button type="button" className="button button--outline" disabled={busy} onClick={requestSave}>{tt('saveTimecard')}</button>:null;
+  const payslipLink=(id:string)=>'/workspace/'+organizationId+'/payslips?timecard='+encodeURIComponent(id);
 
   async function readDocument(id:string,controller:AbortController,expected?:DocumentRow):Promise<AgencyTimecardSnapshot>{
     if(!uuid(id))throw Error('invalid');
@@ -160,8 +175,10 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
     window.clearTimeout(deadline);
     const locale=i18n.resolvedLanguage||i18n.language||'pl';
     const exportReport=productionTimecardExport(internal,setup,team,exportProduction.id,bounds,label,reportLabel,locale);
+    const exportHasWholeSite=internal.worksites.length===1&&internal.worksites[0].id===exportProduction.id&&
+     !internal.shifts.some(s=>s.worksiteId!==exportProduction.id&&s.data.localDate.startsWith(period.month));
     const estimates=canReadWages&&paySettings
-      ?agencyPayEstimates(exportReport,paySettings,payEstimateScopeIsFullMonth({kind:period.kind,month:period.month,site:exportProduction.id,days:weekdays,search:''})):undefined;
+      ?agencyPayEstimates(exportReport,paySettings,payEstimateScopeIsFullMonth({kind:period.kind,month:period.month,site:exportHasWholeSite?'':exportProduction.id,days:weekdays,search:''})):undefined;
     if(controller.signal.aborted)return;
     const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
     if(!controller.signal.aborted)await downloadAgencyTimecardWorkbook(exportReport,timecardWorkbookCopy(t,locale),undefined,controller.signal,estimates);
@@ -189,7 +206,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
       const expected=id?documents.find(d=>d.id===id):undefined;
       if(id&&!expected)throw Error('denied');
       const saved=await readDocument(documentId,controller,expected);
-      if(!controller.signal.aborted)setSnapshot(saved);
+      if(!controller.signal.aborted){setSnapshotId(documentId);setSnapshot(saved)}
     }catch(error){
       if(!controller.signal.aborted&&!closed){
         const key=(error as Error).message;
@@ -260,7 +277,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
        <h2>{c.excelGroup}</h2>
        {source==='internal'&&<>
         <div className="form-actions">
-         <button type="button" className="button button--primary" disabled={busy||!report} onClick={()=>{if(report){setSnapshot(report);setExcelError(false)}}}><ClipboardList size={17} aria-hidden="true"/>{c.timesheetPreview}</button>
+         <button type="button" className="button button--primary" disabled={busy||!report} onClick={()=>{if(report){openPreview(report);setExcelError(false)}}}><ClipboardList size={17} aria-hidden="true"/>{c.timesheetPreview}</button>
          <button type="button" className="button button--outline" disabled={busy||ratesLoading||!report} onClick={()=>{if(report)void exportExcel(report)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting||ratesLoading?c.exporting:c.exportVisible}</button>
         </div>
         {canReadWages&&wageEstimates?.size? <p className="muted-copy">{payrollWorkspaceCopy(i18n.resolvedLanguage??'en').privateExport}</p>:null}
@@ -283,19 +300,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
         </section>}
         {!archiveSite&&workers.length>0&&<p>{c.siteRequired}</p>}
         {site&&!archiveScope&&internal?.shifts.some(s=>s.worksiteId===site&&s.state==='recorded')&&<p>{c.archiveFilters}</p>}
-        {canArchive&&archiveBounds&&closingSite&&<button type="button" className="button button--outline" disabled={busy}
-          onClick={()=>{setNotice('');setCloseTarget({worksiteId:closingSite.id,name:closingSite.name,dateFrom:archiveBounds.from,dateTo:archiveBounds.to})}}>{tt('closePeriodAction')}</button>}
-        {closeTarget&&<AgencyBookDrawer centered title={tt('closePeriodTitle')} closeLabel={tt('close')} busy={busy}
-          onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
-          <p><strong>{c.site}:</strong> {closeTarget.name}</p>
-          <p><strong>{t('workflow.timekeeping.period')}:</strong> <time dateTime={closeTarget.dateFrom}>{closeTarget.dateFrom}</time> &ndash; <time dateTime={closeTarget.dateTo}>{closeTarget.dateTo}</time></p>
-          <p>{tt('closePeriodHint')}</p>
-          {notice&&<p role="alert">{tt(notice)}</p>}
-          <div className="form-actions">
-            <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setCloseTarget(undefined);setNotice('')}}>{t('common.cancel')}</button>
-            <button type="button" className="button button--primary" disabled={busy||notice==='uncertain'} onClick={()=>void act(null)}>{tt(busy?'closingPeriod':'closePeriodAction')}</button>
-          </div>
-        </AgencyBookDrawer>}
+        {!snapshot&&saveButton}
+        {payslipsEnabled&&<p className="muted-copy">{tt('saveTimecardHint')}</p>}
+
        </>}
        <p className="muted-copy">{c.shareNotice}</p>
        {excelError&&<p role="alert">{c.exportError}</p>}
@@ -311,7 +318,10 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
           </li>)}
         </ul>
         {detailGroup&&workerReport&&<TimecardReportDrawer key={detailGroup.id} title={detailGroup.name} snapshot={workerReport}
-          lockedWorker={detailGroup.id} estimates={wageEstimates} exportWaiting={ratesLoading} actionBusy={busy} onClose={()=>{setDetail(undefined);setHistory(undefined)}}
+          lockedWorker={detailGroup.id} pay={pay}
+          reportAction={report&&payslipsEnabled?<button type="button" className="button button--outline" disabled={busy}
+           onClick={()=>{setDetail(undefined);setHistory(undefined);openPreview(report)}}>{tt('openFullTimecard')}</button>:null}
+          estimates={wageEstimates} exportWaiting={ratesLoading} actionBusy={busy} onClose={()=>{setDetail(undefined);setHistory(undefined)}}
           extra={<details><summary>{tt('history')}</summary>
            <div className="agency-hours__rows">{detailGroup.rows.map(shiftRow)}</div>
            {notice&&<p role="alert">{tt(notice)}</p>}
@@ -328,7 +338,21 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled}:{or
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
         </div>
       </article>)}</div>
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} onClose={()=>setSnapshot(undefined)}/>}
+      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy} onClose={()=>setSnapshot(undefined)}
+        pay={snapshot.source==='internal-live'?pay:undefined}
+        reportAction={snapshot.source==='internal-live'?saveButton??(payslipsEnabled?<small>{tt('saveTimecardScope')}</small>:null):
+         payslipsEnabled&&snapshotId?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
+        {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
+          onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
+          <p><strong>{c.site}:</strong> {closeTarget.name}</p>
+          <p><strong>{t('workflow.timekeeping.period')}:</strong> <time dateTime={closeTarget.dateFrom}>{closeTarget.dateFrom}</time> &ndash; <time dateTime={closeTarget.dateTo}>{closeTarget.dateTo}</time></p>
+          <p>{tt('closePeriodHint')}</p>
+          {notice&&<p role="alert">{tt(notice)}</p>}
+          <div className="form-actions">
+            <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setCloseTarget(undefined);setNotice('')}}>{t('common.cancel')}</button>
+            <button type="button" className="button button--primary" disabled={busy||notice==='uncertain'} onClick={()=>void act(null)}>{tt(busy?'closingPeriod':'saveTimecard')}</button>
+          </div>
+        </AgencyBookDrawer>}
     </>}
     {notice&&!closeTarget&&<p role={notice==='closedNotice'?'status':'alert'}>{tt(notice)}</p>}
     <button type="button" className="button button--outline" disabled={busy||status==='checking'} onClick={()=>{setNotice('');setSnapshot(undefined);setHistory(undefined);setRevision(n=>n+1)}}>{tt('refresh')}</button>

@@ -11,17 +11,19 @@ const copy={
  uk:{grossOnly:"\u0411\u0435\u0437 \u0432\u0456\u0434\u0440\u0430\u0445\u0443\u0432\u0430\u043d\u044c \u0432\u0456\u0434\u043e\u0431\u0440\u0430\u0436\u0430\u0454\u0442\u044c\u0441\u044f \u043b\u0438\u0448\u0435 \u043e\u0446\u0456\u043d\u043a\u0430 \u0431\u0440\u0443\u0442\u0442\u043e.",title:'Оцінка виплати',guide:'Лише для орієнтовного розрахунку. Ці налаштування не створюють і не змінюють розрахункові листки та не розраховують податки й внески.',month:'Діє з місяця',basis:'Як розрахувати виплату',gross:'Погодинна ставка брутто',net:'Погодинна ставка нетто',rate:'Ставка за годину (PLN)',deductions:'Фіксовані відрахування за місяць (необов’язково)',hint:'Кожне відрахування застосовується один раз за місяць, а не за кожну зміну. Введіть лише вже відомі суми.',label:'Назва відрахування',amount:'Сума (PLN на місяць)',add:'Додати відрахування',remove:'Видалити відрахування',save:'Зберегти налаштування оцінки',saved:'Налаштування оцінки збережено.',pending:'Завантажуємо налаштування…',unavailable:'Не вдалося завантажити налаштування оцінки.',retry:'Завантажити налаштування знову',unsafe:'Не вдалося підтвердити збереження. Завантажте налаштування знову перед повторною спробою.',conflict:'Налаштування на цей місяць змінилися. Завантажте їх знову перед збереженням.',existing:'У цьому місяці діють налаштування з {{month}}. Збереження задасть нову ставку з вибраного місяця.',future:'Зміни діють із вибраного місяця, доки не набудуть чинності новіші налаштування.',invalid:'Укажіть коректну ставку за годину й заповніть обидва поля в кожному відрахуванні.'},
 };
 type Status='loading'|'ready'|'saved'|'unavailable'|'conflict'|'unsafe';
-type Props={organizationId:string;workerId:string;disabled?:boolean;onSaving:(value:boolean)=>void};
+type Props={organizationId:string;workerId:string;disabled?:boolean;onSaving:(value:boolean)=>void;initialMonth?:string;initialSettings?:readonly PayEstimateSetting[];onSaved?:(setting:PayEstimateSetting)=>void};
 
-export function WorkerPayEstimateSettings({organizationId,workerId,disabled=false,onSaving}:Props){
+export function WorkerPayEstimateSettings({organizationId,workerId,disabled=false,onSaving,initialMonth,initialSettings,onSaved}:Props){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof copy,c=copy[lang]??copy.en;
  const heading=useId();
- const [rows,setRows]=useState<PayEstimateSetting[]>([]),[month,setMonth]=useState(warsawEstimateMonth);
+ const [rows,setRows]=useState<PayEstimateSetting[]>(()=>initialSettings?.filter(r=>r.workerId===workerId)??[]);
+ const [month,setMonth]=useState(()=>initialMonth??warsawEstimateMonth());
  const monthRef=useRef(month);
- const [draft,setDraft]=useState<EstimateDraft>(()=>makeEstimateDraft(undefined)),[status,setStatus]=useState<Status>('loading');
+ const [draft,setDraft]=useState<EstimateDraft>(()=>makeEstimateDraft(applicableEstimate(rows,workerId,month))),[status,setStatus]=useState<Status>(initialSettings?'ready':'loading');
  const [attempt,retry]=useState(0),[saving,setSaving]=useState(false),[edited,setEdited]=useState(false);
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>{
+  if(initialSettings&&attempt===0)return;
   const controller=new AbortController();
   setStatus('loading');setRows([]);setEdited(false);
   void loadPayEstimateSettings(organizationId,controller.signal).then(result=>{
@@ -30,7 +32,7 @@ export function WorkerPayEstimateSettings({organizationId,workerId,disabled=fals
    setRows(scoped);setDraft(makeEstimateDraft(applicableEstimate(scoped,workerId,monthRef.current)));setStatus('ready');
   }).catch(()=>{if(!controller.signal.aborted)setStatus('unavailable')});
   return()=>controller.abort();
- },[organizationId,workerId,attempt]);
+ },[organizationId,workerId,attempt,initialSettings]);
  useEffect(()=>()=>{if(pending.current){pending.current.abort();pending.current=null;onSaving(false)}},[onSaving]);
  const selected=applicableEstimate(rows,workerId,month);
  const exact=selected?.effectiveMonth===month?selected:undefined;
@@ -54,7 +56,7 @@ export function WorkerPayEstimateSettings({organizationId,workerId,disabled=fals
    if(!sameEstimateTerms(candidate,response)||response.revision!==candidate.revision+1)throw Error('uncertain');
    setRows(list=>[...list.filter(r=>r.effectiveMonth!==response.effectiveMonth),response]);
    setDraft(makeEstimateDraft(response));setEdited(false);setStatus('saved');
-   window.dispatchEvent(new Event('timeax-pay-estimate-settings-changed'));
+   if(onSaved)onSaved(response);else window.dispatchEvent(new Event('timeax-pay-estimate-settings-changed'));
   }catch(e){
    if(!controller.signal.aborted)setStatus(e instanceof Error&&e.message==='conflict'?'conflict':'unsafe');
   }finally{
