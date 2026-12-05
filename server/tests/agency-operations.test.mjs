@@ -52,14 +52,22 @@ test('unknown role and runtime lane failure cannot enable a section',async()=>{
  assert.equal((await ops.find(own)(request(own,{name:'Renamed Agency'}))).status,401);
  assert.deepEqual(writes,[]);
 });
-test('agency schedule is read-only and other team actions stay enabled',async()=>{
+test('agency scheduling uses the scoped Team lane; worker-only writes stay denied',async()=>{
  const {writes,module}=fixture(),ops=await module;
  const root='/api/team/'+organization+'/';
- assert.equal((await ops.find(root+'schedule')(request(root+'schedule',{}))).status,401);
- for(const action of ['update-plan','cancel','absence','save-template','delete-template'])
+ const draft={localDate:'2030-12-04',startTime:'22:00',endTime:'06:00'};
+ const action={operationId:membership,siteId:foreign,recipients:[membership],payload:draft};
+ const respond=(verb,body,org=organization)=>{const p='/api/team/'+org+'/'+verb;return ops.find(p)(request(p,body))};
+ assert.equal((await respond('schedule',{},organization)).status,400);
+ assert.equal((await respond('schedule',action,foreign)).status,401);
+ assert.equal((await respond('schedule',action)).status,200);
+ assert.equal((await respond('update-plan',{operationId:membership,id:foreign,revision:1,payload:draft})).status,200);
+ assert.equal((await respond('cancel',{operationId:membership,id:foreign,revision:2})).status,200);
+ assert.deepEqual(JSON.parse(writes[0].args[3]).payload,{...JSON.parse(writes[0].args[3]).payload,...draft,timeZone:'Europe/Warsaw'});
+ for(const action of ['absence','save-template','delete-template'])
   assert.equal((await ops.find(root+action)(request(root+action,{}))).status,401);
  assert.equal((await ops.find(root+'context')(request(root+'context'))).status,200);
- assert.deepEqual(writes.map(({dbRole,args})=>[dbRole,args[2]]),[['timeax_team_login','context']]);
+ assert.deepEqual(writes.map(({dbRole,args})=>[dbRole,args[2]]),['schedule','update-plan','cancel','context'].map(action=>['timeax_team_login',action]));
  for(const action of ['read','message','invite-accountant','revoke-accountant'])assert.equal(typeof ops.find(root+action),'function');
 });
 test('managed Team pin can be refreshed independently without touching other credentials',()=>{

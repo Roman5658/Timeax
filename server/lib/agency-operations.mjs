@@ -34,7 +34,7 @@ const specs={
  registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory)$/},
  team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|schedule|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
-const agencyTeamActions=new Set(['context','read','message','invite-accountant','revoke-accountant']);
+const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
 const agencyFactoryActions=new Set(['context','propose-placement','revoke-placement']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history']);

@@ -123,6 +123,9 @@ function rpcFingerprintMatches(expected,definition){
  // Worker shift edit migration changes only the reviewed timecards definition.
  if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'&&transitions[expected.signature].includes(expected.sha256)
     &&digest==='d53eea7c5e48b9b1e02c9b261061a810b041dd106773a6fa4afea47274718981')return true;
+ // The agency scheduling migration preserves Team access and only adds scoped schedule writes.
+ if(expected.signature===TEAM_FUNCTION.signature&&transitions[expected.signature].includes(expected.sha256)
+    &&digest==='2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

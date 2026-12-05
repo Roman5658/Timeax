@@ -77,7 +77,7 @@ test('canonical worker team routes read own, persist valid actions, and validate
  assert.equal((await dispatch('/api/team/'+foreign+'/context')).status,401);
  assert.ok(calls.every(x=>x.input.organizationId===org&&x.actor[0]===ISSUER&&x.actor[1]===subject));
 });
-test('worker terms and agency read-only schedule are required before invoking team RPC',async()=>{
+test('worker terms and role-specific Team routes are required before invoking Team RPC',async()=>{
  const worker=await setup({accepted:false});
  assert.equal((await worker.dispatch(root+'context')).status,401);
  assert.equal((await worker.dispatch(root+'save-template',template)).status,401);
@@ -85,8 +85,8 @@ test('worker terms and agency read-only schedule are required before invoking te
  const agency=await setup({role:'agency_admin'});
  assert.equal((await agency.dispatch(root+'context')).status,200);
  assert.equal((await agency.dispatch(root+'absence',absence)).status,401);
- assert.equal((await agency.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,401);
- assert.deepEqual(agency.calls.map(x=>x.action),['context']);
+ assert.equal((await agency.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
+ assert.deepEqual(agency.calls.map(x=>x.action),['context','cancel']);
 });
 
 test('the approved worker read paths never disclose a misprojected label, payslip or draft',async()=>{

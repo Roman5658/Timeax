@@ -1,3 +1,4 @@
+import {AgencyScheduleForm} from './AgencyScheduleForm';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AgencyPlan,TeamContext} from './team-workflow';
@@ -28,7 +29,8 @@ export function AgencySchedule({context,workerLabel}:{context:TeamContext;worker
  };
 
  return <section className="dashboard-panel agency-schedule" aria-label={t('team.schedule')}>
-  <p className="muted-copy">{strings.description}</p>
+  {context.agencyScheduleWrite!==true&&<p className="muted-copy">{strings.description}</p>}
+  <AgencyScheduleForm context={context} workerLabel={workerLabel} language={language}/>
   <label className="field-label">{t('timecards.site')}
    <select value={site} onChange={e=>setSite(e.target.value)}>
     <option value="">{strings.all}</option>
