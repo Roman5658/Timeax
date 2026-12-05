@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,SIMPLE_PAY_NOTE,simplePayValues,simpleSavedGrossRate,simpleSourceGroups} from '../src/hosted/payslips-send.ts';
+import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,SIMPLE_PAY_NOTE,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,scopeSimplePayslipGroups} from '../src/hosted/payslips-send.ts';
 
 const id=x=>'17000000-0000-4000-8000-'+String(x).padStart(12,'0');
 const org=id(1),agency=id(2),west=id(3),east=id(4),one=id(11),two=id(12),three=id(13),group=id(14);
@@ -198,4 +198,18 @@ test('sent-only periods remain available for review without permitting any addit
  assert.deepEqual(review.targets,[]);
  assert.equal(buildSimpleIssuePlan(review,ctx,new Map([[one,deductions]])),undefined);
  assert.deepEqual(simpleSourceGroups({...ctx,role:'worker'},true),[]);
+});
+
+test('unavailable December timecard never selects the only eligible November timecard at the same site',()=>{
+ const decemberId=id(20),november=simpleSourceGroups(context({sources:[a,b]}),true);
+ assert.equal(november.length,1);
+ assert.deepEqual(scopeSimplePayslipGroups(november,decemberId),[]);
+ assert.deepEqual(scopeSimplePayslipGroups(november,''),[]);
+ assert.equal(scopeSimplePayslipGroups(november,null),november);
+ const december={...a,sourceId:decemberId,dateFrom:'2026-12-01',dateTo:'2026-12-31',
+  rows:a.rows.map(r=>({...r,data:{...r.data,localDate:r.data.localDate.replace('2026-11','2026-12')}}))};
+ const both=simpleSourceGroups(context({sources:[a,b,december]}),true);
+ const opened=scopeSimplePayslipGroups(both,decemberId);
+ assert.equal(opened.length,1);assert.equal(opened[0].dateFrom,'2026-12-01');
+ assert.deepEqual(scopeSimplePayslipGroups([...both,...opened],decemberId),[]);
 });

@@ -2600,6 +2600,7 @@
     "saveTimecardHint": "Use the saved timecard to prepare payslips. Saving does not send anything.",
     "saveTimecardScope": "To save, select one worksite and clear the worker, search and weekday filters.",
     "preparePayslips": "Prepare payslips",
+    "allPayslips": "All payslips",
     "requestedTimecardUnavailable": "This timecard is not yet available for preparing payslips.",
     "useSavedDeductions": "Use worker’s saved deductions",
     "savedDeductionsHint": "Check that these monthly deductions have not already been applied in another payslip for this month.",

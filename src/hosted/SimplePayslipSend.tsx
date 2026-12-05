@@ -3,25 +3,23 @@ import {loadPayEstimateSettings,type PayEstimateSetting} from './pay-estimate-se
 import {applicableEstimate} from './worker-pay-estimate-form';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Link,useLocation} from 'react-router-dom';
+import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import {payslipsCall,parsePayslips,parsePublication,type PayContext} from './payslips';
-import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
+import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
 type Edit={ids:string[];input:SimplePayInput;individual:boolean;placement?:Placement};
-export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable}:{context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void}){
+export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId}:{requestedId:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
- const groups=useMemo(()=>simpleSourceGroups(context,true),[context]);
- const requestedId=new URLSearchParams(useLocation().search).get('timecard');
- const requested=requestedId?groups.find(g=>g.sourceId===requestedId):undefined;
+ const groups=useMemo(()=>scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId),[context,requestedId]);
  const sites=[...new Map(groups.map(g=>[g.siteId,g.siteName]))].sort((a,b)=>a[1].localeCompare(b[1],i18n.language));
- const [site,Site]=useState(requested?.siteId??''),[key,Key]=useState(requested?.key??''),[picked,Picked]=useState<string[]>([]),[draftPicked,DraftPicked]=useState<string[]>([]);
+ const [site,Site]=useState(''),[key,Key]=useState(''),[picked,Picked]=useState<string[]>([]),[draftPicked,DraftPicked]=useState<string[]>([]);
  const [edit,E]=useState<Edit>(),[confirmation,Confirm]=useState<string[]>([]);
  const [result,Result]=useState<SimpleIssueResult[]>([]),[notice,Notice]=useState(''),[phase,Phase]=useState<'prepare'|'publish'>();
  const running=useRef(false),leftPanel=useRef<HTMLDivElement>(null),rightPanel=useRef<HTMLDivElement>(null),previewCard=useRef<HTMLElement>(null);
@@ -51,7 +49,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable}
  },[context.groupAssignments,group]);
  const inGroup=(id:string)=>!payGroup||(workerGroups.get(id)?.group_id??'-')===payGroup;
  const groupName=(id:string)=>context.groups.find(g=>g.id===workerGroups.get(id)?.group_id)?.name??words.ungrouped;
- const sent=context.published.filter(p=>group&&p.document.source.siteId===group.siteId&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
+ const sent=context.published.filter(p=>group&&(requestedId===null||p.document.source.sourceId===requestedId)&&p.document.source.siteId===group.siteId&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
  const baseByWorker=useMemo(()=>{
   const index=new Map<string,PayEstimateSetting[]>();
   for(const b of base){const prior=index.get(b.workerId);if(prior)prior.push(b);else index.set(b.workerId,[b])}
@@ -152,9 +150,9 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable}
  const draftSelection=readyShown.map(x=>x.source.workerKey).filter(id=>draftPicked.includes(id));
  return <section className="notice-box simple-payslip-send" aria-busy={!!phase}>
   <h3>{c.title}</h3><p>{c.intro}</p>
-  {!context.settings?.enabled&&<p role="status">{tx('disabled')} <button type="button" className="button button--outline button--small" disabled={busy||!context.settings} onClick={onEnable}>{k('enabled')}</button></p>}
-  {requestedId&&!requested&&groups.length>0&&<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>}
-  {!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
+  {!context.settings?.enabled&&(requestedId===null||groups.length>0)&&<p role="status">{tx('disabled')} <button type="button" className="button button--outline button--small" disabled={busy||!context.settings} onClick={onEnable}>{k('enabled')}</button></p>}
+  {requestedId!==null&&<Link className="button button--outline" to={'/workspace/'+activeOrg+'/payslips'}>{t('timecards.allPayslips')}</Link>}
+  {requestedId!==null&&!groups.length?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
   <div className="payroll-workspace">
    <div ref={leftPanel} className="payroll-workspace__settings">
    <section className="payroll-flow-panel"><h4>{c.sites}</h4>

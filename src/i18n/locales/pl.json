@@ -2600,6 +2600,7 @@
     "saveTimecardHint": "Zapisana ewidencja jest podstawą do przygotowania pasków płacowych. Zapis niczego nie wysyła.",
     "saveTimecardScope": "Aby zapisać, wybierz jeden zakład i usuń filtry pracownika, wyszukiwania i dni tygodnia.",
     "preparePayslips": "Przygotuj paski płacowe",
+    "allPayslips": "Wszystkie paski płacowe",
     "requestedTimecardUnavailable": "Wybrana ewidencja nie jest jeszcze dostępna do przygotowania pasków płacowych.",
     "useSavedDeductions": "Wstaw potrącenia pracownika",
     "savedDeductionsHint": "Sprawdź, czy potrącenia miesięczne nie zostały już uwzględnione w innym pasku za ten miesiąc.",

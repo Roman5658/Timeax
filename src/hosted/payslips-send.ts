@@ -112,6 +112,12 @@ export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSo
  }
  return [...groups.values()].filter(g=>!duplicates.has(g.key)).sort((a,b)=>b.dateTo.localeCompare(a.dateTo));
 }
+/** A direct timecard link must never fall back to another period or an ambiguous source. */
+export function scopeSimplePayslipGroups(groups:SimpleSourceGroup[],requestedId:string|null){
+ if(requestedId===null)return groups;
+ const exact=groups.filter(group=>group.sourceId===requestedId);
+ return exact.length===1?exact:[];
+}
 export const existingSimpleValues=(draft:PayDraft|undefined):SimplePayInput=>{
  const c=draft?.calculation;
  return c&&['saved-rates','gross-rate'].includes(c.mode)&&c.note===SIMPLE_PAY_NOTE?
