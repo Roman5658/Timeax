@@ -3,12 +3,12 @@ import {useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent
 import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 import type {QuickTemplate} from './WorkerQuickShift';
-import {migrateViewportShortcut,shortcutOffset,shortcutPosition,type ShortcutPosition as Point} from './worker-template-position';
+import {formatShortcutHours,migratePageShortcut,migrateViewportShortcut,shortcutOffset,shortcutPosition,type ShortcutPosition as Point} from './worker-template-position';
 import '../styles/worker-template-shortcuts.css';
 
 type Template={id:string;name:string;data:QuickTemplate};
 type Positions=Map<string,Point>;
-type Drag={id:string;pointer:number;startX:number;startY:number;dx:number;dy:number;fromBlock:boolean;point?:Point};
+type Drag={id:string;pointer:number;startX:number;startY:number;dx:number;dy:number;point?:Point};
 const initial=(key:string,maxY=100000):Positions=>{
  try{
   const values:unknown=JSON.parse(localStorage.getItem(key)??'[]');
@@ -30,24 +30,23 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
  const {t,i18n}=useTranslation();
  const lang=(i18n.resolvedLanguage??'en').split('-')[0];
  const copy=words[lang as keyof typeof words]??words.en;
- const key='timeax:worker-template-shortcuts:v2:'+scope;
+ const key='timeax:worker-template-shortcuts:v3:'+scope;
  const [editing,setEditing]=useState(false),[placed,setPlaced]=useState(()=>initial(key));
  const [preview,setPreview]=useState<{id:string;point:Point}>();
  const [stage,setStage]=useState<HTMLElement|null>(null);
  const [,resize]=useState(0);
  const suppressClick=useRef(false),drag=useRef<Drag|undefined>(undefined),block=useRef<HTMLElement>(null);
  useLayoutEffect(()=>{
-  const parent=block.current?.closest<HTMLElement>('.portal-content')??block.current?.parentElement;
+  const parent=block.current?.closest<HTMLElement>('[data-worker-shortcut-surface]');
   if(!parent)return;
   setStage(parent);
   try{
    if(localStorage.getItem(key)===null){
-    const old=initial('timeax:worker-template-shortcuts:v1:'+scope,1);
-    if(old.size){
-     const bounds=parent.getBoundingClientRect();
-     const next=new Map([...old].map(([id,point])=>[id,migrateViewportShortcut(point,bounds,window.innerWidth,window.innerHeight)]));
-     setPlaced(next);localStorage.setItem(key,JSON.stringify([...next]));
-    }
+    const v2=initial('timeax:worker-template-shortcuts:v2:'+scope),v1=initial('timeax:worker-template-shortcuts:v1:'+scope,1);
+    const bounds=parent.getBoundingClientRect(),oldBounds=parent.closest('.portal-content')?.getBoundingClientRect();
+    const next=v2.size&&oldBounds?new Map([...v2].map(([id,point])=>[id,migratePageShortcut(point,oldBounds,bounds)])):
+     new Map([...v1].map(([id,point])=>[id,migrateViewportShortcut(point,bounds,window.innerWidth,window.innerHeight)]));
+    if(next.size){setPlaced(next);localStorage.setItem(key,JSON.stringify([...next]));}
    }
   }catch{/* Preferences are optional. */}
   const update=()=>resize(n=>n+1), observer=new ResizeObserver(update);
@@ -64,7 +63,7 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
   if(!editing||!e.isPrimary||e.button!==0)return;
   suppressClick.current=false;
   const r=e.currentTarget.getBoundingClientRect();
-  drag.current={id,pointer:e.pointerId,startX:e.clientX,startY:e.clientY,dx:fromBlock?22:e.clientX-r.left,dy:fromBlock?22:e.clientY-r.top,fromBlock};
+  drag.current={id,pointer:e.pointerId,startX:e.clientX,startY:e.clientY,dx:fromBlock?22:e.clientX-r.left,dy:fromBlock?22:e.clientY-r.top};
   e.currentTarget.setPointerCapture(e.pointerId);
  }
  function move(e:PointerEvent<HTMLButtonElement>){
@@ -76,12 +75,7 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
   const d=drag.current;
   if(!d||d.pointer!==e.pointerId)return;
   if(d.point)suppressClick.current=true;
-  if(commit&&d.point&&stage){
-   const b=block.current?.getBoundingClientRect();
-   const overBlock=b&&e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom;
-   if(!overBlock)put(d.id,shortcutPosition(stage.getBoundingClientRect(),e.clientX-d.dx,e.clientY-d.dy));
-   else if(!d.fromBlock)put(d.id);
-  }
+  if(commit&&d.point&&stage)put(d.id,shortcutPosition(stage.getBoundingClientRect(),e.clientX-d.dx,e.clientY-d.dy));
   drag.current=undefined;setPreview(undefined);
  }
  function arrows(e:KeyboardEvent<HTMLButtonElement>,id:string,p:Point){
@@ -111,15 +105,15 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
     <button className={'template-apply'+(editing?' worker-shortcuts__handle':'')} type="button" disabled={!canApply&&!editing} aria-label={editing?copy.pin+': '+v.name:undefined} {...handle(v.id,true)} onClick={()=>{if(!editing){onApply(v.data);return}if(!suppressClick.current&&bounds){const row=block.current?.getBoundingClientRect();put(v.id,shortcutPosition(bounds,bounds.right-48,(row?.top??0)-54-Math.min(placed.size,3)*48))}suppressClick.current=false}}><span className="template-icon"><Zap size={17} aria-hidden="true"/></span><span className="template-main"><strong>{v.name}</strong><small>{v.data.startTime}-{v.data.endTime}</small></span><span className="template-go">{editing?<Grip size={18} aria-hidden="true"/>:t('workflow.templates.apply')}</span></button>
    </div>)}{!templates.length&&!loading&&showEmpty&&<p className="muted-copy">{t('workflow.templates.empty')}</p>}</div>
   </section>
-  {!hideFloat&&stage&&bounds&&createPortal(<div className="worker-shortcuts__overlay">
+  {!hideFloat&&stage&&bounds&&createPortal(<div className="worker-shortcuts__overlay" data-shortcut-layout="page" style={{position:"absolute",inset:0}}>
    {templates.map(v=>{
     const p=(preview?.id===v.id?preview.point:undefined)??placed.get(v.id);
     if(!p)return null;
     const label=v.name+' · '+v.data.startTime+'–'+v.data.endTime;
     const ghost=!placed.has(v.id);
     return <div key={v.id} className={'worker-shortcuts__float'+(ghost?' worker-shortcuts__ghost':'')} style={shortcutOffset(p,bounds)}>
-     {editing?<button type="button" tabIndex={ghost?-1:0} className="worker-shortcuts__handle" aria-label={copy.move+': '+label} title={label} {...handle(v.id,false)} onKeyDown={e=>arrows(e,v.id,p)}><Clock3 size={16} aria-hidden="true"/><small aria-hidden="true">{v.data.startTime}</small></button>:
-      <button type="button" aria-label={label} title={label} disabled={!canApply} onClick={()=>onApply(v.data)}><Clock3 size={16} aria-hidden="true"/><small aria-hidden="true">{v.data.startTime}</small></button>}
+     {editing?<button type="button" tabIndex={ghost?-1:0} className="worker-shortcuts__handle" aria-label={copy.move+': '+label} title={label} {...handle(v.id,false)} onKeyDown={e=>arrows(e,v.id,p)}><Clock3 size={16} aria-hidden="true"/><small aria-hidden="true">{formatShortcutHours(v.data.startTime,v.data.endTime)}</small></button>:
+      <button type="button" aria-label={label} title={label} disabled={!canApply} onClick={()=>onApply(v.data)}><Clock3 size={16} aria-hidden="true"/><small aria-hidden="true">{formatShortcutHours(v.data.startTime,v.data.endTime)}</small></button>}
      {editing&&!ghost&&<button type="button" className="worker-shortcuts__return" aria-label={copy.restore+': '+v.name} title={copy.restore} onClick={()=>put(v.id)}><CornerDownLeft size={14} aria-hidden="true"/></button>}
     </div>
    })}
