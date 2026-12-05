@@ -70,7 +70,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  }
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
  const paid=monthly.filter(s=>s.source==='internal'||['ready','sent'].includes(s.status)).reduce((sum,s)=>sum+s.data.paidMinutes,0);
- const estimate=personalRate&&!loading&&!partial?personalPayCents(personalRate,paid):undefined;
+ const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory)&&!partial;
+ const estimate=personalRate&&completeHours?personalPayCents(personalRate,paid):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
  const cards=[
   {title:t('dashboard.statHours'),value:minutesLabel(paid),icon:Clock3,color:'mint'},
@@ -83,7 +84,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  return <>
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
  <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
-  {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{loading||partial?'—':value}</strong>
+  {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{!completeHours?'—':value}</strong>
    {index===0&&estimate!==undefined&&<small className="worker-personal-earnings">{estimatedLabel}: <b>{new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}</b></small>}
   </div>)}
  </div>
@@ -123,7 +124,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    <div className="worker-selected-day-heading"><div><span className="eyebrow">{t('workflow.worker.dayInfoTitle')}</span><h3 id={detail+'-heading'}>{dateText.format(new Date(selected+'T12:00:00Z'))}</h3></div>
     <div className="form-actions">
      <button type="button" className="button button--primary button--small" disabled={loading||assignment.state!=='ready'} onClick={()=>openShift()}><Plus size={15} aria-hidden="true"/>{t('workflow.worker.recordForDate')}</button>
-     {!loading&&!!(detailRecords.shifts.length||detailRecords.absences.length||detailRecords.plans.length)&&<Link className="button button--quiet button--small" to={root+'/timecards?month='+selected.slice(0,7)+'&date='+selected}>{t('workflow.history.open')}</Link>}
+     {!!(detailRecords.shifts.length||detailRecords.absences.length||detailRecords.plans.length)&&<Link className="button button--quiet button--small" to={root+'/timecards?month='+selected.slice(0,7)+'&date='+selected}>{t('workflow.history.open')}</Link>}
     </div>
    </div>
    {!loading&&assignment.state!=='ready'&&<p className="muted-copy">{shiftCopy[assignment.state]}</p>}

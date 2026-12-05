@@ -10,6 +10,7 @@ import {PayrollRatesPanel} from './PayrollRatesPanel';
 import {PayslipDraftEditor} from './PayslipDraftEditor';
 import {PayslipAmounts} from './PayslipAmounts';
 import {SimplePayslipSend} from './SimplePayslipSend';
+import {readWithRetry} from './retry-read';
 import {loadedWorkerPayslip} from './worker-payslip-open';
 import '../styles/timecards.css';import '../styles/worker-enrollment.css';import '../styles/payslips.css';
 const money=(c:number)=>(c/100).toFixed(2)+' PLN';
@@ -23,8 +24,8 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   D(undefined);
   if(hash.startsWith('#payslip-'))navigate(where.pathname+where.search,{replace:true,preventScrollReset:true,state:where.state});
  }
- useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void payslipsCall(organizationId,'context',undefined,abort.signal).then(v=>parsePayslips(v,organizationId)).then(v=>{if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh]);
- const {context:names,label:memberLabel}=useMemberNames(!onPublicationOpened&&c?.role!=='worker'?organizationId:undefined,revision+refresh);
+ useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void readWithRetry(signal=>payslipsCall(organizationId,'context',undefined,signal),abort.signal,0,12000).then(v=>parsePayslips(v,organizationId)).then(v=>{if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh]);
+ const {context:names,label:memberLabel}=useMemberNames(!onPublicationOpened&&c&&c.role!=='worker'?organizationId:undefined,revision+refresh);
  const label=(id:string)=>names?.workers.some(w=>w.membershipId===id)?memberLabel(id):id.slice(0,8);
  async function act(action:string,body?:Record<string,unknown>){
   if(pending.current)return;

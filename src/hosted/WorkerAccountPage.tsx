@@ -12,6 +12,7 @@ import {hasCurrentWorkerWorkspace,shouldOfferAgencyJoin,workerWorkspaceHint,work
 import {useWorkerEnrollmentStatus} from './use-worker-connections';
 import {persistApprovedWorkerSession} from './worker-session';
 import {workerRegistrationCopy} from './worker-registration-copy';
+import {readWithRetry} from './retry-read';
 import {loadWorkspaceAccess} from './workspace-access';
 import {StagingSessionPanel} from '../modules/auth/pages/StagingSessionPanel';
 import {accountCall,parsePersonal,savePersonalExport,type PersonalAccount} from './worker-account';
@@ -70,7 +71,7 @@ export function WorkerAccountPage(){
  const returnState=workspace?{workspaceReturn:workspace}:undefined;
  const reload=useCallback(()=>{setValue(undefined);setConfirmed(false);setRevision(n=>n+1)},[]);
  useEffect(()=>{if(recovery||reauth)return;const c=new AbortController();setValue(undefined);setStatus('checking');
- void accountCall('context',undefined,c.signal).then(parsePersonal).then(v=>{if(!c.signal.aborted){setValue(v);setStatus('')}}).catch(async e=>{if(c.signal.aborted)return;if(errorKey(e)==='login'){try{const receipt=await accountCall('deletion-status',undefined,c.signal) as {state:string};if(!c.signal.aborted&&receipt.state==='closed-provider-cleanup-pending'){setClosed(true);setStatus('');return}}catch{}}if(!c.signal.aborted)setStatus(errorKey(e))});return()=>c.abort()
+ void readWithRetry(signal=>accountCall('context',undefined,signal),c.signal,0,12000).then(parsePersonal).then(v=>{if(!c.signal.aborted){setValue(v);setStatus('')}}).catch(async e=>{if(c.signal.aborted)return;if(errorKey(e)==='login'){try{const receipt=await readWithRetry(signal=>accountCall('deletion-status',undefined,signal),c.signal,0,5000) as {state:string};if(!c.signal.aborted&&receipt.state==='closed-provider-cleanup-pending'){setClosed(true);setStatus('');return}}catch{}}if(!c.signal.aborted)setStatus(errorKey(e))});return()=>c.abort()
  },[revision,recovery,reauth]);
  async function run(fn:()=>Promise<void>){if(busy)return;setBusy(true);setStatus('');try{await fn()}catch(e){setValue(undefined);setStatus(errorKey(e))}finally{setBusy(false)}}
  async function prepare(){await accountCall('begin-delete',{});reload()}
@@ -80,7 +81,7 @@ export function WorkerAccountPage(){
   if(!destination||connections&&!hasCurrentWorkerWorkspace(connections,organizationId,membershipId))return;
   const c=new AbortController();workspaceRequest.current=c;setOpening(membershipId);setWorkspaceProblem(undefined);
   try{
-   const result=await loadWorkspaceAccess(organizationId,location.origin,window.fetch.bind(window),c.signal);
+   const result=await readWithRetry(signal=>loadWorkspaceAccess(organizationId,location.origin,window.fetch.bind(window),signal),c.signal,0,12000).catch(()=>({state:'unavailable'} as const));
    if(c.signal.aborted)return;
    if(result.state==='ready'&&result.value.membership.role==='worker'&&result.value.membership.id===membershipId){navigate(destination);return}
    setWorkspaceProblem({id:membershipId,status:result.state==='login'?'workspaceLogin':result.state==='unavailable'?'workspaceUnavailable':'workspaceEnded'});

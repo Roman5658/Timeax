@@ -2,7 +2,7 @@ import { instant, projection, type SessionProjection } from "./access-boundary.t
 
 const registrationPath="/api/agency-registration";
 const logoutPath="/api/timeax/auth/logout";
-export type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean};
+export type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean;workerSessionCanUpgrade?:boolean};
 type Capabilities={login:boolean;verify:boolean;agencyRegistration:boolean;logout:boolean};
 export type AccessContext =({state:"anonymous"|"verification-required";capabilities:Capabilities}
   |{state:"verified";capabilities:Capabilities;session:SessionProjection;cabinet?:CabinetFeatures}) & {otpLength?:6|8;emailChallengeFlow?:'login'|'registration';selfService?:boolean;workerSelfService?:boolean;workerProvisioning?:boolean};
@@ -34,7 +34,7 @@ export function parseAccessContext(raw:unknown):AccessContext|undefined{
   if(value.state==="verified"){
     const session=projection(value);
     const cabinet=typeof value.agencyProductions==="boolean"||Array.isArray(value.agencyOperations)
-      ?{public:value.selfService===true,productions:value.agencyProductions===true,ops:Array.isArray(value.agencyOperations)?value.agencyOperations.filter((entry):entry is string=>typeof entry==="string"):[],logout:capabilities.logout}:undefined;
+      ?{public:value.selfService===true,productions:value.agencyProductions===true,ops:Array.isArray(value.agencyOperations)?value.agencyOperations.filter((entry):entry is string=>typeof entry==="string"):[],logout:capabilities.logout,...(typeof value.workerSessionCanUpgrade==='boolean'?{workerSessionCanUpgrade:value.workerSessionCanUpgrade}:{})}:undefined;
     return session?{state:"verified",capabilities,session,...(cabinet?{cabinet}:{}),...(value.selfService===true?{selfService:true as const}:{}),...(workerSelfService?{workerSelfService}:{}),...(workerProvisioning?{workerProvisioning}:{})}:undefined;
   }
   if(value.state==="anonymous"||value.state==="verification-required"){

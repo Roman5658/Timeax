@@ -120,7 +120,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
    if(!r.ok)throw Error();
    const v=await r.json();
    if(v?.state!=='verified')return null;
-   return {public:v.selfService===true,productions:v.agencyProductions===true,ops:Array.isArray(v.agencyOperations)?v.agencyOperations:[],logout:v.capabilities?.logout===true};
+   return {public:v.selfService===true,productions:v.agencyProductions===true,ops:Array.isArray(v.agencyOperations)?v.agencyOperations:[],logout:v.capabilities?.logout===true,...(typeof v.workerSessionCanUpgrade==='boolean'?{workerSessionCanUpgrade:v.workerSessionCanUpgrade}:{})};
   },controller.signal,1).then(v=>{if(!controller.signal.aborted)setProfile(v)},()=>{if(!controller.signal.aborted)setProfile(null)});
   return()=>controller.abort();
  },[canonical,organizationId,revision]);
@@ -156,11 +156,13 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
   if(!payRateKey)return false;
   try{localStorage.setItem(payRateKey,JSON.stringify(rate));setPayRate(rate);return true}catch{return false}
  }
+ // A verified, already durable session needs no extra POST on cabinet entry.
+ const promoteSession=worker&&(!canonical||agencyProfile!==undefined)&&agencyProfile?.workerSessionCanUpgrade!==false;
  useEffect(()=>{
-  if(!worker)return;
+  if(!promoteSession)return;
   const c=new AbortController();void persistApprovedWorkerSession(c.signal);
   return()=>c.abort();
- },[worker,access.membership.id]);
+ },[promoteSession,access.membership.id]);
  const otherWorkerConnections=useWorkerConnections(worker&&!agencyWorker);
  const canJoinAgency=worker&&!agencyWorker&&shouldOfferAgencyJoin(otherWorkerConnections);
  const [agencyName,setAgencyName]=useState('');

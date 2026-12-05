@@ -17,6 +17,13 @@ test('session and access denials are not retried',async()=>{
  await assert.rejects(readWithRetry(async()=>{calls++;throw Error('denied')},new AbortController().signal),/denied/);
  assert.equal(calls,1);
 });
+test('a page deadline ends an unanswered read without sending a second request',async()=>{
+ let calls=0;
+ await assert.rejects(readWithRetry(signal=>new Promise((_resolve,reject)=>{
+  calls++;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+ }),new AbortController().signal,0,15),TemporaryReadError);
+ assert.equal(calls,1);
+});
 test('leaving the cabinet aborts the request and prevents a retry',async()=>{
  const controller=new AbortController();
  let calls=0;

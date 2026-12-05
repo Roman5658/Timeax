@@ -170,7 +170,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
     }
    }catch{return reply(503,{error:'service-unavailable'})}
    if(s.state==='verified')return reply(200,{version:1,state:'verified',verified:true,...service,serverTime:new Date(now()).toISOString(),
-    expiresAt:new Date(s.expiresAt).toISOString(),grants:[],capabilities:{login:false,verify:false,agencyRegistration:true,logout:true}},renewed?{'Set-Cookie':renewed}:{});
+    expiresAt:new Date(s.expiresAt).toISOString(),grants:[],workerSessionCanUpgrade:s.workerSessionCanUpgrade===true,capabilities:{login:false,verify:false,agencyRegistration:true,logout:true}},renewed?{'Set-Cookie':renewed}:{});
    const emailChallengeFlow=auth.challengeFlow(request);
    return reply(200,{version:1,state:emailChallengeFlow?'verification-required':'anonymous',otpLength,...service,...(emailChallengeFlow?{emailChallengeFlow}:{}),
     capabilities:{login:true,verify:!!emailChallengeFlow,agencyRegistration:false,logout:false}});

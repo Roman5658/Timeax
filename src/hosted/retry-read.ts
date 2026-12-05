@@ -11,13 +11,13 @@ function pauseRead(ms:number,signal:AbortSignal):Promise<void>{
   signal.addEventListener('abort',abort,{once:true});
  });
 }
-export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,signal:AbortSignal,retries=2):Promise<T>{
+export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,signal:AbortSignal,retries=2,timeoutMs=8500):Promise<T>{
  for(let n=0;;n++){
   if(signal.aborted)throw signal.reason;
   const attempt=new AbortController();
   const abort=()=>attempt.abort(signal.reason);
   signal.addEventListener('abort',abort,{once:true});
-  const deadline=setTimeout(()=>attempt.abort(new TemporaryReadError()),8500);
+  const deadline=setTimeout(()=>attempt.abort(new TemporaryReadError()),timeoutMs);
   try{
    const value=await read(attempt.signal);
    if(attempt.signal.aborted)throw attempt.signal.reason;
