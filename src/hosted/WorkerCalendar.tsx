@@ -2,7 +2,7 @@ import {readWithRetry} from './retry-read';
 import {useEffect,useMemo,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
-import {AlertCircle,CalendarDays,ChevronDown,ChevronUp,Clock3,MessageCircleWarning,Plus,Zap} from 'lucide-react';
+import {AlertCircle,CalendarDays,ChevronDown,ChevronUp,Clock3,MessageCircleWarning,Plus} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useTeam} from './team-workflow';
@@ -13,6 +13,7 @@ import {resolveWorkerShiftAssignment} from './worker-shift-assignment';
 import {WorkerQuickShift,type WorkerShiftSource,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
 import {TeamPanel} from './TeamWorkflow';
+import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {WorkerShiftRows} from './WorkerShiftRows';
 import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
@@ -78,7 +79,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   {title:t('workflow.dispute.eyebrow'),value:monthly.filter(s=>s.status==='disputed').length,icon:AlertCircle,color:'peach'},
  ];
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
- const root='/workspace/'+organizationId;
+ const root='/workspace/'+organizationId,orgShortcutKey=organizationId+':'+membershipId;
  return <>
  <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
   {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{loading||partial?'—':value}</strong>
@@ -114,12 +115,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   </div>
   <p className="worker-hosted-calendar__legend"><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift" aria-hidden="true"/>{c.work}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence" aria-hidden="true"/>{c.absence}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned" aria-hidden="true"/>{planLabel}</span></p></>}
  </section>
- {enableTeam&&<section className="dashboard-panel quick-template-panel">
-  <div className="panel-heading"><div><span className="eyebrow">{t('workflow.templates.eyebrow')}</span><h2>{t('workflow.templates.title')}</h2></div><button className="icon-button" type="button" aria-label={t('workflow.templates.add')} onClick={()=>setTemplateOpen(true)}><Plus size={17} aria-hidden="true"/></button></div>
-  <div className="quick-template-list">{templates.map(v=><div className="quick-template-card" key={v.id}>
-   <button className="template-apply" type="button" disabled={loading||assignment.state!=='ready'} onClick={()=>openShift(v.data)}><span className="template-icon"><Zap size={17} aria-hidden="true"/></span><span className="template-main"><strong>{v.name}</strong><small>{v.data.startTime}–{v.data.endTime}</small></span><span className="template-go">{t('workflow.templates.apply')}</span></button>
-  </div>)}{!templates.length&&!loading&&team&&<p className="muted-copy">{t('workflow.templates.empty')}</p>}</div>
- </section>}
+ {enableTeam&&<WorkerTemplateShortcuts key={orgShortcutKey} scope={orgShortcutKey} templates={templates} canApply={!loading&&assignment.state==='ready'} loading={loading} showEmpty={!!team} hideFloat={!!(entry||absenceDay||templateOpen)} onApply={openShift} onAdd={()=>setTemplateOpen(true)}/>}
+
  <section className="dashboard-panel worker-day-panel" aria-labelledby={detail+'-heading'} aria-busy={loading}>
   <div id={detail} className="worker-selected-day worker-hosted-calendar__detail" aria-live="polite">
    <div className="worker-selected-day-heading"><div><span className="eyebrow">{t('workflow.worker.dayInfoTitle')}</span><h3 id={detail+'-heading'}>{dateText.format(new Date(selected+'T12:00:00Z'))}</h3></div>

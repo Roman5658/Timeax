@@ -1,0 +1,18 @@
+.worker-shortcuts__actions,.worker-shortcuts__row {display:flex;align-items:center;gap:.45rem}
+.worker-shortcuts__row .template-apply {flex:1;min-width:0}
+.worker-shortcuts__actions [aria-pressed=true] {outline:2px solid currentColor;outline-offset:2px}
+.worker-shortcuts__handle {touch-action:none;cursor:grab}
+.worker-shortcuts__handle:active {cursor:grabbing}
+.worker-shortcuts__overlay {position:fixed;inset:0;pointer-events:none;z-index:24}
+.worker-shortcuts__float {position:absolute;display:flex;align-items:center;pointer-events:auto;border:1px solid var(--border,#5d887f);border-radius:1rem;background:var(--surface,#123332);color:var(--text,#f2fffc);box-shadow:0 3px 14px #0005}
+.worker-shortcuts__ghost {pointer-events:none;opacity:.8}
+.worker-shortcuts__float button {display:grid;place-items:center;width:44px;height:44px;background:transparent;color:inherit;border:0;border-radius:.9rem}
+.worker-shortcuts__float button:not(:disabled):hover {background:#48a69840}
+.worker-shortcuts__float button:disabled {opacity:.55}
+.worker-shortcuts__float .worker-shortcuts__return {width:24px}
+
+.worker-shortcuts__float button:has(small) {align-content:center;gap:2px}
+.worker-shortcuts__float small {font-size:10px;font-weight:700;line-height:1}
+
+.worker-shortcuts__edit {min-height:44px;white-space:normal}
+.quick-template-panel .panel-heading:has(.worker-shortcuts__actions) {flex-wrap:wrap}
