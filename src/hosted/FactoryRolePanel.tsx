@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
+import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {FactoryOrganizationPanel} from './FactoryOrganizationPanel';
@@ -124,6 +125,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   {section!=='home'&&<header><h2>{sectionTitle}</h2>{orgName&&<p>{orgName}</p>}</header>}
   {section!=='home'&&section!=='settings'&&locationSelect}
   {section==='home'&&<>
+   {admin&&<SubscriptionSummary kind="factory" used={actionReady?countPeople(setup.value!.assignments.filter(s=>s.organizationId===org&&s.role==='worker'&&s.state==='active'&&siteIds.has(s.worksiteId))):null} href={base+'/subscription'}/>}
    <section className="dashboard-panel leader-context-panel">
     <div><span className="eyebrow">{orgName||sectionTitle}</span><h2>{admin?t('workflow.factory.dailyOverview'):sectionTitle}</h2>
     <p className="muted-copy">{filterSite?siteLabel(filterSite):sites.length>1?c.allSites:sites[0]?.name??c.noSites}</p></div>
