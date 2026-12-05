@@ -176,6 +176,9 @@ function HostedRoutes(){
  }
  if(teamRoute)return <HostedCabinetRoute key={teamRoute[1]} organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection} fallback={<TeamStandalone organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection}/>}/>;
  if(loc.pathname==='/accountant/invitation')return <AccountantInvitePage/>;
+ const subscription=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/subscription$/);
+ if(subscription)return <HostedCabinetRoute key={subscription[1]} organizationId={subscription[1]} section="subscription"
+  fallback={<RegistrationFrame title={t('workspaceRead.title')} lead={t('workspaceRead.unavailable')}><Link to="/login" state={{returnTo:loc.pathname}}>{t('common.login')}</Link></RegistrationFrame>}/>;
  const workspace=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)$/);
  const productionRoute=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/(teams|timesheets)$/);
  if(productionRoute)return <HostedCabinetRoute key={productionRoute[1]} organizationId={productionRoute[1]} section={productionRoute[2]==='teams'?'teams':'timesheets'}

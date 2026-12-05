@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Timeax · Подписка</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:#0d1920;color:#e9f9f5}
+*{box-sizing:border-box}main{max-width:900px;margin:auto;padding:clamp(16px,5vw,36px)}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-weight:850;letter-spacing:.13em;color:#9cf4db}.muted{color:#bfd2d5}
+h1,h2,p{margin:.5rem 0}article,section{margin-block:14px;padding:clamp(15px,4vw,25px);background:#152a32;border:1px solid #45696d;border-radius:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}.stats div{padding:10px;border:1px solid #44696a;border-radius:12px}.stats strong{display:block;font-size:1.55rem}
+button,select{min-height:44px;background:#1f3945;border:1px solid #5b8787;color:inherit;border-radius:10px;padding:.45rem .8rem;font:inherit}
+button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.primary{color:#10262d;background:#90efd5;font-weight:700}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:.6rem 0}[hidden]{display:none!important}.warning{color:#ffdc95}label{display:block}.stat-label{color:#bed1d7}
+</style><script type="module" src="/ui.js"></script></head>
+<body><main>
+<header><span class="brand">TIMEAX</span><nav aria-label="Кабинет"><button id="agency">Агентство</button> <button id="factory">Завод</button></nav></header>
+<h1 id="tenant">Подписка</h1><p id="mode" class="warning">Закрытая проба · только вымышленные данные</p>
+<p id="status" role="status" aria-live="polite"></p>
+<article id="details" aria-labelledby="heading"><h2 id="heading">Подписка и свободные места</h2><p id="period" class="muted"></p><div id="stats" class="stats"></div><p id="next"></p>
+<p id="rule" class="muted"></p><p id="access" role="status"></p></article>
+<section id="workspace" hidden><h2>Текущее рабочее пространство</h2><p id="live"></p></section>
+<section aria-labelledby="archive-title"><h2 id="archive-title">Архив табелей</h2>
+<p class="muted">Только табели, опубликованные в период доступной подписки или льготного срока.</p>
+<ul id="reports"></ul><a id="export" href="/api/archive.csv?role=agency" download>Скачать архив CSV</a></section>
+<section id="options"><label for="plans">Выбрать тариф</label><select id="plans"></select><p id="price"></p>
+<div class="controls"> <button class="primary" id="order">Активировать подписку</button></div>
+<p class="muted">Оплата только выбранного месяца. Автоматического продления нет.</p></section>
+<section id="confirm" hidden aria-labelledby="confirm-title"><h2 id="confirm-title">Проверить и подтвердить</h2>
+<p id="quote"></p><div class="controls"><button class="primary" id="pay"></button><button id="back">Назад</button></div></section>
+<section id="pending" hidden><h2>Ожидает подтверждения</h2><p id="pendingText"></p><div class="controls">
+<button class="primary" id="resume"></button><button id="cancel">Отменить заказ</button></div></section>
+
+<section id="admin" hidden aria-labelledby="admin-title"><h2 id="admin-title">Тестовая админка · подарок</h2>
+<p id="recipient"></p><label for="gift-days">Бесплатный период</label>
+<select id="gift-days"><option value="7">7 дней</option><option value="14">14 дней</option><option value="month" selected>1 месяц</option></select>
+<div class="controls"><button id="gift-quote">Показать даты подарка</button></div>
+<p id="gift-dates" role="status"></p><button class="primary" id="gift" hidden>Подарить без списания</button>
+<p class="muted" id="fixture-days"></p><div class="controls"><button id="jump-1">День вперёд</button><button id="jump-3">3 дня вперёд</button><button id="jump-7">7 дней вперёд</button><button id="jump-30">30 дней вперёд</button></div>
+<p class="muted">Сдвигается только время этой репетиции. Даты на сайте и PayPal не меняются.</p></section>
+</main></body></html>
