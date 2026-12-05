@@ -1,4 +1,4 @@
-import {Clock3, CornerDownLeft, Grip, Lock, LockOpen, Plus, Zap} from 'lucide-react';
+import {Clock3, CornerDownLeft, Grip, Lock, LockOpen, Plus, Trash2, Zap} from 'lucide-react';
 import {useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
@@ -6,7 +6,7 @@ import type {QuickTemplate} from './WorkerQuickShift';
 import {formatShortcutHours,migratePageShortcut,migrateViewportShortcut,moveShortcutBetweenBounds,shortcutOffset,shortcutPosition,type ShortcutPosition as Point} from './worker-template-position';
 import '../styles/worker-template-shortcuts.css';
 
-type Template={id:string;name:string;data:QuickTemplate};
+import {changed,teamCall,type ShiftTemplate as Template} from './team-workflow';
 type Positions=Map<string,Point>;
 type Drag={id:string;pointer:number;startX:number;startY:number;dx:number;dy:number;point?:Point};
 const initial=(key:string,maxY=100000):Positions=>{
@@ -23,8 +23,8 @@ const words={
  uk:{unlock:'Розмістити шаблони',lock:'Завершити розміщення',hint:'Перетягніть шаблон за ручку. З клавіатури: Enter закріплює, стрілки пересувають. Кнопка ↩ повертає шаблон до блоку.',pin:'Закріпити ярлик',move:'Пересунути ярлик',restore:'Повернути до шаблонів'},
  en:{unlock:'Arrange templates',lock:'Finish arranging',hint:'Drag a template by its handle. On a keyboard: Enter pins it, arrow keys move it. Use ↩ to return it to the list.',pin:'Pin shortcut',move:'Move shortcut',restore:'Return to templates'}
 };
-export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEmpty,hideFloat,onApply,onAdd}:{
- scope:string;templates:Template[];canApply:boolean;loading:boolean;showEmpty:boolean;hideFloat:boolean;
+export function WorkerTemplateShortcuts({scope,organizationId,templates,canApply,loading,showEmpty,hideFloat,onApply,onAdd}:{
+ scope:string;organizationId:string;templates:Template[];canApply:boolean;loading:boolean;showEmpty:boolean;hideFloat:boolean;
  onApply:(data:QuickTemplate)=>void;onAdd:()=>void;
 }){
  const {t,i18n}=useTranslation();
@@ -93,23 +93,56 @@ export function WorkerTemplateShortcuts({scope,templates,canApply,loading,showEm
   onPointerCancel:(e:PointerEvent<HTMLButtonElement>)=>finish(e,false),
   onLostPointerCapture:(e:PointerEvent<HTMLButtonElement>)=>finish(e,false)
  });
- const inline=templates.filter(v=>!placed.has(v.id));
+
+ const [removed,setRemoved]=useState<ReadonlySet<string>>(()=>new Set());
+ const [deleting,setDeleting]=useState<string>();
+ const [deleteNotice,setDeleteNotice]=useState('');
+ const pendingDelete=useRef(false);
+ const operations=useRef(new Map<string,string>());
+ const activeTemplates=templates.filter(v=>!removed.has(v.id));
+ useLayoutEffect(()=>{
+  if(![...placed.keys()].some(id=>removed.has(id)))return;
+  const next=new Map([...placed].filter(([id])=>!removed.has(id)));
+  setPlaced(next);
+  try{localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Preferences are optional. */}
+ },[key,placed,removed]);
+ async function remove(v:Template){
+  if(pendingDelete.current||!window.confirm(t('team.deleteConfirm')))return;
+  pendingDelete.current=true;setDeleting(v.id);setDeleteNotice('');
+  const attempt=v.id+':'+v.revision;
+  const operationId=operations.current.get(attempt)??crypto.randomUUID();
+  operations.current.set(attempt,operationId);
+  try{
+   await teamCall(organizationId,'delete-template',{id:v.id,revision:v.revision,operationId});
+   operations.current.delete(attempt);
+   if(drag.current?.id===v.id){drag.current=undefined;setPreview(undefined);}
+   setRemoved(previous=>new Set([...previous,v.id]));
+   setDeleteNotice('workflow.messages.templateDeleted');
+   changed();
+  }catch(e){
+   const code=e instanceof Error?e.message:'closed';
+   setDeleteNotice('team.'+(['login','denied','conflict','invalid'].includes(code)?code:'closed'));
+   if(code==='conflict'||code==='denied')changed();
+  }finally{pendingDelete.current=false;setDeleting(undefined);}
+ }
  const bounds=stage?.getBoundingClientRect();
  return <>
   <section className="dashboard-panel quick-template-panel" ref={block}>
    <div className="panel-heading"><div><span className="eyebrow">{t('workflow.templates.eyebrow')}</span><h2>{t('workflow.templates.title')}</h2></div>
     <div className="worker-shortcuts__actions">
-     {templates.length>0&&<button className="button button--outline button--small worker-shortcuts__edit" type="button" aria-label={editing?copy.lock:copy.unlock} aria-pressed={editing} title={editing?copy.lock:copy.unlock} onClick={()=>{drag.current=undefined;setPreview(undefined);setEditing(!editing)}}>{editing?<LockOpen size={17} aria-hidden="true"/>:<Lock size={17} aria-hidden="true"/>}<span>{editing?copy.lock:copy.unlock}</span></button>}
+     {activeTemplates.length>0&&<button className="button button--outline button--small worker-shortcuts__edit" type="button" aria-label={editing?copy.lock:copy.unlock} aria-pressed={editing} title={editing?copy.lock:copy.unlock} onClick={()=>{drag.current=undefined;setPreview(undefined);setEditing(!editing)}}>{editing?<LockOpen size={17} aria-hidden="true"/>:<Lock size={17} aria-hidden="true"/>}<span>{editing?copy.lock:copy.unlock}</span></button>}
      <button className="icon-button" type="button" aria-label={t('workflow.templates.add')} onClick={onAdd}><Plus size={17} aria-hidden="true"/></button>
     </div>
    </div>
    {editing&&<p className="muted-copy">{copy.hint}</p>}
-   <div className="quick-template-list">{inline.map(v=><div className="quick-template-card worker-shortcuts__row" key={v.id}>
-    <button className={'template-apply'+(editing?' worker-shortcuts__handle':'')} type="button" disabled={!canApply&&!editing} aria-label={editing?copy.pin+': '+v.name:undefined} {...handle(v.id,true)} onClick={()=>{if(!editing){onApply(v.data);return}if(!suppressClick.current&&bounds){const row=block.current?.getBoundingClientRect();put(v.id,shortcutPosition(bounds,bounds.right-48,(row?.top??0)-54-Math.min(placed.size,3)*48))}suppressClick.current=false}}><span className="template-icon"><Zap size={17} aria-hidden="true"/></span><span className="template-main"><strong>{v.name}</strong><small>{v.data.startTime}-{v.data.endTime}</small></span><span className="template-go">{editing?<Grip size={18} aria-hidden="true"/>:t('workflow.templates.apply')}</span></button>
-   </div>)}{!templates.length&&!loading&&showEmpty&&<p className="muted-copy">{t('workflow.templates.empty')}</p>}</div>
+   {deleteNotice&&<p className="muted-copy" role={deleteNotice==='workflow.messages.templateDeleted'?'status':'alert'}>{t(deleteNotice)}</p>}
+   <div className="quick-template-list">{activeTemplates.map(v=><div className="quick-template-card worker-shortcuts__row" key={v.id}>
+    {placed.has(v.id)?<><div className="worker-shortcuts__placed"><span className="template-icon"><Clock3 size={17} aria-hidden="true"/></span><span className="template-main"><strong>{v.name}</strong><small>{v.data.startTime}-{v.data.endTime}</small></span></div><button type="button" className="icon-button" aria-label={copy.restore+': '+v.name} title={copy.restore} disabled={deleting===v.id} onClick={()=>put(v.id)}><CornerDownLeft size={16} aria-hidden="true"/></button></>:<button className={'template-apply'+(editing?' worker-shortcuts__handle':'')} type="button" disabled={!canApply&&!editing} aria-label={editing?copy.pin+': '+v.name:undefined} {...handle(v.id,true)} onClick={()=>{if(!editing){onApply(v.data);return}if(!suppressClick.current&&bounds){const row=block.current?.getBoundingClientRect();put(v.id,shortcutPosition(bounds,bounds.right-48,(row?.top??0)-54-Math.min(placed.size,3)*48))}suppressClick.current=false}}><span className="template-icon"><Zap size={17} aria-hidden="true"/></span><span className="template-main"><strong>{v.name}</strong><small>{v.data.startTime}-{v.data.endTime}</small></span><span className="template-go">{editing?<Grip size={18} aria-hidden="true"/>:t('workflow.templates.apply')}</span></button>}
+    <button className="icon-button" type="button" aria-label={t('workflow.templates.delete')+': '+v.name} title={t('workflow.templates.delete')} disabled={!!deleting} onClick={()=>void remove(v)}><Trash2 size={17} aria-hidden="true"/></button>
+   </div>)}{!activeTemplates.length&&!loading&&showEmpty&&<p className="muted-copy">{t('workflow.templates.empty')}</p>}</div>
   </section>
   {!hideFloat&&stage&&bounds&&createPortal(<div className="worker-shortcuts__overlay" data-shortcut-layout="page" style={{position:"absolute",inset:0}}>
-   {templates.map(v=>{
+   {activeTemplates.map(v=>{
     const p=(preview?.id===v.id?preview.point:undefined)??placed.get(v.id);
     if(!p)return null;
     const label=v.name+' · '+v.data.startTime+'–'+v.data.endTime;

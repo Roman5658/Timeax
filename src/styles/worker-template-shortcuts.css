@@ -16,3 +16,6 @@
 
 .worker-shortcuts__edit {min-height:44px;white-space:normal}
 .quick-template-panel .panel-heading:has(.worker-shortcuts__actions) {flex-wrap:wrap}
+
+.worker-shortcuts__row > .icon-button {flex:none;min-width:44px;min-height:44px}
+.worker-shortcuts__placed {flex:1;display:flex;align-items:center;gap:.55rem;min-width:0;padding:.4rem}
