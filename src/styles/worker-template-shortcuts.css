@@ -3,7 +3,8 @@
 .worker-shortcuts__actions [aria-pressed=true] {outline:2px solid currentColor;outline-offset:2px}
 .worker-shortcuts__handle {touch-action:none;cursor:grab}
 .worker-shortcuts__handle:active {cursor:grabbing}
-.worker-shortcuts__overlay {position:fixed;inset:0;pointer-events:none;z-index:24}
+.portal-content:has(> .worker-shortcuts__overlay) {position:relative}
+.worker-shortcuts__overlay {position:absolute;inset:0;pointer-events:none;z-index:9}
 .worker-shortcuts__float {position:absolute;display:flex;align-items:center;pointer-events:auto;border:1px solid var(--border,#5d887f);border-radius:1rem;background:var(--surface,#123332);color:var(--text,#f2fffc);box-shadow:0 3px 14px #0005}
 .worker-shortcuts__ghost {pointer-events:none;opacity:.8}
 .worker-shortcuts__float button {display:grid;place-items:center;width:44px;height:44px;background:transparent;color:inherit;border:0;border-radius:.9rem}
