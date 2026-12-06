@@ -43,5 +43,5 @@ try{
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,bind,resolve)});
  runtime.startPush?.();
  console.log(JSON.stringify({state:runtime.state,port:server.address().port,targetNode:targetNode(process.versions.node),publicRegistrationEnabled:runtime.publicRegistrationEnabled===true}));
- let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(closing)return;closing=true;runtime.stopPush?.();server.close(()=>process.exit(0));server.closeAllConnections()});
+ let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(closing)return;closing=true;runtime.stopPush?.();server.close(()=>{void Promise.resolve(runtime.flushIncidents?.()).catch(()=>{}).finally(()=>process.exit(0))});server.closeAllConnections()});
 }catch(error){console.error(JSON.stringify({state:'closed',started:false,reason:'runtime-preflight-denied',phase,detail:safeStartupFailure(error)}));process.exitCode=1}

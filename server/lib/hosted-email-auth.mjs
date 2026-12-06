@@ -10,6 +10,8 @@ import {createEmailIdentityRuntime,assembleScopedPendingStore} from './local-ide
 import {createPublicEmailProvider} from './public-email-provider.mjs';
 import {createPublicSignupHook} from './public-signup-hook.mjs';
 import {createProviderWebhookVerifier} from './provider-adapters.mjs';
+import {createHmac} from 'node:crypto';
+import {openIncidentFile} from './operational-error-storage.mjs';
 
 // Explicit single-process profile. A separate hourly budget bounds aggregate
 // email traffic alongside the per-recipient/minute and verification limits.
@@ -111,5 +113,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await db.preflight();pushService=createPushService({origin:config.origin,lane:db,publicKey,send,report});
   }catch{}
  }
- return createEmailIdentityRuntime({origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService});
+ const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
+ const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
+ return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService});
 }

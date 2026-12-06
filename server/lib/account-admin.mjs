@@ -67,6 +67,13 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,r
   let v;try{v=JSON.parse(await readBody(r,2048))}catch{}
   try{
    if(v?.action==='incidents'&&exact(v,['action']))return incidents?reply(200,incidents.list()):reply(503,{error:'unavailable'});
+   if(v?.action==='incident-state'&&exact(v,['action','id','revision','state'])&&uuid(v.id)&&validCount(v.revision)&&v.revision>0&&['open','resolved'].includes(v.state)){
+    if(!incidents)return reply(503,{error:'unavailable'});
+    const result=incidents.changeState(v.id,v.revision,v.state);
+    if(result==='changed')return reply(409,{error:result});
+    if(result==='missing')return reply(404,{error:result});
+    return result==='ok'?reply(200,incidents.list()):reply(400,{error:'invalid'});
+   }
    const action=typeof v?.action==='string'?v.action.match(supportAction)?.[1]:null;
    if(action){
     if(!validSupport(v,action))return reply(400,{error:'invalid'});

@@ -27,7 +27,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,localLoopback=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,incidentStorage=null,incidentScopeKey,localLoopback=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -35,7 +35,8 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const cookie=(id,age)=>name+'='+id+'; Max-Age='+age+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
  const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),sessionUpgrades=new Map();
- const incidents=accountAdminFactory?createOperationalErrorJournal({now}):null;
+ const incidents=accountAdminFactory?createOperationalErrorJournal({now,scopeKey:incidentScopeKey,storage:incidentStorage}):null;
+ let journalTimer=null;
  function purge(){
   const current=now();
   for(const [id,proof] of workerProofs)if(proof.expiresAt<=current)workerProofs.delete(id);
@@ -210,13 +211,21 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  function recordFailure(request,status,exception=false){
   try{return incidents?.capture(request,status,exception)??null}catch{return null}
  }
- return {state:localLoopback?'local-email-auth':'public-email-auth',publicRegistrationEnabled:!!(onboarding&&workspace),startPush:()=>pushService?.start(),stopPush:()=>pushService?.stop(),async handler(request){
+ return {state:localLoopback?'local-email-auth':'public-email-auth',publicRegistrationEnabled:!!(onboarding&&workspace),
+ startPush(){
+  pushService?.start();
+  if(incidents&&!journalTimer){journalTimer=setInterval(()=>incidents.maintenance(),60*60*1000);journalTimer.unref?.();}
+ },
+ stopPush(){pushService?.stop();if(journalTimer){clearInterval(journalTimer);journalTimer=null}},
+ flushIncidents:()=>incidents?.flush(),
+ async handler(request){
+  incidents?.begin(request);
   try{
    const response=await dispatch(request);
    if(response.status>=500){
     const id=recordFailure(request,response.status);
     if(id)try{response.headers.set('X-Timeax-Incident',id)}catch{/* response headers may be immutable */}
-   }
+   }else if(response.status===200)try{incidents?.observeSuccess(request,response)}catch{/* diagnostics must not affect API requests */}
    return response;
   }catch(error){recordFailure(request,503,true);throw error}
  }};

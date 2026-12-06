@@ -97,3 +97,102 @@ test('journal groups repeats, keeps separate accounts, skips aborted, caps and e
  time+=INCIDENT_TTL_MS;
  assert.equal(journal.list().incidents.length,0);
 });
+
+test('only a new successful same-operation read for the same verified account and exact route closes a failure',()=>{
+ let time=1_000_000;
+ const journal=createOperationalErrorJournal({now:()=>time,scopeKey:Buffer.alloc(32,7)});
+ const route='/api/timecards/'+site+'/history/'+wrong;
+ const record=(path=route,actor=id,method='GET')=>{
+  const r=req(path,{method});
+  journal.begin(r);
+  if(actor)journal.actor(r,actor);
+  return r;
+ };
+ const response=Response.json({ok:true});
+ const startedBefore=record();
+ const failure=record();
+ const failedId=journal.capture(failure,503);
+ // Neither a request already in flight, a different account, nor nearby routes prove recovery.
+ for(const unrelated of [startedBefore,record(route,wrong),record(route,null),record(route.replace(site,id)),record(route.replace(wrong,id)),
+   record('/api/timecards/'+site+'/context'), record('/v1/session/timeax-email')]){
+  journal.observeSuccess(unrelated,response);
+ }
+ assert.equal(journal.list().open,1);
+ journal.observeSuccess(record(),new Response('not a JSON response'));
+ assert.equal(journal.list().open,1);
+ const unknown=journal.capture(record(route,null),503);
+ assert.ok(unknown);
+ const post=journal.capture(record(route,id,'POST'),503);
+ assert.ok(post);
+ journal.observeSuccess(record(route,id,'POST'),response);
+ assert.equal(journal.list().open,3);
+ const successfulRetry=record();
+ time++;
+ journal.observeSuccess(successfulRetry,response);
+ let label=journal.list();
+ assert.equal(label.open,2); assert.equal(label.resolved,1);
+ let row=label.incidents.find(e=>e.id===failedId);
+ assert.equal(row.resolution,'confirmed-read');
+ assert.equal(row.revision,2);
+ assert.ok(row.resolvedAt);
+ time++;
+ assert.equal(journal.capture(record(),503),failedId);
+ label=journal.list();
+ row=label.incidents.find(e=>e.id===failedId);
+ assert.equal(row.state,'open');
+ assert.equal(row.count,2);
+ assert.equal(row.revision,3);
+ assert.equal(row.resolution,'confirmed-read','last resolution retained on recurrence');
+ assert.equal(journal.changeState(failedId,1,'resolved'),'changed','stale manual action cannot erase new failure');
+ assert.equal(journal.changeState(failedId,3,'resolved'),'ok');
+ assert.equal(journal.list().incidents.find(e=>e.id===failedId).resolution,'owner');
+ const beforeReopen=record();
+ time++;
+ assert.equal(journal.changeState(failedId,4,'open'),'ok');
+ journal.observeSuccess(beforeReopen,response);
+ assert.equal(journal.list().incidents.find(e=>e.id===failedId).state,'open');
+ journal.observeSuccess(record(),response);
+ assert.equal(journal.list().incidents.find(e=>e.id===failedId).state,'resolved');
+});
+
+test('owner can resolve or reopen exact incidents but client cannot submit logs or change state',async()=>{
+ const journal=createOperationalErrorJournal();
+ const failing=req('/api/timecards/'+site+'/context');
+ journal.actor(failing,id);
+ const logged=journal.capture(failing,503);
+ const admin=createAccountAdminHandler({origin,keySha:createHash('sha256').update(ownerKey).digest('hex'),
+  revoked(){},lane:{query:async()=>assert.fail('Incident updates must not access the provider')},incidents:journal});
+ const body={action:'incident-state',id:logged,revision:1,state:'resolved'};
+ assert.equal((await admin(lookup({body,cookie:authId}))).status,401);
+ assert.equal((await admin(lookup({body,key:ownerKey,from:'https://different.test'}))).status,403);
+ assert.equal((await admin(lookup({body:{...body,note:'not permitted'},key:ownerKey}))).status,400);
+ let response=await admin(lookup({body,key:ownerKey}));
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).incidents[0].resolution,'owner');
+ assert.equal((await admin(lookup({body,key:ownerKey}))).status,409);
+ response=await admin(lookup({body:{...body,state:'open',revision:2},key:ownerKey}));
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).incidents[0].state,'open');
+});
+
+test('old resolved rows expire separately and are first to be removed at the cap',()=>{
+ let time=8_000_000;
+ const journal=createOperationalErrorJournal({now:()=>time});
+ const p='/api/timecards/'+site+'/context';
+ const old=journal.capture(req(p),503);
+ time+=INCIDENT_TTL_MS-1;
+ assert.equal(journal.changeState(old,1,'resolved'),'ok');
+ time+=3;
+ assert.equal(journal.list().resolved,1,'resolved lifetime starts at resolution, not first failure');
+ for(let i=0;i<INCIDENT_LIMIT;i++){
+  const r=req(p);
+  journal.actor(r,'aaaabbbb-dddd-aaaa-9999-'+String(i).padStart(12,'0'));
+  journal.capture(r,503);
+ }
+ const rows=journal.list();
+ assert.equal(rows.open,INCIDENT_LIMIT);
+ assert.equal(rows.resolved,0);
+ assert.equal(rows.discarded,1);
+ time+=INCIDENT_TTL_MS;
+ assert.equal(journal.list().open,0);
+});

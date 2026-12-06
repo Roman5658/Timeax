@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { RegistrationFrame } from "../components/PublicExperience";
 import { accountAdminCopy } from "./account-admin-copy";
 import { OwnerSupportPanel } from "./OwnerSupportPanel";
-import { OwnerIncidentPanel, incidentCopy, type IncidentList } from "./OwnerIncidentPanel";
+import { OwnerIncidentPanel, incidentCopy, type IncidentChange, type IncidentList } from "./OwnerIncidentPanel";
 import { ownerSupportCopy } from "./owner-support-copy";
 import "./account-admin.css";
 
@@ -165,6 +165,13 @@ export function AccountAdminPage() {
     });
   }
 
+  function changeIncident(value:IncidentChange) {
+    void run(async()=>{
+      try{setIncidents(await ownerCall<IncidentList>(key, { action:"incident-state",...value }))}
+      catch(error){refresh(n=>n+1);throw error}
+    });
+  }
+
   async function review(id: string) {
     setSupportId(undefined);
     setPreview(null);
@@ -219,7 +226,7 @@ export function AccountAdminPage() {
         </header>
         {listBusy && <p role="status">{tx("loading")}</p>}
         {listError && <p role="alert">{tx(listError)}</p>}
-        {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} />}
+        {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} onChange={changeIncident} disabled={controlsDisabled} />}
         {!listError && section === "overview" && summary && <>
           <dl className="owner-panel__stats">
             {summaryMetrics.map(k => <div key={k} className="owner-panel__card">
