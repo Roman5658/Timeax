@@ -1,6 +1,7 @@
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
 import {HostedLoading,WorkspaceBootReady} from "./HostedLoading";
+import {writeWorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
@@ -95,10 +96,12 @@ const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='fa
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
  const navigate=useNavigate(),{t}=useTranslation();
  const canonical=/^https:\/\/(?:www\.)?timeax\.pl$/.test(location.origin);
- const launchFeatures=useContext(LaunchCabinetFeatures);
- const initialFeatures=useRef(launchFeatures);
- const [status,setStatus]=useState<WorkspaceResult>(),[profile,setProfile]=useState<CabinetFeatures|null|undefined>(()=>initialFeatures.current),[revision,retry]=useState(0);
+ const launch=useContext(LaunchCabinetFeatures);
+ const initialFeatures=useRef(launch?.features);
+ const initialAccess=useRef(launch?.access?.organization.id===organizationId?launch?.access:undefined);
+ const [status,setStatus]=useState<WorkspaceResult|undefined>(()=>initialAccess.current?{state:"ready",value:initialAccess.current}:undefined),[profile,setProfile]=useState<CabinetFeatures|null|undefined>(()=>initialFeatures.current),[revision,retry]=useState(0);
  useEffect(()=>{
+  if(revision===0&&initialAccess.current?.organization.id===organizationId)return;
   const controller=new AbortController();
   setStatus(undefined);
   void readWithRetry(async signal=>{
@@ -124,6 +127,14 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
   },controller.signal,1).then(v=>{if(!controller.signal.aborted)setProfile(v)},()=>{if(!controller.signal.aborted)setProfile(null)});
   return()=>controller.abort();
  },[canonical,organizationId,revision]);
+ useEffect(()=>{
+  if(!canonical||section!=='home')return;
+  try{
+   if(status?.state==='ready'&&status.value.organization.id===organizationId)
+    writeWorkspaceHint(window.sessionStorage,{organizationId,membershipId:status.value.membership.id});
+   if(status?.state==='login'||status?.state==='denied')writeWorkspaceHint(window.sessionStorage);
+  }catch{/* Storage is optional. */}
+ },[canonical,section,status,organizationId]);
  if(!status)return <HostedLoading/>;
  if(status.state==='unavailable'&&canonical)return <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={()=>retry(n=>n+1)}>{t('team.refresh')}</button></section>;
  if(status.state!=='ready')return fallback;

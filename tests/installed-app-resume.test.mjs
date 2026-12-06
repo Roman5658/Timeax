@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {installedAppPath,installedLaunch,checkInstalledLaunch} from '../src/hosted/pwa-launch.ts';
+import {installedAppPath,installedLaunch,checkInstalledLaunch,readWorkspaceHint,writeWorkspaceHint} from '../src/hosted/pwa-launch.ts';
 
 const origin='https://timeax.pl';
 const loc=(pathname,search='',hash='')=>({pathname,search,hash});
@@ -91,4 +91,55 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
  assert.deepEqual(await run({desk:{status:503,value:{} }}),fallback);
  const organizationId='33333333-3333-4333-8333-333333333333';
  assert.deepEqual(await run({desk:{status:200,value:{state:'ready',organizationId}},inviteStatus:503}),{state:'workspace',path:'/workspace/'+organizationId});
+});
+
+test('warm icon launch skips both discovery requests only when fresh membership matches the hint',async()=>{
+ const organizationId='11111111-1111-4111-8111-111111111111', membershipId='22222222-2222-4222-8222-222222222222';
+ const hint={organizationId,membershipId};
+ const target='/api/workspace-access/'+organizationId,desk='/api/timeax/agency/setup',team='/api/worker-enrollment/context';
+ const verified={...granted,selfService:true,workerSelfService:true,agencyOperations:['timecards']};
+ const access={version:1,state:'ready',organization:{id:organizationId,kind:'agency'},membership:{id:membershipId,role:'worker'},worksites:[]};
+ const direct={state:'workspace',path:'/workspace/'+organizationId};
+ async function run({session=verified,status=200,cache='private, no-store',member=membershipId}={}){
+  const paths=[],handoffs=[];
+  const fetcher=async(url,init)=>{
+   const path=new URL(url).pathname;paths.push(path);
+   assert.equal(init.method,'GET');assert.equal(init.cache,'no-store');
+   let body=session,code=200,policy='private, no-store';
+   if(path===target){body={...access,membership:{...access.membership,id:member}};code=status;policy=cache;}
+   if(path===desk){body={error:'registration-required'};code=403;}
+   if(path===team)body={state:'verified',memberships:[]};
+   const response=Response.json(body,{status:code,headers:{'Cache-Control':policy}});
+   Object.defineProperty(response,'url',{value:url});
+   return response;
+  };
+  const result=await checkInstalledLaunch(origin,fetcher,new AbortController().signal,'app',(...values)=>handoffs.push(values),hint);
+  return {paths,handoffs,result};
+ }
+ const warm=await run();
+ assert.deepEqual(warm.result,direct);
+ assert.deepEqual(warm.paths,['/v1/session/timeax-email',target]);
+ assert.deepEqual(warm.handoffs[0][2],access);
+ for(const opts of [{status:403},{status:503},{cache:'public, max-age=900'},{member:'33333333-3333-4333-8333-333333333333'}]){
+  const fallback=await run(opts);
+  assert.deepEqual(fallback.result,{state:'profile',path:'/account'});
+  assert.deepEqual(fallback.paths,['/v1/session/timeax-email',target,desk,team]);
+  assert.deepEqual(fallback.handoffs,[]);
+ }
+ const anonymous=await run({session:absent});
+ assert.deepEqual(anonymous.paths,['/v1/session/timeax-email']);
+ assert.deepEqual(anonymous.result,{state:'landing'});
+});
+
+test('workspace hint contains only routing IDs, expires and may be removed',()=>{
+ const values=new Map();
+ const store={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const hint={organizationId:'11111111-1111-4111-8111-111111111111',membershipId:'22222222-2222-4222-8222-222222222222'};
+ writeWorkspaceHint(store,{...hint,extra:'private'});
+ assert.deepEqual(readWorkspaceHint(store),hint);
+ assert.ok(!JSON.stringify([...values]).includes('private'));
+ const [key]=values.keys();
+ const old=JSON.parse(values.get(key));old.at-=86_400_000;values.set(key,JSON.stringify(old));
+ assert.equal(readWorkspaceHint(store),undefined);
+ writeWorkspaceHint(store);assert.equal(values.size,0);
 });

@@ -1,5 +1,7 @@
 import {createWorkingRegistrationClient,isEmailIdentityOrigin,type CabinetFeatures} from "../modules/auth/registration/contract/registration-client.ts";
 
+import {parseWorkspaceAccess,type WorkspaceAccess} from "./workspace-access.ts";
+
 export const installedAppPath="/app";
 type LaunchLocation=Pick<Location,"pathname"|"search"|"hash">;
 export type InstalledLaunch="app"|"home-icon";
@@ -11,17 +13,25 @@ export function installedLaunch(location:LaunchLocation,origin:string,standalone
  if(standalone&&(location.pathname==="/"||location.pathname==="/login"))return "home-icon";
 }
 
-export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures)=>void):Promise<LaunchResult>{
+export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures,access?:WorkspaceAccess)=>void,hint?:WorkspaceHint):Promise<LaunchResult>{
  try{
   if(!isEmailIdentityOrigin(origin)||signal.aborted)return {state:"unavailable"};
   const context=await createWorkingRegistrationClient(origin,transport,"existing").context(signal);
   if(!context||signal.aborted)return {state:"unavailable"};
   if(context.state==="verified"){
-   const resume=(path:`/workspace/${string}`):LaunchResult=>{
-    if(context.cabinet)onWorkspace?.(path,context.cabinet);
+   const resume=(path:`/workspace/${string}`,access?:WorkspaceAccess):LaunchResult=>{
+    if(context.cabinet)onWorkspace?.(path,context.cabinet,...(access?[access] as const:[]));
     return {state:"workspace",path};
    };
    if(context.selfService){
+    // Session-local destination hint, never a cached authorization or private response.
+    if(context.cabinet&&hint&&org(hint.organizationId)&&org(hint.membershipId)){
+     const path=`/workspace/${hint.organizationId}` as const;
+     const accessResult=await launchRead(origin,'/api/workspace-access/'+hint.organizationId,transport,AbortSignal.any([signal,AbortSignal.timeout(1500)]));
+     if(signal.aborted)return {state:"unavailable"};
+     const access=accessResult?.status===200?parseWorkspaceAccess(accessResult.data,hint.organizationId):null;
+     if(access&&access.membership.id===hint.membershipId)return resume(path,access);
+    }
     const desk='/api/timeax/agency/setup';
     const members='/api/worker-enrollment/context';
     const agencyRead=launchRead(origin,desk,transport,signal);
@@ -47,6 +57,16 @@ export async function checkInstalledLaunch(origin:string,transport:typeof fetch,
 type LaunchRead={status:number;data:unknown};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const org=(value:unknown):value is string=>typeof value==='string'&&uuid.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
+export type WorkspaceHint={organizationId:string;membershipId:string};
+const hintKey="timeax:installed-workspace-hint:v1";
+export function readWorkspaceHint(storage:Pick<Storage,"getItem">):WorkspaceHint|undefined{
+ try{const item=JSON.parse(storage.getItem(hintKey)??"null");
+  if(org(item?.organizationId)&&org(item?.membershipId)&&Number.isFinite(item.at)&&item.at<=Date.now()&&Date.now()-item.at<86_400_000)return {organizationId:item.organizationId,membershipId:item.membershipId};
+ }catch{/* Storage is optional. */}
+}
+export function writeWorkspaceHint(storage:Pick<Storage,"setItem"|"removeItem">,hint?:WorkspaceHint){
+ try{if(hint&&org(hint.organizationId)&&org(hint.membershipId))storage.setItem(hintKey,JSON.stringify({organizationId:hint.organizationId,membershipId:hint.membershipId,at:Date.now()}));else storage.removeItem(hintKey);}catch{/* Storage is optional. */}
+}
 const object=(value:unknown)=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined;
 async function launchRead(origin:string,path:string,transport:typeof fetch,signal:AbortSignal):Promise<LaunchRead|undefined>{
  try{
