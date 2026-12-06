@@ -9,7 +9,7 @@ const stub = 'data:text/javascript,export const workerLabelText=()=>%22%22,isWor
 const paths=[['timecards','timecardCall'],['factory-timecards','factoryHoursCall']];
 for(const [file,exportName] of paths){
  const source=await readFile(new URL('../src/hosted/'+file+'.ts',import.meta.url),'utf8');
- const code=source.replace("'./retry-read'","'"+dependency+"'")
+ const code=source.replace("'./retry-read.ts'","'"+dependency+"'")
   .replace(/from '\.\/(?:member-label|worker-enrollment)\.ts'/g,"from '"+stub+"'");
  const js=stripTypeScriptTypes(code);
  const call=(await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64')))[exportName];

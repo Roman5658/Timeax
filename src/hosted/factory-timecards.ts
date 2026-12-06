@@ -1,4 +1,4 @@
-import {retryableStatus,TemporaryReadError} from './retry-read';
+import {retryableStatus,TemporaryReadError} from './retry-read.ts';
 import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';import type {ShiftData,Snapshot} from './timecards';
 export type FactoryShift={id:string;worksite_id:string;agency_id:string;membership_id:string;revision:number;source:'self'|'attendance';state:'needs-review'|'needs-confirmation'|'disputed'|'ready';sent:boolean;data:ShiftData};

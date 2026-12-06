@@ -1,4 +1,4 @@
-import {retryableStatus,TemporaryReadError} from './retry-read';
+import {retryableStatus,TemporaryReadError} from './retry-read.ts';
 import type {WorkerLabel} from './member-label.ts';
 import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';

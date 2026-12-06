@@ -20,11 +20,15 @@ const backend:BackendModule={
  read(lang,namespace,done){
   const code=normalize(lang);
   if(!code||namespace!=="translation"){done(null,false);return}
-  void dictionaries[code]().then(({default:messages})=>done(null,messages),()=>done(Error("Timeax translation unavailable"),false));
+  void dictionaries[code]().catch(error=>{
+   if(code==="en")throw error;
+   return dictionaries.en();
+  }).then(({default:messages})=>done(null,messages),()=>done(Error("Timeax translation unavailable"),false));
  },
 };
 export const hostedTranslationsReady=i18n.use(backend).use(initReactI18next).init({
- lng:initial, fallbackLng:"en", supportedLngs:[...languageCodes], load:"languageOnly",
+ // All hosted dictionaries are complete. Fetch English only if a localized chunk fails.
+ lng:initial, fallbackLng:false, supportedLngs:[...languageCodes], load:"languageOnly",
  interpolation:{escapeValue:false}, returnNull:false,
 });
 i18n.on("languageChanged",language=>{
