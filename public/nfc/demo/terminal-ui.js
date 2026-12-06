@@ -1,8 +1,10 @@
 import { rehearsal } from './terminal-shift.js';
+import { createTerminalSound } from './terminal-sound.js';
 const get = id => document.getElementById(id);
 const mode = new URLSearchParams(location.search).get('mode');
 if (mode === 'terminal' || mode === 'worker') {
   const terminal = mode === 'terminal', model = rehearsal(mode);
+  const sound = terminal ? createTerminalSound() : null;
   const idle = terminal ? 'Приложите карту работника.' : 'Приложите телефон к метке на площадке.';
   const modal = get('modal'), ledger = get('ledger');
   const container = terminal ? get('screen') : get('inside');
@@ -11,7 +13,13 @@ if (mode === 'terminal' || mode === 'worker') {
   const format = t => new Intl.DateTimeFormat('ru', { timeZone:'Europe/Warsaw', hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(t);
   const scans = (terminal ? [['anna', 'Имитировать карту Анны'], ['maks', 'Имитировать карту Макса']] : [['me','Имитировать касание метки']]).map(([id,label]) => {
     const b = document.createElement('button'); b.type='button'; b.textContent=label;
-    b.onclick = () => { const offer = model.scan(id); if (offer) draw(offer); };
+    b.onclick = () => {
+      const enabled = sound?.unlock();
+      const offer = model.scan(id);
+      if (!offer) return;
+      draw(offer);
+      void enabled?.then(ok => { if (ok && model.current() === offer) sound.play('recognized'); });
+    };
     container.querySelector('.actions').append(b);
     return b;
   });
@@ -30,7 +38,9 @@ if (mode === 'terminal' || mode === 'worker') {
     }
   }
   act.onclick = () => {
+    const enabled = sound?.unlock();
     const receipt = model.record(active?.revision);
+    if (receipt) void enabled?.then(ok => { if (ok) sound.play('saved'); });
     draw(null,receipt ? 'Демо-отметка сохранена: ' + format(receipt.at) + '.' : 'Касание не подтверждено.');
   };
   document.addEventListener('visibilitychange',() => { if (document.hidden && active) { model.clear(); draw(null); } });
