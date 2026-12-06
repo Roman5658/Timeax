@@ -7,6 +7,7 @@ export function createTerminalSound(makeContext = () => {
   const patterns = {
     recognized: [[620, 0, 0.095]],
     saved: [[660, 0, 0.105], [880, 0.11, 0.13]],
+    error: [[440, 0, 0.115], [290, 0.105, 0.19]],
   };
 
   function unlock() {

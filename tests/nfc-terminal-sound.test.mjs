@@ -29,6 +29,9 @@ test('recognized and saved have distinct cues; nothing plays before unlock', asy
   assert.equal(sound.play('saved'), true);
   assert.deepEqual(audio.emitted.map(t => t.hz), [620, 660, 880]);
   assert.ok(audio.emitted[2].start > audio.emitted[1].start);
+  assert.equal(sound.play('error'), true);
+  assert.deepEqual(audio.emitted.map(t => t.hz), [620, 660, 880, 440, 290]);
+  assert.ok(audio.emitted[4].start > audio.emitted[3].start);
   assert.equal(sound.play('unknown'), false);
 });
 

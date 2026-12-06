@@ -24,13 +24,25 @@ if (mode === 'terminal' || mode === 'worker') {
     return b;
   });
   let timer, active;
+  if (terminal) {
+    const fail = document.createElement('button');
+    fail.type = 'button';
+    fail.textContent = '\u0418\u043c\u0438\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043e\u0448\u0438\u0431\u043a\u0443';
+    fail.onclick = () => {
+      const enabled = sound.unlock();
+      model.clear();
+      draw(null, '\u0414\u0435\u043c\u043e: \u043e\u0442\u043c\u0435\u0442\u043a\u0430 \u043d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0430.');
+      void enabled.then(ok => { if (ok) sound.play('error'); });
+    };
+    container.querySelector('.actions').append(fail);
+  }
   function draw(offer, message = '') {
     clearTimeout(timer); active = offer;
     status.textContent = offer ? offer.label + ' · касание подтверждено в демо' : (message ? message + ' ' : '') + idle;
     act.disabled = !offer;
     act.textContent = offer ? (offer.action === 'start' ? 'Начать смену' : 'Закончить смену') : 'Записать отметку';
     scans.forEach(b => { b.disabled = !!offer; });
-    if (offer) timer = setTimeout(() => { model.clear(); draw(null,'Время подтверждения истекло.'); }, Math.max(0,offer.expires-Date.now()));
+    if (offer) timer = setTimeout(() => { model.clear(); sound?.play('error'); draw(null,'Время подтверждения истекло.'); }, Math.max(0,offer.expires-Date.now()));
     if (!terminal) {
       const { start, last } = model.shift('me');
       ledger.hidden = start === null && !last;
@@ -40,7 +52,7 @@ if (mode === 'terminal' || mode === 'worker') {
   act.onclick = () => {
     const enabled = sound?.unlock();
     const receipt = model.record(active?.revision);
-    if (receipt) void enabled?.then(ok => { if (ok) sound.play('saved'); });
+    void enabled?.then(ok => { if (ok) sound.play(receipt ? 'saved' : 'error'); });
     draw(null,receipt ? 'Демо-отметка сохранена: ' + format(receipt.at) + '.' : 'Касание не подтверждено.');
   };
   document.addEventListener('visibilitychange',() => { if (document.hidden && active) { model.clear(); draw(null); } });
