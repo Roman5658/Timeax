@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { RegistrationFrame } from "../components/PublicExperience";
 import { accountAdminCopy } from "./account-admin-copy";
 import { OwnerSupportPanel } from "./OwnerSupportPanel";
+import { OwnerIncidentPanel, incidentCopy, type IncidentList } from "./OwnerIncidentPanel";
 import { ownerSupportCopy } from "./owner-support-copy";
 import "./account-admin.css";
 
@@ -49,8 +50,10 @@ export function AccountAdminPage() {
   const accountResetText=accountResetCopy[lang]??accountResetCopy.en;
   const tx = (k: string) => strings[k] ?? strings.unavailable;
   const location = useLocation();
+  const requestedSection = new URLSearchParams(location.search).get("section");
   const section = location.pathname.replace(/\/$/, "") === "/super-admin/accounts" ? "users"
-    : new URLSearchParams(location.search).get("section") === "organizations" ? "organizations" : "overview";
+    : requestedSection === "organizations" ? "organizations" : requestedSection === "incidents" ? "incidents" : "overview";
+  const incidentText = incidentCopy[lang] ?? incidentCopy.en;
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const sectionRef = useRef(section);
   sectionRef.current = section;
@@ -58,6 +61,7 @@ export function AccountAdminPage() {
   const [key, setKey] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [incidents, setIncidents] = useState<IncidentList | null>(null);
   const [organizations, setOrganizations] = useState<Organization[] | null>(null);
   const [organizationName, setOrganizationName] = useState("");
   const [organizationKind, setOrganizationKind] = useState<OrganizationKindFilter>("all");
@@ -92,7 +96,7 @@ export function AccountAdminPage() {
   }
 
   function lock() {
-    setDraftKey(""); setKey(""); setSummary(null); setAccounts(null); setOrganizations(null);
+    setDraftKey(""); setKey(""); setSummary(null); setAccounts(null); setOrganizations(null); setIncidents(null);
     setCursor(null); setNext(null); setDraftSearch(""); setSearch(null);
     setPreview(null); setListBusy(false); setListError(""); setStatus("");
     clearOrganizationFilters();
@@ -119,6 +123,9 @@ export function AccountAdminPage() {
         if (section === "overview") {
           const value = await ownerCall<Summary>(key, { action: "summary" }, signal);
           if (!signal.aborted) setSummary(value);
+        } else if (section === "incidents") {
+          const value = await ownerCall<IncidentList>(key, { action: "incidents" }, signal);
+          if (!signal.aborted) setIncidents(value);
         } else if (section === "organizations") {
           const value = await ownerCall<{ organizations: Organization[]; next: string | null }>(key, { action: "organizations", after }, signal);
           if (!signal.aborted) { setOrganizations(value.organizations); setNext(value.next); }
@@ -129,7 +136,7 @@ export function AccountAdminPage() {
       } catch (error) {
         if (signal.aborted) return;
         if ((error as Error).message === "denied") { lock(); setStatus("denied"); }
-        else { setAccounts(null); setOrganizations(null); setListError("unavailable"); }
+        else { setAccounts(null); setOrganizations(null); setIncidents(null); setListError("unavailable"); }
       } finally { if (!signal.aborted) setListBusy(false); }
     }
     void load();
@@ -191,7 +198,7 @@ export function AccountAdminPage() {
   </RegistrationFrame>;
 
   const controlsDisabled = busy || listBusy;
-  const showPaging = section !== "overview" && !listError && (after || next);
+  const showPaging = ["organizations", "users"].includes(section) && !listError && (after || next);
   return <div className="owner-panel">
     <aside className="owner-panel__sidebar">
       <Link to="/" className="owner-panel__brand">Timeax</Link>
@@ -200,17 +207,19 @@ export function AccountAdminPage() {
         <Link to="/super-admin" aria-current={section === "overview" ? "page" : undefined}>{tx("overview")}</Link>
         <Link to="/super-admin?section=organizations" aria-current={section === "organizations" ? "page" : undefined}>{tx("organizations")}</Link>
         <Link to="/super-admin/accounts" aria-current={section === "users" ? "page" : undefined}>{tx("users")}</Link>
+        <Link to="/super-admin?section=incidents" aria-current={section === "incidents" ? "page" : undefined}>{incidentText.title}</Link>
       </nav>
       <button type="button" className="button button--outline" disabled={busy} onClick={lock}>{tx("lock")}</button>
     </aside>
     <main className="owner-panel__content">
       <div className="owner-panel__leaf" key={section}>
         <header className="owner-panel__heading">
-          <h1>{tx(section)}</h1>
+          <h1>{section === "incidents" ? incidentText.title : tx(section)}</h1>
           <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => refresh(n => n + 1)}>{tx("refresh")}</button>
         </header>
         {listBusy && <p role="status">{tx("loading")}</p>}
         {listError && <p role="alert">{tx(listError)}</p>}
+        {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} />}
         {!listError && section === "overview" && summary && <>
           <dl className="owner-panel__stats">
             {summaryMetrics.map(k => <div key={k} className="owner-panel__card">
@@ -288,7 +297,7 @@ export function AccountAdminPage() {
           {after && <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => goTo(null)}>{tx("first")}</button>}
           {next && <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => goTo(next)}>{tx("next")}</button>}
         </div>}
-        {section==="users"&&supportId&&<OwnerSupportPanel key={supportId} accountId={supportId} lang={lang} call={async <T,>(body:object,signal?:AbortSignal)=>{
+        {(section==="users"||section==="incidents")&&supportId&&<OwnerSupportPanel key={supportId} accountId={supportId} lang={lang} call={async <T,>(body:object,signal?:AbortSignal)=>{
          try{return await ownerCall<T>(key,body,signal)}catch(e){
           if(!signal?.aborted&&e instanceof Error&&e.message==="denied"){lock();setStatus("denied")}
           throw e;

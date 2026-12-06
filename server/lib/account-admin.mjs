@@ -52,7 +52,7 @@ export function managedAccountAdmin(env){
   typeof supportSha==='string'&&/^[a-f0-9]{64}$/.test(supportSha)?{password:supportPassword,sha:supportSha}:null;
  return {keySha,password,functionSha,...(support?{support}:{})};
 }
-export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,revoked,now=Date.now}){
+export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,revoked,now=Date.now,incidents=null}){
  const hash=Buffer.from(keySha,'hex');
  if(hash.length!==32||typeof lane?.query!=='function'||typeof revoked!=='function')throw Error('Account admin configuration invalid');
  let failures=0,windowStart=now();
@@ -66,6 +66,7 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,r
   if(!token||!timingSafeEqual(hash,createHash('sha256').update(token).digest())){failures++;return failures>15?reply(429,{error:'wait'}):reply(401,{error:'denied'})}
   let v;try{v=JSON.parse(await readBody(r,2048))}catch{}
   try{
+   if(v?.action==='incidents'&&exact(v,['action']))return incidents?reply(200,incidents.list()):reply(503,{error:'unavailable'});
    const action=typeof v?.action==='string'?v.action.match(supportAction)?.[1]:null;
    if(action){
     if(!validSupport(v,action))return reply(400,{error:'invalid'});

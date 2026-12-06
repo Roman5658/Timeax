@@ -1,4 +1,5 @@
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
+import {createOperationalErrorJournal} from './operational-error-journal.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {SESSION_RENEWAL_WINDOW_MS,SESSION_TTL_SECONDS} from './web-session-store.mjs';
 import {createPublicEmailRoutes} from './public-email-routes.mjs';
@@ -34,6 +35,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const cookie=(id,age)=>name+'='+id+'; Max-Age='+age+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
  const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),sessionUpgrades=new Map();
+ const incidents=accountAdminFactory?createOperationalErrorJournal({now}):null;
  function purge(){
   const current=now();
   for(const [id,proof] of workerProofs)if(proof.expiresAt<=current)workerProofs.delete(id);
@@ -42,7 +44,9 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  }
  const resolve=async request=>{
   purge();const id=idFrom(request,name),local=sessions.get(id),s=local??await sessionStore?.get(id);
-  return id&&s&&s.expiresAt>now()&&!removedSubjects.has(s.subject)?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,
+  const active=id&&s&&s.expiresAt>now()&&!removedSubjects.has(s.subject);
+  if(active&&s.issuer===ISSUER)incidents?.actor(request,s.subject);
+  return active?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,
    state:'verified',...(!local?{pushSessionKey:createHash('sha256').update(id).digest('hex')}:local.flow==='registration'&&sessionStore&&ops?.workerSession?{workerSessionCanUpgrade:true}:{}),sessionKey:createHash('sha256').update('timeax-hosted-session:nfc:v1:').update(id).digest('hex'),registrationAllowed:true,isActive:async()=>s.expiresAt>now()&&!removedSubjects.has(s.subject)&&(local?sessions.get(id)===s:(await sessionStore.get(id))?.subject===s.subject)}
    :{state:'anonymous'};
  };
@@ -91,7 +95,11 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
  const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,
-  readSession:async request=>{purge();const id=idFrom(request,name);return sessions.get(id)??await sessionStore?.get(id)},
+  readSession:async request=>{
+   purge();const id=idFrom(request,name),s=sessions.get(id)??await sessionStore?.get(id);
+   if(id&&s?.issuer===ISSUER&&s.expiresAt>now()&&!removedSubjects.has(s.subject))incidents?.actor(request,s.subject);
+   return s;
+  },
   issueSession:async (identity,request,completed=true)=>{
    const issued=await issueIdentitySession({...identity,flow:completed?'password':'password-setup'},null,idFrom(request,name));
    return name+'='+issued.id+'; Max-Age='+issued.maxAge+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
@@ -111,7 +119,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(operation!=='sessions')removedSubjects.set(subject,now()+ttl*1000);
   for(const [id,proof] of workerProofs)if(proof.credential.subject===subject)workerProofs.delete(id);
   for(const [id,s] of sessions)if(s.issuer===ISSUER&&s.subject===subject)sessions.delete(id);
- });
+ },incidents);
  const push=pushService?.routes(resolve);
  async function promoteWorkerSession(request){
   if(request.method!=='POST')return reply(405,{error:'not-allowed'});
@@ -149,7 +157,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   }catch{return reply(503,{error:'service-unavailable'})}
  }
  const agency=createAgencyPendingHandler({origin,issuer:ISSUER,sessionResolver:resolve,store:pendingStore,now,localLoopback,publicOrigin:!localLoopback});
- return {state:localLoopback?'local-email-auth':'public-email-auth',publicRegistrationEnabled:!!(onboarding&&workspace),startPush:()=>pushService?.start(),stopPush:()=>pushService?.stop(),async handler(request){
+ async function dispatch(request){
   const url=new URL(request.url),site=request.headers.get('sec-fetch-site'),from=request.headers.get('origin');
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
   if(url.origin!==origin||url.search||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
@@ -183,7 +191,10 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    return reply(204,undefined,{'Set-Cookie':name+cookieEnd});
   }
   if(url.pathname===workerSession)return promoteWorkerSession(request);
-  if(url.pathname==='/api/web-push')return push?push(request):reply(503,{error:'push-not-enabled'});
+  if(url.pathname==='/api/web-push'){
+   if(!push)incidents?.suppress(request);
+   return push?push(request):reply(503,{error:'push-not-enabled'});
+  }
   if(workerPassword&&url.pathname===WORKER_PASSWORD_PATH)return workerPassword(request);
   if(onboarding&&onboarding.matches(url.pathname))return onboarding.handler(request);
   if(workspace&&url.pathname.startsWith('/api/workspace-access/'))return workspace(request);
@@ -193,7 +204,21 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(url.pathname===ACCOUNT_ADMIN_ROUTE)return admin?admin(request):reply(503,{error:'admin-not-configured'});
   if(url.pathname==='/api/agency-registration')return agency(request);
   if(url.pathname.startsWith('/api/timeax/auth/public/'))return auth(request);
+  incidents?.suppress(request); // Unsupported endpoints are not incidents.
   return reply(503,{error:'service-unavailable'});
+ }
+ function recordFailure(request,status,exception=false){
+  try{return incidents?.capture(request,status,exception)??null}catch{return null}
+ }
+ return {state:localLoopback?'local-email-auth':'public-email-auth',publicRegistrationEnabled:!!(onboarding&&workspace),startPush:()=>pushService?.start(),stopPush:()=>pushService?.stop(),async handler(request){
+  try{
+   const response=await dispatch(request);
+   if(response.status>=500){
+    const id=recordFailure(request,response.status);
+    if(id)try{response.headers.set('X-Timeax-Incident',id)}catch{/* response headers may be immutable */}
+   }
+   return response;
+  }catch(error){recordFailure(request,503,true);throw error}
  }};
 }
 const role='timeax_pending_registration_login';

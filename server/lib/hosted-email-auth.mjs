@@ -66,7 +66,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
      await candidate.preflight();supportLane=candidate;
     }catch{/* keep existing owner admin available if support is not configured */}
    }
-   accountAdminFactory=revoked=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now});
+   accountAdminFactory=(revoked,incidents)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents});
   }
  }
  if(config.agencyProductions&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password].includes(config.agencyProductions.password)){
