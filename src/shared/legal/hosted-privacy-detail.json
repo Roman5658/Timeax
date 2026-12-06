@@ -1,0 +1,130 @@
+{
+  "pl": [
+    [
+      "basis",
+      "Po co używamy danych",
+      "Adres e-mail i dane niezbędne do logowania służą do utworzenia i obsługi konta. Bez adresu nie możemy zweryfikować dostępu. Dane o godzinach i dokumentach pracowniczych mogą pochodzić od Ciebie lub od organizacji, z którą pracujesz. Organizacja wyjaśnia podstawę przetwarzania tych danych, czy ich podanie jest wymagane i jakie są skutki ich niepodania."
+    ],
+    [
+      "invitation",
+      "Dane z zaproszenia",
+      "Jeśli otrzymasz zaproszenie do Timeax, dane w zaproszeniu, w tym imię, nazwisko i adres e-mail, przekazuje zapraszająca agencja. Adres służy do dostarczenia zaproszenia i powiązania go ze zweryfikowanym kontem. Jeśli zaproszenie jest błędne, nie potwierdzaj go i skontaktuj się z agencją lub z Timeax."
+    ],
+    [
+      "rights",
+      "Twoje prawa",
+      "Możesz poprosić o dostęp do danych i ich kopię, sprostowanie, usunięcie lub ograniczenie przetwarzania. Możesz wnieść sprzeciw wobec przetwarzania opartego na prawnie uzasadnionym interesie. Prawo do przenoszenia dotyczy danych dostarczonych przez Ciebie, gdy są przetwarzane automatycznie na podstawie umowy lub zgody. Jeżeli przetwarzanie opiera się na zgodzie, możesz ją wycofać bez wpływu na wcześniejsze przetwarzanie. Zakres poszczególnych praw zależy od podstawy i okoliczności przetwarzania."
+    ],
+    [
+      "device",
+      "Co pozostaje na Twoim urządzeniu",
+      "Przeglądarka przechowuje identyfikator sesji potrzebny do logowania. Może też zapamiętać wybrany język, ustawienia wyglądu i położenie skrótów. Przy ponownym otwarciu zainstalowanej aplikacji Timeax może użyć wskazówki o ostatnim obszarze roboczym zapisanej na czas sesji przeglądarki. To nie zastępuje sprawdzenia uprawnień. Ustawienia zapisane lokalnie możesz usunąć w ustawieniach przeglądarki."
+    ],
+    [
+      "retention",
+      "Jak długo przechowujemy dane",
+      "Zaproszenie przesłane na adres e-mail co do zasady wygasa po 30 dniach. Wygaśnięcie nie oznacza, że dane zaproszenia zostaną usunięte tego samego dnia. Sposób postępowania z ewidencją pracy i dokumentami zależy od organizacji odpowiedzialnej za te dane i od obowiązków, które jej dotyczą."
+    ],
+    [
+      "help",
+      "Jak zgłosić problem lub złożyć wniosek",
+      "Opisz krótko sprawę i wskaż, czego oczekujesz. W sprawie konta lub działania Timeax skontaktuj się z operatorem. W sprawie godzin, dokumentów lub danych przekazanych w zaproszeniu skontaktuj się z organizacją, która je prowadzi lub przesłała. Nie wpisuj haseł, kodów logowania ani diagnoz. Może być potrzebne potwierdzenie tożsamości przed ujawnieniem danych lub zmianą konta."
+    ]
+  ],
+  "en": [
+    [
+      "basis",
+      "Why we use the data",
+      "Your email and necessary sign-in details let us create and run your account. Without an email address we cannot verify your access. Work hours and employment documents can come from you or from the organization you work with. That organization explains its legal basis, whether these data are required and what happens if they are not provided."
+    ],
+    [
+      "invitation",
+      "Data in an invitation",
+      "If you receive a Timeax invitation, the inviting agency provides the invitation data, including your name and email address. We use the address to deliver the invitation and match it to your verified account. If it was sent in error, do not accept it. Contact the agency or Timeax."
+    ],
+    [
+      "rights",
+      "Your rights",
+      "You can request access and a copy of your data, correction, erasure or restriction of processing. You can object to processing based on legitimate interests. Portability applies to data you provided that are processed automatically based on a contract or consent. Where we rely on consent, you can withdraw it without affecting earlier processing. Each right applies according to the basis and circumstances of processing."
+    ],
+    [
+      "device",
+      "What stays on your device",
+      "Your browser stores a session identifier needed for sign-in. It may also remember your language, appearance settings and shortcut positions. On reopening the installed app, Timeax may use a hint about your last workspace stored for the browser session. It does not replace access checks. You can clear locally saved settings in your browser."
+    ],
+    [
+      "retention",
+      "How long we keep data",
+      "An email invitation generally expires after 30 days. Expiration does not mean the invitation data are deleted that day. How work records and documents are retained depends on the responsible organization and its obligations."
+    ],
+    [
+      "help",
+      "How to report a problem or make a request",
+      "Briefly describe the issue and the outcome you want. Contact the operator about your account or the way Timeax works. Contact the organization responsible for your hours or documents, or the organization that sent your invitation, about those data. Do not send passwords, sign-in codes or diagnoses. We may need to verify your identity before disclosing data or changing your account."
+    ]
+  ],
+  "ru": [
+    [
+      "basis",
+      "Зачем нужны данные",
+      "Email и сведения для входа нужны, чтобы создать аккаунт и пользоваться им. Без email нельзя подтвердить доступ. Данные о часах и рабочих документах могут поступать от вас или от организации, с которой вы работаете. Эта организация объясняет основание обработки, обязательность предоставления этих данных и последствия отказа."
+    ],
+    [
+      "invitation",
+      "Данные из приглашения",
+      "Если вы получили приглашение в Timeax, данные для приглашения, в том числе имя, фамилию и email, передаёт приглашающее агентство. Email нужен для доставки приглашения и его привязки к подтверждённому аккаунту. Если приглашение ошибочное, не принимайте его. Обратитесь в агентство или в Timeax."
+    ],
+    [
+      "rights",
+      "Ваши права",
+      "Вы можете запросить доступ к данным и их копию, исправление, удаление или ограничение обработки. Можно возразить против обработки на основании законного интереса. Право на переносимость относится к предоставленным вами данным, которые обрабатываются автоматически на основании договора или согласия. Если основание обработки — согласие, его можно отозвать без ущерба для предыдущей обработки. Применимость каждого права зависит от основания и обстоятельств обработки."
+    ],
+    [
+      "device",
+      "Что остаётся на устройстве",
+      "Браузер хранит идентификатор сеанса для входа. Он может запомнить язык, настройки внешнего вида и положение ярлыков. При повторном открытии установленного приложения Timeax может использовать подсказку о последнем рабочем кабинете, сохранённую на время сеанса браузера. Она не заменяет проверку доступа. Локальные настройки можно удалить в браузере."
+    ],
+    [
+      "retention",
+      "Как долго хранятся данные",
+      "Приглашение по email обычно действует 30 дней. Истечение срока не означает, что данные приглашения удаляются в тот же день. Хранение рабочих записей и документов зависит от ответственной организации и её обязанностей."
+    ],
+    [
+      "help",
+      "Как сообщить о проблеме или подать запрос",
+      "Кратко опишите, что произошло и чего вы хотите. По вопросам аккаунта и работы Timeax обращайтесь к оператору. По вопросам рабочих часов, документов или данных из приглашения обращайтесь в организацию, которая ведёт эти записи или прислала приглашение. Не присылайте пароли, коды входа или диагнозы. Перед раскрытием данных или изменением аккаунта может потребоваться подтверждение личности."
+    ]
+  ],
+  "uk": [
+    [
+      "basis",
+      "Навіщо потрібні дані",
+      "Електронна адреса й дані для входу потрібні, щоб створити обліковий запис і користуватися ним. Без адреси не можна підтвердити доступ. Дані про години та робочі документи можуть надходити від вас або від організації, з якою ви працюєте. Ця організація пояснює підставу обробки, обов’язковість надання даних і наслідки відмови."
+    ],
+    [
+      "invitation",
+      "Дані із запрошення",
+      "Якщо ви отримали запрошення в Timeax, дані для запрошення, зокрема ім’я, прізвище й електронну адресу, надає агенція, що запрошує. Адреса потрібна для доставки запрошення та його прив’язки до підтвердженого облікового запису. Якщо запрошення помилкове, не приймайте його. Зверніться до агенції або до Timeax."
+    ],
+    [
+      "rights",
+      "Ваші права",
+      "Ви можете запросити доступ до даних і їх копію, виправлення, видалення або обмеження обробки. Можна заперечити проти обробки на підставі законного інтересу. Право на перенесення стосується наданих вами даних, які обробляються автоматично на підставі договору або згоди. Якщо обробка ґрунтується на згоді, її можна відкликати без впливу на попередню обробку. Застосовність кожного права залежить від підстави й обставин обробки."
+    ],
+    [
+      "device",
+      "Що залишається на пристрої",
+      "Браузер зберігає ідентифікатор сеансу для входу. Він може запам’ятати мову, налаштування вигляду й розташування ярликів. Під час повторного відкриття встановленого застосунку Timeax може використати підказку про останній робочий кабінет, збережену на час сеансу браузера. Вона не замінює перевірку доступу. Локальні налаштування можна видалити в браузері."
+    ],
+    [
+      "retention",
+      "Як довго зберігаються дані",
+      "Запрошення електронною поштою зазвичай діє 30 днів. Закінчення цього терміну не означає, що дані запрошення видалять того самого дня. Зберігання робочих записів і документів залежить від відповідальної організації та її обов’язків."
+    ],
+    [
+      "help",
+      "Як повідомити про проблему або подати запит",
+      "Стисло опишіть проблему й бажаний результат. З питань облікового запису або роботи Timeax звертайтеся до оператора. З питань робочого часу, документів або даних із запрошення звертайтеся до організації, яка веде ці записи або надіслала запрошення. Не надсилайте паролі, коди входу чи діагнози. Перед розкриттям даних або зміною облікового запису може знадобитися підтвердження особи."
+    ]
+  ]
+}

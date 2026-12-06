@@ -48,7 +48,7 @@ export function PublicWorkerEntry(){
   <ol className="enrollment-progress"><li aria-current={!confirmed?'step':undefined} className={confirmed?'complete':undefined}>{copy.account}</li><li aria-current={confirmed?'step':undefined}>{copy.connect}</li></ol>
   {!scope&&checking?<p role="status">{t('closedHosted.checking')}</p>:!ready?
    <div role="status" className="notice-box"><p>{copy.unavailable}</p><button className="button button--outline" type="button" onClick={()=>R(n=>n+1)}>{copy.retry}</button></div>:
-   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerAgencyConnection provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} autoConnect={!initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
+   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerAgencyConnection provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
    :<>
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
     <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>
@@ -57,12 +57,12 @@ export function PublicWorkerEntry(){
  </RegistrationFrame>;
 }
 
-function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,autoConnect}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean;autoConnect:boolean}){
+function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),inviteCopy=workerProvisionCopy(i18n.resolvedLanguage),navigate=useNavigate();
  const [invitations,Inv]=useState<EmailInvitation[]>([]),[invitationError,InviteError]=useState(false);
  const [legacyCode,I]=useState(initialInvite),[nip,N]=useState('');
  const [value,V]=useState<EnrollmentContext>(),[agency,A]=useState<FoundAgency|null>(),[notice,T]=useState(''),[err,E]=useState('');
- const [busy,B]=useState(false),[revision,R]=useState(0),pending=useRef(false),autoAttempted=useRef(false);
+ const [busy,B]=useState(false),[revision,R]=useState(0),pending=useRef(false);
  const [firstName,setFirstName]=useState(''),[lastName,setLastName]=useState('');
  const names=<ApplicationNameFields first={firstName} last={lastName} onFirst={setFirstName} onLast={setLastName} disabled={busy}/>;
  const expired=useRef(onSessionExpired);expired.current=onSessionExpired;
@@ -88,11 +88,6 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,aut
   }catch(e){if(e instanceof Error&&e.message==='login')expired.current();else E(inviteCopy.inviteError)}
   finally{pending.current=false;B(false)}
  },[inviteCopy.inviteError,navigate]);
- useEffect(()=>{
-  if(!autoConnect||autoAttempted.current||pending.current||!value||value.memberships.length!==0||invitations.length!==1)return;
-  autoAttempted.current=true;
-  void acceptInvite(invitations[0]);
- },[autoConnect,value,invitations,acceptInvite]);
  const normalized=normalizeNip(nip);
  async function run(task:()=>Promise<void>,errorMessage:string=copy.cannotApply){
   if(pending.current)return;pending.current=true;B(true);E('');T('');
@@ -128,7 +123,8 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,aut
   {value&&!workers.length&&<p><Link className="button button--outline" to="/account">{t('workerAccount.title')}</Link></p>}
   {invitations.length>0&&<section aria-label={inviteCopy.invitations}><h2>{inviteCopy.invitations}</h2>
    {invitations.map(invite=><article className="notice-box" key={invite.id}><strong>{invite.name}</strong>
-    <p><button type="button" className="button button--primary" disabled={busy} onClick={()=>void acceptInvite(invite)}>{inviteCopy.accept}</button></p>
+    <p>{copy.invitationEffect} <LegalLink kind="privacy" to="/privacy#privacy-responsibility"/></p>
+     <p><button type="button" className="button button--primary" disabled={busy||!value} onClick={()=>void acceptInvite(invite)}>{inviteCopy.accept}</button></p>
    </article>)}
   </section>}
   {invitationError&&<p role="status">{inviteCopy.unavailable} <button type="button" className="button button--outline" onClick={()=>R(n=>n+1)}>{copy.retry}</button></p>}

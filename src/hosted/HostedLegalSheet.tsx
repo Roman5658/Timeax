@@ -2,7 +2,7 @@ import {useLayoutEffect,useEffect,useRef,useState} from "react";
 import {X} from "lucide-react";
 import {useTranslation} from "react-i18next";
 import type {LegalDocument} from "../components/PublicExperience";
-import {HostedPrivacyContent} from "./HostedPrivacyPage";
+import {HostedPrivacyContent,HostedSupportContent} from "./HostedPrivacyPage";
 import {HostedTermsContent} from "./HostedTermsPage";
 
 export function HostedLegalSheet({kind,opener,onClosed,centered=false}:{kind:LegalDocument;opener:HTMLAnchorElement;onClosed:()=>void;centered?:boolean}){
@@ -36,7 +36,7 @@ export function HostedLegalSheet({kind,opener,onClosed,centered=false}:{kind:Leg
   <button type="button" className="icon-button auth-book-close" aria-label={t("common.close")} aria-disabled={closing} onClick={close}><X size={20}/></button>
   <section className="auth-book-content public-policy" inert={closing}>
    <h1 id="legal-sheet-title" tabIndex={-1} ref={heading}>{t(kind==="support"?"common.support":kind==="terms"?"hostedLegal.termsLink":"hostedPrivacy.title")}</h1>
-   {kind==="support"?<a href="mailto:no-reply@timeax.pl">no-reply@timeax.pl</a>:kind==="terms"?<HostedTermsContent/>:<HostedPrivacyContent/>}
+   {kind==="support"?<HostedSupportContent/>:kind==="terms"?<HostedTermsContent/>:<HostedPrivacyContent/>}
   </section>
  </dialog>;
 }

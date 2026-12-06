@@ -1,5 +1,6 @@
 const text={
  ru:{
+  invitationEffect:"После подтверждения Timeax подключит ваш аккаунт к этому агентству. Агентство получит доступ к данным, нужным для организации вашей работы у него, в рамках своих прав. Если не ожидали приглашения, не принимайте его.",
   pendingHours:"Записывать часы можно будет после того, как агентство подтвердит заявку.",
   title:'Подключение работника',
   lead:'Подтвердите почту, затем найдите агентство по NIP.',
@@ -26,6 +27,7 @@ const text={
   loginRoute:'Обычный вход', checkApplication:'Проверить заявку',
  },
  en:{
+  invitationEffect:"If you accept, Timeax will link your account to this agency. It can access the information needed to manage your work there, according to its permissions. If you did not expect this invitation, do not accept it.",
   pendingHours:"You can record hours after the agency approves your application.",
   title:'Connect as a worker',
   lead:'Verify your email, then find your agency by NIP.',
@@ -52,6 +54,7 @@ const text={
   loginRoute:'Back to sign-in', checkApplication:'Check application status',
  },
  pl:{
+  invitationEffect:"Po potwierdzeniu Timeax połączy Twoje konto z tą agencją. Agencja uzyska dostęp do danych potrzebnych do obsługi Twojej pracy u niej, zgodnie ze swoimi uprawnieniami. Jeśli nie spodziewasz się zaproszenia, nie potwierdzaj go.",
   pendingHours:"Godziny pracy będzie można zapisywać, gdy agencja zatwierdzi zgłoszenie.",
   title:'Dołącz jako pracownik',
   lead:'Potwierdź swój e-mail, a następnie znajdź agencję po NIP-ie.',
@@ -78,6 +81,7 @@ const text={
   loginRoute:'Wróć do logowania', checkApplication:'Sprawdź status zgłoszenia',
  },
  uk:{
+  invitationEffect:"Після підтвердження Timeax підключить ваш обліковий запис до цієї агенції. Агенція отримає доступ до даних, потрібних для організації вашої роботи в ній, відповідно до своїх прав. Якщо ви не очікували запрошення, не приймайте його.",
   pendingHours:"Записувати години можна буде після того, як агенція підтвердить заявку.",
   title:'Підключення працівника',
   lead:'Підтвердьте пошту, а потім знайдіть агенцію за NIP.',
