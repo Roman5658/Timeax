@@ -10,7 +10,7 @@ import type {CabinetFeatures} from "../modules/auth/registration/contract/regist
 
 import type {WorkspaceAccess} from "./workspace-access";
 
-const launchTimeoutMs=8_000;
+import {retryInstalledStartup} from "./retry-installed-startup";
 function isStandalone(){
  // Safari's install mode is also exposed by navigator.standalone on iOS.
  return window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
@@ -32,12 +32,10 @@ export function InstalledAppResume({children}:{children:ReactNode}){
   // Download code while resolving the session; do not read or expose workspace data here.
   void loadHostedCabinetModule().catch(()=>{});
   const controller=new AbortController();
-  const timer=window.setTimeout(()=>{setUnavailable(true);controller.abort();},launchTimeoutMs);
   let features:CabinetFeatures|undefined,access:WorkspaceAccess|undefined,hint:WorkspaceHint|undefined;
   try{hint=readWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
-  void checkInstalledLaunch(window.location.origin,window.fetch.bind(window),controller.signal,launch,(_,value,verified)=>{features=value;access=verified;},hint).then(result=>{
+  void retryInstalledStartup(signal=>checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verified)=>{features=value;access=verified;},hint),controller.signal).then(result=>{
    if(controller.signal.aborted)return;
-   window.clearTimeout(timer);
    if(result.state==="unavailable"){setUnavailable(true);return;}
    if(result.state!=="workspace")try{writeWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
    setInitialIconPath(undefined);
@@ -50,7 +48,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
     }else navigate(result.path,{replace:true});
    }else if(location.pathname!=="/")navigate("/",{replace:true});
   });
-  return()=>{window.clearTimeout(timer);controller.abort();};
+  return()=>controller.abort();
  },[attempt,launch,navigate,location.key,location.pathname]);
  // A route change during verification cancels this launch, even if later returning to '/'.
  useEffect(()=>{if(location.pathname!==initialIconPath||location.search||location.hash)setInitialIconPath(undefined);},[location.pathname,location.search,location.hash,initialIconPath]);
