@@ -39,7 +39,7 @@ export async function assembleDirectCalendar({
   const lane=createLane({host:config.host,ca:config.ca,role:NFC_CALENDAR_PG_ROLE,password:config.password,namespace:'timeax_api',
    functions:[{signature:NFC_CALENDAR_PG_SIGNATURE,owner:'timeax_nfc_calendar_owner',sha256:config.sha}],statements:[NFC_CALENDAR_PG_SQL]});
   await lane.preflight();
-  return createStationaryWeb({origin,issuer,enabled:true,policy:'direct-calendar',now,
+  const handle=await createStationaryWeb({origin,issuer,enabled:true,policy:'direct-calendar',now,
    resolveSession:async request=>{
     const s=await resolveManagedSession(request);
     if(s?.state!=='verified'||!/^[0-9a-f]{64}$/.test(s.pushSessionKey??''))return s?.state==='unavailable'?s:null;
@@ -50,5 +50,6 @@ export async function assembleDirectCalendar({
    verifyTap:createSdmCalendarVerifier({loadCard}),
    store:createDirectCalendarPgStore(lane),
   });
+  return Object.assign(handle,{nfcRecordingReady:true});
  }catch{return off()}
 }
