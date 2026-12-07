@@ -27,7 +27,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,incidentStorage=null,incidentScopeKey,localLoopback=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,localLoopback=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -159,9 +159,11 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  }
  const agency=createAgencyPendingHandler({origin,issuer:ISSUER,sessionResolver:resolve,store:pendingStore,now,localLoopback,publicOrigin:!localLoopback});
  const stationaryCalendar=!localLoopback?stationaryCalendarFactory?.(resolve):null;
+ const stationaryAgency=!localLoopback?stationaryAgencyFactory?.(resolve):null;
  async function dispatch(request){
   const url=new URL(request.url),site=request.headers.get('sec-fetch-site'),from=request.headers.get('origin');
   if(stationaryCalendar?.matches(url.pathname))return stationaryCalendar.handle(request);
+  if(stationaryAgency?.matches(url.pathname))return stationaryAgency.handle(request);
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
   if(url.origin!==origin||url.search||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
    return reply(403,{error:'not-permitted'});
