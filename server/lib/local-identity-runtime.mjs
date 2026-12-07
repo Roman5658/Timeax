@@ -120,7 +120,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(operation!=='sessions')removedSubjects.set(subject,now()+ttl*1000);
   for(const [id,proof] of workerProofs)if(proof.credential.subject===subject)workerProofs.delete(id);
   for(const [id,s] of sessions)if(s.issuer===ISSUER&&s.subject===subject)sessions.delete(id);
- },incidents);
+ },incidents,resolve);
  const push=pushService?.routes(resolve);
  async function promoteWorkerSession(request){
   if(request.method!=='POST')return reply(405,{error:'not-allowed'});

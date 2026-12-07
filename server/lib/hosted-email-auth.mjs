@@ -1,5 +1,6 @@
 import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
 import {assembleAgencyOperations} from './agency-operations.mjs';
+import {assembleOwnerNfcCancellation} from './owner-nfc-cancellation.mjs';
 import {ACCOUNT_ADMIN_ROLE,ACCOUNT_ADMIN_SIGNATURE,ACCOUNT_ADMIN_SQL,ACCOUNT_SUPPORT_ROLE,ACCOUNT_SUPPORT_SIGNATURE,ACCOUNT_SUPPORT_SQL,createAccountAdminHandler} from './account-admin.mjs';
 import {createFactorySetupHandler,createFactorySetupStore,FACTORY_SQL} from './factory-enrollment.server.mjs';
 import {SESSION_ROLE,SESSION_RPC,SESSION_SQL,PERSISTENT_SESSION_ROLE,PERSISTENT_SESSION_RPC,PERSISTENT_SESSION_SQL,createWebSessionStore} from './web-session-store.mjs';
@@ -69,7 +70,13 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
      await candidate.preflight();supportLane=candidate;
     }catch{/* keep existing owner admin available if support is not configured */}
    }
-   accountAdminFactory=(revoked,incidents)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents});
+   const nfcCancellationFactory=supportLane&&sessionStore&&config.webSessions?.persistent
+    ?await assembleOwnerNfcCancellation({origin:config.origin,env,host:config.host,ca:config.ca,issuer:ISSUER,scoped,now,
+      usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
+       config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
+    :null;
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
+    nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
  }
  if(config.agencyProductions&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password].includes(config.agencyProductions.password)){
