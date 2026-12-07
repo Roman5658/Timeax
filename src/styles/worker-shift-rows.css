@@ -11,6 +11,9 @@
 .worker-shift-rows__toggle{display:inline-flex;align-items:center;justify-content:center;gap:.15rem;min-inline-size:1.65rem;min-block-size:1.65rem;margin-inline-start:.25rem;padding:.15rem;border:0;background:none;color:var(--muted-strong);border-radius:.3rem;cursor:pointer;vertical-align:middle}
 .worker-shift-rows__toggle:hover{background:var(--line)}
 .worker-shift-rows__toggle:focus-visible,.worker-shift-rows tbody:focus{outline:2px solid var(--accent);outline-offset:2px}
+.worker-shift-rows__delete{display:block;min-block-size:2rem;margin-block-start:.15rem;padding:.1rem .35rem;background:none;color:var(--muted-strong);border:1px solid var(--line);border-radius:.35rem;font:inherit;font-size:.8rem;cursor:pointer}
+.worker-shift-rows__delete:hover{background:var(--line)}
+.worker-shift-rows__delete:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .worker-shift-rows__notes{display:grid;gap:.25rem}
 .worker-shift-rows__notes p{margin:0}
 .worker-shift-rows__detail td{padding-top:0}

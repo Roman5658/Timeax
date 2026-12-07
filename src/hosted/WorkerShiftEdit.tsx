@@ -12,18 +12,18 @@ const words={
  uk:{edit:'Змінити години',pending:'На перевірці',closed:'Період закрито. Щоб виправити зміну, звернися до агенції.',failed:'Не вдалося зберегти виправлення. Онови зміну та спробуй ще раз.',kept:'До підтвердження враховуються раніше записані години.'},
 };
 const cancellationCopy={
- en:{action:'Cancel shift',prompt:'This shift will no longer count toward your hours. The change will be kept in the history.',confirm:'Confirm cancellation',back:'Keep shift',error:'The shift could not be cancelled. Refresh and check its status, or contact the agency.'},
- pl:{action:'Anuluj zmianę',prompt:'Ta zmiana nie będzie już wliczana do godzin pracy. Informacja o anulowaniu zostanie zachowana w historii.',confirm:'Potwierdź anulowanie',back:'Zachowaj zmianę',error:'Nie udało się anulować zmiany. Odśwież i sprawdź jej status lub skontaktuj się z agencją.'},
- ru:{action:'Удалить смену из часов',prompt:'Смена больше не будет учитываться в рабочих часах. Запись об отмене останется в истории.',confirm:'Подтвердить удаление',back:'Оставить смену',error:'Не удалось отменить смену. Обнови и проверь её статус или обратись в агентство.'},
- uk:{action:'Видалити зміну з годин',prompt:'Зміна більше не враховуватиметься в робочих годинах. Запис про скасування залишиться в історії.',confirm:'Підтвердити видалення',back:'Залишити зміну',error:'Не вдалося скасувати зміну. Онови й перевір її статус або звернись до агентства.'},
+ en:{action:'Cancel shift',prompt:'This shift will disappear from your calendar and totals. You can enter it again. The cancellation is retained for audit.',confirm:'Confirm cancellation',back:'Keep shift',error:'The shift could not be cancelled. Refresh and check its status, or contact the agency.'},
+ pl:{action:'Anuluj zmianę',prompt:'Ta zmiana zniknie z kalendarza i podsumowań. Możesz ją wpisać ponownie. Informacja o anulowaniu pozostanie do wglądu podczas kontroli.',confirm:'Potwierdź anulowanie',back:'Zachowaj zmianę',error:'Nie udało się anulować zmiany. Odśwież i sprawdź jej status lub skontaktuj się z agencją.'},
+ ru:{action:'Удалить смену из часов',prompt:'Смена исчезнет из календаря и итогов. После этого сможешь записать её заново. Сведения об отмене сохранятся для проверки.',confirm:'Подтвердить удаление',back:'Оставить смену',error:'Не удалось отменить смену. Обнови и проверь её статус или обратись в агентство.'},
+ uk:{action:'Видалити зміну з годин',prompt:'Зміна зникне з календаря й підсумків. Ти зможеш записати її знову. Відомості про скасування збережуться для перевірки.',confirm:'Підтвердити видалення',back:'Залишити зміну',error:'Не вдалося скасувати зміну. Онови й перевір її статус або звернись до агентства.'},
 };
 export function workerEditCopy(language?:string){return words[(language??'en').split('-')[0] as keyof typeof words]??words.en}
-export function WorkerShiftEdit({row,organizationId,onClose}:{row:CalendarShift;organizationId:string;onClose:()=>void}){
+export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:CalendarShift;organizationId:string;onClose:()=>void;mode?:'edit'|'delete'}){
  const {t,i18n}=useTranslation(),c=workerEditCopy(i18n.resolvedLanguage),heading=useId();
  const cancel=cancellationCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof cancellationCopy]??cancellationCopy.en;
  const {localDate,breakStatus,breakMinutes,breakTreatment,comment}=row.data;
  const [start,S]=useState(row.data.startTime),[end,E]=useState(row.data.endTime),[issue,I]=useState(''),[busy,B]=useState(false);
- const [confirmCancel,setConfirmCancel]=useState(false);
+ const [confirmCancel,setConfirmCancel]=useState(mode==='delete');
  const hold=useRef(false),operation=useRef(crypto.randomUUID()),cancelOperation=useRef(crypto.randomUUID());
  const gross=elapsedShiftMinutes(localDate,start,end,'Europe/Warsaw'),paid=gross-(breakTreatment==='unpaid'?breakMinutes:0);
  const previewValid=start!==end&&Number.isInteger(gross)&&gross<=1440&&gross>breakMinutes;
@@ -40,7 +40,7 @@ export function WorkerShiftEdit({row,organizationId,onClose}:{row:CalendarShift;
   }catch(error){I(error instanceof Error&&error.message==='period-closed'?c.closed:cancel.error)}
   finally{hold.current=false;B(false)}
  }
- return <RightDrawer title={c.edit} eyebrow={row.site} titleId={heading} onClose={onClose} busy={busy}>{close=>
+ return <RightDrawer title={mode==='delete'?cancel.action:c.edit} eyebrow={row.site} titleId={heading} onClose={onClose} busy={busy}>{close=>
   <form className="workflow-form worker-quick-entry-form" aria-busy={busy} onSubmit={async e=>{
    e.preventDefault();if(!valid||hold.current||confirmCancel)return;hold.current=true;B(true);I('');
    try{
@@ -59,7 +59,7 @@ export function WorkerShiftEdit({row,organizationId,onClose}:{row:CalendarShift;
    {issue&&<p role="alert" className="notice-box field-label--wide">{issue}</p>}
    <div className="form-actions field-label--wide">
     {confirmCancel?<><button type="button" className="button button--outline" disabled={busy} onClick={cancelShift}>{cancel.confirm}</button>
-     <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{setConfirmCancel(false);I('')}}>{cancel.back}</button></>:
+     <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(mode==='delete')close();else{setConfirmCancel(false);I('')}}}>{cancel.back}</button></>:
      <><button type="submit" className="button button--primary" disabled={!valid||busy}>{t('common.save')}</button>
       {row.cancellable&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setConfirmCancel(true);I('')}}>{cancel.action}</button>}
       <button type="button" className="button button--quiet" onClick={close} disabled={busy}>{t('common.cancel')}</button></>}

@@ -7,10 +7,10 @@ import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
 
 const copy={
- en:{day:'Day',time:'Start – end',duration:'Worked',details:'Shift details',nextDay:'Next day'},
- pl:{day:'Dzień',time:'Początek – koniec',duration:'Przepracowano',details:'Szczegóły zmiany',nextDay:'Następny dzień'},
- ru:{day:'День',time:'Начало – конец',duration:'Отработано',details:'Детали смены',nextDay:'На следующий день'},
- uk:{day:'День',time:'Початок – кінець',duration:'Відпрацьовано',details:'Деталі зміни',nextDay:'Наступного дня'},
+ en:{day:'Day',time:'Start – end',duration:'Worked',details:'Shift details',nextDay:'Next day',remove:'Delete',removeLabel:'Delete shift',removeBlocked:'Only a shift you entered yourself today can be removed here, if it is still open and not in payroll.'},
+ pl:{day:'Dzień',time:'Początek – koniec',duration:'Przepracowano',details:'Szczegóły zmiany',nextDay:'Następny dzień',remove:'Usuń',removeLabel:'Usuń zmianę',removeBlocked:'Tutaj możesz usunąć tylko zmianę wpisaną dziś samodzielnie, o ile nie jest zamknięta ani rozliczona.'},
+ ru:{day:'День',time:'Начало – конец',duration:'Отработано',details:'Детали смены',nextDay:'На следующий день',remove:'Удалить',removeLabel:'Удалить смену',removeBlocked:'Здесь можно удалить только смену за сегодня, которую ты записал сам, если она не закрыта и не попала в расчёт.'},
+ uk:{day:'День',time:'Початок – кінець',duration:'Відпрацьовано',details:'Деталі зміни',nextDay:'Наступного дня',remove:'Видалити',removeLabel:'Видалити зміну',removeBlocked:'Тут можна видалити лише зміну за сьогодні, яку ти записав сам, якщо її не закрито і не враховано в розрахунку.'},
 } as const;
 
 type DayGroup={day:string;shifts:CalendarShift[];notes?:ReactNode};
@@ -19,7 +19,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
 }){
  const {t,i18n}=useTranslation(),language=i18n.resolvedLanguage||'pl';
  const c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
- const [expanded,setExpanded]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift}>(),prefix=useId();
+ const [expanded,setExpanded]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift;mode:'edit'|'delete'}>(),prefix=useId();
  const editCopy=workerEditCopy(language);
  const day=new Intl.DateTimeFormat(language,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  const dayCell=(value:string)=><th scope="row"><time dateTime={value}>{day.format(new Date(value+'T12:00:00Z'))}</time></th>;
@@ -36,7 +36,8 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
     return <WorkerShiftTableRow key={key} row={
      <tr>
       {dayCell(localDate)}
-      <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}</td>
+      <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}
+       {organizationId&&row.cancellable===true&&!row.pendingCorrection&&<button type="button" className="worker-shift-rows__delete" aria-label={[c.removeLabel,day.format(new Date(localDate+'T12:00:00Z')),startTime+'–'+endTime].join(', ')} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}</td>
       <td className="worker-shift-rows__duration"><span>{minutesLabel(paidMinutes)}{row.pendingCorrection&&<span className="status-pill"> {editCopy.pending}</span>}</span><button type="button" className="worker-shift-rows__toggle" title={moreLabel} aria-label={moreLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
        {needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
       </button></td>
@@ -45,14 +46,15 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
      {comment&&<p>{comment}</p>}
-     {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&<button type="button" className="button button--outline button--small" onClick={()=>setEdit({organizationId,row})}>{editCopy.edit}</button>}
+     {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&<button type="button" className="button button--outline button--small" onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
+     {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&row.cancellable!==true&&<p>{c.removeBlocked}</p>}
      {isOpen&&revisionDetails?.(row)}
     </div></td></tr>}/>;
    })}
    {group.notes&&<tr>{dayCell(group.day)}<td colSpan={2}><div className="worker-shift-rows__notes">{group.notes}</div></td></tr>}
   </tbody>)}
- </table>{edit&&organizationId&&edit.organizationId===organizationId&&<WorkerShiftEdit key={edit.row.id} row={edit.row} organizationId={organizationId} onClose={()=>setEdit(undefined)}/>}</>;
+ </table>{edit&&organizationId&&edit.organizationId===organizationId&&<WorkerShiftEdit key={edit.row.id+'-'+edit.mode} row={edit.row} organizationId={organizationId} mode={edit.mode} onClose={()=>setEdit(undefined)}/>}</>;
 }
 
 function WorkerShiftTableRow({row,details}:{row:ReactNode;details:ReactNode}){
