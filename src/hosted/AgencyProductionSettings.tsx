@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {StationaryCardSettings} from './StationaryCardSettings';
 import {getProductionCopy,getTimePlanCopy,plannedModes,type PlannedTimeMode} from './agency-production-copy';
 
 type Fields={name:string;address:string;description:string};
@@ -92,7 +93,11 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
     </label>)}
    </div>
   </fieldset>
-  {nfcPreview&&<section aria-labelledby={modeId+'-nfc-title'}>
+  {mode==='nfc_stationary'&&<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId}
+   language={language} disabled={busy||suspended||connected} onMode={next=>{
+    setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
+   }}/>}
+  {mode==='nfc_terminal'&&<section aria-labelledby={modeId+'-nfc-title'}>
    <h3 id={modeId+'-nfc-title'}>{nfcCopy.title}</h3>
    <p>{mode==='nfc_terminal'?nfcCopy.terminal:nfcCopy.stationary}</p>
    <p className="muted-copy" role="status">{nfcCopy.pending}</p>
