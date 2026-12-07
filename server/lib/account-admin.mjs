@@ -52,7 +52,7 @@ export function managedAccountAdmin(env){
   typeof supportSha==='string'&&/^[a-f0-9]{64}$/.test(supportSha)?{password:supportPassword,sha:supportSha}:null;
  return {keySha,password,functionSha,...(support?{support}:{})};
 }
-export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,revoked,now=Date.now,incidents=null}){
+export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null}){
  const hash=Buffer.from(keySha,'hex');
  if(hash.length!==32||typeof lane?.query!=='function'||typeof revoked!=='function')throw Error('Account admin configuration invalid');
  let failures=0,windowStart=now();
@@ -73,6 +73,11 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,r
     if(result==='changed')return reply(409,{error:result});
     if(result==='missing')return reply(404,{error:result});
     return result==='ok'?reply(200,incidents.list()):reply(400,{error:'invalid'});
+   }
+   if(['support-cancel-nfc-preview','support-cancel-nfc-confirm'].includes(v?.action)){
+    if(!nfcCancellation)return reply(503,{error:'support-not-configured'});
+    const result=await nfcCancellation.handle(r,v);
+    return reply(result.status,result.body);
    }
    const action=typeof v?.action==='string'?v.action.match(supportAction)?.[1]:null;
    if(action){
@@ -95,9 +100,10 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,r
     }
     if(action==='shifts'){
      if(!Array.isArray(result.shifts)||result.shifts.length>250||typeof result.truncated!=='boolean')throw Error('Invalid shift list');
+     const activeNfcIds=new Set(nfcCancellation?await nfcCancellation.list(r,accountId,input).catch(()=>[]):[]);
      return reply(200,{state:'ready',truncated:result.truncated,shifts:result.shifts.map(s=>({
       id:s.id,source:s.source,organizationName:s.organizationName,worksiteName:s.worksiteName,day:s.day,start:s.start,end:s.end,
-      revision:s.revision,state:s.state,editable:s.editable,
+      revision:s.revision,state:s.state,editable:s.editable,...(s.source==='agency'&&activeNfcIds.has(s.id)?{nfcCancellable:true}:{}),
      }))});
     }
     if(action==='audit'){
