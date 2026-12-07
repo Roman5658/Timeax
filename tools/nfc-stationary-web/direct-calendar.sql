@@ -10,6 +10,7 @@ CREATE TABLE timeax_core.nfc_calendar_cards (
  worksite_id uuid NOT NULL REFERENCES timeax_core.worksites(id),
  active boolean NOT NULL DEFAULT false,
  direct_calendar boolean NOT NULL DEFAULT false,
+ verified_at timestamptz,
  last_counter integer NOT NULL DEFAULT 0 CHECK(last_counter BETWEEN 0 AND 16777215)
 );
 CREATE TABLE timeax_core.nfc_calendar_open (
@@ -77,7 +78,7 @@ BEGIN
  IF NOT FOUND THEN RETURN NULL; END IF;
 
  SELECT c.* INTO card FROM timeax_core.nfc_calendar_cards c
-  WHERE c.id=v_card_id AND c.active AND c.direct_calendar FOR UPDATE;
+  WHERE c.id=v_card_id AND c.active AND c.direct_calendar AND c.verified_at IS NOT NULL FOR UPDATE;
  IF NOT FOUND THEN RETURN NULL; END IF;
  SELECT m.id INTO member_id FROM timeax_core.memberships m
  JOIN timeax_core.organizations o ON o.id=m.organization_id
@@ -96,6 +97,14 @@ BEGIN
  SELECT w.* INTO running FROM timeax_core.nfc_calendar_open w WHERE w.membership_id=member_id FOR UPDATE;
  IF FOUND AND running.card_id<>card.id THEN RETURN NULL; END IF;
  next_action:=CASE WHEN running.id IS NULL THEN 'start' ELSE 'end' END;
+ -- Start only when this site's administrator has actually switched it to
+ -- stationary NFC. An already open shift may still finish after a mode change.
+ IF next_action='start' THEN
+  PERFORM 1 FROM timeax_core.agency_worksite_preferences p
+   WHERE p.organization_id=card.organization_id AND p.worksite_id=card.worksite_id
+    AND p.planned_time_mode='nfc_stationary' FOR SHARE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+ END IF;
  PERFORM 1 FROM timeax_core.worksite_membership_grants g WHERE g.organization_id=card.organization_id
   AND g.worksite_id=card.worksite_id AND g.membership_id=member_id AND g.state='active'
   AND g.valid_from<=coalesce(running.start_at,at_time) AND (g.valid_until IS NULL OR at_time<g.valid_until) FOR SHARE;
@@ -162,4 +171,26 @@ BEGIN
 END
 $clock$;
 REVOKE ALL ON FUNCTION timeax_api.nfc_calendar(text,uuid,text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+-- This check runs only on the explicit NFC mode, not on normal mode saves.
+-- A pending or unverified physical card must never disable worker entry.
+CREATE FUNCTION timeax_core.require_ready_stationary_card()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $guard$
+BEGIN
+ IF NEW.planned_time_mode IS DISTINCT FROM 'nfc_stationary' THEN RETURN NEW; END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM timeax_core.nfc_calendar_cards c
+   JOIN timeax_core.worksites w ON w.id=c.worksite_id AND w.owner_organization_id=c.organization_id AND w.active
+   WHERE c.organization_id=NEW.organization_id AND c.worksite_id=NEW.worksite_id
+     AND c.active AND c.direct_calendar AND c.verified_at IS NOT NULL
+ ) THEN
+   RAISE EXCEPTION 'Stationary NFC card has not been verified' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END
+$guard$;
+REVOKE ALL ON FUNCTION timeax_core.require_ready_stationary_card() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER require_ready_stationary_card BEFORE INSERT OR UPDATE OF planned_time_mode
+ ON timeax_core.agency_worksite_preferences FOR EACH ROW
+ WHEN (NEW.planned_time_mode='nfc_stationary')
+ EXECUTE FUNCTION timeax_core.require_ready_stationary_card();
 COMMIT;

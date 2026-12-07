@@ -57,6 +57,10 @@ CREATE POLICY nfc_calendar_read ON timeax_core.factory_timecard_shifts FOR SELEC
 GRANT SELECT (worker_id,agency_id,state,input) ON timeax_core.earlier_shift_requests TO timeax_nfc_calendar_owner;
 CREATE POLICY nfc_calendar_read ON timeax_core.earlier_shift_requests FOR SELECT TO timeax_nfc_calendar_owner USING (true);
 
+GRANT SELECT (organization_id,worksite_id,planned_time_mode), UPDATE(worksite_id) ON timeax_core.agency_worksite_preferences TO timeax_nfc_calendar_owner;
+CREATE POLICY nfc_calendar_read ON timeax_core.agency_worksite_preferences FOR SELECT TO timeax_nfc_calendar_owner USING (true);
+CREATE POLICY nfc_calendar_lock ON timeax_core.agency_worksite_preferences FOR UPDATE TO timeax_nfc_calendar_owner USING (true) WITH CHECK (false);
+CREATE POLICY nfc_calendar_no_update ON timeax_core.agency_worksite_preferences AS RESTRICTIVE FOR UPDATE TO timeax_nfc_calendar_owner USING (true) WITH CHECK (false);
 GRANT SELECT (id,membership_id,start_at,end_at,cancelled_at) ON timeax_core.timecard_shifts TO timeax_nfc_calendar_owner;
 GRANT INSERT (organization_id,worksite_id,membership_id,local_date,start_at,end_at,data) ON timeax_core.timecard_shifts TO timeax_nfc_calendar_owner;
 CREATE POLICY nfc_calendar_shift_read ON timeax_core.timecard_shifts FOR SELECT TO timeax_nfc_calendar_owner USING (true);
