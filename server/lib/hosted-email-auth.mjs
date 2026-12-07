@@ -9,7 +9,8 @@ import {WORKSPACE_ROLE,WORKSPACE_FUNCTIONS} from './workspace-read.contract.mjs'
 import {createEmailIdentityRuntime,assembleScopedPendingStore} from './local-identity-runtime.mjs';
 import {createPublicEmailProvider} from './public-email-provider.mjs';
 import {createPublicSignupHook} from './public-signup-hook.mjs';
-import {createProviderWebhookVerifier} from './provider-adapters.mjs';
+import {createProviderWebhookVerifier,ISSUER} from './provider-adapters.mjs';
+import {assembleDirectCalendar,calendarPaths,readSingleCalendarCard} from '../../tools/nfc-stationary-web/hosted-assembly.mjs';
 import {createHmac} from 'node:crypto';
 import {openIncidentFile} from './operational-error-storage.mjs';
 
@@ -115,5 +116,13 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService});
+ const stationaryCalendarFactory=sessionStore&&config.webSessions?.persistent&&env.TIMEAX_NFC_CALENDAR_MODE==='verified-card-direct-calendar-v1'
+  ? (resolveManagedSession)=>{
+   const handle=assembleDirectCalendar({origin:config.origin,issuer:ISSUER,resolveManagedSession,
+    loadCard:readSingleCalendarCard(env.TIMEAX_NFC_CALENDAR_CARD),createLane:scoped,now,
+    usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)],
+    config:{host:config.host,ca:config.ca,optIn:env.TIMEAX_NFC_CALENDAR_MODE,password:env.TIMEAX_NFC_CALENDAR_DB,sha:env.TIMEAX_NFC_CALENDAR_RPC_SHA256}}).catch(()=>()=>Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}}));
+   return {matches:path=>calendarPaths.has(path),handle:async request=>(await handle)(request)};
+  }:null;
+ return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory});
 }

@@ -1,0 +1,14 @@
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101b1d;color:#eef8f3}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:clamp(16px,5vw,36px)}
+main{width:min(100%,29rem);padding:clamp(20px,6vw,36px);background:#16282a;border:1px solid #3c625b;border-radius:26px}
+header{display:flex;align-items:center;justify-content:space-between;font-size:1.15rem;font-weight:650;color:#a8e8d1;letter-spacing:.03em}
+.badge{font-size:.77rem;letter-spacing:.13em;padding:.35rem .65rem;background:#20443e;border-radius:999px}
+h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.14;margin:1.8rem 0 1rem}
+p{color:#d2e7df;margin:0 0 1.5rem;min-height:3rem}
+button,a{display:block;width:100%;margin-top:.7rem;min-height:48px;padding:.7rem;border-radius:12px;text-align:center;font:inherit;font-weight:650}
+button{color:#10221d;background:#a0f1d0;border:none}
+button:disabled{background:#294843;color:#c3d6d1;cursor:default}
+a{color:#b4eedb;text-decoration:underline;text-underline-offset:.25em}
+button:focus-visible,a:focus-visible{outline:2px solid #eef8f3;outline-offset:3px}
+[hidden]{display:none}

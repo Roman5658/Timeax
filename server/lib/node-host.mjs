@@ -82,7 +82,7 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    return send(200,String(revision),{'Content-Type':'text/plain; charset=utf-8'});
   }
   if(['GET','HEAD'].includes(req.method)&&(req.headers['transfer-encoding']||Number(req.headers['content-length']??0)!==0))return send(400,'Unexpected request body');
-  if(target.pathname.startsWith('/api/')||target.pathname.startsWith('/v1/')||target.pathname.startsWith('/hooks/')){
+  if(runtime.isStationaryCalendarPath?.(target.pathname)||target.pathname.startsWith('/api/')||target.pathname.startsWith('/v1/')||target.pathname.startsWith('/hooks/')){
    // Fixed configured authority. Never construct an origin from proxy headers.
    if(req.headers.host!==base.host)return send(403,'Not permitted');
    if(target.pathname.startsWith('/api/billing/')&&runtime.billingEnabled!==true)return send(503,JSON.stringify({error:'billing-not-enabled',commercialEnabled:false}),{'Content-Type':'application/json'});
