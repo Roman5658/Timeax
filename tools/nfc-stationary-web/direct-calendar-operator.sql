@@ -84,8 +84,8 @@ CREATE POLICY nfc_calendar_offer_delete ON timeax_core.nfc_calendar_offers FOR D
 -- for the owner to have CREATE in the target schema during the transfer only.
 GRANT timeax_nfc_calendar_owner TO postgres;
 GRANT USAGE, CREATE ON SCHEMA timeax_api TO timeax_nfc_calendar_owner;
+GRANT EXECUTE ON FUNCTION timeax_api.nfc_calendar(text,uuid,text,text,jsonb) TO timeax_nfc_calendar_login;
 ALTER FUNCTION timeax_api.nfc_calendar(text,uuid,text,text,jsonb) OWNER TO timeax_nfc_calendar_owner;
 REVOKE CREATE ON SCHEMA timeax_api FROM timeax_nfc_calendar_owner;
 REVOKE timeax_nfc_calendar_owner FROM postgres;
-GRANT EXECUTE ON FUNCTION timeax_api.nfc_calendar(text,uuid,text,text,jsonb) TO timeax_nfc_calendar_login;
 COMMIT;
