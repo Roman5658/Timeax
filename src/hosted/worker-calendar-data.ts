@@ -2,7 +2,7 @@ import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
 
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;pendingCorrection?:boolean};
+export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;pendingCorrection?:boolean};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{
@@ -23,7 +23,7 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
   const pending=new Set(internal.reviewRequests?.filter(r=>r.state==='pending').map(r=>r.targetShiftId));
   for(const s of internal.shifts)if(s.membershipId===membershipId&&validShift(s.data))
    shifts.push({id:s.id,site:typeof s.worksiteName==='string'?s.worksiteName:'',data:s.data,status:s.state,source:'internal',
-    ...(internal.workerShiftEdit===true?{revision:s.revision,worksiteId:s.worksiteId,editable:s.state==='recorded'&&manual.has(s.worksiteId),pendingCorrection:pending.has(s.id)}:{})});
+    ...(internal.workerShiftEdit===true?{revision:s.revision,worksiteId:s.worksiteId,editable:s.state==='recorded'&&manual.has(s.worksiteId),cancellable:s.state==='recorded'&&manual.has(s.worksiteId)&&s.workerCanCancel===true,pendingCorrection:pending.has(s.id)}:{})});
  }
  if(factory&&same(factory)){
   const names=new Map(factory.sites.map(s=>[s.id,s.name]));

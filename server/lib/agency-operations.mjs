@@ -26,7 +26,7 @@ const specs={
  inbox:{handler:createInboxHandler,match:inboxRoute},
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
- timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
+ timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
  factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|issue|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
@@ -43,7 +43,7 @@ const leaderTeamActions=new Set(['context','read','message','schedule','update-p
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
  // active placement, connection and exact existing factory self-entry policy.
- if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|confirm|dispute|history)$/.test(pathname);
+ if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|confirm|dispute|history)$/.test(pathname);
  if(method!=='GET')return false;
  return name==='timecards'&&new RegExp('/(?:context|history/'+id+')$').test(pathname)
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')

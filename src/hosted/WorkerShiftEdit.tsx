@@ -11,18 +11,38 @@ const words={
  ru:{edit:'Изменить часы',pending:'На проверке',closed:'Период закрыт. Чтобы исправить смену, обратись в агентство.',failed:'Не удалось сохранить исправление. Обнови смену и попробуй снова.',kept:'До подтверждения учитываются ранее записанные часы.'},
  uk:{edit:'Змінити години',pending:'На перевірці',closed:'Період закрито. Щоб виправити зміну, звернися до агенції.',failed:'Не вдалося зберегти виправлення. Онови зміну та спробуй ще раз.',kept:'До підтвердження враховуються раніше записані години.'},
 };
+const cancellationCopy={
+ en:{action:'Cancel shift',prompt:'This shift will no longer count toward your hours. The change will be kept in the history.',confirm:'Confirm cancellation',back:'Keep shift',error:'The shift could not be cancelled. Refresh and check its status, or contact the agency.'},
+ pl:{action:'Anuluj zmianę',prompt:'Ta zmiana nie będzie już wliczana do godzin pracy. Informacja o anulowaniu zostanie zachowana w historii.',confirm:'Potwierdź anulowanie',back:'Zachowaj zmianę',error:'Nie udało się anulować zmiany. Odśwież i sprawdź jej status lub skontaktuj się z agencją.'},
+ ru:{action:'Удалить смену из часов',prompt:'Смена больше не будет учитываться в рабочих часах. Запись об отмене останется в истории.',confirm:'Подтвердить удаление',back:'Оставить смену',error:'Не удалось отменить смену. Обнови и проверь её статус или обратись в агентство.'},
+ uk:{action:'Видалити зміну з годин',prompt:'Зміна більше не враховуватиметься в робочих годинах. Запис про скасування залишиться в історії.',confirm:'Підтвердити видалення',back:'Залишити зміну',error:'Не вдалося скасувати зміну. Онови й перевір її статус або звернись до агентства.'},
+};
 export function workerEditCopy(language?:string){return words[(language??'en').split('-')[0] as keyof typeof words]??words.en}
 export function WorkerShiftEdit({row,organizationId,onClose}:{row:CalendarShift;organizationId:string;onClose:()=>void}){
  const {t,i18n}=useTranslation(),c=workerEditCopy(i18n.resolvedLanguage),heading=useId();
+ const cancel=cancellationCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof cancellationCopy]??cancellationCopy.en;
  const {localDate,breakStatus,breakMinutes,breakTreatment,comment}=row.data;
  const [start,S]=useState(row.data.startTime),[end,E]=useState(row.data.endTime),[issue,I]=useState(''),[busy,B]=useState(false);
- const hold=useRef(false),operation=useRef(crypto.randomUUID());
+ const [confirmCancel,setConfirmCancel]=useState(false);
+ const hold=useRef(false),operation=useRef(crypto.randomUUID()),cancelOperation=useRef(crypto.randomUUID());
  const gross=elapsedShiftMinutes(localDate,start,end,'Europe/Warsaw'),paid=gross-(breakTreatment==='unpaid'?breakMinutes:0);
- const valid=start!==end&&Number.isInteger(gross)&&gross<=1440&&gross>breakMinutes&&(start!==row.data.startTime||end!==row.data.endTime);
+ const previewValid=start!==end&&Number.isInteger(gross)&&gross<=1440&&gross>breakMinutes;
+ const valid=previewValid&&(start!==row.data.startTime||end!==row.data.endTime);
  function change(apply:()=>void){apply();operation.current=crypto.randomUUID();I('')}
+ async function cancelShift(){
+  if(!row.cancellable||!confirmCancel||hold.current)return;
+  hold.current=true;B(true);I('');
+  try{
+   const reply=await timecardCall(organizationId,'worker-cancel',{operationId:cancelOperation.current,id:row.id,
+    revision:row.revision,worksiteId:row.worksiteId,confirmed:true}) as {id?:string;revision?:number;cancelled?:boolean};
+   if(reply.cancelled!==true||reply.id!==row.id||reply.revision!==row.revision!+1)throw Error('uncertain');
+   window.dispatchEvent(new Event('timeax-timecards-changed'));onClose();
+  }catch(error){I(error instanceof Error&&error.message==='period-closed'?c.closed:cancel.error)}
+  finally{hold.current=false;B(false)}
+ }
  return <RightDrawer title={c.edit} eyebrow={row.site} titleId={heading} onClose={onClose} busy={busy}>{close=>
   <form className="workflow-form worker-quick-entry-form" aria-busy={busy} onSubmit={async e=>{
-   e.preventDefault();if(!valid||hold.current)return;hold.current=true;B(true);I('');
+   e.preventDefault();if(!valid||hold.current||confirmCancel)return;hold.current=true;B(true);I('');
    try{
     const reply=await timecardCall(organizationId,'worker-correct',{operationId:operation.current,id:row.id,revision:row.revision,
      worksiteId:row.worksiteId,localDate,startTime:start,endTime:end,breakStatus,breakMinutes,breakTreatment,comment}) as {id?:string;targetShiftId?:string;revision?:number;saved?:boolean;state?:string};
@@ -32,13 +52,17 @@ export function WorkerShiftEdit({row,organizationId,onClose}:{row:CalendarShift;
    finally{hold.current=false;B(false)}
   }}>
    <p className="field-label--wide">{localDate} · {row.data.startTime}–{row.data.endTime}</p>
+   {confirmCancel?<p className="field-label--wide">{cancel.prompt}</p>:<>
    <label className="field-label">{t('workflow.fields.start')}<input type="time" required value={start} disabled={busy} onChange={e=>change(()=>S(e.target.value))}/></label>
    <label className="field-label">{t('workflow.fields.end')}<input type="time" required value={end} disabled={busy} onChange={e=>change(()=>E(e.target.value))}/></label>
-   <p className="field-label--wide">{t('workflow.fields.paid')}: {valid?minutesLabel(paid):'−'}</p>
+   <p className="field-label--wide">{t('workflow.fields.paid')}: {previewValid?minutesLabel(paid):'−'}</p></>}
    {issue&&<p role="alert" className="notice-box field-label--wide">{issue}</p>}
    <div className="form-actions field-label--wide">
-    <button type="submit" className="button button--primary" disabled={!valid||busy}>{t('common.save')}</button>
-    <button type="button" className="button button--quiet" onClick={close} disabled={busy}>{t('common.cancel')}</button>
+    {confirmCancel?<><button type="button" className="button button--outline" disabled={busy} onClick={cancelShift}>{cancel.confirm}</button>
+     <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{setConfirmCancel(false);I('')}}>{cancel.back}</button></>:
+     <><button type="submit" className="button button--primary" disabled={!valid||busy}>{t('common.save')}</button>
+      {row.cancellable&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setConfirmCancel(true);I('')}}>{cancel.action}</button>}
+      <button type="button" className="button button--quiet" onClick={close} disabled={busy}>{t('common.cancel')}</button></>}
    </div>
   </form>}</RightDrawer>
 }
