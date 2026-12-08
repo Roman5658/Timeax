@@ -96,7 +96,7 @@ async function preflightAgencyLane(db){
   await db.preflight();
  }
 }
-export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null}={}){
+export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null,sharedNfcSha}={}){
  if(!config.agencyOperations||!config.selfService)return null;
  const common={host:config.host,ca:config.ca,namespace:'timeax_api'};
  const used=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.agencyProductions?.password,config.accountAdmin?.password];
@@ -105,9 +105,9 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   if(!key(entry?.password)||used.includes(entry.password)||lanes.some(other=>other.id!==l.id&&config.agencyOperations[other.id]?.password===entry.password)
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
-   const db=lane({...common,role:l.role,password:entry.password,functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
+   const db=lane({...common,role:l.role,password:entry.password,...(l.id==='timecards'&&sharedNfcSha?{sharedNfcSha}:{}),functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
    await preflightAgencyLane(db);
-   return [l.id,l.create(db),entry.inviteKey];
+   return [l.id,l.create(db),entry.inviteKey,db.sharedNfc];
   }catch{return null}
  };
  // Start roster/name checks early and bound concurrent PostgreSQL boot probes.
@@ -154,7 +154,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  }:undefined;
  const access=sharedWorkspaceStore??createWorkspaceReadStore(lane({...common,role:WORKSPACE_ROLE,password:config.workspaceReadPassword,functions:WORKSPACE_FUNCTIONS,statements:[WORKSPACE_SQL]}));
  const invitationMailer=provisioning?createWorkerInvitationMailer():null;
- return resolveSession=>{
+ const factory=resolveSession=>{
   const handlers=ready.map(([name,store,inviteKey])=>{
    const spec=specs[name];
    return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
@@ -198,4 +198,6 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   });
   return {enabled:[...ready.map(([name])=>name),...(provisioning?['workerProvisioning']:[]),...(workerTerms?['workerTerms']:[])],provisioning,workerSession,workerPassword,workerSelfService:ready.some(([name])=>name==='worker'),find:path=>handlers.find(([match])=>match.test(path))?.[1]};
  };
+ const sharedNfc=ready.find(([name])=>name==='timecards')?.[3];
+ return sharedNfc?Object.assign(factory,{sharedNfc}):factory;
 }

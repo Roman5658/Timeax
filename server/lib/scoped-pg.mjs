@@ -1,3 +1,4 @@
+import {SHARED_NFC_ROLE,SHARED_NFC_OWNER,SHARED_NFC_SIGNATURE,SHARED_NFC_SQL} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {WORKER_PROVISIONING_SIGNATURE} from './worker-provisioning.mjs';
 import {WORKER_TERMS_ROLE,WORKER_TERMS_SIGNATURE} from './worker-terms.mjs';
 import {SESSION_ROLE,SESSION_RPC,PERSISTENT_SESSION_ROLE,PERSISTENT_SESSION_RPC} from './web-session-store.mjs';
@@ -98,7 +99,18 @@ export const PREFLIGHT_SQL='WITH gate AS MATERIALIZED ('+ROLE_CHECK_SQL+
 const ENROLLMENT_FUNCTIONS=new Set([...ENROLLMENT_SIGNATURES.web,...ENROLLMENT_SIGNATURES.hook]);
 const WORKSPACE_READ_FUNCTIONS=new Set(WORKSPACE_FUNCTIONS.map(f=>f.signature));
 const PENDING_FUNCTIONS=new Set(['timeax_api.self_service_agency(text,text,text,text)','timeax_api.request_agency_registration(text,text,text,text)','timeax_api.my_agency_registration(text,text)']);
-export function isApprovedRpcOwner(signature,owner){
+// NFC lanes remain separate and each is permitted exactly its own RPC.
+const NFC_RPC_LANES=new Map([
+ ['timeax_nfc_calendar_login',['timeax_api.nfc_calendar(text,uuid,text,text,jsonb)','timeax_nfc_calendar_owner']],
+ ['timeax_stationary_settings_login',['timeax_api.stationary_site_settings(text,uuid,text,uuid,uuid,text,jsonb)','timeax_stationary_registry_owner']],
+ ['timeax_stationary_pair_login',['timeax_api.stationary_site_pair(text,uuid,text,uuid,uuid,text,jsonb)','timeax_stationary_registry_owner']],
+ ['timeax_stationary_read_login',['timeax_api.stationary_active_envelope(text)','timeax_stationary_registry_owner']],
+ ['timeax_owner_nfc_cancel_login',['timeax_api.admin_cancel_nfc(text,uuid,text,text,uuid,jsonb)','postgres']],
+]);
+const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
+export function isApprovedRpcOwner(signature,owner,role){
+ const nfc=NFC_RPC_LANES.get(role);
+ if(nfc||NFC_RPC_SIGNATURES.has(signature))return nfc?.[0]===signature&&nfc?.[1]===owner;
  return ENROLLMENT_FUNCTIONS.has(signature)?owner==='timeax_enrollment_owner'
   :(signature===TEAM_FUNCTION.signature&&owner===TEAM_FUNCTION.owner)||(signature===OWNER_FUNCTION.signature&&owner===OWNER_FUNCTION.owner)||INTEGRATED_FUNCTIONS.some(f=>f.signature===signature&&f.owner===owner)||(signature===PAY_NOTICE_SIGNATURE||signature===PAY_ESTIMATE_SIGNATURE||signature===INBOX_SIGNATURE||signature===PUSH_SIGNATURE||signature===WORKER_PROVISIONING_SIGNATURE||signature===WORKER_TERMS_SIGNATURE||signature===SESSION_RPC||signature===PERSISTENT_SESSION_RPC||signature===AGENCY_PROFILE_SIGNATURE||signature===ACCOUNT_ADMIN_SIGNATURE||signature===ACCOUNT_SUPPORT_SIGNATURE||PENDING_FUNCTIONS.has(signature)||WORKSPACE_READ_FUNCTIONS.has(signature))&&owner==='postgres';
 }
@@ -140,15 +152,19 @@ function rpcFingerprintMatches(expected,definition){
     &&digest==='a8c1d03771645b0bfe6ea13d0b67360aa614011aaab63f17d2e0610582eb9d81')return true;
  return transition!==undefined&&expected.sha256===transition[0]&&digest===transition[1];
 }
-export function createScopedPgLane({host,role,password,ca,namespace,functions,statements,Client=pg.Client,Pool=pg.Pool}){
+export function createScopedPgLane({host,role,password,ca,namespace,functions,statements,sharedNfcSha,Client=pg.Client,Pool=pg.Pool}){
  if(!HOST.test(host)||!/^timeax_[a-z0-9_]+_login$/.test(role)||typeof password!=='string'||password.length<24
   ||password.length>256||/[\u0000-\u001f]/.test(password)||!['timeax_enrollment_rpc','timeax_api'].includes(namespace)
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
+ if(NFC_RPC_LANES.has(role)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
  const cert=new X509Certificate(ca);
  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw Error('DB CA invalid');
  for(const f of functions)if(typeof f.signature!=='string'||!f.signature.startsWith(namespace+'.')
-  ||!/^[0-9a-f]{64}$/.test(f.sha256)||!isApprovedRpcOwner(f.signature,f.owner))throw Error('Approved RPC fingerprint missing');
+  ||!/^[0-9a-f]{64}$/.test(f.sha256)||!isApprovedRpcOwner(f.signature,f.owner,role))throw Error('Approved RPC fingerprint missing');
  const signatures=functions.map(f=>f.signature),allowed=new Set(statements);
+ const bridge=role===SHARED_NFC_ROLE&&namespace==='timeax_api'&&/^[a-f0-9]{64}$/.test(sharedNfcSha??'')
+  ?{signature:SHARED_NFC_SIGNATURE,owner:SHARED_NFC_OWNER,sha256:sharedNfcSha}:null;
+ const checkedSignatures=bridge?[...signatures,bridge.signature]:signatures;
  const options=(markVerified)=>({host,port:5432,user:role+'.rohgpgogsdtiltbocdao',password,database:'postgres',
    application_name:'timeax-registration-scoped',connectionTimeoutMillis:7000,query_timeout:5000,
    sslnegotiation:'postgres',keepAlive:true,
@@ -157,12 +173,15 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
      if(name!==host)return Error('TLS identity denied');
      const error=checkServerIdentity(host,peer);if(!error)markVerified();return error;
     }}});
- async function guardedOperation(client,operation){
-   const gate=await client.query(PREFLIGHT_SQL,[role,namespace,signatures]);
+ async function guardedOperation(client,operation,needsBridge){
+   const gate=await client.query(PREFLIGHT_SQL,[role,namespace,checkedSignatures]);
    if(gate.rows?.length!==1||gate.rows[0]?.ok!==true)throw Error('DB role preflight denied');
    const rows=gate.rows[0].functions;
-   if(!Array.isArray(rows)||rows.length!==functions.length)throw Error('RPC definition missing');
-   for(const expected of functions){
+   if(!Array.isArray(rows)||rows.length<functions.length||rows.length>checkedSignatures.length)throw Error('RPC definition missing');
+   const bridgeRow=bridge&&rows.find(row=>row.signature===bridge.signature);
+   if(needsBridge&&!bridgeRow?.allowed)throw Error('NFC bridge unavailable');
+   const expectedFunctions=bridgeRow?.allowed?[...functions,bridge]:functions;
+   for(const expected of expectedFunctions){
     const row=rows.find(x=>x.signature===expected.signature);
     if(!row||row.owner!==expected.owner||row.prosecdef!==true||row.allowed!==true||row.grantable!==false
      ||JSON.stringify(row.proconfig)!==JSON.stringify(['search_path=pg_catalog, pg_temp'])
@@ -184,7 +203,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;
- async function connectAndRun(operation){
+ async function connectAndRun(operation,needsBridge=false){
   const start=performance.now();
   let acquired=start,completed=false,stage='connect';
   try{
@@ -193,7 +212,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
     let failure;
     try{
      if(!verified.has(client))throw Error('DB TLS identity not verified');
-     const value=await guardedOperation(client,operation);completed=true;return value;
+     const value=await guardedOperation(client,operation,needsBridge);completed=true;return value;
     }catch(error){failure=error;throw error;}finally{client.release(failure);}
    }
    let tlsVerified=false;
@@ -202,7 +221,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
    try{
     await client.connect();if(!tlsVerified)throw Error('DB TLS identity not verified');
     acquired=performance.now();stage='verify-and-run';
-    const value=await guardedOperation(client,operation);completed=true;return value;
+    const value=await guardedOperation(client,operation,needsBridge);completed=true;return value;
    }finally{await client.end().catch(()=>{})}
   }finally{
    const end=performance.now();
@@ -216,5 +235,9 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  return Object.freeze({
   preflight:()=>connectAndRun(async()=>true),
   query(sql,args){if(!allowed.has(sql))return Promise.reject(Error('SQL statement denied'));return connectAndRun(client=>client.query(sql,args))},
+  ...(bridge?{sharedNfc:Object.freeze({
+   preflight:()=>connectAndRun(async()=>true,true),
+   query(sql,args){if(sql!==SHARED_NFC_SQL)return Promise.reject(Error('NFC statement denied'));return connectAndRun(client=>client.query(sql,args),true)},
+  })}:{}),
  });
 }
