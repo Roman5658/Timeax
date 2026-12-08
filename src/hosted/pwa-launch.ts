@@ -4,13 +4,19 @@ import {parseWorkspaceAccess,type WorkspaceAccess} from "./workspace-access.ts";
 
 export const installedAppPath="/app";
 type LaunchLocation=Pick<Location,"pathname"|"search"|"hash">;
-export type InstalledLaunch="app"|"home-icon";
+export type InstalledLaunch="app"|"home-icon"|"browser-entry";
 type LaunchResult={state:"workspace";path:`/workspace/${string}`}|{state:"unavailable"}|{state:"landing"}|{state:"profile";path:"/account"};
 
 export function installedLaunch(location:LaunchLocation,origin:string,standalone:boolean):InstalledLaunch|undefined{
  if(!isEmailIdentityOrigin(origin)||location.search||location.hash)return undefined;
  if(location.pathname===installedAppPath||location.pathname===installedAppPath+"/")return "app";
  if(standalone&&(location.pathname==="/"||location.pathname==="/login"))return "home-icon";
+}
+
+/** Ordinary web visits may resume on the public entry, not on intentional auth flows. */
+export function browserEntryLaunch(location:LaunchLocation&{state?:unknown},origin:string):"browser-entry"|undefined{
+ if(!isEmailIdentityOrigin(origin)||location.search||location.hash||location.state!=null)return undefined;
+ if(location.pathname==="/"||location.pathname==="/login")return "browser-entry";
 }
 
 export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures,access?:WorkspaceAccess)=>void,hint?:WorkspaceHint):Promise<LaunchResult>{

@@ -4,7 +4,7 @@ import {useEffect,useState,type ReactNode} from "react";
 import {useLocation,useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import brandLogo from "../components/timeax-brand.webp";
-import {checkInstalledLaunch,installedLaunch,readWorkspaceHint,writeWorkspaceHint,type WorkspaceHint} from "./pwa-launch";
+import {browserEntryLaunch,checkInstalledLaunch,installedLaunch,readWorkspaceHint,writeWorkspaceHint,type WorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from "./launch-cabinet-features";
 import type {CabinetFeatures} from "../modules/auth/registration/contract/registration-client";
 
@@ -16,12 +16,15 @@ function isStandalone(){
  return window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
 }
 
-/** Only initial Home Screen launches (including older shortcuts) resume here.
+/** Home Screen and plain browser entry points resume here.
  * Password reauthentication, invitation and workspace deep links stay on their own routes. */
 export function InstalledAppResume({children}:{children:ReactNode}){
  const location=useLocation(),navigate=useNavigate(),{t}=useTranslation();
  const [initialIconPath,setInitialIconPath]=useState(()=>installedLaunch(location,window.location.origin,isStandalone())==="home-icon"?location.pathname:undefined);
- const launch=installedLaunch(location,window.location.origin,initialIconPath===location.pathname);
+ const [browserChecked,setBrowserChecked]=useState(false);
+ const browserEntry=browserEntryLaunch(location,window.location.origin);
+ const launch=installedLaunch(location,window.location.origin,initialIconPath===location.pathname)??(!browserChecked?browserEntry:undefined);
+ useEffect(()=>{if(!browserEntry&&!launch)setBrowserChecked(false);},[browserEntry,launch]);
  const [handoff,setHandoff]=useState<{token:string;path:string;features:CabinetFeatures;access?:WorkspaceAccess}>();
  useEffect(()=>{
   if(!launch&&handoff&&location.state?.timeaxResume!==handoff.token)setHandoff(undefined);
@@ -34,9 +37,16 @@ export function InstalledAppResume({children}:{children:ReactNode}){
   const controller=new AbortController();
   let features:CabinetFeatures|undefined,access:WorkspaceAccess|undefined,hint:WorkspaceHint|undefined;
   try{hint=readWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
-  void retryInstalledStartup(signal=>checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verified)=>{features=value;access=verified;},hint),controller.signal).then(result=>{
+  const checking=retryInstalledStartup(signal=>checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verified)=>{features=value;access=verified;},hint),controller.signal,
+   launch==="browser-entry"?{windows:[3500],backoff:[]}:undefined);
+  void checking.then(result=>{
    if(controller.signal.aborted)return;
-   if(result.state==="unavailable"){setUnavailable(true);return;}
+   if(launch==="browser-entry"){
+    // One bounded attempt on the public site; keep sign-in and the landing page usable if the check fails.
+    setBrowserChecked(true);
+    if(result.state==="unavailable")return;
+   }else if(result.state==="unavailable"){setUnavailable(true);return;}
+   else setBrowserChecked(true);
    if(result.state!=="workspace")try{writeWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
    setInitialIconPath(undefined);
    if(result.state==="workspace"||result.state==="profile"){
@@ -46,7 +56,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
      setHandoff({token,path:result.path,features,access});
      navigate(result.path,{replace:true,state:{timeaxResume:token}});
     }else navigate(result.path,{replace:true});
-   }else if(location.pathname!=="/")navigate("/",{replace:true});
+   }else if(launch!=="browser-entry"&&location.pathname!=="/")navigate("/",{replace:true});
   });
   return()=>controller.abort();
  },[attempt,launch,navigate,location.key,location.pathname]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {installedAppPath,installedLaunch,checkInstalledLaunch,readWorkspaceHint,writeWorkspaceHint} from '../src/hosted/pwa-launch.ts';
+import {installedAppPath,installedLaunch,browserEntryLaunch,checkInstalledLaunch,readWorkspaceHint,writeWorkspaceHint} from '../src/hosted/pwa-launch.ts';
 
 const origin='https://timeax.pl';
 const loc=(pathname,search='',hash='')=>({pathname,search,hash});
@@ -40,8 +40,19 @@ test('Home Screen launch starts at /app; earlier standalone shortcuts resume fro
  assert.equal(installedLaunch(loc('/app'),'https://different-host.invalid',true),undefined);
 });
 
+test('browser root, login and NFC back-to-cabinet resume without overriding explicit routes',()=>{
+ assert.equal(browserEntryLaunch(loc('/'),origin),'browser-entry');
+ assert.equal(browserEntryLaunch(loc('/login'),origin),'browser-entry');
+ for(const direct of [loc('/','?next=/workspace/a'),loc('/','','#legal'),loc('/nfc/stationary-clock','','#tap=capture'),loc('/terms'),loc('/register/worker'),loc('/app'),loc('/workspace/a'),loc('/login','?method=code'),{...loc('/login'),state:{workerPasswordReauth:true}},{...loc('/login'),state:{returnTo:'/workspace/a/workers'}}])
+  assert.equal(browserEntryLaunch(direct,origin),undefined);
+ assert.equal(browserEntryLaunch(loc('/'),'https://different-host.invalid'),undefined);
+ const panel=readFileSync(new URL('../tools/nfc-stationary-web/index.html',import.meta.url),'utf8');
+ assert.match(panel,/id="cabinet" href="\/app"/);
+ assert.match(panel,/id="login" href="\/login"/);
+});
+
 test('verified startup falls back to the profile; anonymous and unfinished code flows open the landing page',async()=>{
- for(const launch of ['app','home-icon']){
+ for(const launch of ['app','home-icon','browser-entry']){
   assert.deepEqual(await check({...granted,next:'https://untrusted.test',workspace:'invented'},launch),{state:'profile',path:'/account'});
   assert.deepEqual(await check(challenge('login'),launch),{state:'landing'});
   assert.deepEqual(await check(challenge('registration'),launch),{state:'landing'});
@@ -62,7 +73,7 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
  const setup='/api/timeax/agency/setup',team='/api/worker-enrollment/context',invites='/api/worker-enrollment/email-invitations';
  const agency={status:403,value:{error:'registration-required'}};
  const worker={organizationId:'11111111-1111-4111-8111-111111111111',membershipId:'22222222-2222-4222-8222-222222222222',kind:'agency',role:'worker'};
- function run({desk=agency,rows=[worker],pending=[],inviteStatus=200,onWorkspace}={}){
+ function run({desk=agency,rows=[worker],pending=[],inviteStatus=200,onWorkspace,launch='app'}={}){
   const seen=[];
   const paths={
    '/v1/session/timeax-email':{status:200,value:{...granted,selfService:true,workerSelfService:true,agencyOperations:['workerProvisioning']}},
@@ -73,7 +84,7 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
    assert.equal(new URL(url).origin,origin);assert.equal(init.method,'GET');assert.equal(init.credentials,'same-origin');
    if(path===setup){await Promise.resolve();assert.ok(seen.includes(team));assert.ok(!seen.includes(invites));}
    return transportForPath(url,paths[path]);
-  },new AbortController().signal,'app',onWorkspace);
+  },new AbortController().signal,launch,onWorkspace);
  }
  function transportForPath(url,{value,status}){
   const r=Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -83,6 +94,9 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
  const seenFeatures=[];
  assert.deepEqual(await run({onWorkspace:(path,features)=>seenFeatures.push({path,features})}),direct);
  assert.deepEqual(seenFeatures,[{path:direct.path,features:{public:true,productions:false,ops:['workerProvisioning'],logout:true}}]);
+ assert.deepEqual(await run({launch:'browser-entry'}),direct);
+ for(const role of ['factory_admin','team_leader'])
+  assert.deepEqual(await run({launch:'browser-entry',rows:[{...worker,kind:'factory',role}]}),direct);
  assert.deepEqual(await run({rows:[],onWorkspace:()=>assert.fail('non-workspace preflight must not hand off features')}),fallback);
  assert.deepEqual(await run({pending:[{}]}),direct);
  assert.deepEqual(await run({inviteStatus:503}),direct);
