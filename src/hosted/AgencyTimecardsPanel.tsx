@@ -9,6 +9,7 @@ import {readWithRetry} from './retry-read';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {NfcTapDetails} from './NfcTapDetails';
 import {timecardCall,parseTimecards,parseSnapshot,minutesLabel,type TimecardContext,type ShiftData,type TimecardShift} from './timecards';
 import {factoryHoursCall,parseFactoryHours,parseFactorySnapshot,type FactoryHoursContext} from './factory-timecards';
 import {liveTimekeepingReport,type AgencyTimecardSnapshot,type TimecardReport} from './timecard-document';
@@ -238,8 +239,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     <strong>{row.worksiteName}</strong>
     <p>{row.data.localDate} &middot; {row.data.startTime}-{row.data.endTime} &middot; {tt('counted')}: <strong>{minutesLabel(row.data.paidMinutes)}</strong> &middot; {tt(row.state)}</p>
     <p>{tt('break')}: {row.data.breakStatus==='not-reported'?t('workflow.breakReport.notReported'):row.data.breakStatus==='not-taken'?t('breaks.notTaken'):row.data.breakTreatment==='paid'?t('workflow.breakReport.paidChoice'):`${t('workflow.breakReport.unpaidChoice')} · ${minutesLabel(row.data.breakMinutes)}`}</p>{row.data.comment&&<p>{row.data.comment}</p>}
+    <NfcTapDetails data={row.data}/>
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>void readHistory(row.id)}>{tt('history')}</button>
-    {history?.id===row.id&&<section className="notice-box"><h3>{tt('history')}</h3>{history.revisions.map(h=><p key={h.revision}>{tt('version')} {h.revision}: {h.data.localDate} {h.data.startTime}-{h.data.endTime} &middot; {h.reason==='created'?tt('created'):h.reason}</p>)}<button type="button" className="button button--outline" onClick={()=>setHistory(undefined)}>{tt('close')}</button></section>}
+    {history?.id===row.id&&<section className="notice-box"><h3>{tt('history')}</h3>{history.revisions.map(h=><div key={h.revision}><p>{tt('version')} {h.revision}: {h.data.localDate} {h.data.startTime}-{h.data.endTime} &middot; {h.reason==='created'?tt('created'):h.reason}</p><NfcTapDetails data={h.data}/></div>)}<button type="button" className="button button--outline" onClick={()=>setHistory(undefined)}>{tt('close')}</button></section>}
   </article>}
   return <section className="agency-hours__source worker-enrollment timecards" aria-busy={busy||status==='checking'}>
     <p className="notice-box">{source==='internal'?c.internalHint:c.factoryHint}</p>

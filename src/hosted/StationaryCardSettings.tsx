@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
+import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
-type Site={organizationId:string;worksiteId:string;mode:Mode;cards:{id:string;verifiedAt:string}[]};
+type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;cards:{id:string;verifiedAt:string}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
 const labels={
  ru:['Карта на производстве','Привязать карту','Заводской номер NTAG 424 DNA','Открой настройку NTAG 424 DNA в приложении для записи карты. Защищённую ссылку и два ключа используй только там. Мастер-ключ не меняй без резервной копии.','Ссылка для карты','Ключ метаданных','Ключ подписи','Ссылка после касания','Проверить касание','Нужно ещё одно касание карты.','Карта привязана. Теперь можно включить запись через карту.','Включить запись через карту','Отключить карту','Не получилось. Проверь данные и текущий статус карты.','Метка NFC ещё недоступна на этой площадке. Режим записи не изменён.','Режим без карты','Не менять режим','Ручная запись','Запись руководителем','Открытая смена не даёт отключить карту. Сначала закройте её.','Выбери, кто будет записывать часы после отключения карты.','Ручная запись отключится только для этой площадки.','Отменить настройку','Проверяем карты…'],
@@ -15,10 +16,10 @@ const transferLabels={
  uk:['Показати','Приховати','Копіювати','Скопійовано','Не вдалося скопіювати. Покажи поле й виділи текст вручну.','Шаблон для SDM','У NFC Utils запиши ключ метаданих у слот 1, а ключ підпису в слот 2. Ключ 0 не змінюй. У SDM встав посилання в поле власного шаблону. Налаштування діє 24 години.'],
 } as const;
 const setupLabels = {
- ru:['1. Запиши карту в NFC Utils','2. Проверь карту в Timeax','В NFC Utils нажми «Прочитать тег» и приложи карту. Скопируй строку URL целиком в поле ниже. Не открывай и не пересылай её.','Эта ссылка не подходит к текущей привязке. Считай карту ещё раз и вставь только URL, без лишних символов.','Время настройки истекло. Карта не была включена, режим учёта не изменён.','После закрытия формы можно продолжить проверку из того же браузера в течение часа. Ключи повторно не показываются.','Карта не прошла проверку. Приложи её ещё раз и вставь новую ссылку.','Проверь карту дважды. До включения карты текущий способ учёта не меняется.'],
- pl:['1. Zapisz kartę w NFC Utils','2. Sprawdź kartę w Timeax','W NFC Utils wybierz odczyt i zbliż kartę. Wklej cały adres URL poniżej. Nie otwieraj go ani nie przesyłaj.','Adres nie pasuje do tego powiązania. Odczytaj kartę ponownie i wklej sam URL, bez dodatkowych znaków.','Konfiguracja wygasła. Karta nie została włączona, a tryb zapisu się nie zmienił.','Po zamknięciu formularza możesz wznowić sprawdzanie w tej samej przeglądarce w ciągu godziny. Klucze nie są wyświetlane ponownie.','Weryfikacja się nie powiodła. Zbliż kartę ponownie i wklej nowy adres.','Sprawdź kartę dwukrotnie. Do jej włączenia obecny tryb zapisu się nie zmieni.'],
- en:['1. Write the card in NFC Utils','2. Verify the card in Timeax','In NFC Utils select Read Tag and tap the card. Paste the whole URL below. Do not open or share it.','This URL does not match this setup. Read the card again and paste only the URL, without extra characters.','Setup expired. The card was not enabled, and recording mode is unchanged.','If you close this form, resume verification in the same browser within an hour. Keys are not shown again.','The card could not be verified. Tap it again and paste the new URL.','Verify the card twice. The current recording method stays in place until the card is enabled.'],
- uk:['1. Запиши картку в NFC Utils','2. Перевір картку в Timeax','У NFC Utils натисни «Зчитати мітку» та піднеси картку. Встав увесь URL у поле нижче. Не відкривай і не пересилай його.','Це посилання не відповідає поточному прив’язанню. Зчитай картку ще раз і встав лише URL, без зайвих символів.','Час налаштування минув. Картка не ввімкнена, спосіб обліку не змінився.','Після закриття форми перевірку можна продовжити в тому самому браузері протягом години. Ключі повторно не показуються.','Картку не вдалося перевірити. Піднеси її ще раз і встав нове посилання.','Перевір картку двічі. Спосіб обліку не зміниться, доки ти не ввімкнеш картку.'],
+ ru:['1. Запиши карту в NFC Utils','2. Проверь карту в Timeax','В NFC Utils нажми «Прочитать тег» и приложи карту. Скопируй строку URL целиком в поле ниже. Не открывай и не пересылай её.','Эта ссылка не подходит к текущей привязке. Считай карту ещё раз и вставь только URL, без лишних символов.','Время настройки истекло. Карта не была включена, режим учёта не изменён.','После закрытия формы можно продолжить проверку из того же браузера до окончания срока настройки. Ключи повторно не показываются.','Карта не прошла проверку. Приложи её ещё раз и вставь новую ссылку.','Проверь карту дважды. До включения карты текущий способ учёта не меняется.'],
+ pl:['1. Zapisz kartę w NFC Utils','2. Sprawdź kartę w Timeax','W NFC Utils wybierz odczyt i zbliż kartę. Wklej cały adres URL poniżej. Nie otwieraj go ani nie przesyłaj.','Adres nie pasuje do tego powiązania. Odczytaj kartę ponownie i wklej sam URL, bez dodatkowych znaków.','Konfiguracja wygasła. Karta nie została włączona, a tryb zapisu się nie zmienił.','Po zamknięciu formularza możesz wznowić sprawdzanie w tej samej przeglądarce przed wygaśnięciem konfiguracji. Klucze nie są wyświetlane ponownie.','Weryfikacja się nie powiodła. Zbliż kartę ponownie i wklej nowy adres.','Sprawdź kartę dwukrotnie. Do jej włączenia obecny tryb zapisu się nie zmieni.'],
+ en:['1. Write the card in NFC Utils','2. Verify the card in Timeax','In NFC Utils select Read Tag and tap the card. Paste the whole URL below. Do not open or share it.','This URL does not match this setup. Read the card again and paste only the URL, without extra characters.','Setup expired. The card was not enabled, and recording mode is unchanged.','If you close this form, resume verification in the same browser before this setup expires. Keys are not shown again.','The card could not be verified. Tap it again and paste the new URL.','Verify the card twice. The current recording method stays in place until the card is enabled.'],
+ uk:['1. Запиши картку в NFC Utils','2. Перевір картку в Timeax','У NFC Utils натисни «Зчитати мітку» та піднеси картку. Встав увесь URL у поле нижче. Не відкривай і не пересилай його.','Це посилання не відповідає поточному прив’язанню. Зчитай картку ще раз і встав лише URL, без зайвих символів.','Час налаштування минув. Картка не ввімкнена, спосіб обліку не змінився.','Після закриття форми перевірку можна продовжити в тому самому браузері до завершення строку налаштування. Ключі повторно не показуються.','Картку не вдалося перевірити. Піднеси її ще раз і встав нове посилання.','Перевір картку двічі. Спосіб обліку не зміниться, доки ти не ввімкнеш картку.'],
 } as const;
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const hex=(v:unknown,n:number)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/i.test(v)&&!/^0+$/.test(v);
@@ -104,6 +105,13 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    <option value="">{c[16]}</option><option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
   </select></label>}
   {site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{c[21]}</p>}
+  {site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
+   onSave={(planWindow,saved)=>void act(async()=>{
+    const result=settings(await request({action:'save-plan-window',planWindow}));
+    if(!result.planWindow||result.planWindow.enabled!==planWindow.enabled||
+       result.planWindow.earlyMinutes!==planWindow.earlyMinutes||result.planWindow.lateMinutes!==planWindow.lateMinutes)throw Error();
+    setSite(result);setMessage(saved);
+   })}/>}
   {!grant?<><p className="muted-copy">{help[5]}</p><label className="field-label">{c[2]}<input value={uid} autoComplete="off" maxLength={24} onChange={e=>setUid(e.target.value)} disabled={busy||disabled}/></label>
    <button type="button" className="button button--outline" disabled={busy||disabled||!hex(normalized,14)} onClick={()=>void act(async()=>{
     const g=await request({action:'prepare',uid:normalized}) as Grant;
@@ -120,6 +128,8 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
      if(g.firstRead)setMessage(c[9]);
     }catch{setMessage(resumeCopy[1]);}
    })}>{resumeCopy[0]}</button></>:<>
+    <p className="muted-copy">{({ru:'Настройка действует до',pl:'Konfiguracja ważna do',uk:'Налаштування діє до'} as Record<string,string>)[language]??'Setup expires at'}{' '}
+     <time dateTime={grant.expiresAt}>{new Date(grant.expiresAt).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})}</time></p>
     {grant.metaKey&&grant.readKey&&<><h4>{help[0]}</h4><p>{controls[6]}</p>
     {([['cardUrl',controls[5]],['metaKey',c[5]],['readKey',c[6]]] as const).map(([field,label])=>{
      const value=field==='cardUrl'?grant.cardUrl.replace(/[.]0{32}[.]0{16}$/u,'.{picc}.{cmac}'):grant[field]??'';

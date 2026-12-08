@@ -34,12 +34,18 @@ async function smallBody(request){
  }
 }
 
+const validMinutes=x=>Number.isSafeInteger(x)&&x>=0&&x<=60;
+const validPlanWindow=x=>exact(x,['enabled','earlyMinutes','lateMinutes'])&&typeof x.enabled==='boolean'&&
+ validMinutes(x.earlyMinutes)&&validMinutes(x.lateMinutes);
 function settings(value,scope){
  if(!value||value.organizationId!==scope.organizationId||value.worksiteId!==scope.worksiteId||
    ![null,'manual','leader','nfc_terminal','nfc_stationary'].includes(value.mode)||
    !Array.isArray(value.cards)||value.cards.length>50||
    value.cards.some(c=>!uuid(c?.id)||typeof c.verifiedAt!=='string'||!Number.isFinite(Date.parse(c.verifiedAt))))return null;
- return {organizationId:scope.organizationId,worksiteId:scope.worksiteId,mode:value.mode,cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt}))};
+ return {organizationId:scope.organizationId,worksiteId:scope.worksiteId,mode:value.mode,
+  ...(validPlanWindow(value.planWindow)?{planWindow:{enabled:value.planWindow.enabled,
+    earlyMinutes:value.planWindow.earlyMinutes,lateMinutes:value.planWindow.lateMinutes}}:{}),
+  cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt}))};
 }
 
 // Site authority, expiry, replay and record activation are decided in the
@@ -77,6 +83,10 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
     if(typeof card.firstRead!=='boolean')return reply(409,{error:'setup-unavailable'});
     return reply(200,{setup,expiresAt:card.expiresAt,firstRead:card.firstRead,
      cardUrl:origin+'/nfc/stationary-clock#tap='+card.binding+'.'+'0'.repeat(32)+'.'+'0'.repeat(16)});
+   }
+   if(p?.action==='save-plan-window'&&exact(p,['action','planWindow'])&&validPlanWindow(p.planWindow)){
+    const result=settings(await store.settings(actor,scope,'status',{savePlanWindow:p.planWindow}),scope);
+    return result?.planWindow?reply(200,result):reply(403,{error:'denied'});
    }
    if(p?.action==='prepare'&&exact(p,['action','uid'])&&hex(p.uid,14)){
     const cardId=randomUUID(),binding=randomBytes(16).toString('hex'),setup=randomBytes(32).toString('base64url');

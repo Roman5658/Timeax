@@ -3,18 +3,19 @@ import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
-import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
+import {timecardCall,parseTimecards,minutesLabel,type TimecardContext,type ShiftData} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useTeam} from './team-workflow';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerShiftCopy} from './worker-shift-copy';
 import {calendarDate,workerCalendarRecords} from './worker-calendar-data';
 import {workerHistoryDays,workerHistoryMonth} from './worker-shift-history';
+import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftRows} from './WorkerShiftRows';
 import {WorkerReviewRequests} from './WorkerReviewRequests';
 import '../styles/worker-history-hosted.css';
 
-type Revision={revision:number;reason:string;data:{localDate:string;startTime:string;endTime:string}};
+type Revision={revision:number;reason:string;data:ShiftData};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function WorkerShiftHistory({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true}:{
  organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;
@@ -103,7 +104,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
    {d.plans.map(plan=><p className="inline-notice" key={plan.id}>{t('team.planned')}:  {plan.start} – {plan.end}{plan.site?' · '+plan.site:''}</p>)}
   </>:undefined}))} revisionDetails={row=>row.source==='internal'&&<><button className="button button--outline button--small" type="button" aria-expanded={history?.shiftId===row.id} onClick={()=>void showHistory(row.id)}>{t('timecards.history')}</button>
     {history?.shiftId===row.id&&<div className="worker-history-hosted__revisions" aria-live="polite">
-     {history.state!=='ready'?<p>{t('timecards.'+(history.state==='loading'?'checking':'unavailable'))}</p>:history.rows?.map(v=><p key={v.revision}>{t('timecards.version')} {v.revision}: {v.data.localDate} · {v.data.startTime}–{v.data.endTime} · {v.reason==='created'?t('timecards.created'):v.reason}</p>)}
+     {history.state!=='ready'?<p>{t('timecards.'+(history.state==='loading'?'checking':'unavailable'))}</p>:history.rows?.map(v=><div key={v.revision}><p>{t('timecards.version')} {v.revision}: {v.data.localDate} · {v.data.startTime}–{v.data.endTime} · {v.reason==='created'?t('timecards.created'):v.reason}</p><NfcTapDetails data={v.data}/></div>)}
     </div>}
    </>}/>}
   <WorkerReviewRequests organizationId={organizationId} requests={reviews}/>

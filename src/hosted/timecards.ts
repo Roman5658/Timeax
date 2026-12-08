@@ -2,7 +2,7 @@ import {retryableStatus,TemporaryReadError} from './retry-read.ts';
 import type {WorkerLabel} from './member-label.ts';
 import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';
-export type ShiftData={localDate:string;startTime:string;endTime:string;startAt:string;endAt:string;grossMinutes:number;paidMinutes:number;breakMinutes:number;breakStatus:'taken'|'not-taken'|'not-reported';breakTreatment:'paid'|'unpaid';comment:string;timeZone:'Europe/Warsaw'};
+export type ShiftData={nfcTaps?:{startAt:string;endAt:string};nfcPlanProposal?:{startAt:string;endAt:string|null};localDate:string;startTime:string;endTime:string;startAt:string;endAt:string;grossMinutes:number;paidMinutes:number;breakMinutes:number;breakStatus:'taken'|'not-taken'|'not-reported';breakTreatment:'paid'|'unpaid';comment:string;timeZone:'Europe/Warsaw'};
 export type TimecardShift={id:string;worksiteId:string;worksiteName:string;membershipId:string;revision:number;state:'recorded'|'archived';workerCanCancel?:boolean;data:ShiftData};
 export type WorkerReviewRequest={id:string;targetShiftId?:string|null;day:string;startTime:string;endTime:string;submittedAt:string;site:string;state:'pending'|'rejected';workerResponse?:'waiting'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
 export type TimecardContext={organizationId:string;role:'worker'|'agency_admin';membershipId:string;timeZone:'Europe/Warsaw';worksites:{id:string;name:string;manualEntry?:boolean}[];shifts:TimecardShift[];reviewRequests?:WorkerReviewRequest[];workerShiftEdit?:boolean;archive:{id:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;paidMinutes:number;createdAt:string}[]};

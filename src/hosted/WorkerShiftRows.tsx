@@ -3,6 +3,7 @@ import {ChevronDown,ChevronUp,CircleAlert} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
+import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
 
@@ -46,6 +47,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
      {comment&&<p>{comment}</p>}
+     {row.source==='internal'&&<NfcTapDetails data={row.data}/>}
      {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&<button type="button" className="button button--outline button--small" onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
      {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&row.cancellable!==true&&<p>{c.removeBlocked}</p>}
