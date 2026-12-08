@@ -8,6 +8,12 @@ const labels={
  en:['Worksite card','Pair card','NTAG 424 DNA serial number','Open the NTAG 424 DNA settings in your card-writing app. Use the protected link and two keys there only. Keep the master key backed up before changing it.','Card link','Metadata key','Signature key','Link read from the card','Verify scan','Tap the card once more.','Card paired. You can now turn on card recording.','Enable card recording','Disable card','That did not work. Check the details and current card status.','NFC is unavailable at this site. Recording mode is unchanged.','Mode without card','Keep current mode','Manual entry','Leader entry','This card has an open shift. Close it before disabling the card.','Choose who will record hours after disabling the card.','Manual entry will be disabled only for this site.','Cancel setup','Checking cards…'],
  uk:['Картка на виробництві','Прив’язати картку','Серійний номер NTAG 424 DNA','Відкрий налаштування NTAG 424 DNA у застосунку для запису картки. Захищене посилання і два ключі використовуй лише там. Не змінюй головний ключ без резервної копії.','Посилання для картки','Ключ метаданих','Ключ підпису','Посилання після дотику','Перевірити дотик','Приклади телефон до картки ще раз.','Картку прив’язано. Тепер можна ввімкнути запис через картку.','Увімкнути запис через картку','Вимкнути картку','Не вдалося. Перевір дані й стан картки.','NFC недоступне на цій ділянці. Режим запису не змінено.','Режим без картки','Не змінювати режим','Ручний запис','Запис керівником','На картці є відкрита зміна. Спочатку закрий її.','Обери, хто записуватиме години після вимкнення картки.','Ручний запис вимкнеться лише для цієї ділянки.','Скасувати налаштування','Перевіряємо картки…']
 } as const;
+const transferLabels={
+ ru:['Показать','Скрыть','Копировать','Скопировано','Не удалось скопировать. Покажи поле и выдели текст вручную.','Шаблон для SDM','В NFC Utils: «Ключ метаданных» → ключ 1, «Ключ подписи» → ключ 2. Ключ 0 не меняй. В SDM вставь шаблон в поле «Свой шаблон». Настройка действует 10 минут.'],
+ pl:['Pokaż','Ukryj','Kopiuj','Skopiowano','Nie udało się skopiować. Pokaż pole i zaznacz tekst ręcznie.','Szablon SDM','W NFC Utils przypisz klucz metadanych do klucza 1, a klucz podpisu do klucza 2. Nie zmieniaj klucza 0. Szablon wklej w SDM jako własny szablon. Konfiguracja jest ważna 10 minut.'],
+ en:['Show','Hide','Copy','Copied','Could not copy. Reveal the field and select the text manually.','SDM template','In NFC Utils put the metadata key in slot 1 and the signature key in slot 2. Do not change key 0. In SDM, paste the link in Custom Template. Setup expires after 10 minutes.'],
+ uk:['Показати','Приховати','Копіювати','Скопійовано','Не вдалося скопіювати. Покажи поле й виділи текст вручну.','Шаблон для SDM','У NFC Utils запиши ключ метаданих у слот 1, а ключ підпису в слот 2. Ключ 0 не змінюй. У SDM встав посилання в поле власного шаблону. Налаштування діє 10 хвилин.'],
+} as const;
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const hex=(v:unknown,n:number)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/i.test(v)&&!/^0+$/.test(v);
 const matchTap=/^#tap=([a-f0-9]{32}[.][a-f0-9]{32}[.][a-f0-9]{16})$/i;
@@ -25,7 +31,13 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  organizationId:string;worksiteId:string;language:string;disabled?:boolean;onMode:(mode:Mode)=>void;
 }){
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
+ const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
  const url='/api/agency-profile/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
+ const [shown,setShown]=useState<null|'metaKey'|'readKey'>(null);
+ async function copySetup(value:string){
+  try{await navigator.clipboard.writeText(value);setMessage(controls[3]);}
+  catch{setMessage(controls[4]);}
+ }
  const [site,setSite]=useState<Site|null>(),[uid,setUid]=useState(''),[grant,setGrant]=useState<Grant|null>(null);
  const [scan,setScan]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[fallback,setFallback]=useState<null|'leader'|'manual'>(null);
  function settings(x:Site):Site{
@@ -85,10 +97,21 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
     const g=await request({action:'prepare',uid:normalized}) as Grant;
     if(!/^[A-Za-z0-9_-]{43}$/.test(g.setup)||!hex(g.metaKey,32)||!hex(g.readKey,32)||g.metaKey===g.readKey||
        !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!readTap(g.cardUrl,g.cardUrl))throw Error();
-    setGrant(g);setUid('');
+    setShown(null);setGrant(g);setUid('');
    })}>{c[1]}</button></>:<>
-    <p>{c[3]}</p>
-    {([['cardUrl',4],['metaKey',5],['readKey',6]] as const).map(([field,i])=><label key={field} className="field-label">{c[i]}<input value={grant[field]} type={i===4?'text':'password'} readOnly autoComplete="off"/></label>)}
+    <p>{controls[6]}</p>
+    {([['cardUrl',controls[5]],['metaKey',c[5]],['readKey',c[6]]] as const).map(([field,label])=>{
+     const value=field==='cardUrl'?grant.cardUrl.replace(/[.]0{32}[.]0{16}$/u,'.{picc}.{cmac}'):grant[field];
+     return <div key={field}>
+      <label className="field-label">{label}<input value={value}
+       type={field==='cardUrl'||shown===field?'text':'password'} readOnly autoComplete="off" spellCheck={false}/></label>
+      <div className="form-actions">
+       {field!=='cardUrl'&&<button type="button" className="button button--outline" aria-pressed={shown===field}
+        onClick={()=>setShown(current=>current===field?null:field)}>{shown===field?controls[1]:controls[0]}</button>}
+       <button type="button" className="button button--outline" onClick={()=>void copySetup(value)}>{controls[2]}</button>
+      </div>
+     </div>;
+    })}
     <label className="field-label">{c[7]}<input value={scan} onChange={e=>setScan(e.target.value)} maxLength={240} autoComplete="off" disabled={busy||disabled}/></label>
     <button type="button" className="button button--primary" disabled={busy||disabled||!readTap(scan,grant.cardUrl)} onClick={()=>void act(async()=>{
      const tagEntry=readTap(scan,grant.cardUrl);if(!tagEntry)throw Error();
