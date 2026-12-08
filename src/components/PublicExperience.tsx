@@ -7,7 +7,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 import "../styles/public-experience.css";
 
-export function PublicHeader({ landing = false }: { landing?: boolean }) {
+export function PublicHeader({ landing = false, showAuthActions = true }: { landing?: boolean; showAuthActions?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
@@ -18,13 +18,13 @@ export function PublicHeader({ landing = false }: { landing?: boolean }) {
       <Link to="/">{t("common.backHome")}</Link>
     </nav>}
     <div className="public-controls"><LanguageSwitcher compact /><ThemeToggle />
-      <Link className="button button--outline public-login" to="/login">{t("common.login")}</Link>
+      {showAuthActions&&<Link className="button button--outline public-login" to="/login">{t("common.login")}</Link>}
       <button className="icon-button public-menu-button" aria-label={t(open ? "common.closeMenu" : "common.menu")} aria-expanded={open} aria-controls="public-menu" onClick={() => setOpen(!open)}>{open ? <X size={20} /> : <Menu size={20} />}</button>
     </div>
   </div>{open && <nav id="public-menu" className="public-mobile-nav" aria-label={t("nav.product")}>
     <Link to="/" onClick={() => setOpen(false)}>{t("common.backHome")}</Link>
-    <Link to="/register" onClick={() => setOpen(false)}>{t("publicExperience.create")}</Link>
-    <Link to="/login" onClick={() => setOpen(false)}>{t("common.login")}</Link>
+    {showAuthActions&&<><Link to="/register" onClick={() => setOpen(false)}>{t("publicExperience.create")}</Link>
+    <Link to="/login" onClick={() => setOpen(false)}>{t("common.login")}</Link></>}
   </nav>}</header>;
 }
 
@@ -33,7 +33,7 @@ export function PublicFooter() {
   return <footer className="public-footer">
     <div className="public-footer-about"><strong>© Timeax</strong><p>{t("publicExperience.footerAbout")}</p></div>
     <div className="public-footer-links">
-      <LegalLink kind="support" to="mailto:no-reply@timeax.pl"/>
+      <LegalLink kind="support" to="/support"/>
       <LegalLink kind="terms" to="/terms"/><LegalLink kind="privacy" to="/privacy"/>
     </div>
   </footer>;
@@ -50,7 +50,7 @@ export function LegalLink({ kind, to }: { kind: LegalDocument; to: string }) {
     event.preventDefault();
     open(kind, event.currentTarget);
   };
-  if(kind === "support")return <a href={to} onClick={show}>{t("common.support")}: no-reply@timeax.pl</a>;
+  if(kind === "support")return <Link to={to} onClick={show}>{t("common.support")}</Link>;
   return <Link to={to} onClick={show}>{t(kind === "terms" ? "hostedLegal.termsLink" : "hostedPrivacy.link")}</Link>;
 }
 export function RegistrationFrame({ children, title, lead, back = "/register", backLabel }: { children: ReactNode; title: string; lead: string; back?: string; backLabel?: string }) {

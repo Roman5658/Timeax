@@ -38,10 +38,3 @@ export function HostedPrivacyContent() {
       </section>)}
   </>;
 }
-
-export function HostedSupportContent(){
-  const {i18n}=useTranslation();
-  const base=i18n.resolvedLanguage?.toLowerCase().split("-")[0];
-  const language=base==="pl"||base==="ru"||base==="uk"?base:"en";
-  return <><p>{detail[language].find(([key])=>key==="help")?.[2]}</p><a href={"mailto:"+hostedSupportEmail}>{hostedSupportEmail}</a></>;
-}

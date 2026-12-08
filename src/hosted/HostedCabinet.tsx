@@ -268,6 +268,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
     {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}</>}
    </nav>
    <div className="sidebar-spacer"/>
+   <Link className="portal-nav-link" to="/support" onClick={()=>setMenuOpen(false)}>{t("common.support")}</Link>
    <div className="hosted-cabinet-sign-out"><CabinetSignOut allowedByCabinet={canonical?agencyProfile?.logout??false:undefined}/></div>
    <div className="sidebar-user"><span className="sidebar-avatar"><UsersRound size={16} aria-hidden="true"/></span><span><strong>{t('workspaceRead.'+access.membership.role)}</strong>{worker&&<small>{label(access.membership.id)}</small>}</span></div>
   </aside>

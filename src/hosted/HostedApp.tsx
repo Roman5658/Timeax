@@ -10,6 +10,7 @@ import {communicationAnchorSection} from './notification-navigation';
 import {OwnerQaPage,OwnerQaLink} from './OwnerQaPage';
 import {HostedTermsPage} from './HostedTermsPage';
 import {HostedPrivacyPage} from './HostedPrivacyPage';
+import {HostedSupportPage} from './HostedSupportPage';
 import {HostedLegalSheet} from "./HostedLegalSheet";
 import {PrivateAccess} from "./PrivateAccess";
 import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
@@ -195,6 +196,7 @@ function HostedRoutes(){
  if(loc.pathname==="/super-admin/qa")return <OwnerQaPage/>;
  if(loc.pathname==="/terms"||loc.pathname==="/terms/2026-11-27")return <HostedTermsPage/>;
  if(loc.pathname==="/privacy"||loc.pathname==="/privacy/")return <HostedPrivacyPage/>;
+ if(loc.pathname==="/support"||loc.pathname==="/support/")return <HostedSupportPage/>;
  if(["/","/register","/register/agency","/login"].includes(loc.pathname)||isEmailIdentityOrigin(location.origin)&&(publicWorkerPaths.includes(loc.pathname)||loc.pathname===PASSWORD_RESET_PATH))return <PublicLanding pathname={loc.pathname}/>;
  const role=loc.pathname==="/register/worker"||loc.pathname==="/worker/join"||loc.pathname==="/worker/register"?"worker":loc.pathname==="/register/factory"||loc.pathname==="/factory/register"?"factory":null;
  const admin=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/workers$/);

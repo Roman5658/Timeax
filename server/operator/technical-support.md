@@ -1,0 +1,7 @@
+# Timeax technical support
+
+- Entry point: /support is available before login; the public footer and signed-in cabinet link to it. The button prepares an email in the user's email app. It does not claim delivery, collect attachments or create a case in Timeax.
+- The contact for now is the existing published address from hosted-operator.ts. Publishing a fallback address or using it for outgoing codes does not prove that incoming email is monitored.
+- Before a supported rollout, verify ownership and inbound delivery of a dedicated support mailbox or forwarding alias. Confirm it receives an innocuous test from an external email account, that an operator with access can reply as the support address, and that replies return to the same queue. Only then change the configured public contact. Keep any published privacy contact operational; do not silently replace it without review.
+- Suggested queue: New → In progress → Waiting for user → Resolved. Assign one owner. Log a minimal reference, received date, category and status; don't duplicate payroll data, passwords or codes in the queue. Do not promise response times until coverage is in place.
+- Triage: login, worked time, exports and notifications. Use the existing owner error journal where relevant. If more information is needed, request the time, the account role and a redacted screenshot only. Never ask for a password or login code. Escalate data incidents or privacy requests to the responsible operator; keep those separate from routine tickets.

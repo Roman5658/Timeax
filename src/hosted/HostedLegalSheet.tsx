@@ -2,7 +2,8 @@ import {useLayoutEffect,useEffect,useRef,useState} from "react";
 import {X} from "lucide-react";
 import {useTranslation} from "react-i18next";
 import type {LegalDocument} from "../components/PublicExperience";
-import {HostedPrivacyContent,HostedSupportContent} from "./HostedPrivacyPage";
+import {HostedPrivacyContent} from "./HostedPrivacyPage";
+import {HostedSupportContent} from "./HostedSupportPage";
 import {HostedTermsContent} from "./HostedTermsPage";
 
 export function HostedLegalSheet({kind,opener,onClosed,centered=false}:{kind:LegalDocument;opener:HTMLAnchorElement;onClosed:()=>void;centered?:boolean}){
