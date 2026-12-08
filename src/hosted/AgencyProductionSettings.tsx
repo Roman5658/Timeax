@@ -1,28 +1,28 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {StationaryCardSettings} from './StationaryCardSettings';
-import {getProductionCopy,getTimePlanCopy,plannedModes,type PlannedTimeMode} from './agency-production-copy';
+import {getProductionCopy,getTimePlanCopy,getTimePlanEditorCopy,getTimePlanSaveAction,plannedModes,type PlannedTimeMode} from './agency-production-copy';
 
 type Fields={name:string;address:string;description:string};
 type SitePreferences=Fields&{organizationId:string;worksiteId:string;connected:boolean;plannedTimeMode:PlannedTimeMode|null};
 const internalEntryCopy={ru:'Ручной режим разрешает назначенным работникам записывать свои смены. Во всех остальных режимах ручной ввод закрыт.',pl:'Tryb ręczny pozwala przypisanym pracownikom zapisywać własne zmiany. W pozostałych trybach nie można wpisywać zmian ręcznie.',uk:'Ручний режим дозволяє призначеним працівникам записувати свої зміни. В інших режимах ручне введення вимкнено.',en:'Manual mode lets assigned workers record their own shifts. Other modes disable manual entry.'};
 const nfcPreviewCopy={
- pl:{title:'NFC — przygotowanie stanowiska',stationary:'Pracownik zbliża telefon do karty w zakładzie. Osobne zbliżenie jest potrzebne na początek i na koniec zmiany.',terminal:'Pracownik zbliża własną kartę do terminala w zakładzie i potwierdza rozpoczęcie lub zakończenie zmiany.',pending:'Zapis przez NFC nie jest jeszcze dostępny. Najpierw trzeba sprawdzić fizyczne karty. Wybór NFC w tym podglądzie nie zmienia zapisanego trybu pracy.',link:'Otwórz próbę NFC (bez zapisu godzin)'},
- en:{title:'NFC — prepare the worksite',stationary:'The worker taps their phone on the site tag. Starting and ending a shift require separate taps.',terminal:'The worker taps their own card at the site terminal and confirms the shift start or end.',pending:'NFC time recording is not yet available. Physical cards must be tested first. Selecting NFC here does not change the saved worksite mode.',link:'Open NFC rehearsal (no work hours recorded)'},
- ru:{title:'NFC — подготовка на производстве',stationary:'Работник подносит телефон к метке на производстве. Для начала и конца смены нужны отдельные касания.',terminal:'Работник подносит свою карту к терминалу и подтверждает начало или конец смены.',pending:'Запись часов через NFC ещё недоступна: сначала нужно проверить физические карты. Выбор NFC в предпросмотре не меняет сохранённый режим.',link:'Открыть пробу NFC (без записи часов)'},
- uk:{title:'NFC — підготовка на виробництві',stationary:'Працівник підносить телефон до мітки на виробництві. Для початку й кінця зміни потрібні окремі дотики.',terminal:'Працівник підносить свою картку до термінала та підтверджує початок або кінець зміни.',pending:'Запис годин через NFC ще недоступний: спочатку треба перевірити фізичні картки. Вибір NFC у попередньому перегляді не змінює збережений режим.',link:'Відкрити пробу NFC (без запису годин)'},
+ pl:{title:'NFC — przygotowanie stanowiska',terminal:'Pracownik zbliża własną kartę do terminala w zakładzie i potwierdza rozpoczęcie lub zakończenie zmiany.',pending:'Rejestracja czasu przez telefon-terminal nie jest jeszcze dostępna. Podgląd nie zmienia zapisanej metody.',link:'Otwórz próbę NFC (bez zapisu godzin)'},
+ en:{title:'NFC — prepare the worksite',terminal:'The worker taps their own card at the site terminal and confirms the shift start or end.',pending:'Recording time from a dedicated terminal is not yet available. This preview does not change the saved worksite method.',link:'Open NFC rehearsal (no work hours recorded)'},
+ ru:{title:'NFC — подготовка на производстве',terminal:'Работник подносит свою карту к терминалу и подтверждает начало или конец смены.',pending:'Запись часов через телефон-терминал пока недоступна. Предпросмотр не меняет сохранённый режим.',link:'Открыть пробу NFC (без записи часов)'},
+ uk:{title:'NFC — підготовка на виробництві',terminal:'Працівник підносить свою картку до термінала та підтверджує початок або кінець зміни.',pending:'Запис годин через телефон-термінал поки недоступний. Попередній перегляд не змінює збережений спосіб.',link:'Відкрити пробу NFC (без запису годин)'},
 };
-const isNfcPreview=(mode:PlannedTimeMode|null):mode is 'nfc_stationary'|'nfc_terminal'=>mode==='nfc_stationary'||mode==='nfc_terminal';
+
 export function AgencyProductionSettings({organizationId,worksiteId,connected,form,suspended,onSaved,onBusy}:{
  organizationId:string;worksiteId:string;connected:boolean;form:boolean;suspended?:boolean;
  onSaved:(name:string)=>void;onBusy:(busy:boolean)=>void;
 }){
  const {t,i18n}=useTranslation(),copy=getProductionCopy(i18n.resolvedLanguage);
- const modeCopy=getTimePlanCopy(i18n.resolvedLanguage),modeId=useId();
+ const modeCopy=getTimePlanCopy(i18n.resolvedLanguage),editorCopy=getTimePlanEditorCopy(i18n.resolvedLanguage),modeId=useId();
  const language=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof internalEntryCopy;
  const modeHint=connected?modeCopy.lead:(internalEntryCopy[language]??internalEntryCopy.en);
  const [mode,setMode]=useState<PlannedTimeMode|null>(null),[modeStatus,setModeStatus]=useState('');
- const nfcPreview=isNfcPreview(mode),nfcCopy=nfcPreviewCopy[language]??nfcPreviewCopy.en;
+ const nfcCopy=nfcPreviewCopy[language]??nfcPreviewCopy.en;
  const [settings,setSettings]=useState<SitePreferences>(),[draft,setDraft]=useState<Fields>({name:'',address:'',description:''});
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[attempt,retry]=useState(0);
  const submitting=useRef(false);
@@ -54,7 +54,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   }catch{setStatus('error')}finally{setBusy(false);onBusy(false);submitting.current=false}
  }
  async function savePlan(){
-  if(submitting.current||suspended||!settings||nfcPreview||mode===settings.plannedTimeMode)return;
+  if(submitting.current||suspended||!settings||getTimePlanSaveAction(mode,settings.plannedTimeMode,connected)!=='save')return;
   submitting.current=true;setBusy(true);onBusy(true);setModeStatus('');
   try{
    const r=await fetch(url+'/settings',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
@@ -74,6 +74,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   {settings.description&&<><dt>{t('workflow.production.description')}</dt><dd className="agency-site-description">{settings.description}</dd></>}
   {settings.plannedTimeMode&&<><dt>{modeCopy.title}</dt><dd>{modeCopy[settings.plannedTimeMode]}</dd><dd>{modeHint}</dd></>}
  </dl>:null;
+ const saveAction=getTimePlanSaveAction(mode,settings.plannedTimeMode,connected);
  return <><form className="auth-form notice-box" onSubmit={e=>{e.preventDefault();void save()}} aria-busy={busy}>
   {connected&&<p className="muted-copy">{copy.connectedSettingsHint}</p>}
   <label className="field-label">{connected?copy.internalAlias:t('factoryEnrollment.siteName')}<input required={!connected} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy||suspended}/></label>
@@ -93,21 +94,25 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
     </label>)}
    </div>
   </fieldset>
-  {mode==='nfc_stationary'&&<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId}
-   language={language} disabled={busy||suspended||connected} onMode={next=>{
+  <p role="status"><strong>{editorCopy.stored}:</strong> {settings.plannedTimeMode?modeCopy[settings.plannedTimeMode]:modeCopy.none}</p>
+  {saveAction==='activate-card'&&<small>{editorCopy.stationaryPending}</small>}
+  {!connected&&mode==='nfc_stationary'&&settings.plannedTimeMode==='nfc_stationary'&&<p role="status">{editorCopy.stationarySaved}</p>}
+  {mode==='nfc_stationary'&&connected&&<small>{editorCopy.stationaryConnected}</small>}
+  <div className="form-actions">
+   {(mode!=='nfc_stationary'&&mode!=='nfc_terminal')&&<button type="submit" className="button button--primary" disabled={busy||suspended||saveAction!=='save'}>{modeCopy.save}</button>}
+   {mode!==null&&<button className="button button--outline" type="button" disabled={busy||suspended} onClick={()=>{setMode(null);setModeStatus('')}}>{modeCopy.clear}</button>}
+  </div>
+  {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='saved'?(connected?modeCopy.saved:editorCopy.worksiteSaved):copy.settingsError}</p>}
+  {mode==='nfc_stationary'&&!connected&&<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId}
+   language={language} disabled={busy||suspended} onMode={next=>{
     setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
+    if(next!==settings.plannedTimeMode)setModeStatus('saved');
    }}/>}
   {mode==='nfc_terminal'&&<section aria-labelledby={modeId+'-nfc-title'}>
    <h3 id={modeId+'-nfc-title'}>{nfcCopy.title}</h3>
-   <p>{mode==='nfc_terminal'?nfcCopy.terminal:nfcCopy.stationary}</p>
+   <p>{nfcCopy.terminal}</p>
    <p className="muted-copy" role="status">{nfcCopy.pending}</p>
-   <a className="button button--outline" href={mode==='nfc_terminal'?'/nfc/demo/terminal.html?mode=terminal':'/nfc/demo/stationary.html'} target="_blank" rel="noopener noreferrer">{nfcCopy.link}</a>
+   <a className="button button--outline" href="/nfc/demo/terminal.html?mode=terminal" target="_blank" rel="noopener noreferrer">{nfcCopy.link}</a>
   </section>}
-  {mode===null&&<small>{modeCopy.none}</small>}
-  <div className="form-actions">
-   <button className="button button--primary" disabled={busy||suspended||nfcPreview||mode===settings.plannedTimeMode}>{modeCopy.save}</button>
-   {mode!==null&&<button className="button button--outline" type="button" disabled={busy||suspended} onClick={()=>{setMode(null);setModeStatus('')}}>{modeCopy.clear}</button>}
-  </div>
-  {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='saved'?modeCopy.saved:copy.settingsError}</p>}
  </form></>;
 }
