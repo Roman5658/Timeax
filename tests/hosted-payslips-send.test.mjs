@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,SIMPLE_PAY_NOTE,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,scopeSimplePayslipGroups} from '../src/hosted/payslips-send.ts';
+import {simpleTimecardDefaults,blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,SIMPLE_PAY_NOTE,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,scopeSimplePayslipGroups} from '../src/hosted/payslips-send.ts';
 
 const id=x=>'17000000-0000-4000-8000-'+String(x).padStart(12,'0');
 const org=id(1),agency=id(2),west=id(3),east=id(4),one=id(11),two=id(12),three=id(13),group=id(14);
@@ -212,4 +212,22 @@ test('unavailable December timecard never selects the only eligible November tim
  const opened=scopeSimplePayslipGroups(both,decemberId);
  assert.equal(opened.length,1);assert.equal(opened[0].dateFrom,'2026-12-01');
  assert.deepEqual(scopeSimplePayslipGroups([...both,...opened],decemberId),[]);
+});
+
+test('new payslips inherit the effective gross terms of one monthly timecard and keep manual overrides',()=>{
+ const t=chosen(context()).targets[0], setting={workerId:one,effectiveMonth:'2026-10',basis:'gross',rateCents:3100,deductions:[{name:'Transport',cents:12550}],revision:1};
+ const newer={...setting,effectiveMonth:'2026-12',rateCents:4100,deductions:[]};
+ const another={...setting,workerId:two,rateCents:4300};
+ const seeded=simpleTimecardDefaults(t.source,[setting,newer,another],[a,b,c]);
+ assert.deepEqual(seeded.input,{grossRateOverride:'31.00',deductions:[{name:'Transport',amount:'125.50'}]});
+ assert.equal(simplePayValues(t,seeded.input).netCents,297450);
+ assert.equal(simplePayValues(t,{grossRateOverride:'32.00',deductions:[]}).netCents,320000);
+ const duplicate=simpleTimecardDefaults(t.source,[setting],[a,foreign]);
+ assert.equal(duplicate.skippedDeductions,true);assert.deepEqual(duplicate.input.deductions,blankSimplePay().deductions);
+ const partial={...t.source,dateTo:'2026-11-15'};
+ assert.equal(simpleTimecardDefaults(partial,[setting],[partial]).skippedDeductions,false);
+ const later={...foreign,dateFrom:'2026-11-16'};
+ assert.equal(simpleTimecardDefaults(partial,[setting],[partial,later]).skippedDeductions,true);
+ const leap={...t.source,dateFrom:'2028-02-01',dateTo:'2028-02-29',rows:[{data:{localDate:'2028-02-18'}}]};
+ assert.equal(simpleTimecardDefaults(leap,[setting],[leap]).skippedDeductions,false);
 });

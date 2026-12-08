@@ -1,19 +1,19 @@
+import {payslipTimecardCopy} from './payslip-timecard-copy';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {loadPayEstimateSettings,type PayEstimateSetting} from './pay-estimate-settings';
-import {applicableEstimate} from './worker-pay-estimate-form';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import {payslipsCall,parsePayslips,parsePublication,type PayContext} from './payslips';
-import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
+import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
-type Edit={ids:string[];input:SimplePayInput;individual:boolean;placement?:Placement};
-export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId}:{requestedId:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void}){
+type Edit={ids:string[];input:SimplePayInput;individual:boolean;deductionsEdited?:boolean;placement?:Placement};
+export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft}:{requestedId:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
@@ -32,13 +32,13 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  const ready=drafts.filter(target=>target.draft?.calculation&&simplePayValues(target,existingSimpleValues(target.draft)));
  const locked=busy||!!phase||context.settings?.enabled!==true;
  const activeOrg=context.organizationId;
- const [base,Base]=useState<PayEstimateSetting[]>([]),[loadFailed,LoadFailed]=useState(false),[payGroup,PayGroup]=useState(''),[query,Query]=useState(''),[focused,Focus]=useState(''),[focusedSent,FocusSent]=useState('');
+ const [base,Base]=useState<PayEstimateSetting[]>([]),[loadFailed,LoadFailed]=useState(false),[baseLoaded,BaseLoaded]=useState(false),[termsRetry,TermsRetry]=useState(0),[payGroup,PayGroup]=useState(''),[query,Query]=useState(''),[focused,Focus]=useState(''),[focusedSent,FocusSent]=useState('');
  useEffect(()=>{
   const controller=new AbortController();
-  const load=()=>{void loadPayEstimateSettings(activeOrg,controller.signal).then(v=>{if(!controller.signal.aborted){Base(v);LoadFailed(false)}}).catch(()=>{if(!controller.signal.aborted){Base([]);LoadFailed(true)}})};
-  load();window.addEventListener('timeax-pay-estimate-settings-changed',load);
+  const load=()=>{void loadPayEstimateSettings(activeOrg,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])).then(v=>{if(!controller.signal.aborted){Base(v);BaseLoaded(true);LoadFailed(false)}}).catch(()=>{if(!controller.signal.aborted){Base([]);BaseLoaded(false);LoadFailed(true)}})};
+  BaseLoaded(false);LoadFailed(false);load();window.addEventListener('timeax-pay-estimate-settings-changed',load);
   return()=>{controller.abort();window.removeEventListener('timeax-pay-estimate-settings-changed',load)};
- },[activeOrg]);
+ },[activeOrg,termsRetry]);
  const workerGroups=useMemo(()=>{
   const found=new Map<string,PayContext['groupAssignments'][number]>();
   for(const a of context.groupAssignments){
@@ -55,21 +55,13 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
   for(const b of base){const prior=index.get(b.workerId);if(prior)prior.push(b);else index.set(b.workerId,[b])}
   return index;
  },[base]);
- const baseRate=(target:SimpleTarget)=>{
-  const id=target.source.workerKey,items=baseByWorker.get(id)??[];
-  const months=[...new Set(target.source.rows.map(r=>r.data.localDate.slice(0,7)))];
-  const rates=months.map(month=>applicableEstimate(items,id,month)),first=rates[0];
-  return first&&rates.every(r=>r?.basis===first.basis&&r.rateCents===first.rateCents)?first:undefined;
- };
- const defaultInput=(target:SimpleTarget)=>{
-  if(target.draft?.calculation)return existingSimpleValues(target.draft);
-  const rate=baseRate(target);
-  return rate?.basis==='gross'?{...blankSimplePay(),grossRateOverride:(rate.rateCents/100).toFixed(2)}:blankSimplePay();
- };
+ const defaults=(target:SimpleTarget)=>simpleTimecardDefaults(target.source,baseByWorker.get(target.source.workerKey)??[],context.sources);
+ const baseRate=(target:SimpleTarget)=>defaults(target).rate;
+ const defaultInput=(target:SimpleTarget)=>target.draft?.calculation?existingSimpleValues(target.draft):defaults(target).input;
  function resetSelection(){FocusSent('');PayGroup('');Query('');Focus('');Picked([]);DraftPicked([]);E(undefined);Confirm([]);Result([]);Notice('')}
  function toggle(items:string[],id:string){return items.includes(id)?items.filter(x=>x!==id):items.length<MAX_SIMPLE_PAYSLIPS?[...items,id]:items}
  function openEdit(ids:string[],individual:boolean,button:HTMLElement){
-  if(locked||edit||confirmation.length||!ids.length||ids.length>MAX_SIMPLE_PAYSLIPS)return;
+  if(locked||!baseLoaded||edit||confirmation.length||!ids.length||ids.length>MAX_SIMPLE_PAYSLIPS)return;
   const target=individual?list.find(x=>x.source.workerKey===ids[0]):undefined;
   Confirm([]);Result([]);Notice('');
   const other=(individual?leftPanel:rightPanel).current?.getBoundingClientRect();
@@ -86,18 +78,15 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  const planFor=(ids:string[],input?:SimplePayInput)=>new Map(ids.flatMap(id=>{
   const target=list.find(x=>x.source.workerKey===id);return target?[[id,input??existingSimpleValues(target.draft)] as const]:[];
  }));
- const preparedInput=(target:SimpleTarget,input:SimplePayInput):SimplePayInput=>{
-  const term=baseRate(target);
-  return input.grossRateOverride===undefined&&term?.basis==='gross'&&!target.draft?.calculation
-   ?{...input,grossRateOverride:(term.rateCents/100).toFixed(2)}:input;
+ const preparedInput=(target:SimpleTarget,current:Edit):SimplePayInput=>{
+  const original=defaultInput(target);
+  return {...current.input,grossRateOverride:current.input.grossRateOverride??original.grossRateOverride,
+   deductions:current.individual||current.deductionsEdited?current.input.deductions:original.deductions};
  };
  const selectedPlan=new Map<string,SimplePayInput>(edit?edit.ids.flatMap(id=>{
-  const target=list.find(x=>x.source.workerKey===id);return target?[[id,preparedInput(target,edit.input)] as const]:[];
+  const target=list.find(x=>x.source.workerKey===id);return target?[[id,preparedInput(target,edit)] as const]:[];
  }):[]);
  const editTarget=edit?.individual?list.find(x=>x.source.workerKey===edit.ids[0]):undefined;
- const savedDeductions=editTarget&&!editTarget.draft?.calculation&&
-   new Set(editTarget.source.rows.map(r=>r.data.localDate.slice(0,7))).size===1
-   ?baseRate(editTarget)?.deductions:undefined;
  const validEdit=!!edit&&selectedPlan.size===edit.ids.length&&[...selectedPlan].every(([id,input])=>simplePayValues(list.find(x=>x.source.workerKey===id)!,input));
  async function execute(operation:'prepare'|'publish',plan:ReadonlyMap<string,SimplePayInput>){
   if(running.current||locked||!group||!plan.size)return;
@@ -110,6 +99,13 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
   try{
    const fresh=await refresh(),batch=buildSimpleIssuePlan(group,fresh,plan);
    if(!batch){Notice('changed');onContext(fresh);return}
+   if(operation==='prepare'){
+    const latest=await loadPayEstimateSettings(activeOrg,AbortSignal.timeout(10000));
+    const terms=(source:SimpleTarget['source'],values:PayEstimateSetting[],sources:PayContext['sources'])=>JSON.stringify(simpleTimecardDefaults(source,values,sources));
+    if(batch.some(({target})=>!target.draft?.calculation&&terms(target.source,latest,fresh.sources)!==terms(target.source,base,context.sources))){
+     Base(latest);E(undefined);Notice('changed');onContext(fresh);return;
+    }
+   }
    const outcome=await issueSimplePlans(batch,(action,body)=>payslipsCall(activeOrg,action,body),value=>parsePublication(value,activeOrg),undefined,operation);
    Result(outcome);
    const affected=new Set(outcome.filter(x=>x.status==='saved'||x.status==='issued').map(x=>x.memberId));
@@ -122,13 +118,13 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
   }catch{Notice('refreshFailed')}
   finally{running.current=false;Phase(undefined);onBusy(false)}
  }
- function update(next:(input:SimplePayInput)=>SimplePayInput){E(old=>old?{...old,input:next(old.input)}:old)}
+ function update(next:(input:SimplePayInput)=>SimplePayInput,deduction=false){E(old=>old?{...old,input:next(old.input),deductionsEdited:old.deductionsEdited||deduction}:old)}
  const requestPublish=(ids:string[])=>{if(!locked&&!edit&&!confirmation.length&&ids.length&&ids.length<=MAX_SIMPLE_PAYSLIPS){E(undefined);Confirm(ids);Notice('');Result([])}};
  const matches=(target:SimpleTarget)=>inGroup(target.source.workerKey)&&name(target).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
  const pendingShown=pending.filter(matches),draftsShown=drafts.filter(matches),readyShown=ready.filter(matches);
  const previewTarget=list.find(x=>x.source.workerKey===focused&&(!edit||edit.ids.includes(focused)))??(edit?list.find(x=>x.source.workerKey===edit.ids[0]):undefined);
  const sentPreview=sent.find(p=>p.id===focusedSent);
- const previewPay=previewTarget&&simplePayValues(previewTarget,edit?preparedInput(previewTarget,edit.input):defaultInput(previewTarget));
+ const previewPay=previewTarget&&simplePayValues(previewTarget,edit?preparedInput(previewTarget,edit):defaultInput(previewTarget));
  const computed=previewPay&&previewTarget?{...previewPay,...previewPay.values,paidMinutes:previewTarget.source.paidMinutes}:undefined;
  const previewAmounts=edit?computed:sentPreview?.document.calculation??previewTarget?.draft?.calculation??computed;
  function chooseWorker(target:SimpleTarget){
@@ -165,8 +161,8 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
    </section>
     {group&&<section className="payroll-flow-panel">
       <h4>{c.setSelected}</h4><p>{c.rateHint}</p>
-      <button type="button" className="button button--primary" disabled={locked||!!edit||!!confirmation.length||!picked.length} onClick={e=>openEdit(picked,false,e.currentTarget)} aria-haspopup="dialog">{c.setSelected} ({picked.length})</button>
-      {loadFailed&&<p role="status">{words.loadFailed}</p>}
+      <button type="button" className="button button--primary" disabled={locked||!!edit||!!confirmation.length||!picked.length||!baseLoaded} onClick={e=>openEdit(picked,false,e.currentTarget)} aria-haspopup="dialog">{c.setSelected} ({picked.length})</button>
+      {loadFailed&&<p role="status">{words.loadFailed} <button type="button" className="button button--outline button--small" onClick={()=>TermsRetry(n=>n+1)}>{k('refresh')}</button></p>}
     </section>}
     </div>
     {group&&<div ref={rightPanel} className="payroll-workspace__aside">
@@ -191,7 +187,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
        return <li key={id}><input type="checkbox" aria-label={name(target)} checked={picked.includes(id)} disabled={locked||!!edit||!picked.includes(id)&&picked.length>=MAX_SIMPLE_PAYSLIPS} onChange={()=>Picked(ids=>toggle(ids,id))}/>
         <button type="button" className="monthly-worker-toggle" disabled={locked||!!edit} onClick={()=>chooseWorker(target)} aria-pressed={focused===id&&!focusedSent}>{name(target)}</button>
         <span>{groupName(id)} · {minutesLabel(target.source.paidMinutes)} · {rate(target)}</span>
-        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!!confirmation.length} onClick={e=>openEdit([id],true,e.currentTarget)} aria-haspopup="dialog" aria-label={words.edit+' '+name(target)}>{words.edit}</button></li>
+        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!!confirmation.length||!baseLoaded} onClick={e=>openEdit([id],true,e.currentTarget)} aria-haspopup="dialog" aria-label={words.edit+' '+name(target)}>{words.edit}</button></li>
       })}</ul>
      </>}
     </section>
@@ -209,8 +205,10 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
         <button type="button" className="monthly-worker-toggle" disabled={locked||!!edit} onClick={()=>chooseWorker(target)} aria-pressed={focused===id&&!focusedSent}>{name(target)}</button>
         <span>{groupName(id)} · {rate(target)} · {calc?k('net')+': '+payslipMoney(calc.netCents):c.incomplete}</span>
         {calc?.deductions.length?<small>{calc.deductions.map(d=>d.name+': '+payslipMoney(d.cents)).join(' · ')}</small>:null}
-        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!!confirmation.length} onClick={e=>openEdit([id],true,e.currentTarget)} aria-haspopup="dialog" aria-label={words.edit+' '+name(target)}>{words.edit}</button>
-        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!canSend} onClick={()=>requestPublish([id])}>{c.sendOne}</button></li>
+        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!!confirmation.length||!baseLoaded} onClick={e=>openEdit([id],true,e.currentTarget)} aria-haspopup="dialog" aria-label={words.edit+' '+name(target)}>{words.edit}</button>
+        <button type="button" className="button button--outline button--small" disabled={locked||!!edit||!canSend} onClick={()=>requestPublish([id])}>{c.sendOne}</button>
+        {target.draft&&<button type="button" className="button button--outline button--small" disabled={locked||!!edit||!!confirmation.length}
+         onClick={()=>onDeleteDraft(target.draft!.id,target.draft!.revision)}>{payslipTimecardCopy(i18n.resolvedLanguage??'en').deleteDraft}</button>}</li>
       })}</ul>
      </>}
      {!!confirmation.length&&<div className="notice-box">
@@ -235,15 +233,12 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
       <label className="field-label">{tx('editableGrossRate')}<input inputMode="decimal" maxLength={10} disabled={locked} placeholder={editTarget?(baseRate(editTarget)?.basis==='gross'?(baseRate(editTarget)!.rateCents/100).toFixed(2):simpleSavedGrossRate(editTarget))??'30,00':'30,00'}
        value={edit.input.grossRateOverride??''} onChange={e=>{const value=e.target.value;update(input=>({...input,grossRateOverride:value||undefined}))}}/></label>
       <p className="muted-copy">{editTarget&&baseRate(editTarget)?.basis==='net'?words.netOnly:c.rateHint}</p><h3>{k('deductions')}</h3>
-      {!!savedDeductions?.length&&edit.input.deductions.every(d=>!d.name.trim()&&!d.amount.trim())&&<div>
-       <button type="button" className="button button--outline button--small" disabled={locked}
-        onClick={()=>update(input=>({...input,deductions:savedDeductions.map(d=>({name:d.name,amount:(d.cents/100).toFixed(2)}))}))}>{t('timecards.useSavedDeductions')}</button>
-       <p className="muted-copy">{t('timecards.savedDeductionsHint')}</p>
-      </div>}
+      {!edit.individual&&!edit.deductionsEdited&&<p>{payslipTimecardCopy(i18n.resolvedLanguage??'en').batchTimecardDefaults}</p>}
+      {edit.ids.some(id=>list.some(x=>x.source.workerKey===id&&!x.draft?.calculation&&defaults(x).skippedDeductions))&&<p role="status">{payslipTimecardCopy(i18n.resolvedLanguage??'en').timecardDeductionScope}</p>}
       {edit.input.deductions.map((d,i)=><div key={i} className="pay-deduction">
-       <label className="field-label">{k('deductionName')}<input maxLength={80} disabled={locked} placeholder={k('deductionExample')} value={d.name} onChange={e=>{const value=e.target.value;update(input=>({...input,deductions:input.deductions.map((x,j)=>j===i?{...x,name:value}:x)}))}}/></label>
-       <label className="field-label">{k('deductionAmount')}<input inputMode="decimal" maxLength={11} disabled={locked} value={d.amount} onChange={e=>{const value=e.target.value;update(input=>({...input,deductions:input.deductions.map((x,j)=>j===i?{...x,amount:value}:x)}))}}/></label>
-       {edit.input.deductions.length>1&&<button type="button" className="button button--outline" disabled={locked} onClick={()=>update(input=>({...input,deductions:input.deductions.filter((_,j)=>j!==i)}))}>{k('remove')}</button>}
+       <label className="field-label">{k('deductionName')}<input maxLength={80} disabled={locked} placeholder={k('deductionExample')} value={d.name} onChange={e=>{const value=e.target.value;update(input=>({...input,deductions:input.deductions.map((x,j)=>j===i?{...x,name:value}:x)}),true)}}/></label>
+       <label className="field-label">{k('deductionAmount')}<input inputMode="decimal" maxLength={11} disabled={locked} value={d.amount} onChange={e=>{const value=e.target.value;update(input=>({...input,deductions:input.deductions.map((x,j)=>j===i?{...x,amount:value}:x)}),true)}}/></label>
+       {edit.input.deductions.length>1&&<button type="button" className="button button--outline" disabled={locked} onClick={()=>update(input=>({...input,deductions:input.deductions.filter((_,j)=>j!==i)}),true)}>{k('remove')}</button>}
       </div>)}
       <button type="button" className="button button--outline" disabled={locked||edit.input.deductions.length>=20} onClick={()=>update(input=>({...input,deductions:[...input.deductions,{name:'',amount:''}]}))}>+ {k('addDeduction')}</button>
 

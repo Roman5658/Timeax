@@ -1,3 +1,4 @@
+import {payslipTimecardCopy} from './payslip-timecard-copy';
 import {useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {cents,payPreview,type PayContext,type PayDraft,type PayValues} from './payslips';
@@ -6,8 +7,8 @@ import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 
 export type PayslipAction=(action:string,input:Record<string,unknown>)=>Promise<void>;
 const blank={name:'',value:''};
-export function PayslipDraftEditor({draft:d,context:c,busy,act,children,label}:{draft:PayDraft;context:PayContext;busy:boolean;act:PayslipAction;children:ReactNode;label:(id:string)=>string}){
- const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),base=d.calculation;
+export function PayslipDraftEditor({draft:d,context:c,busy,act,children,label,onDeleteDraft}:{draft:PayDraft;context:PayContext;busy:boolean;act:PayslipAction;children:ReactNode;label:(id:string)=>string;onDeleteDraft?:(id:string,revision:number)=>void}){
+ const {t,i18n}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),base=d.calculation;
  const savedAvailable=completeRateSnapshot(d.source.paidMinutes,d.rate_snapshot);
  const [mode,M]=useState<PayValues['mode']>(base?.mode??(savedAvailable?'saved-rates':'gross-rate'));
  const [amount,A]=useState(base?.amountCents==null?'':(base.amountCents/100).toFixed(2));
@@ -28,6 +29,8 @@ export function PayslipDraftEditor({draft:d,context:c,busy,act,children,label}:{
   <input required inputMode="decimal" value={amount} disabled={busy} onChange={e=>{A(e.target.value);changed()}}/></label>;
  return <article className="notice-box payroll-draft">
   {children}
+  {owner&&!d.assignee_id&&onDeleteDraft&&<button type="button" className="button button--outline" disabled={busy}
+   onClick={()=>onDeleteDraft(d.id,d.revision)}>{payslipTimecardCopy(i18n.resolvedLanguage??'en').deleteDraft}</button>}
   {owner&&<details><summary>{tx('assignee')}</summary><form className="auth-form" onSubmit={e=>{e.preventDefault();void act('assign',{id:d.id,revision:d.revision,accountantId:assignment||null})}}>
    <label className="field-label">{tx('assignee')}<select value={assignment} disabled={busy} onChange={e=>S(e.target.value)}>
     <option value="">{tx('agencySelf')}</option>{c.accountants.map(a=><option key={a.id} value={a.id}>{label(a.id)}</option>)}

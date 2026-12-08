@@ -1,4 +1,6 @@
 import type {PayCalculation,PayContext,PayDraft,PayPublication,PaySource,PayValues,RateLine} from './payslips.ts';
+import type {PayEstimateSetting} from './pay-estimate-settings.ts';
+import {applicableEstimate} from './worker-pay-estimate-form.ts';
 import {calculateDisplayedPay,completeRateSnapshot,payslipCents} from './payroll-simple.ts';
 
 export const MAX_SIMPLE_PAYSLIPS=200;
@@ -6,6 +8,24 @@ export const SIMPLE_PAY_NOTE='Rozliczenie według zapisanego czasu i stawek.';
 type DeductionInput={name:string;amount:string};
 export type SimplePayInput={deductions:DeductionInput[];grossRateOverride?:string};
 export const blankSimplePay=():SimplePayInput=>({deductions:[{name:'',amount:''}]});
+/** The timecard stores recurring worker terms by effective month. A monthly deduction
+ * may be copied only onto a single monthly source for that worker. */
+export function simpleTimecardDefaults(source:PaySource,settings:readonly PayEstimateSetting[],sources:readonly PaySource[]){
+ const months=[...new Set(source.rows.map(r=>r.data.localDate.slice(0,7)))];
+ const terms=months.map(month=>applicableEstimate(settings,source.workerKey,month));
+ const first=terms[0];
+ const rate=first&&terms.every(r=>r?.basis===first.basis&&r.rateCents===first.rateCents)?first:undefined;
+ const month=source.dateFrom.slice(0,7), end=new Date(source.dateFrom+'T00:00:00Z');
+ end.setUTCMonth(end.getUTCMonth()+1,0);
+ const monthEnd=Number.isFinite(end.valueOf())?end.toISOString().slice(0,10):'';
+ const uniqueMonth=!!monthEnd&&source.dateTo.slice(0,7)===month&&months.length===1&&months[0]===month&&
+  sources.filter(s=>s.agencyId===source.agencyId&&s.workerKey===source.workerKey&&s.dateFrom<=monthEnd&&month+'-01'<=s.dateTo).length===1;
+ const gross=rate?.basis==='gross';
+ const skippedDeductions=terms.some(t=>!!t?.deductions.length)&&(!gross||!uniqueMonth);
+ const deductions=gross&&uniqueMonth&&rate.deductions.length
+  ?rate.deductions.map(x=>({name:x.name,amount:(x.cents/100).toFixed(2)})):blankSimplePay().deductions;
+ return {rate,skippedDeductions,input:{deductions,...(gross&&{grossRateOverride:(rate.rateCents/100).toFixed(2)})}};
+}
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 const date=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x));
 

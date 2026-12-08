@@ -8,7 +8,7 @@ const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\
 const cash=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
 const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
 export function validCanonicalPayslipInput(a,v){
- const fields={settings:['operationId','revision','enabled','autoDraft'],group:['operationId','name'],'group-member':['operationId','memberId','groupId','effectiveOn'],rate:['operationId','memberId','groupId','effectiveOn','basis','cents'],create:['operationId','kind','sourceId','memberId'],assign:['operationId','id','revision','accountantId'],save:['operationId','id','revision','values'],issue:['operationId','id','revision','confirmed']}[a];
+ const fields={settings:['operationId','revision','enabled','autoDraft'],group:['operationId','name'],'group-member':['operationId','memberId','groupId','effectiveOn'],rate:['operationId','memberId','groupId','effectiveOn','basis','cents'],create:['operationId','kind','sourceId','memberId'],assign:['operationId','id','revision','accountantId'],save:['operationId','id','revision','values'],'delete-draft':['operationId','id','revision'],issue:['operationId','id','revision','confirmed']}[a];
  if(!fields||!exact(v,fields)||!id(v.operationId))return false;
  if('revision' in v&&(!Number.isSafeInteger(v.revision)||v.revision<(a==='settings'?0:1)))return false;
  if('id' in v&&!id(v.id))return false;
@@ -18,6 +18,7 @@ export function validCanonicalPayslipInput(a,v){
  if(a==='rate')return (id(v.memberId)&&v.groupId===null||v.memberId===null&&id(v.groupId))&&date(v.effectiveOn)&&['gross','net'].includes(v.basis)&&cash(v.cents)&&v.cents<=1000000;
  if(a==='create')return ['internal','factory'].includes(v.kind)&&id(v.sourceId)&&id(v.memberId);
  if(a==='assign')return v.accountantId===null||id(v.accountantId);
+ if(a==='delete-draft')return true;
  if(a==='issue')return v.confirmed===true;
  const x=v.values;return exact(x,['mode','amountCents','knownNetCents','deductions','note'])&&['saved-rates','gross-rate','gross-total','net-total'].includes(x.mode)&&(x.mode==='saved-rates'?x.amountCents===null:cash(x.amountCents))&&(x.mode!=='gross-rate'||x.amountCents<=1000000)&&(x.knownNetCents===null||cash(x.knownNetCents))&&Array.isArray(x.deductions)&&x.deductions.length<=20&&x.deductions.every(d=>exact(d,['name','cents'])&&clean(d.name)&&d.name.trim().length<=80&&cash(d.cents))&&clean(x.note);
 }
@@ -25,7 +26,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|issue|read)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -35,6 +36,7 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
+  if(action==='delete-draft'&&(s.workspaceRole==='worker'||s.workspaceRole==='accountant'))return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -47,6 +49,7 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(action==='delete-draft'&&(!exact(result,['id','deleted'])||result.id!==value.id||result.deleted!==true))return reply(503,{error:'unavailable'});
   if(s.workspaceRole==='worker'){
    const own=publication=>id(publication?.id)&&publication?.document?.source?.workerKey===s.workspaceMembershipId&&
     publication.document.source.agencyId===organizationId;
