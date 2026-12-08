@@ -1,7 +1,40 @@
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101b1d;color:#eef8f3}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:clamp(16px,5vw,36px)}
-main{width:min(100%,29rem);padding:clamp(20px,6vw,36px);background:#16282a;border:1px solid #3c625b;border-radius:26px}
+main{
+ width:min(100%,29rem);padding:clamp(20px,6vw,36px);position:relative;isolation:isolate;overflow:hidden;
+ background:radial-gradient(ellipse at 9% 0%,#1d3345,transparent 58%),radial-gradient(ellipse at 90% 100%,#1a3935,transparent 57%),#142629;
+ border:1px solid #3c625b;border-radius:26px
+}
+/* Splash-style ribbons stay inside the panel and behind every control.
+   Paint only the two curves; their slow drift moves the layers, not the content. */
+@supports(clip-path:path("M0 0H1V1H0Z")){
+ main::before,main::after{
+  content:"";position:absolute;left:50%;width:40rem;height:9rem;z-index:-1;pointer-events:none;
+  clip-path:path("M0 105C89 125 158 93 227 68S348 31 416 51S535 93 640 25L640 44C561 111 495 92 416 65S302 64 227 89S89 137 0 114Z")
+ }
+ main::before{
+  top:-2.65rem;opacity:.8;
+  background:linear-gradient(147deg,#245ad91a 12%,#53b7f54a 35%,#9aeee86b 52%,#44e8cd28 69%,#35bed621 90%);
+  transform:translate3d(-52%,0,0) rotate(-5deg);
+  animation:nfc-ribbon-upper 9s ease-in-out infinite alternate
+ }
+ main::after{
+  bottom:-3.24rem;opacity:.8;
+  background:linear-gradient(151deg,#16645922 9%,#1edded45 36%,#a7f58483 59%,#40eac95c 68%,#5affac2e 88%);
+  transform:translate3d(-47%,0,0) rotate(169deg);
+  animation:nfc-ribbon-lower 11s ease-in-out infinite alternate
+ }
+}
+@keyframes nfc-ribbon-upper{
+ from{transform:translate3d(-53%,0,0) rotate(-6deg)}
+ to{transform:translate3d(-47%,.55rem,0) rotate(1deg)}
+}
+@keyframes nfc-ribbon-lower{
+ from{transform:translate3d(-48%,.35rem,0) rotate(170deg)}
+ to{transform:translate3d(-54%,-.4rem,0) rotate(178deg)}
+}
+@media(prefers-reduced-motion:reduce){main::before,main::after{animation:none}}
 header{display:flex;align-items:center;justify-content:space-between;font-size:1.15rem;font-weight:650;color:#a8e8d1;letter-spacing:.03em}
 .badge{font-size:.77rem;letter-spacing:.13em;padding:.35rem .65rem;background:#20443e;border-radius:999px}
 h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.14;margin:1.8rem 0 1rem}
@@ -11,4 +44,6 @@ button{color:#10221d;background:#a0f1d0;border:none}
 button:disabled{background:#294843;color:#c3d6d1;cursor:default}
 a{color:#b4eedb;text-decoration:underline;text-underline-offset:.25em}
 button:focus-visible,a:focus-visible{outline:2px solid #eef8f3;outline-offset:3px}
+.close-tab{background:#26433f;color:#e1f6ee;border:1px solid #47736a}
+#close-hint{margin:.65rem 0 0;color:#cee4dd;font-size:.85rem;line-height:1.35}
 [hidden]{display:none}
