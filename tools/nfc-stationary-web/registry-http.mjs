@@ -68,6 +68,16 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
+   if(p?.action==='resume'&&exact(p,['action'])&&typeof store.resume==='function'){
+    const setup=randomBytes(32).toString('base64url');
+    const card=await store.resume(actor,scope,digest(setup));
+    if(!card||card.organizationId!==scope.organizationId||card.worksiteId!==scope.worksiteId||
+      !hex(card.binding,32)||typeof card.expiresAt!=='string'||Date.parse(card.expiresAt)<=now())
+     return reply(409,{error:'setup-unavailable'});
+    if(typeof card.firstRead!=='boolean')return reply(409,{error:'setup-unavailable'});
+    return reply(200,{setup,expiresAt:card.expiresAt,firstRead:card.firstRead,
+     cardUrl:origin+'/nfc/stationary-clock#tap='+card.binding+'.'+'0'.repeat(32)+'.'+'0'.repeat(16)});
+   }
    if(p?.action==='prepare'&&exact(p,['action','uid'])&&hex(p.uid,14)){
     const cardId=randomUUID(),binding=randomBytes(16).toString('hex'),setup=randomBytes(32).toString('base64url');
     const card={...scope,cardId,binding,profile,uid:Buffer.from(p.uid,'hex'),metaKey:randomBytes(16),readKey:randomBytes(16)};
