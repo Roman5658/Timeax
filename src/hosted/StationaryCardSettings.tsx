@@ -48,6 +48,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   language==='pl'?['Odzyskaj poprzednie klucze karty','Poprzedni klucz 1','Poprzedni klucz 2','Najpierw sprawdź klucze na karcie. Nie udostępniaj ich.']:
   language==='uk'?['Відновити старі ключі картки','Старий ключ 1','Старий ключ 2','Спочатку перевір ключі на картці. Не надсилай їх.']:
   ['Recover previous card keys','Previous key 1','Previous key 2','Check these keys on the card first. Do not share them.'];
+ const [oldShown,setOldShown]=useState<number|null>(null);
  const [oldKeys,setOldKeys]=useState<null|[string,string]>(null);
  useEffect(()=>{
   if(!oldKeys)return;
@@ -119,11 +120,11 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    {!oldKeys?<button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
     const r=await request({action:'recover-write-keys'});
     if(!hex(r?.previousMetaKey,32)||!hex(r?.previousReadKey,32))throw Error();
-    setOldKeys([r.previousMetaKey,r.previousReadKey]);
+    setOldShown(null);setOldKeys([r.previousMetaKey,r.previousReadKey]);
    })}>{recoveryCopy[0]}</button>:<>
     <p>{recoveryCopy[3]}</p>
-    {oldKeys.map((key,i)=><div key={i}><label className="field-label">{recoveryCopy[i+1]}<input value={key} type="password" readOnly autoComplete="off" spellCheck={false}/></label>
-     <button type="button" className="button button--outline" onClick={()=>void copySetup(key)}>{controls[2]}</button></div>)}
+    {oldKeys.map((key,i)=><div key={i}><label className="field-label">{recoveryCopy[i+1]}<input value={key} type={oldShown===i?"text":"password"} readOnly autoComplete="off" spellCheck={false}/></label>
+     <button type="button" className="button button--outline" aria-pressed={oldShown===i} onClick={()=>setOldShown(x=>x===i?null:i)}>{oldShown===i?controls[1]:controls[0]}</button><button type="button" className="button button--outline" onClick={()=>void copySetup(key)}>{controls[2]}</button></div>)}
     <button type="button" className="button button--outline" onClick={()=>setOldKeys(null)}>{controls[1]}</button>
    </>}
   </div>}
