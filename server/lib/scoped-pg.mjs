@@ -140,6 +140,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'
     &&(transitions[expected.signature].includes(expected.sha256)||expected.sha256==='d53eea7c5e48b9b1e02c9b261061a810b041dd106773a6fa4afea47274718981')
     &&digest==='7e6c14ca062abc94385f5f6df04cec3fe40d9af997ac43334932aa9a3400f04d')return true;
+ // Worker self-cancellation adds an exact reviewed NFC/manual transition; legacy and new versions coexist during rollout.
+ if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'
+    &&(transitions[expected.signature].includes(expected.sha256)||['d53eea7c5e48b9b1e02c9b261061a810b041dd106773a6fa4afea47274718981','7e6c14ca062abc94385f5f6df04cec3fe40d9af997ac43334932aa9a3400f04d'].includes(expected.sha256))
+    &&digest==='ad9456326db2c17bd7cb04af08741dda791342c27c9a2355ad9064d4c19cceea')return true;
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&expected.sha256==='7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e'
     &&digest==='cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b')return true;

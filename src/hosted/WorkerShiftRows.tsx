@@ -7,10 +7,10 @@ import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
 
 const copy={
- en:{day:'Day',time:'Start – end',duration:'Worked',details:'Shift details',nextDay:'Next day',remove:'Delete',removeLabel:'Delete shift',removeBlocked:'Only a shift you entered yourself today can be removed here, if it is still open and not in payroll.'},
- pl:{day:'Dzień',time:'Początek – koniec',duration:'Przepracowano',details:'Szczegóły zmiany',nextDay:'Następny dzień',remove:'Usuń',removeLabel:'Usuń zmianę',removeBlocked:'Tutaj możesz usunąć tylko zmianę wpisaną dziś samodzielnie, o ile nie jest zamknięta ani rozliczona.'},
- ru:{day:'День',time:'Начало – конец',duration:'Отработано',details:'Детали смены',nextDay:'На следующий день',remove:'Удалить',removeLabel:'Удалить смену',removeBlocked:'Здесь можно удалить только смену за сегодня, которую ты записал сам, если она не закрыта и не попала в расчёт.'},
- uk:{day:'День',time:'Початок – кінець',duration:'Відпрацьовано',details:'Деталі зміни',nextDay:'Наступного дня',remove:'Видалити',removeLabel:'Видалити зміну',removeBlocked:'Тут можна видалити лише зміну за сьогодні, яку ти записав сам, якщо її не закрито і не враховано в розрахунку.'},
+ en:{day:'Day',time:'Start – end',duration:'Worked',details:'Shift details',nextDay:'Next day',remove:'Delete',removeLabel:'Delete shift',removeBlocked:'You can delete your own manual or card shift before it is corrected, closed, or included in payroll.'},
+ pl:{day:'Dzień',time:'Początek – koniec',duration:'Przepracowano',details:'Szczegóły zmiany',nextDay:'Następny dzień',remove:'Usuń',removeLabel:'Usuń zmianę',removeBlocked:'Możesz usunąć własną zmianę wpisaną ręcznie lub kartą, jeśli nie została skorygowana, zamknięta ani rozliczona.'},
+ ru:{day:'День',time:'Начало – конец',duration:'Отработано',details:'Детали смены',nextDay:'На следующий день',remove:'Удалить',removeLabel:'Удалить смену',removeBlocked:'Можно удалить свою смену, записанную вручную или картой, пока её не исправили, не закрыли и не включили в расчёт.'},
+ uk:{day:'День',time:'Початок – кінець',duration:'Відпрацьовано',details:'Деталі зміни',nextDay:'Наступного дня',remove:'Видалити',removeLabel:'Видалити зміну',removeBlocked:'Можна видалити власну зміну, записану вручну або карткою, якщо її ще не виправлено, не закрито й не враховано в розрахунку.'},
 } as const;
 
 type DayGroup={day:string;shifts:CalendarShift[];notes?:ReactNode};
