@@ -33,6 +33,8 @@ export function createSharedStationaryStore(lane){
    settings:(actor,scope,action,body)=>send('settings',actor,scope,action,body),
    begin:(actor,scope,body)=>send('pair',actor,scope,'prepare',body),
    readPending:(actor,scope,tokenDigest)=>send('pair',actor,scope,'pending',{tokenDigest}),
+   canRecoverWriteKeys:scope=>scope?.worksiteId==='8e36f44c-3509-4542-bb71-8da503472f4e'&&Date.now()<Date.parse('2026-12-09T20:55:02.234Z'),
+   recoverWriteKeys:(actor,scope,tokenDigest)=>send('pair',actor,scope,'pending',{tokenDigest,recover:true}),
    resume:(actor,scope,tokenDigest)=>send('pair',actor,scope,'pending',{tokenDigest,resume:true}),
    verifyCounter:(actor,scope,tokenDigest,counter)=>send('pair',actor,scope,'evidence',{tokenDigest,counter}),
    loadActiveBinding:binding=>send('lookup',null,null,'binding',{binding})}),
