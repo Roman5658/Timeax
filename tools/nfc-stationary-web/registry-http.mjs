@@ -64,22 +64,10 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
    const actor={issuer,subject:s.subject,sessionDigest:s.pushSessionKey};
    if(method==='GET'){
     const result=settings(await store.settings(actor,scope,'status',{}),scope);
-    return result?reply(200,{...result,...(store.canRecoverWriteKeys?.(scope)?{recoverWriteKeys:true}:{})}):reply(403,{error:'denied'});
+    return result?reply(200,result):reply(403,{error:'denied'});
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
-   if(p?.action==='recover-write-keys'&&exact(p,['action'])&&store.canRecoverWriteKeys?.(scope)){
-    const card=await store.recoverWriteKeys(actor,scope,digest(randomBytes(32).toString('base64url')));
-    const belongs=x=>x?.organizationId===scope.organizationId&&x?.worksiteId===scope.worksiteId;
-    if(!belongs(card?.previous)||!belongs(card?.current))return reply(409,{error:'setup-unavailable'});
-    const previous=vault.open(card.previous),current=vault.open(card.current);
-    try{
-     if(!previous||!current||!previous.uid.equals(current.uid))return reply(409,{error:'setup-unavailable'});
-     return reply(200,{previousMetaKey:previous.metaKey.toString('hex'),previousReadKey:previous.readKey.toString('hex')});
-    }finally{
-     for(const k of [previous,current])if(k){k.uid.fill(0);k.metaKey.fill(0);k.readKey.fill(0);}
-    }
-   }
    if(p?.action==='resume'&&exact(p,['action'])&&typeof store.resume==='function'){
     const setup=randomBytes(32).toString('base64url');
     const card=await store.resume(actor,scope,digest(setup));

@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
-type Site={organizationId:string;worksiteId:string;mode:Mode;recoverWriteKeys?:boolean;cards:{id:string;verifiedAt:string}[]};
+type Site={organizationId:string;worksiteId:string;mode:Mode;cards:{id:string;verifiedAt:string}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
 const labels={
  ru:['Карта на производстве','Привязать карту','Заводской номер NTAG 424 DNA','Открой настройку NTAG 424 DNA в приложении для записи карты. Защищённую ссылку и два ключа используй только там. Мастер-ключ не меняй без резервной копии.','Ссылка для карты','Ключ метаданных','Ключ подписи','Ссылка после касания','Проверить касание','Нужно ещё одно касание карты.','Карта привязана. Теперь можно включить запись через карту.','Включить запись через карту','Отключить карту','Не получилось. Проверь данные и текущий статус карты.','Метка NFC ещё недоступна на этой площадке. Режим записи не изменён.','Режим без карты','Не менять режим','Ручная запись','Запись руководителем','Открытая смена не даёт отключить карту. Сначала закройте её.','Выбери, кто будет записывать часы после отключения карты.','Ручная запись отключится только для этой площадки.','Отменить настройку','Проверяем карты…'],
@@ -44,18 +44,6 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   language==='pl'?['Wznów parowanie','Nie ma dostępnego parowania. Sprawdź konto i zakład.']:
   language==='uk'?['Продовжити прив’язку','Незавершена прив’язка недоступна. Перевір обліковий запис і виробництво.']:
   ['Resume pairing','No pending pairing is available. Check the account and worksite.'];
- const recoveryCopy=language==='ru'?['Восстановить старые ключи карты','Старый ключ 1','Старый ключ 2','Это ключи прошлой настройки. Сначала проверь их на карте. Не отправляй ключи или скриншоты.']:
-  language==='pl'?['Odzyskaj poprzednie klucze karty','Poprzedni klucz 1','Poprzedni klucz 2','Najpierw sprawdź klucze na karcie. Nie udostępniaj ich.']:
-  language==='uk'?['Відновити старі ключі картки','Старий ключ 1','Старий ключ 2','Спочатку перевір ключі на картці. Не надсилай їх.']:
-  ['Recover previous card keys','Previous key 1','Previous key 2','Check these keys on the card first. Do not share them.'];
- const [oldShown,setOldShown]=useState<number|null>(null);
- const [oldKeys,setOldKeys]=useState<null|[string,string]>(null);
- useEffect(()=>{
-  if(!oldKeys)return;
-  const timer=window.setTimeout(()=>setOldKeys(null),5*60*1000);
-  return()=>window.clearTimeout(timer);
- },[oldKeys]);
- useEffect(()=>{setOldKeys(null);},[url]);
  const [shown,setShown]=useState<null|'metaKey'|'readKey'>(null);
  async function copySetup(value:string){
   try{await navigator.clipboard.writeText(value);setMessage(controls[3]);}
@@ -116,18 +104,6 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    <option value="">{c[16]}</option><option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
   </select></label>}
   {site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{c[21]}</p>}
-  {site.recoverWriteKeys===true&&<div className="notice-box">
-   {!oldKeys?<button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
-    const r=await request({action:'recover-write-keys'});
-    if(!hex(r?.previousMetaKey,32)||!hex(r?.previousReadKey,32))throw Error();
-    setOldShown(null);setOldKeys([r.previousMetaKey,r.previousReadKey]);
-   })}>{recoveryCopy[0]}</button>:<>
-    <p>{recoveryCopy[3]}</p>
-    {oldKeys.map((key,i)=><div key={i}><label className="field-label">{recoveryCopy[i+1]}<input value={key} type={oldShown===i?"text":"password"} readOnly autoComplete="off" spellCheck={false}/></label>
-     <button type="button" className="button button--outline" aria-pressed={oldShown===i} onClick={()=>setOldShown(x=>x===i?null:i)}>{oldShown===i?controls[1]:controls[0]}</button><button type="button" className="button button--outline" onClick={()=>void copySetup(key)}>{controls[2]}</button></div>)}
-    <button type="button" className="button button--outline" onClick={()=>setOldKeys(null)}>{controls[1]}</button>
-   </>}
-  </div>}
   {!grant?<><p className="muted-copy">{help[5]}</p><label className="field-label">{c[2]}<input value={uid} autoComplete="off" maxLength={24} onChange={e=>setUid(e.target.value)} disabled={busy||disabled}/></label>
    <button type="button" className="button button--outline" disabled={busy||disabled||!hex(normalized,14)} onClick={()=>void act(async()=>{
     const g=await request({action:'prepare',uid:normalized}) as Grant;
