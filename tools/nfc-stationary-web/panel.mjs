@@ -5,13 +5,23 @@ const copy={
  en:{heading:'Clock in or out',locked:'Tap the factory card with your phone to unlock the button.',check:'Checking the card and your access…',start:'Start shift',end:'End shift',ready:'Confirm this action.',saving:'Saving…',started:'Start saved. Tap the card again at the end of the shift.',ended:'End saved. The completed shift is in your timesheet.',retap:'The card could not be verified. Tap it again.',login:'Sign in to Timeax',signin:'Sign in as a worker and tap the card again.',cabinet:'Back to Timeax',off:'Clocking in by card is not enabled.',unknown:'The result is uncertain. Check your status in Timeax before trying again.',confirm:'Confirm shift'},
 };
 
+const closeCopy={
+ pl:['Zamknij kartę','Możesz zamknąć tę kartę w przeglądarce.'],
+ ru:['Закрыть вкладку','Эту вкладку уже можно закрыть в браузере.'],
+ uk:['Закрити вкладку','Цю вкладку вже можна закрити в браузері.'],
+ en:['Close tab','You can now close this tab in your browser.'],
+};
+
 export function parseTagEntry(fragment){
  const m=/^#tap=([a-f0-9]{32}\.[a-f0-9]{32}\.[a-f0-9]{16})$/i.exec(fragment);
  return m?.[1]??null;
 }
 const isOffer=x=>x&&(x.action==='start'||x.action==='end')&&typeof x.offer==='string'&&
  /^[A-Za-z0-9_-]{43}$/.test(x.offer)&&Number.isSafeInteger(x.expiresInMs)&&x.expiresInMs>0&&x.expiresInMs<=10000;
-function setup(){
+// Do not try to close a normal browsing tab or an installed app.
+export const mayCloseNewNfcTab=({openedWithTap,historyLength,standalone})=>
+ openedWithTap===true&&historyLength===1&&standalone===false;
+export function setupNfcPanel(){
  const lang=(navigator.language??'pl').split('-')[0];
  const c=Object.hasOwn(copy,lang)?copy[lang]:copy.pl;
  const $=id=>document.getElementById(id);
@@ -19,15 +29,33 @@ function setup(){
  document.title='Timeax · '+c.heading;
  $('heading').textContent=c.heading;
  const status=$('status'),button=$('record'),login=$('login');
+ const openedWithTap=parseTagEntry(location.hash)!==null;
+ const closeButton=$('close-tab'),closeHint=$('close-hint');
+ const closeText=closeCopy[lang]??closeCopy.pl;
+ closeButton.textContent=closeText[0];closeHint.textContent=closeText[1];
+ let saved=false,closeTimer;
  const note=key=>{status.textContent=c[key]};
  login.textContent=c.login;$('cabinet').textContent=c.cabinet;
  let offer,timer,deadline,busy=false,pending,controller;
+ function cancelClose(){clearTimeout(closeTimer);closeTimer=undefined;}
+ function resetClose(){cancelClose();saved=false;closeButton.hidden=true;closeHint.hidden=true;}
+ function closeScanTab(){
+  if(!saved||document.hidden||location.hash)return;
+  const standalone=navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+  if(mayCloseNewNfcTab({openedWithTap,historyLength:history.length,standalone})){
+   try{window.close();}catch{/* The browser controls whether the tab may close. */}
+  }
+  // If closing is blocked, retain the successful receipt for the user.
+  if(!window.closed)closeHint.hidden=false;
+ }
+ closeButton.addEventListener('click',()=>{cancelClose();closeScanTab();});
  function clear({abort=true}={}){
   offer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
   clearTimeout(timer);
   if(abort)controller?.abort();
  }
  function away(){
+  cancelClose();
   if(!offer&&!busy&&!pending)return;
   clear({abort:!pending});
   note(pending?'unknown':'retap');
@@ -48,7 +76,10 @@ function setup(){
   try{
    const expected=item.action==='start'?'started':'ended';
    const r=await api('/api/nfc/stationary-clock/record',{offer:item.offer,action:item.action},AbortSignal.timeout(10000));
-   note(r.status===200&&r.value?.state===expected?expected:'unknown');
+   if(r.status===200&&r.value?.state===expected){
+    note(expected);saved=true;closeButton.hidden=false;
+    closeTimer=setTimeout(closeScanTab,950);
+   }else note('unknown');
   }catch{note('unknown')}
   finally{pending=false;busy=false;}
  });
@@ -61,6 +92,7 @@ function setup(){
   let tap=parseTagEntry(location.hash);
   try{history.replaceState(null,'',location.pathname)}catch{tap=null;}
   if(pending)return;
+  resetClose();
   clear();
   if(!tap){note('retap');return;}
   const claim=new AbortController();
@@ -89,4 +121,4 @@ function setup(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void consumeTap();});
  void consumeTap();
 }
-if(typeof document!=='undefined')setup();
+if(typeof document!=='undefined')setupNfcPanel();
