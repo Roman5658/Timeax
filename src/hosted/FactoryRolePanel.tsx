@@ -1,3 +1,4 @@
+import {CompanyConnections} from './CompanyConnections';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -164,7 +165,8 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     {activeLinks.length?connectionRows(activeLinks):<p className="muted-copy">{c.noLinks}</p>}</section>
     {!!endedLinks.length&&<details className="dashboard-panel"><summary>{v.past} · {endedLinks.length}</summary>{connectionRows(endedLinks)}</details>}
    </>)}
-   <div className="timecards-pair">{button(actionLabel('connect'),()=>open('connect'),!actionReady||!sites.length)}{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</div>
+   {actionReady&&<CompanyConnections key={org} organizationId={org} kind="factory" sites={sites} onChanged={()=>reload(n=>n+1)}/>}
+   <div className="timecards-pair">{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</div>
    {!sites.length&&<Link to={base+'/settings'}>{c.goSettings}</Link>}
   </>}
   {listPeople&&!admin&&body(hours,()=>assigned.length?assigned.map(x=>row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId)):<p>{c.noWorkers}</p>)}

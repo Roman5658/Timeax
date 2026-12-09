@@ -35,6 +35,7 @@
   },
   "agencySettings": {"title": "Ustawienia agencji", "name": "Nazwa agencji", "nipVerified": "Zweryfikowany", "nipClaimed": "Podany przy rejestracji, bez weryfikacji", "email": "E-mail do logowania", "save": "Zapisz", "saved": "Ustawienia zapisane.", "error": "Nie udało się wczytać lub zapisać ustawień."},
   "agencyProductions": {
+    "legacyConnectionLinks": "Linki zaproszeń",
     "assignmentChanged": "Przydział zaktualizowany.",
     "noWorkers": "Brak pracowników. Dodaj ich najpierw w sekcji „Pracownicy”.",
     "create": "Utwórz zakład",

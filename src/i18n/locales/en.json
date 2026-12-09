@@ -35,6 +35,7 @@
   },
   "agencySettings": {"title": "Agency settings", "name": "Agency name", "nipVerified": "Verified", "nipClaimed": "Provided at registration, not verified", "email": "Sign-in email", "save": "Save", "saved": "Settings saved.", "error": "Could not load or save the settings."},
   "agencyProductions": {
+    "legacyConnectionLinks": "Invitation links",
     "assignmentChanged": "Assignment updated.",
     "noWorkers": "No workers yet. Add them from the Workers section first.",
     "create": "Create a worksite",

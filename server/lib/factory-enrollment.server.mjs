@@ -25,6 +25,21 @@ function validRoster(action,b){
   &&(b.departmentId===null||b.kind==='group'&&uuid(b.departmentId))&&(b.leaderId===null||b.kind==='group'&&uuid(b.leaderId))
   &&Array.isArray(b.workers)&&b.workers.length<=200&&b.workers.every(uuid)&&new Set(b.workers).size===b.workers.length;
 }
+const companyFields={
+ 'company-connection-list':['organizationId'],
+ 'company-connection-search':['organizationId','nip'],
+ 'company-connection-send':['organizationId','nip','targetId','worksiteId','confirmed'],
+ 'company-connection-decide':['organizationId','id','decision','worksiteId','confirmed'],
+};
+function validCompany(action,b){
+ const keys=companyFields[action];
+ if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==keys.length||keys.some(k=>!Object.hasOwn(b,k))||!uuid(b.organizationId))return false;
+ if(action==='company-connection-list')return true;
+ if(action==='company-connection-search')return validNip(b.nip);
+ if(b.worksiteId!==null&&!uuid(b.worksiteId))return false;
+ if(action==='company-connection-send')return uuid(b.targetId)&&b.targetId!==b.organizationId&&validNip(b.nip)&&b.confirmed===true;
+ return uuid(b.id)&&['accept','reject','withdraw'].includes(b.decision)&&b.confirmed===(b.decision==='accept')&&(b.decision==='accept'||b.worksiteId===null);
+}
 const fields={
  'create-site':['organizationId','name','operationId'],'assign-internal':['worksiteId','membershipId','startsAt'],
  'rename-site':['worksiteId','name'],'transfer-internal':['worksiteId','fromWorksiteId','membershipId','startsAt'],
@@ -52,10 +67,11 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
    const url=new URL(request.url),match=url.pathname.match(/^\/api\/factory-setup\/([a-z-]+)$/);
    if(url.origin!==origin||url.search||url.hash||!match)return reply(404,{error:'not-found'});
    const action=match[1],write=action!=='context';
-   const rosterAction=Object.hasOwn(rosterFields,action);
+   const rosterAction=Object.hasOwn(rosterFields,action), companyAction=Object.hasOwn(companyFields,action);
+   if(companyAction&&!productionRoles)return reply(404,{error:'not-found'});
    if(rosterAction&&!productionRoles)return reply(404,{error:'not-found'});
    if(agencyOnly&&!productionRoles&&!['context','create-site','approve-connection','decline-connection','revoke-connection','assign-internal','revoke-assignment','transfer-internal','rename-site'].includes(action))return reply(404,{error:'not-found'});
-   if(productionRoles&&action!=='context'&&!rosterAction&&!Object.hasOwn(fields,action))return reply(404,{error:'not-found'});
+   if(productionRoles&&action!=='context'&&!rosterAction&&!companyAction&&!Object.hasOwn(fields,action))return reply(404,{error:'not-found'});
    if(request.method!==(write?'POST':'GET'))return reply(405,{error:'not-allowed'});
    const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
    if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'not-permitted'});
@@ -70,7 +86,7 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     const reader=request.body?.getReader();if(!reader)return reply(400,{error:'invalid-request'});
     let size=0,parts=[],timer;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2500)});
     try{for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;size+=r.value.length;if(size>(action==='factory-unit-save'?10_240:2048))return reply(400,{error:'invalid-request'});parts.push(r.value)}input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
-    if(!(rosterAction?validRoster(action,input):valid(action,input))||!agencyOnly&&!productionRoles&&['transfer-internal','rename-site'].includes(action))return reply(400,{error:'invalid-request'});
+    if(!(rosterAction?validRoster(action,input):companyAction?validCompany(action,input):valid(action,input))||!agencyOnly&&!productionRoles&&['transfer-internal','rename-site'].includes(action))return reply(400,{error:'invalid-request'});
    }
    const actor={issuer:s.issuer,subject:s.subject};
    let value;
