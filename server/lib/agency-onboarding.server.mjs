@@ -51,7 +51,7 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     let completed=Boolean(organizationId)||await isWorkerAccount(identityOf(identity))===true;
     if(!completed){try{completed=validId(await getFactoryStore()?.get(identityOf(identity)));}catch{/* optional factory lookup must not block password login */}}
     if(request.signal.aborted)return respond(400,{error:'invalid-request'});
-    return respond(200,{state:organizationId?'ready':'details-required',organizationId},await issueSession(identity,request,completed));
+    return respond(200,{state:organizationId?'ready':'details-required',organizationId},await issueSession(identity,request,completed,'password-login'));
    }
    if(!['GET','POST'].includes(request.method))return respond(405,{error:'not-allowed'});
    const session=await readSession(request),identity=identityOf(session);

@@ -4,6 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
+import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {FactoryOrganizationPanel} from './FactoryOrganizationPanel';
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
@@ -15,7 +16,7 @@ import {minutesLabel} from './timecards';
 import type {WorkspaceAccess} from './workspace-access';
 
 export type FactoryRoleSection='home'|'setup'|'workers'|'teams'|'factory-timecards'|'timesheets'|'settings'|'schedule';
-type Action='create'|'connect'|'claim'|'leader'|'worker';
+type Action='create'|'connect'|'claim'|'leader'|'provision'|'worker';
 type Result<T>={value?:T;error?:boolean};
 const uuid=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
 const inviteCode=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
@@ -42,6 +43,8 @@ export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;sectio
 
 function FactoryManagement({access,section}:{access:WorkspaceAccess;section:FactoryRoleSection}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),v=overviewCopy[i18n.language.split('-')[0] as keyof typeof overviewCopy]??overviewCopy.pl,f=(name:string)=>t('factoryEnrollment.'+name),ind=(name:string)=>t('factoryIndependent.'+name),h=(name:string)=>t('factoryHours.'+name);
+ const lc=useLeaderAccessCopy();
+ const [leaderEnabled,setLeaderEnabled]=useState(false),[initial,setInitial]=useState(''),[prepared,setPrepared]=useState(false);
  const org=access.organization.id,admin=access.membership.role==='factory_admin',base='/workspace/'+org;
  const [setup,setSetup]=useState<Result<SetupContext>>({}),[independent,setIndependent]=useState<Result<FactoryIndependenceContext>>({}),[hours,setHours]=useState<Result<FactoryHoursContext>>({});
  const [refresh,reload]=useState(0),[selected,setSelected]=useState(''),[modal,setModal]=useState<Action>(),[formSite,setFormSite]=useState('');
@@ -56,9 +59,10 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
   if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
   if(needHours)load(factoryHoursCall(org,'context',undefined,a.signal).then(v=>parseFactoryHours(v,org)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
+  if(admin&&section==='teams')void leaderAccessStatus(a.signal).then(result=>{if(!a.signal.aborted)setLeaderEnabled(result?.enabled===true)});
   if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
   return()=>a.abort();
- },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh]);
+ },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh,admin,section]);
  const sites=admin&&setup.value?setup.value.worksites.filter(s=>s.ownerKind==='factory'&&s.ownerId===org&&s.organizationId===org&&s.role==='factory_admin'):access.worksites;
  const siteIds=new Set(sites.map(s=>s.id)),filterSite=siteIds.has(selected)?selected:'';
  const scoped=(site:string)=>siteIds.has(site)&&(!filterSite||filterSite===site),siteLabel=(id:string)=>sites.find(s=>s.id===id)?.name??'';
@@ -70,7 +74,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  const activeLinks=links.filter(link=>link.state==='active'),pendingLinks=links.filter(link=>link.state==='pending'),endedLinks=links.filter(link=>link.state==='rejected'||link.state==='revoked');
  const workerInvites=(independent.value?.workerInvitations??[]).filter(x=>x.factoryId===org&&scoped(x.worksiteId));
  const leaderInvites=(setup.value?.invitations??[]).filter(x=>x.factoryId===org&&x.state==='pending'&&scoped(x.worksiteId));
- const actionLabel=(a:Action)=>a==='create'?f('createSite'):a==='connect'?f('requestTitle'):a==='claim'?ind('agencyInvite'):a==='leader'?f('leaderInvite'):ind('inviteWorker');
+ const actionLabel=(a:Action)=>a==='create'?f('createSite'):a==='connect'?f('requestTitle'):a==='claim'?ind('agencyInvite'):a==='leader'?f('leaderInvite'):a==='provision'?lc.title:ind('inviteWorker');
  const issue=(message:string)=>setNotice({text:message,error:true});
  useEffect(()=>{
   if(section==='setup'&&new URLSearchParams(window.location.hash.slice(1)).has('agencyInvite'))history.replaceState(history.state,'',window.location.pathname+window.location.search);
@@ -80,7 +84,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    setModal('claim');setValue(initialAgencyInvite);setFormSite(sites[0].id);setInitialAgencyInvite('');
   }
  },[admin,initialAgencyInvite,setup,sites]);
- function open(a:Action){setModal(a);setValue('');setNotice({text:'',error:false});setInvite(undefined);setFormSite(selected||sites[0]?.id||'');operation.current=crypto.randomUUID()}
+ function open(a:Action){setModal(a);setValue('');setInitial('');setPrepared(false);setNotice({text:'',error:false});setInvite(undefined);setFormSite(selected||sites[0]?.id||'');operation.current=crypto.randomUUID()}
  async function change(run:()=>Promise<unknown>,kind?:Action){
   if(!admin||!setup.value||setup.error||pending.current)return;
   setBusy(true);pending.current=true;setNotice({text:'',error:false});
@@ -91,18 +95,21 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     if(!inviteCode(out?.code)||!Number.isFinite(Date.parse(out?.expiresAt)))throw Error('unavailable');
     setInvite({url:window.location.origin+(kind==='worker'?'/factory/team/join#factoryWorker=':'/leader/access#invite=')+out.code,expiresAt:out.expiresAt});
    }else{setModal(undefined);setConfirm(undefined)}
-   setNotice({text:c.created,error:false});reload(r=>r+1);
-  }catch(error){issue(error instanceof Error&&['login','denied','invalid','conflict'].includes(error.message)?t('timecards.'+error.message):c.resourceError)}
+   if(kind==='provision'){setPrepared(true);setInitial('');setValue('');}
+   else setNotice({text:c.created,error:false});
+   reload(r=>r+1);
+  }catch(error){issue(kind==='provision'?(error instanceof Error&&error.message==='conflict'?lc.duplicate:lc.createError):error instanceof Error&&['login','denied','invalid','conflict'].includes(error.message)?t('timecards.'+error.message):c.resourceError)}
   finally{pending.current=false;setBusy(false)}
  }
  const firstDate=(d:string)=>d+'T00:00:00.000Z';
  const dateOK=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(firstDate(date)));
  const linkReady=setup.value?.connections.some(s=>s.factoryId===org&&s.worksiteId===formSite&&s.state==='active');
- const allowed=modal==='create'?Boolean(value.trim())&&value.trim().length<=120:siteIds.has(formSite)&&(modal==='connect'?/^\d{10}$/.test(value):modal==='claim'?inviteCode(value.trim()):dateOK&&(modal!=='leader'||linkReady));
+ const allowed=modal==='create'?Boolean(value.trim())&&value.trim().length<=120:siteIds.has(formSite)&&(modal==='connect'?/^\d{10}$/.test(value):modal==='claim'?inviteCode(value.trim()):dateOK&&(!(modal==='leader'||modal==='provision')||linkReady)&&(modal!=='provision'||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())&&initialPasswordOK(initial)));
  function send(){if(!allowed||invite)return;
   if(modal==='create')return change(()=>factoryCall('create-site',{organizationId:org,name:value.trim(),operationId:operation.current}),modal);
   if(modal==='connect')return change(()=>factoryCall('request-connection',{worksiteId:formSite,agencyNip:value}),modal);
   if(modal==='claim')return change(()=>independenceCall('claim-agency-invitation',{worksiteId:formSite,code:value.trim()}),modal);
+  if(modal==='provision')return change(()=>leaderAccessCall('prepare',{organizationId:org,worksiteId:formSite,startsOn:date,email:value.trim(),initialPassword:initial}),modal);
   if(modal==='leader')return change(()=>factoryCall('invite-leader',{worksiteId:formSite,startsAt:firstDate(date)}),modal);
   if(modal==='worker')return change(()=>independenceCall('invite-worker',{worksiteId:formSite,startsAt:firstDate(date)}),modal);
  }
@@ -163,7 +170,8 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   {listPeople&&!admin&&body(hours,()=>assigned.length?assigned.map(x=>row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId)):<p>{c.noWorkers}</p>)}
   {section==='teams'&&admin&&<>
    {body(setup,()=>leaders.length?leaders.map(x=>row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,revoke(f('revokeAssignment'),()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId})))):<p>{c.noLeaders}</p>)}
-   {button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}
+   {prepared&&<LeaderAccessPrepared/>}
+   {leaderEnabled?<>{button(actionLabel('provision'),()=>open('provision'),!actionReady||!sites.length)}<details><summary>{f('leaderInvite')}</summary>{button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}</details></>:button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}
    {leaderInvites.map(x=>row(f('leaderInvite'),siteLabel(x.worksiteId)+' · '+dateText(x.expiresAt),x.id,revoke(f('revokeInvite'),()=>factoryCall('revoke-invitation',{id:x.id}))))}
   </>}
   {section==='workers'&&admin&&<>
@@ -178,12 +186,14 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <button type="button" className="button button--primary" disabled={busy||!actionReady} onClick={()=>void change(confirm.run)}>{confirm.label}</button>
    {notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   </AgencyBookDrawer>}
-  {modal&&<AgencyBookDrawer title={actionLabel(modal)} closeLabel={c.close} busy={busy} onClose={()=>{setModal(undefined);setInvite(undefined)}}>
+  {modal&&<AgencyBookDrawer title={actionLabel(modal)} closeLabel={c.close} busy={busy} onClose={()=>{setModal(undefined);setInvite(undefined);setInitial('');setValue('')}}>
    {invite?<div className="auth-form"><p>{ind('expires')}: {new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(invite.expiresAt))}</p><label className="field-label">{ind('link')}<textarea readOnly rows={3} value={invite.url} onFocus={e=>e.target.select()}/></label>{button(c.copy,()=>void navigator.clipboard?.writeText(invite.url).then(()=>setNotice({text:c.copied,error:false})).catch(()=>issue(c.copyFailed)),!navigator.clipboard)}</div>:
    <form className="auth-form" onSubmit={e=>{e.preventDefault();void send()}}>
     {modal!=='create'&&<label className="field-label">{c.locations}<select required disabled={busy} value={formSite} onChange={e=>setFormSite(e.target.value)}>{sites.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>}
-    {modal==='leader'&&!linkReady&&<p>{c.inviteFirst}</p>}
-    {modal==='leader'||modal==='worker'?<label className="field-label">{f('starts')}<input type="date" required disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>:
+    {(modal==='leader'||modal==='provision')&&!linkReady&&<p>{c.inviteFirst}</p>}
+    {modal==='provision'&&<><p>{lc.hint}</p><label className="field-label">{lc.email}<input type="email" autoComplete="off" required maxLength={254} disabled={busy} value={value} onChange={e=>setValue(e.target.value)}/></label>
+     <label className="field-label">{lc.initial}<input type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} value={initial} onChange={e=>setInitial(e.target.value)}/></label></>}
+    {modal==='leader'||modal==='worker'||modal==='provision'?<label className="field-label">{f('starts')}<input type="date" required disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>:
      <label className="field-label">{modal==='create'?f('siteName'):modal==='connect'?f('agencyNip'):ind('agencyCode')}<input required disabled={busy} inputMode={modal==='connect'?'numeric':'text'} autoComplete="off" maxLength={modal==='create'?120:modal==='connect'?10:64} value={value} onChange={e=>{setValue(e.target.value);operation.current=crypto.randomUUID()}}/></label>}
     <button className="button button--primary" disabled={busy||!allowed}>{actionLabel(modal)}</button>
    </form>}

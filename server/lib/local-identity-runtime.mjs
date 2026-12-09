@@ -10,6 +10,7 @@ import {createAgencyPendingHandler} from './agency-pending.server.mjs';
 import {createScopedPgLane} from './scoped-pg.mjs';
 import {createPendingStore,pendingStatements} from './pending-store.server.mjs';
 import {ISSUER} from './provider-adapters.mjs';
+import {leaderAccessPath} from './leader-access.server.mjs';
 import {readBody} from './session-router.mjs';
 const endpoint='/v1/session/timeax-email',logout='/api/timeax/auth/public/logout',workerSession='/api/timeax/auth/public/worker-session';
 const ttl=900,workerPasswordProofMs=5*60_000;
@@ -27,19 +28,20 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,localLoopback=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,localLoopback=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
  const cookieEnd='=; Max-Age=0; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const cookie=(id,age)=>name+'='+id+'; Max-Age='+age+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
- const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),sessionUpgrades=new Map();
+ const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),leaderPasswordProofs=new Map(),sessionUpgrades=new Map();
  const incidents=accountAdminFactory?createOperationalErrorJournal({now,scopeKey:incidentScopeKey,storage:incidentStorage}):null;
  let journalTimer=null;
  function purge(){
   const current=now();
   for(const [id,proof] of workerProofs)if(proof.expiresAt<=current)workerProofs.delete(id);
+  for(const [id,proof] of leaderPasswordProofs)if(proof.expiresAt<=current)leaderPasswordProofs.delete(id);
   for(const [id,s] of sessions)if(s.expiresAt<=current)sessions.delete(id);
   for(const [subject,until] of removedSubjects)if(until<=current)removedSubjects.delete(subject);
  }
@@ -48,13 +50,15 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   const active=id&&s&&s.expiresAt>now()&&!removedSubjects.has(s.subject);
   if(active&&s.issuer===ISSUER)incidents?.actor(request,s.subject);
   return active?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,
-   state:'verified',...(!local?{pushSessionKey:createHash('sha256').update(id).digest('hex')}:local.flow==='registration'&&sessionStore&&ops?.workerSession?{workerSessionCanUpgrade:true}:{}),sessionKey:createHash('sha256').update('timeax-hosted-session:nfc:v1:').update(id).digest('hex'),registrationAllowed:true,isActive:async()=>s.expiresAt>now()&&!removedSubjects.has(s.subject)&&(local?sessions.get(id)===s:(await sessionStore.get(id))?.subject===s.subject)}
+   state:'verified',leaderPasswordFresh:leaderPasswordProofs.get(id)?.subject===s.subject,...(!local?{pushSessionKey:createHash('sha256').update(id).digest('hex')}:local.flow==='registration'&&sessionStore&&ops?.workerSession?{workerSessionCanUpgrade:true}:{}),sessionKey:createHash('sha256').update('timeax-hosted-session:nfc:v1:').update(id).digest('hex'),registrationAllowed:true,isActive:async()=>s.expiresAt>now()&&!removedSubjects.has(s.subject)&&(local?sessions.get(id)===s:(await sessionStore.get(id))?.subject===s.subject)}
    :{state:'anonymous'};
  };
  async function issueIdentitySession(identity,credential=null,prior=null){
   purge();if(removedSubjects.has(identity.subject))throw Error('Account no longer exists');
   const id=randomBytes(32).toString('base64url');
   const keepWorkerProof=()=>{
+   if(prior)leaderPasswordProofs.delete(prior);
+   if(identity.leaderPasswordFresh===true&&leaderPasswordProofs.size<1000)leaderPasswordProofs.set(id,{subject:identity.subject,expiresAt:now()+ttl*1000});
    if(prior)workerProofs.delete(prior);
    if(ops?.workerPassword&&credential&&['login','registration'].includes(identity.flow)&&workerProofs.size<1000)
     workerProofs.set(id,{credential,expiresAt:now()+workerPasswordProofMs,busy:false,used:false});
@@ -92,8 +96,9 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    await sessionStore.revokeSubject(identity.subject);
    for(const [id,s] of sessions)if(s.subject===identity.subject)sessions.delete(id);
    for(const [id,proof] of workerProofs)if(proof.credential.subject===identity.subject)workerProofs.delete(id);
+   for(const [id,proof] of leaderPasswordProofs)if(proof.subject===identity.subject)leaderPasswordProofs.delete(id);
   }:undefined,
-  allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
+  allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,allowNewLeaderIdentity:leaderAccess?.pending,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
  const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,
   readSession:async request=>{
@@ -101,8 +106,9 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    if(id&&s?.issuer===ISSUER&&s.expiresAt>now()&&!removedSubjects.has(s.subject))incidents?.actor(request,s.subject);
    return s;
   },
-  issueSession:async (identity,request,completed=true)=>{
-   const issued=await issueIdentitySession({...identity,flow:completed?'password':'password-setup'},null,idFrom(request,name));
+  issueSession:async (identity,request,completed=true,source)=>{
+   const leaderPasswordFresh=source==='password-login'&&await leaderAccess?.pending(identity.email).catch(()=>false)===true;
+   const issued=await issueIdentitySession({...identity,leaderPasswordFresh,flow:completed||leaderPasswordFresh?'password':'password-setup'},null,idFrom(request,name));
    return name+'='+issued.id+'; Max-Age='+issued.maxAge+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
   },
   isActive:async(request,session)=>{const id=idFrom(request,name);if(session.expiresAt<=now()||request.signal.aborted||removedSubjects.has(session.subject))return false;
@@ -112,11 +118,13 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  });
  const workspace=onboarding&&workspaceFactory?.(resolve);
  const productions=onboarding&&agencyProductionsFactory?.(resolve);
+ const leaderProvisioning=onboarding&&leaderAccess?.handler(resolve);
  ops=onboarding&&agencyOperationsFactory?.(resolve);
  const workerPassword=ops?.workerPassword&&createWorkerPasswordHandler({origin,now,provider,resolveSession:resolve,
   eligible:workerPasswordEligible,
   getProof:request=>workerProofs.get(idFrom(request,name))});
  const admin=accountAdminFactory?.((subject,operation)=>{
+  for(const [id,proof] of leaderPasswordProofs)if(proof.subject===subject)leaderPasswordProofs.delete(id);
   if(operation!=='sessions')removedSubjects.set(subject,now()+ttl*1000);
   for(const [id,proof] of workerProofs)if(proof.credential.subject===subject)workerProofs.delete(id);
   for(const [id,s] of sessions)if(s.issuer===ISSUER&&s.subject===subject)sessions.delete(id);
@@ -192,7 +200,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    if(request.method!=='POST')return reply(405,{error:'not-allowed'});
    const id=idFrom(request,name);
    try{if(id&&!sessions.has(id))await sessionStore?.delete(id)}catch{return reply(503,{error:'service-unavailable'})}
-   sessions.delete(id);workerProofs.delete(id);
+   sessions.delete(id);workerProofs.delete(id);leaderPasswordProofs.delete(id);
    return reply(204,undefined,{'Set-Cookie':name+cookieEnd});
   }
   if(url.pathname===workerSession)return promoteWorkerSession(request);
@@ -204,6 +212,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(onboarding&&onboarding.matches(url.pathname))return onboarding.handler(request);
   if(workspace&&url.pathname.startsWith('/api/workspace-access/'))return workspace(request);
   if(productions&&url.pathname.startsWith('/api/factory-setup/'))return productions(request);
+  if(leaderAccessPath(url.pathname))return leaderProvisioning?leaderProvisioning(request):reply(404,{error:'not-enabled'});
   const operational=ops?.find(url.pathname);
   if(operational)return operational(request);
   if(url.pathname===ACCOUNT_ADMIN_ROUTE)return admin?admin(request):reply(503,{error:'admin-not-configured'});

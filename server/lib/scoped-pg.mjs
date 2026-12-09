@@ -11,6 +11,7 @@ import {TEAM_FUNCTION} from './team-workflow.server.mjs';
 import {ACCOUNT_ADMIN_SIGNATURE,ACCOUNT_SUPPORT_SIGNATURE} from './account-admin.mjs';
 import {OWNER_FUNCTION} from './owner-qa-store.mjs';
 import pg from 'pg';
+import {LEADER_ACCESS_ROLE,LEADER_ACCESS_OWNER,LEADER_ACCESS_RPC} from './leader-access.server.mjs';
 import {INTEGRATED_FUNCTIONS} from './integrated.contract.mjs';
 import {WORKSPACE_FUNCTIONS,WORKSPACE_ROLE} from './workspace-read.contract.mjs';
 import {createHash,X509Certificate} from 'node:crypto';
@@ -109,6 +110,7 @@ const NFC_RPC_LANES=new Map([
 ]);
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
+ if(role===LEADER_ACCESS_ROLE||signature===LEADER_ACCESS_RPC)return role===LEADER_ACCESS_ROLE&&signature===LEADER_ACCESS_RPC&&owner===LEADER_ACCESS_OWNER;
  const nfc=NFC_RPC_LANES.get(role);
  if(nfc||NFC_RPC_SIGNATURES.has(signature))return nfc?.[0]===signature&&nfc?.[1]===owner;
  return ENROLLMENT_FUNCTIONS.has(signature)?owner==='timeax_enrollment_owner'
@@ -165,7 +167,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  if(!HOST.test(host)||!/^timeax_[a-z0-9_]+_login$/.test(role)||typeof password!=='string'||password.length<24
   ||password.length>256||/[\u0000-\u001f]/.test(password)||!['timeax_enrollment_rpc','timeax_api'].includes(namespace)
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
- if(NFC_RPC_LANES.has(role)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
+ if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
  const cert=new X509Certificate(ca);
  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw Error('DB CA invalid');
  for(const f of functions)if(typeof f.signature!=='string'||!f.signature.startsWith(namespace+'.')

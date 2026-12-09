@@ -3,6 +3,7 @@ import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-b
 import {matchesStationaryAgencyPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
 import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
 import {assembleAgencyOperations} from './agency-operations.mjs';
+import {createLeaderAccess,LEADER_ACCESS_ROLE,LEADER_ACCESS_OWNER,LEADER_ACCESS_RPC,LEADER_ACCESS_SQL} from './leader-access.server.mjs';
 import {assembleOwnerNfcCancellation} from './owner-nfc-cancellation.mjs';
 import {ACCOUNT_ADMIN_ROLE,ACCOUNT_ADMIN_SIGNATURE,ACCOUNT_ADMIN_SQL,ACCOUNT_SUPPORT_ROLE,ACCOUNT_SUPPORT_SIGNATURE,ACCOUNT_SUPPORT_SQL,createAccountAdminHandler} from './account-admin.mjs';
 import {createFactorySetupHandler,createFactorySetupStore,FACTORY_SQL} from './factory-enrollment.server.mjs';
@@ -127,6 +128,16 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await db.preflight();pushService=createPushService({origin:config.origin,lane:db,publicKey,send,report});
   }catch{}
  }
+ let leaderAccess=null;
+ const leaderKey=env.TIMEAX_LEADER_ACCESS_DB,leaderSha=env.TIMEAX_LEADER_ACCESS_RPC_SHA256,leaderPepper=env.TIMEAX_LEADER_ACCESS_PEPPER;
+ if(agencyProductionsFactory&&sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(leaderKey??'')&&/^[a-f0-9]{64}$/.test(leaderSha??'')&&
+  /^[a-f0-9]{64}$/.test(leaderPepper??'')&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,
+   config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(leaderKey)){
+  try{
+   const db=scoped({host:config.host,ca:config.ca,role:LEADER_ACCESS_ROLE,password:leaderKey,namespace:'timeax_api',functions:[{signature:LEADER_ACCESS_RPC,owner:LEADER_ACCESS_OWNER,sha256:leaderSha}],statements:[LEADER_ACCESS_SQL]});
+   await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
+  }catch{/* Keep existing sign-in and invitations available. */}
+ }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
  const nfcPasswords=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)];
@@ -158,5 +169,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   return {...agency,handle:async request=>await recordingReady?agency.handle(request):
    Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}})};
  }:null;
- return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory});
+ return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess});
 }

@@ -12,12 +12,13 @@ export const PASSWORD_RESET_PATH="/account/reset-password";
 export function passwordResetHeading(language:string,title=false){const k=language.split("-")[0] as keyof typeof copy;return (copy[k]??copy.en)[title?1:0]}
 const prefix="/api/timeax/auth/public/password-reset/";
 const validPass=(p:string)=>[...p].length>=12&&new TextEncoder().encode(p).length<=72&&!/[\u0000-\u001f\u007f]/.test(p);
-export function PasswordResetForm({onReturn}:{onReturn?:(email:string)=>void}={}){
+export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:string)=>void;leaderSetup?:{label:string;differentPassword:string}}={}){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??"en").split("-")[0] as keyof typeof copy;
  const [,,emailLabel,sendLabel,sent,codeLabel,verifyLabel,changeEmail,resend,newPassword,repeat,saveLabel,success,back,badCode,badPassword,saveError,retry]=copy[lang]??copy.en;
  const state=useLocation().state as {email?:unknown}|null;
  const [email,setEmail]=useState(()=>typeof state?.email==="string"?state.email.slice(0,254):"");
  const [stage,setStage]=useState<"email"|"code"|"password"|"done">("email"),[cool,setCool]=useState(0);
+ const [initialPassword,setInitialPassword]=useState("");
  const [code,setCode]=useState(""),[password,setPassword]=useState(""),[confirmation,setConfirmation]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const pending=useRef<AbortController|undefined>(undefined),focus=useRef<HTMLInputElement>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
@@ -36,13 +37,14 @@ export function PasswordResetForm({onReturn}:{onReturn?:(email:string)=>void}={}
   }catch{if(!c.signal.aborted)setError(fail)}
   finally{if(pending.current===c)pending.current=undefined;if(!c.signal.aborted)setBusy(false)}
  }
- function start(){void request("start",{email:email.trim()},"accepted",()=>{setStage("code");setCode("");setCool(60)},retry)}
+ function start(){if(leaderSetup&&!validPass(initialPassword))return;void request("start",{email:email.trim(),...(leaderSetup?{initialPassword}:{})},"accepted",()=>{setStage("code");setCode("");setCool(60)},retry)}
  function cancel(){
-  void request("cancel",{},"cancelled",()=>{setCode("");setPassword("");setConfirmation("");setStage("email")},retry);
+  void request("cancel",{},"cancelled",()=>{setCode("");setPassword("");setConfirmation("");setInitialPassword("");setStage("email")},retry);
  }
  return <div className="auth-form" aria-busy={busy}>
   {stage==="email"&&<form className="auth-form" onSubmit={e=>{e.preventDefault();start()}}>
    <label className="field-label">{emailLabel}<input type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/></label>
+   {leaderSetup&&<label className="field-label">{leaderSetup.label}<input type="password" autoComplete="off" required minLength={12} maxLength={72} value={initialPassword} disabled={busy} onChange={e=>setInitialPassword(e.target.value)}/></label>}
    <button className="button button--primary button--full" disabled={busy}>{sendLabel}</button>
   </form>}
   {stage==="code"&&<><p role="status">{sent}</p><form className="auth-form" onSubmit={e=>{e.preventDefault();
@@ -55,8 +57,9 @@ export function PasswordResetForm({onReturn}:{onReturn?:(email:string)=>void}={}
    <button type="button" className="button button--outline" disabled={busy} onClick={cancel}>{changeEmail}</button>
   </div></>}
   {stage==="password"&&<><form className="auth-form" onSubmit={e=>{e.preventDefault();
+   if(leaderSetup&&password===initialPassword){setError(leaderSetup.differentPassword);return;}
    if(!validPass(password)||password!==confirmation){setError(badPassword);return}
-   void request("complete",{password},"password-reset",()=>{setPassword("");setConfirmation("");setStage("done")},saveError);
+   void request("complete",{password},"password-reset",()=>{setPassword("");setConfirmation("");setInitialPassword("");setStage("done")},saveError);
   }}>
    <label className="field-label">{newPassword}<input ref={focus} type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
    <label className="field-label">{repeat}<input type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/></label>

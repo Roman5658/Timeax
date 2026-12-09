@@ -28,7 +28,7 @@ export const isPublicEmailRoute=path=>[START,VERIFY,RESET_START,RESET_VERIFY,RES
 
 // Single-process challenge lane. A deployment must supply an independent send
 // admission/abuse check and its own identity-only session issuer before enabling.
-export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,readSessionId=()=>null,workerReauth=null,revokeResetSessions=null}){
+export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,allowNewLeaderIdentity=null,readSessionId=()=>null,workerReauth=null,revokeResetSessions=null}){
  if(!(localLoopback?/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/.test(origin):['https://timeax.pl','https://www.timeax.pl'].includes(origin))||![6,8].includes(otpLength)
   ||typeof provider?.requestCode!=='function'||typeof provider?.verifyCode!=='function'
   ||typeof admitSend!=='function'||typeof issueIdentitySession!=='function'
@@ -57,7 +57,9 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
    if(reset&&typeof provider.setPassword!=='function')return respond(503,{error:'service-unavailable'});
    let body;
    try{body=JSON.parse(await readBody(request,2048))}catch{return respond(400,{error:'invalid-request'})}
-   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!== (path===START?2:path===RESET_CANCEL?0:1))
+   const leaderStart=path===RESET_START&&Object.hasOwn(body??{},'initialPassword');
+   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!== (path===START||leaderStart?2:path===RESET_CANCEL?0:1)
+    ||leaderStart&&(!allowNewLeaderIdentity||!validNewPassword(body.initialPassword)))
     return respond(400,{error:'invalid-request'});
    const at=now();clean(at);
    if(path===RESET_CANCEL){
@@ -69,6 +71,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
     if(!validNewPassword(body.password))return respond(400,{error:'invalid-password'});
     const id=getChallenge(request,resetName),challenge=challenges.get(id);
     if(challenge?.flow!=='password-reset'||!challenge.resetCredential||challenge.busy||challenge.expires<=now())return denied();
+    if(challenge.initialTag&&challenge.initialTag===tag(JSON.stringify([challenge.email,body.password])))return respond(400,{error:'invalid-password'});
     // Consume before the provider write, including on a timeout.
     challenges.delete(id);
     let saved=false;
@@ -100,7 +103,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
     if(challenges.size>=MAX_RECORDS||sendTimes.length>=GLOBAL_MINUTE_LIMIT)return respond(429,{error:'try-later'});
     if(previousChallenge&&!previousChallenge.busy&&(previousChallenge.flow==='password-reset')===reset)challenges.delete(previous);
     const id=randomBytes(32).toString('base64url');
-    const challenge={email,flow,...(reauth?{sessionId:readSessionId(request),subject:actor.subject}:{}),expires:startedAt+TTL,attempts:0,busy:false,acknowledged:false};
+    const challenge={email,flow,...(leaderStart?{initialTag:tag(JSON.stringify([email,body.initialPassword]))}:{}),...(reauth?{sessionId:readSessionId(request),subject:actor.subject}:{}),expires:startedAt+TTL,attempts:0,busy:false,acknowledged:false};
     challenges.set(id,challenge);lastSend.set(key,startedAt);sendTimes.push(startedAt);
     // Return the same external status for provider accept/deny; never claim delivery.
     try{
@@ -109,8 +112,12 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
       const isPrepared=await Promise.resolve().then(()=>allowNewWorkerIdentity(email)).catch(()=>false);
       if(isPrepared===true)providerFlow='registration';
      }
-     if(!request.signal.aborted&&challenges.get(id)===challenge&&challenge.expires>now())
-      challenge.acknowledged=await provider.requestCode(email,providerFlow)===true;
+     // A factory prepares only an email-bound activation. The existing email
+     // verification is the only path that can create a personal login here.
+     const eligible=!leaderStart||await Promise.resolve().then(()=>allowNewLeaderIdentity(email,body.initialPassword)).catch(()=>false)===true;
+     if(eligible&&!request.signal.aborted&&challenges.get(id)===challenge&&challenge.expires>now()){
+      challenge.acknowledged=await (leaderStart?provider.requestLeaderSetupCode?.(email):provider.requestCode(email,providerFlow))===true;
+     }
     }catch{}
     return respond(202,{status:'accepted'},[issueCookie(challengeCookie,id,TTL/1000)]);
    }
@@ -135,7 +142,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
      if(normalizePublicEmail(identity.email)!==challenge.email)return denied();
      challenges.delete(id);
      const proofId=randomBytes(32).toString('base64url');
-     challenges.set(proofId,{flow:challenge.flow,resetCredential:identity,expires:now()+TTL,busy:false});
+     challenges.set(proofId,{email:challenge.email,flow:challenge.flow,initialTag:challenge.initialTag,resetCredential:identity,expires:now()+TTL,busy:false});
      return respond(200,{status:'email-verified'},[issueCookie(resetName,proofId,TTL/1000)]);
     }
     challenges.delete(id);

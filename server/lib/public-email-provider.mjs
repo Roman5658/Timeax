@@ -51,6 +51,23 @@ export function createPublicEmailProvider({publishableKey,otpLength,signupIntent
   return identity;
  }
  return Object.freeze({
+  async requestLeaderSetupCode(rawEmail){
+   const email=normalizePublicEmail(rawEmail);
+   if(!email||typeof signupIntent!=='function')return false;
+   try{
+    const existing=await authRequest('/otp',{email,create_user:false});
+    if(existing.status===200){void existing.body?.cancel().catch(()=>{});return true;}
+    if(existing.status!==422){void existing.body?.cancel().catch(()=>{});return false;}
+    const denied=await readJson(existing);
+    // Only the provider's explicit no-account response permits a single signup.
+    if((denied?.error_code??denied?.code)!=='otp_disabled')return false;
+    return await signupIntent(email,async data=>{
+     const created=await authRequest('/otp',{email,create_user:true,data});
+     void created.body?.cancel().catch(()=>{});
+     return created.status===200;
+    });
+   }catch{return false;}
+  },
   async requestCode(rawEmail,flow){
    const email=normalizePublicEmail(rawEmail);
    if(!email||!['login','registration'].includes(flow))return false;
