@@ -31,10 +31,8 @@ export function OwnedCardRecovery({fresh,cardId,url,language,disabled}:{
   window.addEventListener('pagehide',clear);
   return()=>{window.clearTimeout(timer);window.removeEventListener('pagehide',clear);};
  },[keys]);
- if(!open)return used.current?null:<button type="button" className="button button--outline" disabled={disabled} onClick={()=>setOpen(true)}>{c.open}</button>;
- return <div className="notice-box" aria-busy={busy}><h4>{c.heading}</h4>
-  {!keys&&!fresh?<p>{c.signIn}</p>:!keys?<form onSubmit={async e=>{
-   e.preventDefault();const tagEntry=parse(raw);if(!tagEntry||busy||disabled||used.current)return;
+ async function redeem(){
+   const tagEntry=parse(raw);if(!tagEntry||busy||disabled||used.current||controller.current)return;
    setRaw('');setBusy(true);setMessage('');const ac=new AbortController();controller.current=ac;
    try{
     const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
@@ -45,11 +43,14 @@ export function OwnedCardRecovery({fresh,cardId,url,language,disabled}:{
     if(!out||Object.keys(out).length!==2||!key(out.metaKey)||!key(out.readKey)||out.metaKey===out.readKey)throw Error();
     if(!ac.signal.aborted){used.current=true;setKeys({metaKey:out.metaKey,readKey:out.readKey});}
    }catch{if(!ac.signal.aborted)setMessage(c.failed);}
-   finally{if(!ac.signal.aborted)setBusy(false);}
-  }}>
-   <p>{c.scan}</p><label className="field-label">{c.url}<input value={raw} onChange={event=>setRaw(event.target.value)} maxLength={240} autoComplete="off" spellCheck={false} disabled={busy}/></label>
-   <button className="button button--primary" disabled={busy||disabled||!parse(raw)}>{c.retrieve}</button>
-  </form>:<>
+   finally{controller.current=null;if(!ac.signal.aborted)setBusy(false);}
+ }
+ if(!open)return used.current?null:<button type="button" className="button button--outline" disabled={disabled} onClick={()=>setOpen(true)}>{c.open}</button>;
+ return <div className="notice-box" aria-busy={busy}><h4>{c.heading}</h4>
+  {!keys&&!fresh?<p>{c.signIn}</p>:!keys?<div>
+   <p>{c.scan}</p><label className="field-label">{c.url}<input value={raw} onChange={event=>setRaw(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();}}} maxLength={240} autoComplete="off" spellCheck={false} disabled={busy}/></label>
+   <button type="button" className="button button--primary" disabled={busy||disabled||!parse(raw)} onClick={event=>{event.preventDefault();event.stopPropagation();void redeem();}}>{c.retrieve}</button>
+  </div>:<>
    <p>{c.warning}</p>
    {([['metaKey',c.key1],['readKey',c.key2]] as const).map(([field,label])=><div key={field}>
     <label className="field-label">{label}<input type={visible===field?'text':'password'} value={keys[field]} readOnly autoComplete="off" spellCheck={false}/></label>
