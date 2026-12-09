@@ -6,6 +6,7 @@ import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
 import {WorkerPasswordPanel} from './WorkerPasswordPanel';
+import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
 import {AgencyProfile} from './AgencyProfile';
 import {AgencyNipVisibility} from './AgencyWorkerCards';
@@ -295,6 +296,10 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}
+    {canonical&&section==='settings'&&(production||publicAgency)&&<section className="dashboard-panel" aria-label={t('factoryIndependent.passwordSetup')}>
+     <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>
+     <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
+    </section>}
     {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
