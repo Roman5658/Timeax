@@ -58,6 +58,9 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  <label className="field-label">{tx('firstSite')}<input value={siteName} required maxLength={120} disabled={busy} onChange={e=>setSiteName(e.target.value)}/></label>
  <label className="factory-confirm"><input type="checkbox" checked={confirmed} required disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/><span>{tx('declaration')}</span></label>
  <button className="button button--primary button--full" disabled={busy||!name.trim()||!siteName.trim()||!confirmed||!/^\d{10}$/.test(nip)}>{tx('submit')}</button></form>}
+ {setup.memberships.some(m=>m.kind==='agency'&&m.role==='agency_admin')&&<div className="form-actions">
+  {setup.memberships.filter(m=>m.kind==='agency'&&m.role==='agency_admin').map(m=><Link className="button button--outline" key={m.id} to={'/workspace/'+m.organizationId+'/setup'}>{tx('openAgencyProduction')}: {m.name}</Link>)}
+ </div>}
  <p>{tx('agencyInviteHint')}</p></>:null}
  {(!organizationId||review)&&!worker&&context.requests.map(r=><article className="notice-box" key={r.id}><h3>{r.name}</h3><p>NIP: {r.nip} · {r.siteName}</p><strong data-testid="factory-registration-status">{tx(r.state)}</strong><p>{tx(r.state+'Hint')}</p>
  {!review&&r.state==='approved'&&!(invited&&preview?.state==='registered'&&preview.organizationId===r.organizationId)&&<><Link className="button button--primary button--full" to={'/workspace/'+r.organizationId}>{tx('workspace')}</Link><Link to={'/workspace/'+r.organizationId+'/setup'+(code?'#agencyInvite='+encodeURIComponent(code):'')}>{tx('teamAndConnections')}</Link></>}
