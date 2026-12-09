@@ -29,9 +29,13 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
     if(['create','correct'].includes(action)){
      if(s.workspaceRole==='worker'){
-      if(action!=='create'||!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
-      const draft=assignedWorkerDraft(body,s);if(draft.unassigned)return reply(409,{error:'assignment-required'});
-      if(!draft.value)return reply(400,{error:'invalid'});value={...draft.value,membershipId:s.workspaceMembershipId};
+      if(!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
+      if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'invalid'});
+      const correction=action==='correct';
+      const {id:shiftId,revision,reason,...fields}=body;
+      const draft=assignedWorkerDraft(correction?fields:body,s);if(draft.unassigned)return reply(409,{error:'assignment-required'});
+      const scoped=draft.value&&(correction?normalizeTimecard({...fields,worksiteId:draft.value.worksiteId,id:shiftId,revision,reason},true):draft.value);
+      if(!scoped)return reply(400,{error:'invalid'});value={...scoped,membershipId:s.workspaceMembershipId};
      }else{
       if(!id(body.membershipId))return reply(400,{error:'invalid'});
       const {membershipId,...draft}=body;const normalized=normalizeTimecard(draft,action==='correct');if(!normalized)return reply(400,{error:'invalid'});value={...normalized,membershipId};
@@ -41,7 +45,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       'set-mode':['worksiteId','operationId','revision','mode'],
       'propose-placement':['worksiteId','operationId','membershipId','startsAt'],
       'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id'],
-      'review':['worksiteId','operationId','id','revision'],'confirm':['worksiteId','operationId','id','revision'],
+      'review':['worksiteId','operationId','id','revision',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],'confirm':['worksiteId','operationId','id','revision'],
       'dispute':['worksiteId','operationId','id','revision','note'],
       'send':['worksiteId','operationId','agencyId','dateFrom','dateTo','confirmed'],
       'history':['worksiteId','id']
@@ -58,10 +62,10 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
-  if(s.workspaceRole==='worker'&&action==='create'){
+  if(s.workspaceRole==='worker'&&['create','correct'].includes(action)){
    if(!id(result?.id)||!Number.isSafeInteger(result?.revision)||result.revision<1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,saved:true});
   }
   return reply(200,result);
- }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

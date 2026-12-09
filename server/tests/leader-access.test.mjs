@@ -40,23 +40,73 @@ test('preparation and activation require the appropriate authenticated session a
  assert.doesNotMatch(JSON.stringify(calls),/fixture-only|example\.test/);
 });
 
-test('first password setup requires initial code and real email proof, prevents using initial as personal password',async()=>{
- let time=1;const sends=[],writes=[];
+function firstLoginFixture(){
+ let time=1,matchEmail=true,canActivate=true,canSave=true;
+ const events=[],calls=[];
+ const service=createLeaderAccess({origin,pepper:Buffer.alloc(32,21),lane:{async query(_,args){
+  calls.push(args);
+  if(args[2]==='check')return {rows:[{value:{pending:calls.length!==1}}]};
+  assert.equal(args[1],leader);
+  events.push('activate');
+  if(!canActivate)throw Object.assign(Error('no longer eligible'),{code:'42501'});
+  return {rows:[{value:{membershipId:leader,worksiteId:site}}]};
+ }}});
  const handler=createPublicEmailRoutes({origin,otpLength:6,tagKey:Buffer.alloc(32,12),now:()=>time,admitSend:()=>true,
-  issueIdentitySession:()=>assert.fail('Reset should not sign in automatically'),allowNewLeaderIdentity:async(a,b)=>a===email&&b===initialPassword,
-  provider:{async requestCode(a,flow){sends.push([a,flow]);return flow==='registration'},async requestLeaderSetupCode(a){sends.push([a,'login'],[a,'registration']);return true},async verifyCode(a,code){return code==='111222'?actor(leader,a):null},
-   async setPassword(_,p){writes.push(p);return true}}});
- const bad=await handler(req(reset+'start',{email,initialPassword:'incorrect-initial-password'}));
- assert.equal(bad.status,202);assert.deepEqual(sends,[]);
- time+=61_000;
- const start=await handler(req(reset+'start',{email,initialPassword}));assert.equal(start.status,202);
- assert.deepEqual(sends,[[email,'login'],[email,'registration']]);
- assert.equal((await handler(req(reset+'complete',{password:privatePassword},{Cookie:cookie(start)}))).status,401);
- const proof=await handler(req(reset+'verify',{code:'111222'},{Cookie:cookie(start)}));assert.equal(proof.status,200);
- assert.equal((await handler(req(reset+'complete',{password:initialPassword},{Cookie:cookie(proof)}))).status,400);
- assert.equal(writes.length,0);
- assert.equal((await handler(req(reset+'complete',{password:privatePassword},{Cookie:cookie(proof)}))).status,200);
- assert.deepEqual(writes,[privatePassword]);
+  issueIdentitySession:identity=>{assert.equal(identity.subject,leader);assert.equal(identity.email,email);assert.equal(identity.flow,'password');events.push('session');return {id:'x'.repeat(43),maxAge:900}},
+  prepareLeaderFirstLogin:service.prepareFirstLogin,
+  provider:{async requestCode(){assert.fail('Must use leader setup email')},async requestLeaderSetupCode(a){assert.equal(a,email);events.push('send');return true},
+   async verifyCode(a,code){return code==='111222'?actor(leader,matchEmail?a:'other@example.test'):null},
+   async setPassword(_,p,options){assert.equal(p,privatePassword);assert.deepEqual(options,{verifyLogin:true});events.push('password');return canSave}}});
+ return {handler,events,calls,advance(){time+=61_000},denyActivation(){canActivate=false},denyPassword(){canSave=false},substituteAddress(){matchEmail=false}};
+}
+const post=(handler,action,input,response)=>handler(req(reset+action,input,response?{Cookie:cookie(response)}:{}));
+async function startFirstLogin(fixture){
+ const {handler,events}=fixture;
+ const bad=await post(handler,'start',{email,initialPassword:'incorrect-initial-password'});
+ assert.equal(bad.status,202);assert.deepEqual(events,[]);
+ assert.equal((await post(handler,'verify',{code:'111222'},bad)).status,401);
+ fixture.advance();
+ return post(handler,'start',{email,initialPassword});
+}
+test('first login activates the exact factory scope and opens a session after a single verified setup',async()=>{
+ const fixture=firstLoginFixture(),{handler,events,calls}=fixture;
+ const start=await startFirstLogin(fixture);assert.equal(start.status,202);
+ assert.deepEqual(events,['send']);
+ assert.equal((await post(handler,'complete',{password:privatePassword},start)).status,401);
+ fixture.substituteAddress();
+ assert.equal((await post(handler,'verify',{code:'111222'},start)).status,401);
+ // After a new valid challenge, verify the mailbox, then submit only the personal password.
+ fixture.advance();
+ const replacement=await post(handler,'start',{email,initialPassword});
+ // Use the fixture's independent happy-path mailbox (without changing the original challenge).
+ assert.equal(replacement.status,202);
+ const happy=firstLoginFixture(),h=happy.handler;
+ const sent=await startFirstLogin(happy);
+ const proof=await post(h,'verify',{code:'111222'},sent);assert.equal(proof.status,200);
+ assert.equal((await post(h,'complete',{password:initialPassword},proof)).status,400);
+ assert.deepEqual(happy.events,['send']);
+ const activated=await post(h,'complete',{password:privatePassword},proof);
+ assert.equal(activated.status,200);
+ assert.deepEqual(await activated.json(),{status:'password-reset',leaderActivated:{membershipId:leader,worksiteId:site}});
+ assert.ok(activated.headers.getSetCookie().some(c=>c.startsWith('__Host-timeax-email-identity=')&&c.includes('HttpOnly')&&c.includes('Secure')));
+ assert.deepEqual(happy.events,['send','password','activate','session']);
+ assert.equal(happy.calls[1][3],happy.calls[2][3]);
+ assert.doesNotMatch(JSON.stringify([...calls,...happy.calls]),/fixture-only|example\.test/);
+ assert.equal((await post(h,'complete',{password:privatePassword},proof)).status,401);
+});
+test('failed password verification and revoked activation never issue a leader session',async()=>{
+ for(const failure of ['password','activation']){
+  const f=firstLoginFixture(),h=f.handler;
+  const start=await startFirstLogin(f);
+  const proof=await post(h,'verify',{code:'111222'},start);
+  if(failure==='password')f.denyPassword();else f.denyActivation();
+  const result=await post(h,'complete',{password:privatePassword},proof);
+  assert.equal(result.status,409);
+  assert.equal((await result.json()).error,failure==='password'?'password-not-set':'leader-activation-incomplete');
+  assert.equal(result.headers.getSetCookie().some(c=>c.startsWith('__Host-timeax-email-identity=')),false);
+  assert.deepEqual(f.events,failure==='password'?['send','password']:['send','password','activate']);
+  assert.equal((await post(h,'complete',{password:privatePassword},proof)).status,401);
+ }
 });
 
 test('database creates one exact scoped role only after activation and revalidates original factory and agency scope',async()=>{

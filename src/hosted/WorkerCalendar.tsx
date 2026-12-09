@@ -8,10 +8,11 @@ import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './fac
 import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
-import {calendarDayRecords,workerCalendarRecords} from './worker-calendar-data';
+import {approvedCalendarShifts,calendarDayRecords,workerCalendarRecords} from './worker-calendar-data';
 import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
 import {WorkerQuickShift,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
+import {connectedTimeCopy} from './connected-time-copy';
 import {TeamPanel} from './TeamWorkflow';
 import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
@@ -26,7 +27,7 @@ const wardate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year
 const monthOf=(s:string)=>new Date(s.slice(0,7)+'-01T12:00:00Z');
 function dateKey(d:Date){return d.toISOString().slice(0,10)}
 export function WorkerCalendar({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true,personalRate}:{organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;personalRate?:PersonalHourlyRate}){
- const {t,i18n}=useTranslation(),c=workerCalendarCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language);
+ const {t,i18n}=useTranslation(),c=workerCalendarCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language),modeCopy=connectedTimeCopy(i18n.language);
  const lang=(i18n.resolvedLanguage??'en').split('-')[0];
  const planLabel=lang==='ru'?'Смена по графику':lang==='pl'?'Zmiana w grafiku':lang==='uk'?'Запланована зміна':'Scheduled shift';
  const [selected,setSelected]=useState(wardate),[month,setMonth]=useState(()=>monthOf(wardate()));
@@ -36,7 +37,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
- const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
+ const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'review'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
  useEffect(()=>{
   const ctl=new AbortController();
   const exact=<T extends {membershipId:string;role:string;organizationId:string},>(v:T)=>{
@@ -55,13 +56,13 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   ]).then(()=>{if(!ctl.signal.aborted)setLoading(false)});
   return()=>ctl.abort();
  },[organizationId,membershipId,revision,enableInternal,enableFactory]);
- useEffect(()=>{const update=()=>refresh(n=>n+1);window.addEventListener('timeax-timecards-changed',update);return()=>{window.removeEventListener('timeax-timecards-changed',update)}},[]);
+ useEffect(()=>{const update=()=>{setConnectedSaved(undefined);refresh(n=>n+1)};window.addEventListener('timeax-timecards-changed',update);return()=>{window.removeEventListener('timeax-timecards-changed',update)}},[]);
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
  const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
  const dayReviews=ownReviews.filter(r=>r.day===selected);
  const detailRecords=calendarDayRecords(selected,records);
  const assignment=resolveWorkerShiftAssignment({organizationId,membershipId,internal,factory,internalKnown:!enableInternal||!!internal,factoryKnown:!enableFactory||!!factory});
- function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
+ function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setConnectedSaved(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
  const dateText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{dateStyle:'full',timeZone:'UTC'});
  const monthText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{month:'long',year:'numeric',timeZone:'UTC'}).format(month);
  const count=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate(),today=wardate();
@@ -70,7 +71,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   setMonth(shown);setSelected(dateKey(shown));
  }
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
- const paid=monthly.filter(s=>s.source==='internal'||['ready','sent'].includes(s.status)).reduce((sum,s)=>sum+s.data.paidMinutes,0);
+ const paid=approvedCalendarShifts(monthly).reduce((sum,s)=>sum+s.data.paidMinutes,0);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory)&&!partial;
  const estimate=personalRate&&completeHours?personalPayCents(personalRate,paid):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
@@ -131,9 +132,10 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
      {!!(detailRecords.shifts.length||detailRecords.absences.length||detailRecords.plans.length)&&<Link className="button button--quiet button--small" to={root+'/timecards?month='+selected.slice(0,7)+'&date='+selected}>{t('workflow.history.open')}</Link>}
     </div>
    </div>
-   {!loading&&assignment.state!=='ready'&&<p className="muted-copy">{shiftCopy[assignment.state]}</p>}
+   {!loading&&assignment.state!=='ready'&&(assignment.state==='disabled'&&assignment.sites.some(s=>s.disabledReason)?<ul className="notice-box">{assignment.sites.map(s=><li key={s.id}><strong>{s.name}</strong>: {s.disabledReason==='attendance'?modeCopy.leader:s.disabledReason==='nfc'?modeCopy.nfc:s.disabledReason==='unset'?modeCopy.unset:shiftCopy.disabled}</li>)}</ul>:<p className="muted-copy">{shiftCopy[assignment.state]}</p>)}
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
+   {connectedSaved?.day===selected&&<p role="status">{connectedSaved.state==='provisional'?modeCopy.provisional+'. '+modeCopy.estimate:modeCopy.pendingReview}</p>}
    {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
@@ -146,7 +148,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  </section>
  </div>
  {templateOpen&&<WorkerTemplateDrawer organizationId={organizationId} onClose={()=>setTemplateOpen(false)}/>}
- {entry&&<WorkerQuickShift organizationId={organizationId} {...entry} onClose={()=>setEntry(undefined)} onSaved={(day,pending)=>{setSelected(day);setMonth(monthOf(day));setSaved(!pending);setReviewPending(pending?day:undefined);setEntry(undefined)}}/>}
+ {entry&&<WorkerQuickShift organizationId={organizationId} {...entry} onClose={()=>setEntry(undefined)} onSaved={(day,pending,connectedState)=>{setSelected(day);setMonth(monthOf(day));setSaved(!pending&&!connectedState);setReviewPending(pending?day:undefined);setConnectedSaved(connectedState?{day,state:connectedState}:undefined);setEntry(undefined)}}/>}
  {absenceDay&&<RightDrawer eyebrow={t('workflow.absence.eyebrow')} title={t('workflow.absence.reportTitle')} titleId={absenceHeading} onClose={()=>setAbsenceDay(undefined)}>
   <TeamPanel organizationId={organizationId} section="absence" initialDay={absenceDay} compact/>
  </RightDrawer>}

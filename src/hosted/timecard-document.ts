@@ -6,14 +6,15 @@ import type {FactorySnapshot} from './factory-timecards.ts';
 import {workerLabelText} from './member-label.ts';
 
 export type AgencyTimecardSnapshot=Snapshot|FactorySnapshot;
-export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state']};
+export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state'];factoryReview?:'checked'|'pending'};
 export type LiveTimekeepingReport={
  source:'internal-live';status:'preview';organizationId:string;worksiteId:string;worksiteName:string;
  dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:ReportRow[];
  absences?:Array<VisibleAbsence&{name:string}>;
  exportRoster?:ReadonlyArray<{id:string;name:string}>;
 };
-export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport;
+export type FactoryMonthlyReport=Omit<LiveTimekeepingReport,'source'>&{source:'factory-monthly';checkedCount:number};
+export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport|FactoryMonthlyReport;
 type Row=ReportRow;
 
 export function liveTimekeepingReport(scope:TimecardContext,matching:ReadonlyArray<{id:string;rows:TimecardShift[]}>,bounds:AgencyBounds|undefined,allSitesLabel:string,label:(id:string)=>WorkerLabel|undefined,absences?:LiveTimekeepingReport['absences']):LiveTimekeepingReport|undefined{

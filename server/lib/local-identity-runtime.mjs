@@ -102,7 +102,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    for(const [id,proof] of workerProofs)if(proof.credential.subject===identity.subject)workerProofs.delete(id);
    for(const [id,proof] of leaderPasswordProofs)if(proof.subject===identity.subject)leaderPasswordProofs.delete(id);
   }:undefined,
-  allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,allowNewLeaderIdentity:leaderAccess?.pending,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
+  allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,prepareLeaderFirstLogin:onboardingStore?leaderAccess?.prepareFirstLogin:undefined,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
  const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,
   readSession:async request=>{

@@ -4,6 +4,10 @@ import {RightDrawer} from '../modules/workflows/components/RightDrawer';
 import {elapsedShiftMinutes} from '../modules/workflows/domain/zoned-time';
 import {minutesLabel,timecardCall} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
+import {factoryHoursCall} from './factory-timecards';
+import {connectedShiftIssue} from './connected-shift-window';
+import {connectedTimeCopy} from './connected-time-copy';
+import {workerShiftCopy} from './worker-shift-copy';
 
 const words={
  en:{edit:'Edit hours',pending:'Under review',closed:'This shift is in a closed period. Contact your agency to correct it.',failed:'Could not save your correction. Refresh the shift and try again.',kept:'Until approval, the previously recorded hours still count.'},
@@ -19,7 +23,8 @@ const cancellationCopy={
 };
 export function workerEditCopy(language?:string){return words[(language??'en').split('-')[0] as keyof typeof words]??words.en}
 export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:CalendarShift;organizationId:string;onClose:()=>void;mode?:'edit'|'delete'}){
- const {t,i18n}=useTranslation(),c=workerEditCopy(i18n.resolvedLanguage),heading=useId();
+ const {t,i18n}=useTranslation(),c=workerEditCopy(i18n.resolvedLanguage),connectedCopy=connectedTimeCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language),heading=useId();
+ const connected=row.source==='factory';
  const cancel=cancellationCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof cancellationCopy]??cancellationCopy.en;
  const {localDate,breakStatus,breakMinutes,breakTreatment,comment}=row.data;
  const [start,S]=useState(row.data.startTime),[end,E]=useState(row.data.endTime),[issue,I]=useState(''),[busy,B]=useState(false);
@@ -27,10 +32,12 @@ export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:Ca
  const hold=useRef(false),operation=useRef(crypto.randomUUID()),cancelOperation=useRef(crypto.randomUUID());
  const gross=elapsedShiftMinutes(localDate,start,end,'Europe/Warsaw'),paid=gross-(breakTreatment==='unpaid'?breakMinutes:0);
  const previewValid=start!==end&&Number.isInteger(gross)&&gross<=1440&&gross>breakMinutes;
- const valid=previewValid&&(start!==row.data.startTime||end!==row.data.endTime);
+ const dateIssue=connected?connectedShiftIssue({localDate,startTime:start,endTime:end},row):'';
+ const valid=previewValid&&!dateIssue&&(!!row.provisional&&connected||start!==row.data.startTime||end!==row.data.endTime)&&
+  (!connected||row.editable===true&&!row.data.nfcTaps&&!!row.worksiteId&&typeof row.revision==='number');
  function change(apply:()=>void){apply();operation.current=crypto.randomUUID();I('')}
  async function cancelShift(){
-  if(!row.cancellable||!confirmCancel||hold.current)return;
+  if(connected||!row.cancellable||!confirmCancel||hold.current)return;
   hold.current=true;B(true);I('');
   try{
    const reply=await timecardCall(organizationId,'worker-cancel',{operationId:cancelOperation.current,id:row.id,
@@ -40,15 +47,16 @@ export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:Ca
   }catch(error){I(error instanceof Error&&error.message==='period-closed'?c.closed:cancel.error)}
   finally{hold.current=false;B(false)}
  }
- return <RightDrawer title={mode==='delete'?cancel.action:c.edit} eyebrow={row.site} titleId={heading} onClose={onClose} busy={busy}>{close=>
+ return <RightDrawer title={mode==='delete'?cancel.action:connected&&row.provisional?connectedCopy.actual:c.edit} eyebrow={row.site} titleId={heading} onClose={onClose} busy={busy}>{close=>
   <form className="workflow-form worker-quick-entry-form" aria-busy={busy} onSubmit={async e=>{
    e.preventDefault();if(!valid||hold.current||confirmCancel)return;hold.current=true;B(true);I('');
    try{
-    const reply=await timecardCall(organizationId,'worker-correct',{operationId:operation.current,id:row.id,revision:row.revision,
-     worksiteId:row.worksiteId,localDate,startTime:start,endTime:end,breakStatus,breakMinutes,breakTreatment,comment}) as {id?:string;targetShiftId?:string;revision?:number;saved?:boolean;state?:string};
-    if(!(reply.state==='pending'&&reply.targetShiftId===row.id)&&(reply.id!==row.id||reply.saved!==true||reply.revision!==row.revision!+1))throw Error('uncertain');
+    const body={operationId:operation.current,id:row.id,revision:row.revision,worksiteId:row.worksiteId,localDate,
+     startTime:start,endTime:end,breakStatus,breakMinutes,breakTreatment,comment};
+    const reply=await (connected?factoryHoursCall(organizationId,'correct',{...body,reason:connectedCopy.actualReason}):timecardCall(organizationId,'worker-correct',body)) as {id?:string;targetShiftId?:string;revision?:number;saved?:boolean;state?:string};
+    if(!(!connected&&reply.state==='pending'&&reply.targetShiftId===row.id)&&(reply.id!==row.id||reply.saved!==true||reply.revision!==row.revision!+1))throw Error('uncertain');
     window.dispatchEvent(new Event('timeax-timecards-changed'));onClose();
-   }catch(error){I(error instanceof Error&&error.message==='period-closed'?c.closed:c.failed)}
+   }catch(error){I(error instanceof Error&&error.message==='period-closed'?c.closed:error instanceof Error&&error.message==='outside-assignment-period'?shiftCopy.outsideAssignment:c.failed)}
    finally{hold.current=false;B(false)}
   }}>
    <p className="field-label--wide">{localDate} · {row.data.startTime}–{row.data.endTime}</p>
@@ -56,6 +64,8 @@ export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:Ca
    <label className="field-label">{t('workflow.fields.start')}<input type="time" required value={start} disabled={busy} onChange={e=>change(()=>S(e.target.value))}/></label>
    <label className="field-label">{t('workflow.fields.end')}<input type="time" required value={end} disabled={busy} onChange={e=>change(()=>E(e.target.value))}/></label>
    <p className="field-label--wide">{t('workflow.fields.paid')}: {previewValid?minutesLabel(paid):'−'}</p></>}
+   {dateIssue==='future-connected'&&<p role="status" className="notice-box field-label--wide">{connectedCopy.future}</p>}
+   {dateIssue==='outside-assignment-period'&&<p role="status" className="notice-box field-label--wide">{shiftCopy.outsideAssignment}</p>}
    {issue&&<p role="alert" className="notice-box field-label--wide">{issue}</p>}
    <div className="form-actions field-label--wide">
     {confirmCancel?<><button type="button" className="button button--outline" disabled={busy} onClick={cancelShift}>{cancel.confirm}</button>

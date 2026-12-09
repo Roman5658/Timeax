@@ -1,5 +1,5 @@
 export type TeamAudience='agency'|'workers'|'production'|'leader'|'factory';
-export type TeamRecipient={id:string;role:string;organizationName:string;organizationId:string;worksiteIds:string[]};
+export type TeamRecipient={id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]};
 type TeamRecipientScope={organizationId:string;role:string;factoryChat?:boolean;sites:{id:string}[];recipients:TeamRecipient[]};
 export const teamUuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 export function cleanTeamDay(raw:string|null){
@@ -10,10 +10,7 @@ export function cleanTeamDay(raw:string|null){
 export const warsawTeamDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function eligibleTeamRecipients(context:TeamRecipientScope,audience:TeamAudience,site:string){
  const siteAvailable=teamUuid(site)&&context.sites.some(w=>w.id===site);
- // The original RPC projects worksiteIds for workers only. Do not infer a
- // leader's assignment across sites. A singleton site proves the pairing.
- const matchesSite=(r:TeamRecipient)=>siteAvailable&&(r.worksiteIds.includes(site)||r.role==='team_leader'&&
-  !r.worksiteIds.length&&context.sites.length===1);
+ const matchesSite=(r:TeamRecipient)=>siteAvailable&&r.worksiteIds.includes(site);
  if(context.role==='worker'){
   if(audience==='agency')return context.recipients.filter(r=>r.role==='agency_admin'&&r.organizationId===context.organizationId);
   if(audience==='leader')return context.recipients.filter(r=>r.role==='team_leader'&&matchesSite(r));
@@ -30,4 +27,20 @@ export function eligibleTeamRecipients(context:TeamRecipientScope,audience:TeamA
   if(audience==='agency'&&context.role==='team_leader')return context.recipients.filter(r=>r.role==='agency_admin'&&matchesSite(r));
  }
  return [];
+}
+
+export function teamMessageNeedsSite(role:string,audience:TeamAudience){
+ return role==='team_leader'||role==='factory_admin'||['leader','factory','production'].includes(audience);
+}
+export function teamMessageSites(context:TeamRecipientScope,audience:TeamAudience){
+ return teamMessageNeedsSite(context.role,audience)
+   ?context.sites.filter(site=>eligibleTeamRecipients(context,audience,site.id).length>0).map(site=>site.id):[];
+}
+export function teamMessageAudiences(context:TeamRecipientScope):TeamAudience[]{
+ const modes:TeamAudience[]=context.role==='worker'?['agency','leader','factory']:
+  context.role==='team_leader'?['workers','agency']:
+  context.role==='agency_admin'?['workers','production','leader']:
+  context.role==='factory_admin'&&context.factoryChat?['workers']:[];
+ return modes.filter(mode=>teamMessageNeedsSite(context.role,mode)
+    ?teamMessageSites(context,mode).length>0:eligibleTeamRecipients(context,mode,'').length>0);
 }

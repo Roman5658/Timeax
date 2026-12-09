@@ -28,7 +28,7 @@ export const isPublicEmailRoute=path=>[START,VERIFY,RESET_START,RESET_VERIFY,RES
 
 // Single-process challenge lane. A deployment must supply an independent send
 // admission/abuse check and its own identity-only session issuer before enabling.
-export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,allowNewLeaderIdentity=null,readSessionId=()=>null,workerReauth=null,revokeResetSessions=null}){
+export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentitySession,tagKey,otpLength,localLoopback=false,now=Date.now,retainPasswordSetup=false,retainWorkerPassword=()=>false,maxSessionAge=900,allowNewWorkerIdentity=null,prepareLeaderFirstLogin=null,readSessionId=()=>null,workerReauth=null,revokeResetSessions=null}){
  if(!(localLoopback?/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/.test(origin):['https://timeax.pl','https://www.timeax.pl'].includes(origin))||![6,8].includes(otpLength)
   ||typeof provider?.requestCode!=='function'||typeof provider?.verifyCode!=='function'
   ||typeof admitSend!=='function'||typeof issueIdentitySession!=='function'
@@ -59,7 +59,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
    try{body=JSON.parse(await readBody(request,2048))}catch{return respond(400,{error:'invalid-request'})}
    const leaderStart=path===RESET_START&&Object.hasOwn(body??{},'initialPassword');
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!== (path===START||leaderStart?2:path===RESET_CANCEL?0:1)
-    ||leaderStart&&(!allowNewLeaderIdentity||!validNewPassword(body.initialPassword)))
+    ||leaderStart&&(!prepareLeaderFirstLogin||!validNewPassword(body.initialPassword)))
     return respond(400,{error:'invalid-request'});
    const at=now();clean(at);
    if(path===RESET_CANCEL){
@@ -78,11 +78,30 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
     try{
      // Revoke before the provider call so a fault cannot leave existing long-lived sessions active.
      await revokeResetSessions?.(challenge.resetCredential);
-     saved=await provider.setPassword(challenge.resetCredential,body.password)===true;
+     saved=challenge.firstLeaderLogin
+      ?await provider.setPassword(challenge.resetCredential,body.password,{verifyLogin:true})===true
+      :await provider.setPassword(challenge.resetCredential,body.password)===true;
      // Catch sessions created while the password change was in flight.
      if(saved)await revokeResetSessions?.(challenge.resetCredential);
     }catch{return respond(503,{error:'service-unavailable'},[issueCookie(resetName)]);}
-    return respond(saved?200:409,saved?{status:'password-reset'}:{error:'password-not-set'},[issueCookie(resetName)]);
+    if(!saved)return respond(409,{error:'password-not-set'},[issueCookie(resetName)]);
+    if(!challenge.firstLeaderLogin)return respond(200,{status:'password-reset'},[issueCookie(resetName)]);
+    try{
+     if(request.signal.aborted)throw Error('Leader activation interrupted');
+     // A confirmed OTP, valid new password, and the bound factory credential
+     // are all required. The same RPC consumes the binding atomically.
+     const activated=await challenge.firstLeaderLogin(challenge.resetCredential);
+     const session=await issueIdentitySession({issuer:challenge.resetCredential.issuer,subject:challenge.resetCredential.subject,
+      email:challenge.email,emailConfirmed:true,isAnonymous:false,flow:'password'});
+     if(!token.test(session?.id??'')||!Number.isInteger(session?.maxAge)||session.maxAge<1||session.maxAge>maxSessionAge)
+      throw Error('Leader session unavailable');
+     return respond(200,{status:'password-reset',leaderActivated:activated},
+      [issueCookie(sessionName,session.id,session.maxAge),issueCookie(resetName)]);
+    }catch{
+     // A personal password may already be saved. Do not retry the write or
+     // grant a session after a missing, expired, or revoked factory binding.
+     return respond(409,{error:'leader-activation-incomplete'},[issueCookie(resetName)]);
+    }
    }
    if(start){
     const flow=reset?'password-reset':body.flow,reauth=flow==='worker-password';
@@ -114,8 +133,8 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
      }
      // A factory prepares only an email-bound activation. The existing email
      // verification is the only path that can create a personal login here.
-     const eligible=!leaderStart||await Promise.resolve().then(()=>allowNewLeaderIdentity(email,body.initialPassword)).catch(()=>false)===true;
-     if(eligible&&!request.signal.aborted&&challenges.get(id)===challenge&&challenge.expires>now()){
+     if(leaderStart)challenge.firstLeaderLogin=await prepareLeaderFirstLogin(email,body.initialPassword);
+     if((!leaderStart||typeof challenge.firstLeaderLogin==='function')&&!request.signal.aborted&&challenges.get(id)===challenge&&challenge.expires>now()){
       challenge.acknowledged=await (leaderStart?provider.requestLeaderSetupCode?.(email):provider.requestCode(email,providerFlow))===true;
      }
     }catch{}
@@ -142,7 +161,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
      if(normalizePublicEmail(identity.email)!==challenge.email)return denied();
      challenges.delete(id);
      const proofId=randomBytes(32).toString('base64url');
-     challenges.set(proofId,{email:challenge.email,flow:challenge.flow,initialTag:challenge.initialTag,resetCredential:identity,expires:now()+TTL,busy:false});
+     challenges.set(proofId,{email:challenge.email,flow:challenge.flow,initialTag:challenge.initialTag,firstLeaderLogin:challenge.firstLeaderLogin,resetCredential:identity,expires:now()+TTL,busy:false});
      return respond(200,{status:'email-verified'},[issueCookie(resetName,proofId,TTL/1000)]);
     }
     challenges.delete(id);

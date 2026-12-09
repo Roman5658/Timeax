@@ -2,8 +2,11 @@ import {createHash,createHmac} from 'node:crypto';
 import {ISSUER} from './provider-adapters.mjs';
 import {normalizeTimecard} from './timecards.server.mjs';
 export const TEAM_SQL='SELECT timeax_api.team_workflow($1::text,$2::text,$3::text,$4::jsonb,$5::jsonb) AS value';
+// One SQL statement: a later invalid day rolls back every earlier day. Each RPC
+// retains its existing auth, revision/event log, and recipient-scope checks.
+export const TEAM_RANGE_SQL="SELECT jsonb_build_object('shifts',jsonb_agg(timeax_api.team_workflow($1::text,$2::text,$3::text,d.value,$5::jsonb) ORDER BY d.ordinality)) AS value FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY AS d(value,ordinality)";
 export const TEAM_FUNCTION={signature:'timeax_api.team_workflow(text,text,text,jsonb,jsonb)',owner:'timeax_team_owner'};
-export function createTeamStore(lane){return {async invoke(s,action,input){const r=await lane.query(TEAM_SQL,[s.issuer,s.subject,action,JSON.stringify(input),JSON.stringify({email:s.email,emailConfirmed:s.emailConfirmed===true})]);if(r.rows?.length!==1||!r.rows[0].value)throw Error('Invalid team result');return r.rows[0].value}}}
+export function createTeamStore(lane){return {async invoke(s,action,input){const range=action==='schedule-range';const r=await lane.query(range?TEAM_RANGE_SQL:TEAM_SQL,[s.issuer,s.subject,range?'schedule':action,JSON.stringify(input),JSON.stringify({email:s.email,emailConfirmed:s.emailConfirmed===true})]);if(r.rows?.length!==1||!r.rows[0].value)throw Error('Invalid team result');return r.rows[0].value}}}
 const id=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const exact=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
 const text=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[\p{Cc}\p{Cs}]/u.test(v.replace(/\n/g,''));
@@ -19,11 +22,30 @@ export function validTeamMessagePayload(v){
  return !Object.hasOwn(v,'replyTo')||id(v.replyTo);
 }
 const hash=v=>createHash('sha256').update(v).digest('hex');
+export function expandScheduleRange({operationId,siteId,recipients,payload,organizationId}){
+ if(!id(operationId)||!id(siteId)||!id(organizationId)||!Array.isArray(recipients)||recipients.length<1||recipients.length>100||!recipients.every(id)||new Set(recipients).size!==recipients.length||!exact(payload,['dateFrom','dateTo','startTime','endTime','weekdays']))return;
+ const first=parseDay(payload.dateFrom),last=parseDay(payload.dateTo),n=(last-first)/86_400_000;
+ if(!Number.isInteger(n)||n<0||n>30||!Array.isArray(payload.weekdays)||payload.weekdays.length<1||payload.weekdays.length>7||
+    !payload.weekdays.every(day=>Number.isSafeInteger(day)&&day>=0&&day<=6)||new Set(payload.weekdays).size!==payload.weekdays.length)return;
+ const rows=[],targets=[...recipients].sort();
+ for(let offset=0;offset<=n;offset++){
+  const date=new Date(first+offset*86_400_000);
+  if(!payload.weekdays.includes(date.getUTCDay()))continue;
+  const localDate=date.toISOString().slice(0,10);
+  const bytes=createHash('sha256').update('timeax/team/schedule-range/v1/'+operationId+'/'+localDate).digest().subarray(0,16);
+  bytes[6]=(bytes[6]&15)|0x50;bytes[8]=(bytes[8]&63)|0x80;
+  const rowOperation=bytes.toString('hex').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+  const normalized=normalizeTimecard({worksiteId:siteId,operationId:rowOperation,localDate,startTime:payload.startTime,endTime:payload.endTime,breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''});
+  if(!normalized)return;
+  rows.push({organizationId,siteId,recipients:targets,operationId:rowOperation,payload:normalized.data});
+ }
+ return rows.length?rows:undefined;
+}
 const reply=(status,value)=>Response.json(value,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export function createTeamHandler({origin,resolveSession,store=null,inviteKey,now=Date.now}){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|read|message|absence|schedule|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|read|message|absence|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
   if(u.origin!==origin||u.search||u.hash||!m||m[1]&&!id(m[1]))return reply(404,{error:'unavailable'});
   const org=m[1],action=m[2]||m[3],write=action!=='context';
   if(request.method!==(write?'POST':'GET'))return reply(405,{error:'unavailable'});
@@ -44,7 +66,7 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
    }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
    const fields={
     read:['id'],message:['operationId','siteId','recipients','payload'],absence:['operationId','siteId','payload'],
-    schedule:['operationId','siteId','recipients','payload'],'update-plan':['operationId','id','revision','payload'],
+    schedule:['operationId','siteId','recipients','payload'],'schedule-range':['operationId','siteId','recipients','payload'],'update-plan':['operationId','id','revision','payload'],
     cancel:['operationId','id','revision'],'save-template':['operationId','id','revision','name','data'],
     'delete-template':['operationId','id','revision'],'invite-accountant':['operationId','email'],
     'revoke-accountant':['operationId','id'],'accept-accountant':['operationId','code']
@@ -53,6 +75,15 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     ||b.revision!==undefined&&b.revision!==null&&(!Number.isSafeInteger(b.revision)||b.revision<1))return reply(400,{error:'invalid'});
    if(['message','absence','schedule'].includes(action)&&b.siteId!==null&&!id(b.siteId))return reply(400,{error:'invalid'});
    if(b.recipients&&(!Array.isArray(b.recipients)||b.recipients.length<1||b.recipients.length>100||!b.recipients.every(id)))return reply(400,{error:'invalid'});
+   if(action==='schedule-range'){
+    const rows=expandScheduleRange({...b,organizationId:org});if(!rows)return reply(400,{error:'invalid'});
+    const role=s.workspaceRole??(await store.invoke(s,'context',{organizationId:org}))?.role;
+    if(role!=='team_leader'||!await active())return reply(403,{error:'denied'});
+    const result=await store.invoke(s,action,rows);
+    if(!await active())return reply(401,{error:'login'});
+    if(!Array.isArray(result?.shifts)||result.shifts.length!==rows.length||result.shifts.some(x=>!id(x?.id)||!Number.isSafeInteger(x.revision)||x.revision<1||x.state!=='active'))return reply(503,{error:'unavailable'});
+    return reply(200,{shifts:result.shifts});
+   }
    if(action==='message'&&(!validTeamMessagePayload(b.payload)
     ||Object.hasOwn(b.payload,'replyTo')&&b.recipients?.length!==1))return reply(400,{error:'invalid'});
    if(action==='absence'||action==='update-plan'&&Object.hasOwn(b.payload??{},'dateFrom')){

@@ -20,7 +20,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
  const {t,i18n}=useTranslation(),copy=getProductionCopy(i18n.resolvedLanguage);
  const modeCopy=getTimePlanCopy(i18n.resolvedLanguage),editorCopy=getTimePlanEditorCopy(i18n.resolvedLanguage),modeId=useId();
  const language=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof internalEntryCopy;
- const modeHint=connected?modeCopy.lead:(internalEntryCopy[language]??internalEntryCopy.en);
+ const modeHint=connected?editorCopy.stationaryConnected:(internalEntryCopy[language]??internalEntryCopy.en);
  const [mode,setMode]=useState<PlannedTimeMode|null>(null),[modeStatus,setModeStatus]=useState('');
  const nfcCopy=nfcPreviewCopy[language]??nfcPreviewCopy.en;
  const [settings,setSettings]=useState<SitePreferences>(),[draft,setDraft]=useState<Fields>({name:'',address:'',description:''});
@@ -54,7 +54,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   }catch{setStatus('error')}finally{setBusy(false);onBusy(false);submitting.current=false}
  }
  async function savePlan(){
-  if(submitting.current||suspended||!settings||getTimePlanSaveAction(mode,settings.plannedTimeMode,connected)!=='save')return;
+  if(submitting.current||suspended||!settings||getTimePlanSaveAction(mode,settings.plannedTimeMode)!=='save')return;
   submitting.current=true;setBusy(true);onBusy(true);setModeStatus('');
   try{
    const r=await fetch(url+'/settings',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
@@ -62,7 +62,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
    if(!r.ok)throw Error();
    const p=verify(await r.json());
    if(p.plannedTimeMode!==mode)throw Error();
-   setSettings(p);setMode(p.plannedTimeMode);setModeStatus('saved');
+   setSettings(p);setMode(p.plannedTimeMode);setModeStatus(connected&&settings.plannedTimeMode==='nfc_stationary'?'nfc-paused':'saved');
   }catch{setModeStatus('error')}finally{setBusy(false);onBusy(false);submitting.current=false}
  }
  if(!settings)return status==='error'
@@ -74,7 +74,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   {settings.description&&<><dt>{t('workflow.production.description')}</dt><dd className="agency-site-description">{settings.description}</dd></>}
   {settings.plannedTimeMode&&<><dt>{modeCopy.title}</dt><dd>{modeCopy[settings.plannedTimeMode]}</dd><dd>{modeHint}</dd></>}
  </dl>:null;
- const saveAction=getTimePlanSaveAction(mode,settings.plannedTimeMode,connected);
+ const saveAction=getTimePlanSaveAction(mode,settings.plannedTimeMode);
  return <><form className="auth-form notice-box" onSubmit={e=>{e.preventDefault();void save()}} aria-busy={busy}>
   {connected&&<p className="muted-copy">{copy.connectedSettingsHint}</p>}
   <label className="field-label">{connected?copy.internalAlias:t('factoryEnrollment.siteName')}<input required={!connected} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy||suspended}/></label>
@@ -96,17 +96,16 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   </fieldset>
   <p role="status"><strong>{editorCopy.stored}:</strong> {settings.plannedTimeMode?modeCopy[settings.plannedTimeMode]:modeCopy.none}</p>
   {saveAction==='activate-card'&&<small>{editorCopy.stationaryPending}</small>}
-  {!connected&&mode==='nfc_stationary'&&settings.plannedTimeMode==='nfc_stationary'&&<p role="status">{editorCopy.stationarySaved}</p>}
-  {mode==='nfc_stationary'&&connected&&<small>{editorCopy.stationaryConnected}</small>}
+  {mode==='nfc_stationary'&&settings.plannedTimeMode==='nfc_stationary'&&<p role="status">{editorCopy.stationarySaved}</p>}
   <div className="form-actions">
    {(mode!=='nfc_stationary'&&mode!=='nfc_terminal')&&<button type="submit" className="button button--primary" disabled={busy||suspended||saveAction!=='save'}>{modeCopy.save}</button>}
    {mode!==null&&<button className="button button--outline" type="button" disabled={busy||suspended} onClick={()=>{setMode(null);setModeStatus('')}}>{modeCopy.clear}</button>}
   </div>
-  {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='saved'?(connected?modeCopy.saved:editorCopy.worksiteSaved):copy.settingsError}</p>}
-  {mode==='nfc_stationary'&&!connected&&<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId}
+  {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='nfc-paused'?editorCopy.stationaryPaused:modeStatus==='saved'?(connected?modeCopy.saved:editorCopy.worksiteSaved):copy.settingsError}</p>}
+  {mode==='nfc_stationary'&&<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId} connected={connected}
    language={language} disabled={busy||suspended} onMode={next=>{
     setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
-    if(next!==settings.plannedTimeMode)setModeStatus('saved');
+    setModeStatus(connected&&next!==settings.plannedTimeMode&&next!=='nfc_stationary'?'nfc-paused':'');
    }}/>}
   {mode==='nfc_terminal'&&<section aria-labelledby={modeId+'-nfc-title'}>
    <h3 id={modeId+'-nfc-title'}>{nfcCopy.title}</h3>

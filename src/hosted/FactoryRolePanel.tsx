@@ -11,6 +11,7 @@ import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {FactoryOrganizationPanel} from './FactoryOrganizationPanel';
+import {LeaderNameForm,LeaderTeamPanel,LeaderTransferForm,leaderTeamCopy,useLeaderTeamAdmin} from './LeaderTeamPanel';
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
 import {independenceCall,parseIndependence,type FactoryIndependenceContext} from './factory-independence';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
@@ -47,17 +48,24 @@ export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;sectio
 
 function FactoryManagement({access,section}:{access:WorkspaceAccess;section:FactoryRoleSection}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),v=overviewCopy[i18n.language.split('-')[0] as keyof typeof overviewCopy]??overviewCopy.pl,f=(name:string)=>t('factoryEnrollment.'+name),ind=(name:string)=>t('factoryIndependent.'+name),h=(name:string)=>t('factoryHours.'+name);
- const lc=useLeaderAccessCopy();
+ const lc=useLeaderAccessCopy(),tc=leaderTeamCopy(i18n.language);
  const [leaderEnabled,setLeaderEnabled]=useState(false),[initial,setInitial]=useState(''),[prepared,setPrepared]=useState(false);
  const org=access.organization.id,admin=access.membership.role==='factory_admin',base='/workspace/'+org;
  const [setup,setSetup]=useState<Result<SetupContext>>({}),[independent,setIndependent]=useState<Result<FactoryIndependenceContext>>({}),[hours,setHours]=useState<Result<FactoryHoursContext>>({});
  const [refresh,reload]=useState(0),[selected,setSelected]=useState(''),[modal,setModal]=useState<Action>(),[formSite,setFormSite]=useState('');
+ const [renameLeader,setRenameLeader]=useState<string>(),[transferLeader,setTransferLeader]=useState<{leaderId:string;worksiteId:string}>();
+ const leaderAdmin=useLeaderTeamAdmin(org,access.membership.id,admin&&section==='teams',refresh);
+ useEffect(()=>{
+  if(!admin||section!=='teams')return;
+  const refreshOnFocus=()=>{if(document.visibilityState==='visible')reload(n=>n+1)};
+  window.addEventListener('focus',refreshOnFocus);return()=>window.removeEventListener('focus',refreshOnFocus);
+ },[admin,section]);
  const {hash,key}=useLocation();
  useBellAnchor(admin&&section==='workers');
  useEffect(()=>{if(admin&&section==='workers'&&bellTarget(hash)?.startsWith('factory-placement-'))setSelected('')},[admin,section,hash,key]);
  const [value,setValue]=useState(''),[date,setDate]=useState(()=>new Date().toISOString().slice(0,10)),[notice,setNotice]=useState({text:'',error:false}),[busy,setBusy]=useState(false);
  const [initialAgencyInvite,setInitialAgencyInvite]=useState(()=>section==='setup'?new URLSearchParams(window.location.hash.slice(1)).get('agencyInvite')??'':'');
- const [invite,setInvite]=useState<{url:string;expiresAt:string}>(),[confirm,setConfirm]=useState<{label:string;run:()=>Promise<unknown>}>(),pending=useRef(false),operation=useRef(crypto.randomUUID());
+ const [invite,setInvite]=useState<{url:string;expiresAt:string}>(),[confirm,setConfirm]=useState<{label:string;detail?:string;run:()=>Promise<unknown>}>(),pending=useRef(false),operation=useRef(crypto.randomUUID());
  const listPeople=section==='workers'||section==='teams';
  const needSetup=admin,needHours=listPeople||section==='home',needInvites=admin&&section==='workers';
  const {label}=useMemberNames(org,refresh);
@@ -137,13 +145,14 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  const connectionRows=(rows:typeof links)=>rows.map(link=>row(link.agencyName,siteLabel(link.worksiteId)+' · '+f(link.state),link.id));
  return <section className="timecards workflow-stack" aria-busy={busy}>
   {section!=='home'&&<header><h2>{sectionTitle}</h2>{orgName&&<p>{orgName}</p>}</header>}
-  {section!=='home'&&section!=='settings'&&locationSelect}
+  {section!=='home'&&section!=='settings'&&(admin||!listPeople)&&locationSelect}
   {section==='home'&&<>
    {admin&&<SubscriptionSummary kind="factory" used={actionReady?countPeople(setup.value!.assignments.filter(s=>s.organizationId===org&&s.role==='worker'&&s.state==='active'&&siteIds.has(s.worksiteId))):null} href={base+'/subscription'}/>}
    <section className="dashboard-panel leader-context-panel">
     <div><span className="eyebrow">{orgName||sectionTitle}</span><h2>{admin?t('workflow.factory.dailyOverview'):sectionTitle}</h2>
     <p className="muted-copy">{filterSite?siteLabel(filterSite):sites.length>1?c.allSites:sites[0]?.name??c.noSites}</p></div>
     {locationSelect}
+    {!admin&&<div className="form-actions"><Link className="button button--primary" to={base+'/factory-timecards'}>{t('nav.timekeeping')}</Link><Link className="button button--outline" to={base+'/workers'}>{t('nav.teams')}</Link></div>}
    </section>
    <nav className={'workflow-stat-grid'+(admin?'':' workflow-stat-grid--four')} aria-label={sectionTitle}>
     {admin?<>
@@ -172,12 +181,20 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     {!!endedLinks.length&&<details className="dashboard-panel"><summary>{v.past} · {endedLinks.length}</summary>{connectionRows(endedLinks)}</details>}
    </>)}
    {actionReady&&<CompanyConnections key={org} organizationId={org} kind="factory" sites={sites} onChanged={()=>reload(n=>n+1)}/>}
-   <div className="timecards-pair">{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</div>
+   <details className="dashboard-panel"><summary>{c.previousInvitation}</summary><p className="muted-copy">{c.previousInvitationHint}</p>{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</details>
    {!sites.length&&<Link to={base+'/settings'}>{c.goSettings}</Link>}
   </>}
-  {listPeople&&!admin&&body(hours,()=>assigned.length?assigned.map(x=>row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId)):<p>{c.noWorkers}</p>)}
+  {listPeople&&!admin&&<LeaderTeamPanel access={access}/>}
   {section==='teams'&&admin&&<>
-   {body(setup,()=>leaders.length?leaders.map(x=>row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,revoke(f('revokeAssignment'),()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId})))):<p>{c.noLeaders}</p>)}
+   {body(setup,()=>leaders.length?leaders.map(x=>{
+    const alias=leaderAdmin.value?.names.find(n=>n.membershipId===x.membershipId);
+    return row(alias?alias.firstName+' '+alias.lastName:label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">
+     {revoke(f('revokeAssignment'),()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId}))}
+     {leaderAdmin.value&&<>{button(tc.leaderName,()=>{setNotice({text:'',error:false});setRenameLeader(x.membershipId)})}{leaders.some(z=>z.worksiteId===x.worksiteId&&z.membershipId!==x.membershipId)&&button(tc.moveTeam,()=>{setNotice({text:'',error:false});setTransferLeader({leaderId:x.membershipId,worksiteId:x.worksiteId})})}{button(tc.disable,()=>setConfirm({label:tc.disable,detail:tc.disableHelp,run:()=>factoryCall('leader-team-disable',{organizationId:org,leaderId:x.membershipId,confirmed:true})}))}</>}
+    </div>);
+   }):<p>{c.noLeaders}</p>)}
+   {leaderAdmin.value?.pending.filter(p=>scoped(p.worksiteId)).map(p=>row(tc.pending,siteLabel(p.worksiteId)+' · '+tc.expiry+' '+new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Warsaw'}).format(Date.parse(p.expiresAt)),p.id,<Link className="button button--outline" to="/leader/access">{t('factoryEnrollment.leaderLogin')}</Link>))}
+   {leaderAdmin.value?.pending.some(p=>scoped(p.worksiteId))&&<p className="muted-copy">{tc.first}</p>}
    {prepared&&<LeaderAccessPrepared/>}
    {leaderEnabled?<>{button(actionLabel('provision'),()=>open('provision'),!actionReady||!sites.length)}<details><summary>{f('leaderInvite')}</summary>{button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}</details></>:button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}
    {leaderInvites.map(x=>row(f('leaderInvite'),siteLabel(x.worksiteId)+' · '+dateText(x.expiresAt),x.id,revoke(f('revokeInvite'),()=>factoryCall('revoke-invitation',{id:x.id}))))}
@@ -190,7 +207,25 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <h3>{c.agencyWorkers}</h3>{body(hours,()=>assigned.length?assigned.map(x=>{const placement=placements.find(p=>p.membershipId===x.membershipId&&p.agencyId===x.agencyId&&p.worksiteId===x.worksiteId&&p.state==='approved');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId,placement&&revoke(h('revoke'),()=>factoryHoursCall(org,'revoke-placement',{worksiteId:x.worksiteId,id:placement.id,operationId:crypto.randomUUID()})))}):<p>{c.noWorkers}</p>)}
   </>}
   {!modal&&!confirm&&notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
+  {transferLeader&&<AgencyBookDrawer title={tc.moveTeam} closeLabel={c.close} busy={busy} onClose={()=>setTransferLeader(undefined)}>
+   <LeaderTransferForm choices={leaders.filter(x=>x.worksiteId===transferLeader.worksiteId&&x.membershipId!==transferLeader.leaderId).map((x,i)=>{
+    const alias=leaderAdmin.value?.names.find(n=>n.membershipId===x.membershipId);
+    return {id:x.membershipId,name:(alias?alias.firstName+' '+alias.lastName:label(x.membershipId))+' ('+(i+1)+')'};
+   })} busy={busy} onSave={replacementId=>void change(async()=>{
+    const result=await factoryCall('leader-team-transfer',{organizationId:org,...transferLeader,replacementId,confirmed:true});
+    setTransferLeader(undefined);return result;
+   })}/>
+   {notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
+  </AgencyBookDrawer>}
+  {renameLeader&&<AgencyBookDrawer title={tc.leaderName} closeLabel={c.close} busy={busy} onClose={()=>setRenameLeader(undefined)}>
+   <LeaderNameForm key={renameLeader} current={leaderAdmin.value?.names.find(n=>n.membershipId===renameLeader)} busy={busy} onSave={(firstName,lastName)=>void change(async()=>{
+    const result=await factoryCall('leader-team-name',{organizationId:org,leaderId:renameLeader,firstName,lastName});
+    setRenameLeader(undefined);return result;
+   })}/>
+   {notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
+  </AgencyBookDrawer>}
   {confirm&&<AgencyBookDrawer title={confirm.label} closeLabel={c.close} busy={busy} onClose={()=>setConfirm(undefined)}>
+   {confirm.detail&&<p>{confirm.detail}</p>}
    <button type="button" className="button button--primary" disabled={busy||!actionReady} onClick={()=>void change(confirm.run)}>{confirm.label}</button>
    {notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   </AgencyBookDrawer>}

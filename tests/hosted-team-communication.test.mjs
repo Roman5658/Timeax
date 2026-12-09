@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {cleanTeamDay,eligibleTeamRecipients} from '../src/hosted/team-communication.ts';
+import {cleanTeamDay,eligibleTeamRecipients,teamMessageAudiences,teamMessageSites} from '../src/hosted/team-communication.ts';
 
 const id=n=>'12345678-1234-4123-8123-'+String(n).padStart(12,'0');
 const org=id(1),other=id(2),site=id(3),site2=id(4),own=id(5),foreign=id(6),leader=id(7),admin=id(8);
 const recipients=[
  {id:own,role:'worker',organizationId:org,worksiteIds:[site]},
  {id:foreign,role:'worker',organizationId:other,worksiteIds:[site]},
- {id:leader,role:'team_leader',organizationId:other,worksiteIds:[]},
+ {id:leader,role:'team_leader',organizationId:other,worksiteIds:[site]},
  {id:admin,role:'agency_admin',organizationId:org,worksiteIds:[]}
 ];
 const context=(role,sites)=>({role,organizationId:org,sites:sites.map(id=>({id})),recipients});
@@ -16,7 +16,10 @@ test('worker recipient options are scoped to own agency and an evidenced leader 
  assert.deepEqual(eligibleTeamRecipients(worker,'agency','').map(r=>r.id),[admin]);
  assert.deepEqual(eligibleTeamRecipients(worker,'leader',site).map(r=>r.id),[leader]);
  assert.deepEqual(eligibleTeamRecipients(worker,'leader',site2),[]);
- assert.deepEqual(eligibleTeamRecipients(context('worker',[site,site2]),'leader',site),[]);
+  assert.deepEqual(eligibleTeamRecipients(context('worker',[site,site2]),'leader',site).map(r=>r.id),[leader]);
+ const withoutProof={...worker,recipients:recipients.map(r=>r.id===leader?{...r,worksiteIds:[]}:r)};
+ assert.deepEqual(eligibleTeamRecipients(withoutProof,'leader',site),[]);
+ assert.deepEqual(teamMessageAudiences(withoutProof),['agency']);
  assert.deepEqual(eligibleTeamRecipients(worker,'workers',''),[]);
 });
 test('agency list and production group do not include workers from another agency',()=>{
@@ -127,4 +130,18 @@ test('payslip notice links go to the private payslips page',async()=>{
  assert.equal(bellTarget('#'+id),id);
  assert.equal(noticeDestination(id),'payslips');
  assert.equal(bellTarget('#'+id+'/other'),undefined);
+});
+
+test('a foreman on multiple sites sees only explicit agency and worker choices',()=>{
+ const context={role:'team_leader',organizationId:other,sites:[{id:site},{id:site2}],
+  recipients:[{id:own,role:'worker',organizationId:org,worksiteIds:[site2]},
+   {id:admin,role:'agency_admin',organizationId:org,worksiteIds:[site2]},
+   {id:foreign,role:'worker',organizationId:org,worksiteIds:[]}]};
+ assert.deepEqual(teamMessageAudiences(context),['workers','agency']);
+ assert.deepEqual(teamMessageSites(context,'agency'),[site2]);
+ assert.deepEqual(eligibleTeamRecipients(context,'workers',site2).map(r=>r.id),[own]);
+ assert.deepEqual(eligibleTeamRecipients(context,'agency',site2).map(r=>r.id),[admin]);
+ assert.deepEqual(eligibleTeamRecipients(context,'agency',site),[]);
+ assert.deepEqual(eligibleTeamRecipients(context,'workers',site),[]);
+ assert.deepEqual(teamMessageSites({...context,role:'agency_admin',recipients:[recipients[2]]},'leader'),[site]);
 });

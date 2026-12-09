@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createFactoryTimecardsHandler} from '../lib/factory-timecards.server.mjs';
+import {ISSUER} from '../lib/provider-adapters.mjs';
+const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0'),org=uid(1),site=uid(2),member=uid(3),foreign=uid(4);
+const origin='https://timeax.pl',payload={worksiteId:site,operationId:uid(5),id:uid(6),revision:1,reason:'Actual end',localDate:'2026-12-09',startTime:'18:00',endTime:'22:00',breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''};
+const req=(verb,body)=>new Request(origin+'/api/factory-timecards/'+org+'/'+verb,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+test('factory self correction uses bound membership and assigned site, never a worker-supplied identity or forecast flag',async()=>{
+ const writes=[];
+ const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:'worker',workspaceMembershipId:member,workspaceWorksites:[site]}),store:{async invoke(actor,action,body){writes.push({action,body});return {id:payload.id,revision:2,state:'needs-review'}}}});
+ const response=await run(req('correct',payload));assert.equal(response.status,200);assert.deepEqual(await response.json(),{id:payload.id,revision:2,saved:true});
+ assert.equal(writes[0].body.membershipId,member);assert.equal(writes[0].body.data.endTime,'22:00');assert.equal(writes[0].body.reason,'Actual end');
+ assert.equal((await run(req('correct',{...payload,membershipId:foreign}))).status,403);
+ assert.equal((await run(req('correct',{...payload,worksiteId:foreign}))).status,409);
+ assert.equal((await run(req('correct',{...payload,provisional:false}))).status,400);
+ assert.equal(writes.length,1);
+});
+test('review may carry explicit foreman confirmation and cannot carry a false confirmation',async()=>{
+ const writes=[];const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:'team_leader'}),store:{async invoke(actor,action,body){writes.push(body);return {id:body.id,revision:2,state:'ready'}}}});
+ const body={worksiteId:site,operationId:uid(5),id:uid(6),revision:1};
+ assert.equal((await run(req('review',{...body,confirmed:true}))).status,200);assert.equal(writes[0].confirmed,true);
+ assert.equal((await run(req('review',{...body,confirmed:false}))).status,400);
+});

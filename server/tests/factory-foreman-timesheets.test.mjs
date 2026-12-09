@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+
+// Supply only pg_get_functiondef (no data) from the exact previous reviewed lane.
+const baselinePath=process.env.TIMEAX_FACTORY_TIMECARDS_BASE_SQL;
+const uuid=(n)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const factory=uuid(1),agency=uuid(2),foreign=uuid(3),site=uuid(4);
+const leaderA=uuid(10),leaderB=uuid(11),owner=uuid(12),workerA=uuid(13),workerB=uuid(14),agencyAdmin=uuid(15),foreignAdmin=uuid(16);
+const principal=member=>uuid(100+Number(member.slice(-2)));
+const shiftA=uuid(31),shiftB=uuid(32),shiftC=uuid(33),placementA=uuid(34),placementB=uuid(35);
+const d='2026-10-25',historical='2026-09-11',dayTime=(hour='08:00')=>d+'T'+hour+':00Z';
+const sql=`
+ CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+ CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT;
+ CREATE ROLE timeax_factory_timecards_owner NOLOGIN;
+ CREATE ROLE timeax_nfc_calendar_owner NOLOGIN;
+ CREATE SCHEMA timeax_core; CREATE SCHEMA timeax_api;
+ CREATE TABLE timeax_core.identity_issuers(issuer text PRIMARY KEY,active boolean NOT NULL);
+ CREATE TABLE timeax_core.identities(id uuid PRIMARY KEY,issuer text,subject text,active boolean DEFAULT true);
+ CREATE TABLE timeax_core.organizations(id uuid PRIMARY KEY,kind text,state text DEFAULT 'active',name text);
+ CREATE TABLE timeax_core.memberships(id uuid PRIMARY KEY,organization_id uuid,organization_kind text,identity_id uuid,role text,state text DEFAULT 'active');
+ CREATE TABLE timeax_core.worksites(id uuid PRIMARY KEY,owner_organization_id uuid,active boolean DEFAULT true,name text);
+ CREATE TABLE timeax_core.worksite_organization_grants(worksite_id uuid,owner_organization_id uuid,organization_id uuid,state text DEFAULT 'active');
+ CREATE TABLE timeax_core.worksite_membership_grants(worksite_id uuid,membership_id uuid,organization_id uuid,state text DEFAULT 'active',valid_from timestamptz,valid_until timestamptz);
+ CREATE TABLE timeax_core.factory_timecard_modes(worksite_id uuid PRIMARY KEY,mode text,revision integer);
+ CREATE TABLE timeax_core.factory_worker_placements(id uuid PRIMARY KEY,agency_id uuid,worksite_id uuid,membership_id uuid,starts_at timestamptz,state text);
+ CREATE TABLE timeax_core.factory_timecard_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,shift_id uuid,actor_identity uuid,operation_id uuid,action text,input jsonb,result jsonb,before_record jsonb,after_record jsonb,created_at timestamptz DEFAULT now());
+ CREATE TABLE timeax_core.factory_timecard_shifts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,membership_id uuid,local_date date,start_at timestamptz,end_at timestamptz,data jsonb,source text,state text,revision integer,created_at timestamptz DEFAULT now());
+ CREATE TABLE timeax_core.timecard_shifts(membership_id uuid,cancelled_at timestamptz,start_at timestamptz,end_at timestamptz);
+ CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,date_from date,date_to date,created_by uuid,snapshot jsonb,created_at timestamptz DEFAULT now(), UNIQUE(worksite_id,agency_id,date_from,date_to));
+ CREATE TABLE timeax_core.fixture_teams(site uuid,worker uuid,leader uuid, PRIMARY KEY(site,worker));
+ CREATE TABLE timeax_core.fixture_nfc(site uuid,agency uuid, PRIMARY KEY(site,agency));
+ CREATE FUNCTION timeax_core.connected_nfc_is_enabled(uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT EXISTS(SELECT 1 FROM timeax_core.fixture_nfc WHERE site=$1 AND agency=$2)';
+ CREATE FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) RETURNS uuid LANGUAGE sql AS 'SELECT leader FROM timeax_core.fixture_teams WHERE worker=$1 AND site=$2';
+ CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT EXISTS(SELECT 1 FROM timeax_core.fixture_teams WHERE leader=$1 AND worker=$2 AND site=$3)';
+ CREATE FUNCTION timeax_core.factory_shift_worker(uuid,uuid,timestamptz DEFAULT NULL,timestamptz DEFAULT NULL) RETURNS boolean LANGUAGE sql AS
+  'SELECT EXISTS(SELECT 1 FROM timeax_core.worksite_membership_grants g WHERE g.worksite_id=$1 AND g.membership_id=$2 AND g.state=''active'' AND ($3 IS NULL OR g.valid_from<=$3) AND ($4 IS NULL OR g.valid_until IS NULL OR g.valid_until>=$4))';
+ CREATE FUNCTION timeax_api.my_worksites(text,text,uuid) RETURNS TABLE(worksite_id uuid) LANGUAGE sql AS
+  'SELECT g.worksite_id FROM timeax_core.worksite_organization_grants g WHERE g.organization_id=$3 UNION SELECT w.id FROM timeax_core.worksites w WHERE w.owner_organization_id=$3';
+ GRANT USAGE ON SCHEMA timeax_core TO timeax_factory_timecards_owner;
+ GRANT USAGE,CREATE ON SCHEMA timeax_api TO timeax_factory_timecards_owner;
+ GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_timecards_login;
+ GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA timeax_core TO timeax_factory_timecards_owner;
+ INSERT INTO timeax_core.identity_issuers VALUES('fixture',true);
+ INSERT INTO timeax_core.organizations(id,kind,name) VALUES ('${factory}','factory','Own factory'),('${agency}','agency','Own agency'),('${foreign}','agency','Foreign agency');
+ INSERT INTO timeax_core.worksites(id,owner_organization_id,name) VALUES ('${site}','${factory}','Shared site');
+ INSERT INTO timeax_core.worksite_organization_grants(worksite_id,owner_organization_id,organization_id) VALUES('${site}','${factory}','${agency}');
+ INSERT INTO timeax_core.fixture_teams VALUES('${site}','${workerA}','${leaderA}'),('${site}','${workerB}','${leaderB}');
+ INSERT INTO timeax_core.factory_timecard_modes VALUES('${site}','self',11);
+`;
+const workerData=(start='08:00',end='16:00')=>({localDate:d,startTime:start,endTime:end,startAt:dayTime(start),endAt:dayTime(end),grossMinutes:480,breakMinutes:0,breakStatus:'not-taken',breakTreatment:'unpaid',paidMinutes:480,comment:''});
+
+test('scoped PostgreSQL receipts allow two foremen to send the same month without exposing or locking each other’s workers',{skip:baselinePath?false:'Requires the exact previous function source via TIMEAX_FACTORY_TIMECARDS_BASE_SQL'},async()=>{
+ const db=new PGlite();await db.waitReady;
+ try{
+  await db.exec(sql);
+  const old=await readFile(baselinePath,'utf8');
+  assert.equal(createHash('sha256').update(old).digest('hex'),'30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f');
+  await db.exec(old);
+  await db.exec("ALTER FUNCTION timeax_api.factory_timecards(text,text,text,jsonb) OWNER TO timeax_factory_timecards_owner");
+  await db.exec(await readFile(new URL('../operator/factory-foreman-timesheets.sql',import.meta.url),'utf8'));
+  await db.exec("CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)'");
+  await db.query("INSERT INTO timeax_core.received_factory_timecards(worksite_id,agency_id,date_from,date_to,created_by,snapshot) VALUES($1,$2,$3,$3,$4,'{}')",[site,foreign,historical,principal(leaderA)]);
+  for(const [member,org,kind,role] of [[leaderA,factory,'factory','team_leader'],[leaderB,factory,'factory','team_leader'],[owner,factory,'factory','factory_admin'],[workerA,agency,'agency','worker'],[workerB,agency,'agency','worker'],[agencyAdmin,agency,'agency','agency_admin'],[foreignAdmin,foreign,'agency','agency_admin']]){
+   await db.query("INSERT INTO timeax_core.identities(id,issuer,subject) VALUES($1,'fixture',$2)",[principal(member),member]);
+   await db.query("INSERT INTO timeax_core.memberships(id,organization_id,organization_kind,identity_id,role) VALUES($1,$2,$3,$4,$5)",[member,org,kind,principal(member),role]);
+   if(role==='team_leader'||role==='worker')await db.query("INSERT INTO timeax_core.worksite_membership_grants(worksite_id,membership_id,organization_id,valid_from) VALUES($1,$2,$3,'2026-10-01')",[site,member,org]);
+  }
+  for(const [i,member,placement] of [[shiftA,workerA,placementA],[shiftB,workerB,placementB]]){
+   await db.query("INSERT INTO timeax_core.factory_worker_placements VALUES($1,$2,$3,$4,'2026-10-01','approved')",[placement,agency,site,member]);
+   await db.query("INSERT INTO timeax_core.factory_timecard_events(worksite_id,action,result,created_at) VALUES($1,'approve-placement',jsonb_build_object('id',$2::text),'2026-10-02')",[site,placement]);
+   await db.query("INSERT INTO timeax_core.factory_timecard_shifts(id,worksite_id,agency_id,membership_id,local_date,start_at,end_at,data,source,state,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'self',$9,1)",[i,site,agency,member,d,dayTime(),dayTime('16:00'),{...workerData(),...(i===shiftB?{provisional:true}:{})},i===shiftA?'ready':'needs-review']);
+  }
+  const invoke=(subject,organizationId,action,input={})=>db.transaction(async txn=>{
+   await txn.exec('SET LOCAL SESSION AUTHORIZATION timeax_factory_timecards_login');
+   return (await txn.query("SELECT timeax_api.factory_timecards('fixture',$1,$2,$3::jsonb) AS result",[subject,action,JSON.stringify({organizationId,...input})])).rows[0].result;
+  });
+  const aBefore=await invoke(leaderA,factory,'context'),bBefore=await invoke(leaderB,factory,'context');
+  assert.deepEqual(aBefore.assignments.map(x=>x.membershipId),[workerA]);
+  assert.deepEqual(bBefore.shifts.map(x=>x.id),[shiftB]);
+  // One supervisor’s clock mode must not change any other supervisor or worker.
+  await invoke(leaderA,factory,'set-mode',{worksiteId:site,mode:'attendance',revision:0,operationId:uuid(72)});
+  assert.equal((await invoke(leaderA,factory,'context')).sites[0].mode,'attendance');
+  assert.equal((await invoke(leaderB,factory,'context')).sites[0].mode,'self');
+  assert.equal((await invoke(workerA,agency,'context')).sites[0].mode,'attendance');
+  assert.equal((await invoke(workerB,agency,'context')).sites[0].mode,'self');
+  await assert.rejects(invoke(leaderA,factory,'review',{worksiteId:site,id:shiftB,revision:1,operationId:uuid(64)}),{code:'42501'});
+  const request={worksiteId:site,agencyId:agency,dateFrom:'2026-10-01',dateTo:'2026-10-31',confirmed:true};
+  const first=await invoke(leaderA,factory,'send',{...request,operationId:uuid(60)});
+  assert.deepEqual(await invoke(leaderA,factory,'send',{...request,operationId:uuid(60)}),first);
+  await assert.rejects(invoke(leaderB,factory,'send',{...request,operationId:uuid(61)}),{code:'P0002'});
+  await assert.rejects(invoke(leaderB,factory,'read',{id:first.id}),{code:'42501'});
+  let current=await invoke(agencyAdmin,agency,'context');
+  assert.deepEqual(current.liveAgencyShifts.map(x=>x.id),[shiftB]);
+  assert.deepEqual(current.archive.flatMap(x=>x.snapshot.rows.map(y=>y.id)),[shiftA]);
+  assert.equal(current.liveAgencyShifts[0].tentative,true,'elapsed forecast still needs an actual-end confirmation');
+  await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:shiftB,revision:1,operationId:uuid(65)}),{code:'P0002'});
+  await invoke(leaderB,factory,'review',{worksiteId:site,id:shiftB,revision:1,operationId:uuid(65),confirmed:true});
+  const second=await invoke(leaderB,factory,'send',{...request,operationId:uuid(62)});
+  assert.notEqual(first.id,second.id);
+  current=await invoke(agencyAdmin,agency,'context');
+  assert.deepEqual(current.archive.flatMap(x=>x.snapshot.rows.map(y=>y.id)).sort(),[shiftA,shiftB]);
+  assert.deepEqual(current.liveAgencyShifts,[]);
+  assert.deepEqual((await invoke(leaderA,factory,'context')).archive.map(x=>x.id),[first.id]);
+  assert.equal((await invoke(owner,factory,'context')).archive.length,2);
+  await assert.rejects(invoke(foreignAdmin,foreign,'read',{id:second.id}),{code:'42501'});
+  const locked=async (org,day,shift)=>(await db.query('SELECT timeax_api.fixture_lock($1,$2,$3,$4) AS locked',[site,org,day,shift])).rows[0].locked;
+  assert.equal(await locked(agency,d,shiftC),false);
+  assert.equal(await locked(agency,d,shiftA),true);
+  assert.equal(await locked(foreign,historical,null),true);
+  // A worker who has already started can enter an estimated end. Neither review
+  // nor send may treat it as actual while still ongoing.
+  const minute=60_000, now=Math.floor(Date.now()/minute)*minute;
+  const local=(when)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(when));
+  const shifted=(start,end)=>{
+   const [localDate,startTime]=local(start).split(' '),endTime=local(end).split(' ')[1],duration=(end-start)/minute;
+   return {...workerData(),localDate,startTime,endTime,startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),grossMinutes:duration,paidMinutes:duration};
+  };
+  const draft={membershipId:workerB,worksiteId:site,operationId:uuid(81),data:shifted(now-30*minute,now+210*minute)};
+  const provisional=await invoke(workerB,agency,'create',draft);
+  assert.equal(provisional.state,'needs-review');
+  const own=(await invoke(workerB,agency,'context')).shifts.find(s=>s.id===provisional.id);
+  assert.equal(own.workerCanCorrect,true);assert.equal(own.tentative,true);
+  await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:1,operationId:uuid(82),confirmed:true}),{code:'P0002'});
+  await assert.rejects(invoke(leaderB,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:draft.data.localDate,dateTo:draft.data.localDate,confirmed:true,operationId:uuid(83)}),{code:'P0002'});
+  const correction={...draft,id:provisional.id,revision:1,reason:'Actual end',data:shifted(now-30*minute,now-1*minute),operationId:uuid(84)};
+  await assert.rejects(invoke(workerA,agency,'correct',correction),{code:'42501'});
+  assert.equal((await invoke(workerB,agency,'correct',correction)).revision,2);
+  assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===provisional.id).tentative,false);
+  await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:1,operationId:uuid(85)}),{code:'23505'});
+  assert.equal((await invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:2,operationId:uuid(86)})).state,'ready');
+  await assert.rejects(invoke(workerB,agency,'create',{...draft,operationId:uuid(87),data:shifted(now+10*minute,now+220*minute)}),{code:'22023'});
+ } finally {await db.close();}
+});

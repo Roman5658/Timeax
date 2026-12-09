@@ -6,11 +6,12 @@ import {RegistrationFrame} from '../components/PublicExperience';
 import {useMemberNames} from './MemberNames';
 import {teamCall,useTeam,changed,TeamContextProvider,type ShiftTemplate,type TeamEntry} from './team-workflow';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
-import {cleanTeamDay,eligibleTeamRecipients,warsawTeamDay,type TeamAudience} from './team-communication';
+import {cleanTeamDay,eligibleTeamRecipients,teamMessageAudiences,teamMessageNeedsSite,teamMessageSites,warsawTeamDay,type TeamAudience} from './team-communication';
 import {groupInboxConversations,indexMessageThreads,unreadInboxMessageIds} from './team-message-threads';
 import {teamCommunicationCopy} from './team-communication-copy';
 import {workerScheduleRows} from './worker-schedule.ts';
 import {AgencySchedule} from './AgencySchedule';
+import {leaderScheduleCopy,leaderScheduleDays,leaderScheduleWeekdays} from './leader-schedule';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {inboxPage,inboxPageSize,type Inbox} from './inbox';
 import {InboxActions,InboxPagination,useInboxCopy} from './InboxControls';
@@ -38,7 +39,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const count=Math.max(0,(value?.unread??0)-teamRows.filter(e=>!e.read&&!isVisible(teamEntryAnchor(e))).length)+additionalUnread;
  const previews=expanded?latestBellPreviews([...additional,...teamRows.map(e=>{
   const peer=value?.recipients.find(r=>r.id===e.sender);
-  const sender=peer?.role==='worker'?label(e.sender):peer?.organizationName||t('team.sender');
+  const sender=peer?.role==='worker'?label(e.sender):peer?.displayName||peer?.organizationName||t('team.sender');
   const title=isShiftReminder(e)?reminderCopy(i18n.resolvedLanguage??'pl').title:e.kind==='message'?sender:t('team.'+e.kind)+' · '+sender;
   const summary=e.kind==='message'?[previewText(e.payload.subject),previewText(e.payload.text)].filter(Boolean).join(' · '):
      e.kind==='absence'?[e.payload.dateFrom,e.payload.dateTo].filter(Boolean).join(' – '):[e.payload.localDate,e.payload.startTime,e.payload.endTime].filter(Boolean).join(' · ');
@@ -52,8 +53,8 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
    setPage(0);
    if(!value)refresh();
    if(inboxLoading)inboxState?.refresh();
-   const sections=new Set([...additional,...teamRows.map(e=>({anchor:teamEntryAnchor(e),at:e.createdAt,title:'',summary:'',unread:!e.read}))]
-    .filter(p=>isVisible(p.anchor)).map(p=>noticeDestination(p.anchor).split('?')[0]));
+   const sections=new Set([...additional,...teamRows.map(e=>({anchor:teamEntryAnchor(e),at:e.createdAt,title:'',summary:'',unread:!e.read,day:undefined}))]
+    .filter(p=>isVisible(p.anchor)).map(p=>noticeDestination(p.anchor,p.day).split('?')[0]));
    sections.forEach(s=>warmSection?.(s));
   }
   setExpanded(!expanded);
@@ -72,7 +73,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  {expanded&&<section className="team-bell-popover" id={panelId} aria-label={t('workflow.notifications.title')}>
   <h2>{t('workflow.notifications.title')}</h2>
   {previews.length>0?<ul>{currentPage.rows.map(p=><li key={p.anchor}><Link className="team-bell-preview" data-unread={p.unread}
-   to={root+noticeDestination(p.anchor)+'#'+p.anchor} onPointerEnter={()=>warmSection?.(noticeDestination(p.anchor).split('?')[0])} onFocus={()=>warmSection?.(noticeDestination(p.anchor).split('?')[0])} onClick={()=>setExpanded(false)}>
+   to={root+noticeDestination(p.anchor,p.day)+'#'+p.anchor} onPointerEnter={()=>warmSection?.(noticeDestination(p.anchor,p.day).split('?')[0])} onFocus={()=>warmSection?.(noticeDestination(p.anchor,p.day).split('?')[0])} onClick={()=>setExpanded(false)}>
    <strong>{p.title}</strong>{p.summary&&<span className="team-bell-summary">{previewText(p.summary)}</span>}
    <time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time>
   </Link></li>)}</ul>:<p role="status">{t(!value&&error==='unavailable'||inboxLoading&&inboxState?.failure?'team.unavailable':!value||inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
@@ -108,11 +109,17 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  const [busy,B]=useState(false),[notice,N]=useState(''),[site,S]=useState(''),[selected,C]=useState<string[]>([]),[body,T]=useState(''),[opened,O]=useState<string[]>([]),[conversation,Conversation]=useState<string>();
  const [date,D]=useState(()=>absenceDay||warsawTeamDay()),[until,U]=useState(date),[start,A]=useState('08:00'),[end,Z]=useState('16:00');
  const [edit,E]=useState<TeamEntry>(),[template,ET]=useState<ShiftTemplate>(),[templateOpen,setTemplateOpen]=useState(false),[email,EM]=useState(''),[invite,I]=useState('');
- const [absenceComment,setAbsenceComment]=useState('');
+ const [absenceComment,setAbsenceComment]=useState(''),[weekdays,setWeekdays]=useState<number[]>([...leaderScheduleWeekdays]);
+ const scheduleCopy=leaderScheduleCopy(i18n.language);
  const sending=useRef(false);
  const op=useRef(crypto.randomUUID());const dirty=()=>{op.current=crypto.randomUUID();N('')};
  useEffect(()=>{E(undefined);ET(undefined);setTemplateOpen(false);C([]);T('');O([]);Conversation(undefined);I('');N('');S('');ReplyTo(undefined);Subject('');Compose(false);setAbsenceComment('');Folder('inbox');setNoticeFolder('active');setNoticePage(0);dirty()},[organizationId,section]);
  useEffect(()=>{if(section==='absence'){const next=absenceDay||warsawTeamDay();D(next);U(next);E(undefined);setAbsenceComment('');dirty()}},[section,organizationId,absenceDay]);
+ useEffect(()=>{
+  if(section!=='schedule'||value?.role!=='team_leader')return;
+  const options=value.sites.filter(w=>w.canPlan);
+  if(options.length===1&&!site)S(options[0].id);
+ },[section,value,site]);
  async function run(action:string,data:Record<string,unknown>){if(sending.current)return;sending.current=true;B(true);N('');try{
   const r=await teamCall(organizationId,action,{...data,...(action==='read'?{}:{operationId:op.current})});
   if(action==='invite-accountant')I(location.origin+'/accountant/invitation#invite='+r.code);
@@ -121,15 +128,11 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   else {T('');E(undefined);if(action==='absence'||action==='update-plan'||action==='cancel')setAbsenceComment('');N('saved');op.current=crypto.randomUUID()}
   changed();
  }catch(e){N((e as Error).message);refresh()}finally{sending.current=false;B(false)}}
- function editPlan(e:TeamEntry){if(e.kind!=='schedule')return;E(e);S(e.siteId??'');C(e.recipients??[]);D(String(e.payload.localDate));A(String(e.payload.startTime??'08:00'));Z(String(e.payload.endTime??'16:00'));dirty()}
+ function editPlan(e:TeamEntry){if(e.kind!=='schedule'||e.canManage===false)return;E(e);S(e.siteId??'');C(e.recipients??[]);D(String(e.payload.localDate));U(String(e.payload.localDate));A(String(e.payload.startTime??'08:00'));Z(String(e.payload.endTime??'16:00'));dirty()}
  const siteInput=(required=false)=><label className="field-label">{t('timecards.site')}<select value={site} required={required} disabled={busy||!!edit} onChange={e=>{S(e.target.value);if(section==='schedule')C([]);dirty()}}><option value="">{tx('choose')}</option>{value?.sites.filter(w=>section!=='schedule'||w.canPlan).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
- const person=(id:string)=>{const r=value?.recipients.find(x=>x.id===id);return r?.role==='worker'?label(id):r?t('workspaceRead.'+r.role)+' · '+r.organizationName:tx('sender')};
- const workerFactoryRecipient=value?.factoryChat===true&&value.recipients.some(r=>r.role==='factory_admin'&&r.worksiteIds.length);
- const workerAgencyRecipient=value?.recipients.some(r=>r.role==='agency_admin'&&r.organizationId===organizationId);
+ const person=(id:string)=>{const r=value?.recipients.find(x=>x.id===id);return r?.role==='worker'?label(id):r?(r.displayName||t('workspaceRead.'+r.role))+' · '+r.organizationName:tx('sender')};
  const isFactoryAdmin=value?.role==='factory_admin'&&value.factoryChat===true;
- const messageAudiences:TeamAudience[]=value?.role==='worker'?
-  [...(workerAgencyRecipient?['agency' as const]:[]),'leader',...(workerFactoryRecipient?['factory' as const]:[])]:
-  isFactoryAdmin?['workers']:value?.role==='team_leader'?['workers','agency']:['workers','production','leader'];
+ const messageAudiences=value?teamMessageAudiences(value):[];
  const capable=Boolean(value&&(['worker','agency_admin','team_leader'].includes(value.role)||isFactoryAdmin));
  const modeTitle=(mode:TeamAudience)=>isFactoryAdmin&&mode==='workers'?t('factorySubscription.chooseWorker'):
   t('workflow.messagesCenter.'+({agency:'toAgency',workers:'selectedWorkers',production:'allProduction',leader:'toLeader',factory:'toFactory'}[mode]));
@@ -138,19 +141,23 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   ?value.recipients.filter(r=>r.id===replyTo.sender&&r.role==='worker'&&r.worksiteIds.includes(site)):undefined;
  const filteredRecipients=replyPeers??(value?eligibleTeamRecipients(value,audience,site).filter(r=>!replyTo||r.id===replyTo.sender):[]);
  const recipients=audience==='production'?filteredRecipients.map(r=>r.id):selected.filter(id=>filteredRecipients.some(r=>r.id===id));
- const draftHasSite=audience==='leader'||audience==='production'||audience==='factory'||value?.role==='team_leader'||isFactoryAdmin;
+ const draftHasSite=Boolean(value&&teamMessageNeedsSite(value.role,audience));
+ const messageSites=value?teamMessageSites(value,audience):[];
  const allowMulti=audience==='workers'&&!isFactoryAdmin;
  function setAudience(mode:TeamAudience){
-  SetAudience(mode);C([]);S(mode==='agency'&&value?.role==='worker'||mode==='workers'&&value?.role==='agency_admin'?'':sites.length===1?sites[0].id:'');dirty();
+  const validSites=value?teamMessageSites(value,mode):[];
+  const chosen=validSites.length===1?validSites[0]:'';
+  const peers=value?eligibleTeamRecipients(value,mode,chosen):[];
+  SetAudience(mode);C(peers.length===1?[peers[0].id]:[]);S(chosen);dirty();
  }
  function newMessage(){
-  ReplyTo(undefined);Subject('');T('');Compose(true);setAudience(value?.role==='worker'?(workerAgencyRecipient?'agency':workerFactoryRecipient?'factory':'leader'):'workers');
+  ReplyTo(undefined);Subject('');T('');Compose(true);setAudience(messageAudiences[0]??(value?.role==='worker'?'agency':'workers'));
  }
  function responseMode(entry:TeamEntry){
   const target=value?.recipients.find(r=>r.id===entry.sender);
   if(!target)return null;
   const mode:TeamAudience=target.role==='agency_admin'?'agency':target.role==='team_leader'?'leader':target.role==='factory_admin'?'factory':'workers';
-  const requireSite=mode==='leader'||mode==='factory'||value?.role==='team_leader'||isFactoryAdmin;
+  const requireSite=Boolean(value&&teamMessageNeedsSite(value.role,mode));
   const chosen=requireSite?(entry.siteId??(sites.length===1?sites[0].id:'')):'';
   const factoryReply=isFactoryAdmin&&value?.messageThreads&&entry.siteId===chosen&&target.role==='worker'&&
    target.worksiteIds.includes(chosen)&&sites.some(s=>s.id===chosen);
@@ -220,6 +227,9 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   setNoticePage(Math.floor(allNotices.filter(p=>(inboxState?.state(p.storageAnchor??p.anchor)??'active')===state).findIndex(p=>p.anchor===anchor)/inboxPageSize));
  },[section,route.key,route.hash,allNotices,inboxState?.data?.states]);
  const noticeSlice=inboxPage(listedNotices,noticePage);
+ const scheduleRecipients=(value?.recipients??[]).filter(r=>r.role==='worker'&&r.worksiteIds.includes(site));
+ const scheduleSelection=selected.filter(id=>scheduleRecipients.some(r=>r.id===id));
+ const plannedDays=section==='schedule'&&value?.role==='team_leader'?leaderScheduleDays(date,until,date===until?leaderScheduleWeekdays:weekdays):0;
  const choices=(workersOnly=false)=><fieldset disabled={busy||!!edit}><legend>{tx('recipients')}</legend><div className="team-recipients">{value?.recipients.filter(x=>!workersOnly||x.role==='worker'&&x.worksiteIds.includes(site)).map(r=><label key={r.id}><input type="checkbox" checked={selected.includes(r.id)} onChange={e=>{C(a=>e.target.checked?[...a,r.id]:a.filter(x=>x!==r.id));dirty()}}/>{person(r.id)}</label>)}</div><small>{tx('recipientScope')}</small></fieldset>;
  const dates=<div className="timecards-pair"><label className="field-label">{tx('from')}<input type="date" required value={date} onChange={e=>{D(e.target.value);if(e.target.value>until)U(e.target.value);dirty()}}/></label><label className="field-label">{tx('to')}<input type="date" required min={date} value={until} onChange={e=>{U(e.target.value);dirty()}}/></label></div>;
  const times=<div className="timecards-pair"><label className="field-label">{t('timecards.start')}<input type="time" required value={start} onChange={e=>{A(e.target.value);dirty()}}/></label><label className="field-label">{t('timecards.end')}<input type="time" required value={end} onChange={e=>{Z(e.target.value);dirty()}}/></label></div>;
@@ -243,11 +253,11 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
     text:body.trim(),...(value.messageThreads&&subject.trim()?{subject:subject.trim()}:{}),...(value.messageThreads&&replyTo?{replyTo:replyTo.id}:{})
    }});
   }}>
-   {!replyTo&&!isFactoryAdmin&&<label className="field-label">{copy.fields}<select value={audience} disabled={busy} onChange={e=>setAudience(e.target.value as TeamAudience)}>
-    {messageAudiences.filter(m=>m!=='leader'||value.recipients.some(r=>r.role==='team_leader'&&(r.worksiteIds.length||sites.length===1))).map(m=><option key={m} value={m}>{modeTitle(m)}</option>)}
+   {!replyTo&&!isFactoryAdmin&&messageAudiences.length>0&&<label className="field-label">{copy.fields}<select value={audience} disabled={busy} onChange={e=>setAudience(e.target.value as TeamAudience)}>
+    {!messageAudiences.includes(audience)&&<option value={audience} disabled>{modeTitle(audience)}</option>}{messageAudiences.map(m=><option key={m} value={m}>{modeTitle(m)}</option>)}
    </select></label>}
    {draftHasSite&&!replyTo&&<label className="field-label">{t('timecards.site')}<select required value={site} disabled={busy} onChange={e=>{S(e.target.value);C([]);dirty()}}>
-    <option value="">{tx('choose')}</option>{sites.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+    <option value="">{tx('choose')}</option>{sites.filter(w=>messageSites.includes(w.id)).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
    </select></label>}
    {filteredRecipients.length===0?<p className="notice-box">{t('workflow.messagesCenter.noRecipients')}</p>:
     <fieldset disabled={busy||!!replyTo}><legend>{copy.defaultSend}</legend>
@@ -305,8 +315,17 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  {!compact&&<h2>{tx('absence')}</h2>}<p>{tx('absenceHint')}</p>{siteInput(true)}{dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" disabled={busy||!site}>{tx('send')}</button></form>}
  {section==='schedule'&&value.role==='agency_admin'&&<AgencySchedule key={organizationId} context={value} workerLabel={label}/>}
  {workerSchedule&&<WorkerSchedule entries={visibleEntries}/>}
- {section==='schedule'&&value.role==='team_leader'&&<><p className="notice-box">{tx('plannedOnly')}</p><form className="auth-form dashboard-panel" onSubmit={e=>{e.preventDefault();void run(edit?'update-plan':'schedule',{...(edit?{id:edit.id,revision:edit.revision}:{siteId:site,recipients:selected}),payload:{localDate:date,startTime:start,endTime:end}})}}>
- {siteInput(true)}{choices(true)}<label className="field-label">{t('timecards.date')}<input type="date" required value={date} onChange={e=>{D(e.target.value);dirty()}}/></label>{times}<p>{t('timecards.overnight')} · Europe/Warsaw</p><button className="button button--primary" disabled={busy||!site||!selected.length}>{tx(edit?'save':'plan')}</button></form></>}
+ {section==='schedule'&&value.role==='team_leader'&&<><p className="notice-box">{tx('plannedOnly')}</p><form className="auth-form dashboard-panel" onSubmit={e=>{
+ e.preventDefault();if(!site||start===end||!edit&&(!plannedDays||!scheduleSelection.length||scheduleSelection.length>100))return;
+ if(edit){void run('update-plan',{id:edit.id,revision:edit.revision,payload:{localDate:date,startTime:start,endTime:end}});return}
+ void run('schedule-range',{siteId:site,recipients:scheduleSelection,payload:{dateFrom:date,dateTo:until,startTime:start,endTime:end,weekdays:date===until?leaderScheduleWeekdays:weekdays}});
+ }}>
+ {siteInput(true)}{!edit&&site&&choices(true)}{!edit&&site&&!scheduleRecipients.length&&<p>{scheduleCopy.empty}</p>}
+ {edit?<label className="field-label">{t('timecards.date')}<input type="date" required value={date} onChange={e=>{D(e.target.value);dirty()}}/></label>:<>{dates}
+ {date!==until&&<fieldset disabled={busy}><legend>{scheduleCopy.weekdays}</legend><div className="team-recipients">
+ {leaderScheduleWeekdays.map((day,index)=><label key={day}><input type="checkbox" checked={weekdays.includes(day)} onChange={e=>{setWeekdays(a=>e.target.checked?[...a,day]:a.filter(d=>d!==day));dirty()}}/>{t('workflow.calendar.days.'+['mon','tue','wed','thu','fri','sat','sun'][index])}</label>)}</div></fieldset>}
+ <p>{scheduleCopy.hint} {plannedDays>0&&scheduleCopy.days(plannedDays)}</p></>}
+ {times}<p>{t('timecards.overnight')} · Europe/Warsaw</p><button className="button button--primary" disabled={busy||!site||start===end||!edit&&(!plannedDays||!scheduleSelection.length||scheduleSelection.length>100)}>{tx(edit?'save':'plan')}</button></form></>}
  {section==='templates'&&value.role==='worker'&&<>
   <div className="form-actions team-template-tools">
    <button className="button button--primary" type="button" disabled={busy} onClick={()=>{ET(undefined);setTemplateOpen(true)}}><Plus size={16} aria-hidden="true"/>{t('workflow.templates.add')}</button>
@@ -351,7 +370,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   {v.outgoing&&<span>{tx('delivered')}: {v.recipientCount}</span>}
  </div>
  {!v.outgoing&&!v.read&&!opened.includes(v.id)&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>void run('read',{id:v.id})}>{t('workflow.notifications.markRead')}</button>}
- {!reminder&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
+ {!reminder&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&v.canManage!==false&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
  </>;
  return embedded?contents:<article className="notice-box" key={v.id} id={'team-notice-'+v.id} tabIndex={-1}>{contents}</article>}
 }

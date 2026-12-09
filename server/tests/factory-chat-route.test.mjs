@@ -31,17 +31,21 @@ async function setup(role,accepted=false){
   return ops.find(path)(request);
  }};
 }
-test('factory administrators may use only scoped Team chat routes and never act across workspaces',async()=>{
+test('factory administrators can chat and schedule in their own workspace, but never act across workspaces',async()=>{
  const f=await setup('factory_admin');
  assert.equal((await f.req(root+'context')).status,200);
  assert.equal((await f.req(root+'read',{id:entry})).status,200);
  assert.equal((await f.req(root+'message',message)).status,200);
- for(const action of ['absence','schedule','update-plan','cancel','save-template','invite-accountant'])
+ const schedule={operationId:uuid(9),siteId:site,recipients:[uuid(8)],payload:{localDate:'2026-12-09',startTime:'08:00',endTime:'16:00'}};
+ assert.equal((await f.req(root+'schedule',schedule)).status,200);
+ for(const action of ['schedule','update-plan','cancel'])
+  assert.equal((await f.req(root+action,{})).status,400);
+ for(const action of ['absence','schedule-range','save-template','invite-accountant'])
   assert.equal((await f.req(root+action,{})).status,401);
  assert.equal((await f.req('/api/team/'+other+'/context')).status,401);
  assert.equal((await f.req(root+'context',undefined,false)).status,401);
  assert.equal((await f.req(root+'message',message,true,'https://elsewhere.example')).status,403);
- assert.deepEqual(f.calls.map(a=>a[2]),['context','read','message']);
+ assert.deepEqual(f.calls.map(a=>a[2]),['context','read','message','schedule']);
  assert.ok(f.calls.every(a=>a[0]===ISSUER&&a[1]===subject&&JSON.parse(a[3]).organizationId===org));
 });
 test('a direct factory worker needs current terms and cannot use factory chat to reach template/scheduling writes',async()=>{

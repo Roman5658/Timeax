@@ -1,6 +1,6 @@
 import {readWithRetry} from './retry-read';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,useLocation,useSearchParams} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext,type ShiftData} from './timecards';
@@ -8,7 +8,7 @@ import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './fac
 import {useTeam} from './team-workflow';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerShiftCopy} from './worker-shift-copy';
-import {calendarDate,workerCalendarRecords} from './worker-calendar-data';
+import {approvedCalendarShifts,calendarDate,workerCalendarRecords} from './worker-calendar-data';
 import {workerHistoryDays,workerHistoryMonth} from './worker-shift-history';
 import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftRows} from './WorkerShiftRows';
@@ -21,7 +21,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
  organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;
 }){
  const {t,i18n}=useTranslation(),calendar=workerCalendarCopy(i18n.language),shift=workerShiftCopy(i18n.language);
- const [params,setParams]=useSearchParams();
+ const [params,setParams]=useSearchParams(),{hash}=useLocation();
  const _month=params.get('month'),month=workerHistoryMonth(_month)?_month:today().slice(0,7);
  const _day=params.get('date'),focusDay=calendarDate(_day)&&_day.startsWith(month+'-')?_day:undefined;
  const anchor=useId(),focus=useRef<HTMLElement|null>(null),historyController=useRef<AbortController|null>(null);
@@ -59,8 +59,8 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   return()=>{window.removeEventListener('timeax-timecards-changed',update)};
  },[]);
  useEffect(()=>{
-  if(!waiting&&focusDay&&focus.current){focus.current.focus({preventScroll:true});focus.current.scrollIntoView({block:'nearest'})}
- },[focusDay,waiting]);
+  if(!waiting&&focusDay&&!hash.startsWith('#factory-shift-')&&focus.current){focus.current.focus({preventScroll:true});focus.current.scrollIntoView({block:'nearest'})}
+ },[focusDay,waiting,hash]);
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
  const days=workerHistoryDays(month,records);
  function selectMonth(next:string){
@@ -83,7 +83,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   }catch{if(!ctrl.signal.aborted)H({shiftId:id,state:'failed'})}
  }
  const reviews=(internal?.organizationId===organizationId&&internal.membershipId===membershipId?internal?.reviewRequests??[]:[]).filter(r=>r.day.startsWith(month));
- const paid=days.flatMap(d=>d.shifts).reduce((sum,row)=>sum+row.data.paidMinutes,0);
+ const paid=approvedCalendarShifts(days.flatMap(d=>d.shifts)).reduce((sum,row)=>sum+row.data.paidMinutes,0);
  return <section className="dashboard-panel worker-history-hosted" aria-labelledby={anchor} aria-busy={waiting}>
   <div className="panel-heading"><h2 id={anchor}>{t('workflow.history.open')}</h2>
    <div className="form-actions">

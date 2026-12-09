@@ -1,0 +1,38 @@
+import {useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import type {FactoryHoursContext} from './factory-timecards';
+import {factoryMonthBounds} from './factory-monthly-report';
+import {factoryMonthlyCopy} from './factory-monthly-copy';
+
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+
+export function LeaderTimesheetSend({context,site,busy,onSend}:{context:FactoryHoursContext;site:string;busy:boolean;onSend:(input:{worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;confirmed:true})=>Promise<void>}){
+ const {t,i18n}=useTranslation(),tx=(key:string)=>t('factoryHours.'+key),tt=(key:string)=>t('timecards.'+key);
+ const copy=factoryMonthlyCopy(i18n.resolvedLanguage||i18n.language||'pl');
+ const now=today(),[month,setMonth]=useState(now.slice(0,7)),[agencyChoice,setAgency]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const range=factoryMonthBounds(month);
+ const [dateFrom,setDateFrom]=useState(range?.from??now),[dateTo,setDateTo]=useState(now);
+ const agencies=context.agencies.filter(a=>a.worksiteId===site);
+ const agency=agencies.some(a=>a.id===agencyChoice)?agencyChoice:agencies.length===1?agencies[0].id:'';
+ const valid=!!range&&dateFrom>=range.from&&dateTo<=range.to&&dateFrom<=dateTo&&dateTo<=now;
+ const shifts=site&&agency&&valid?context.shifts.filter(s=>s.worksite_id===site&&s.agency_id===agency&&!s.sent&&dateFrom<=s.data.localDate&&s.data.localDate<=dateTo):[];
+ const blocked=shifts.filter(s=>s.state!=='ready').length;
+ const canSend=!busy&&!!site&&!!agency&&valid&&shifts.length>0&&blocked===0;
+ return <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!canSend||!confirmed)return;setConfirmed(false);void onSend({worksiteId:site,agencyId:agency,dateFrom,dateTo,confirmed:true})}}>
+  <h3>{tx('sendTitle')}</h3>
+  <label className="field-label">{tx('recipient')}<select value={agency} required disabled={busy||!site} onChange={e=>{setAgency(e.target.value);setConfirmed(false)}}>
+    <option value="">{tt('choose')}</option>{agencies.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+  </select></label>
+  <label className="field-label">{copy.sendMonth}<input type="month" value={month} required max={now.slice(0,7)} disabled={busy} onChange={e=>{
+    const value=e.target.value,bounds=factoryMonthBounds(value);setMonth(value);setDateFrom(bounds?.from??'');setDateTo(bounds?(bounds.to<=now?bounds.to:now):'');setConfirmed(false);
+  }}/></label>
+  <div className="timecards-pair">
+   <label className="field-label">{tt('from')}<input type="date" value={dateFrom} min={range?.from} max={dateTo||now} required disabled={busy||!range} onChange={e=>{setDateFrom(e.target.value);setConfirmed(false)}}/></label>
+   <label className="field-label">{tt('to')}<input type="date" value={dateTo} min={dateFrom||range?.from} max={range&&range.to<=now?range.to:now} required disabled={busy||!range} onChange={e=>{setDateTo(e.target.value);setConfirmed(false)}}/></label>
+  </div>
+  <p>{copy.sendHint}</p>
+  {site&&agency&&valid&&<p role="status">{shifts.length?<>{copy.sendReady}: <strong>{shifts.length-blocked}</strong> · {copy.sendPending}: <strong>{blocked}</strong></>:copy.sendEmpty}</p>}
+  <label className="timecards-check"><input type="checkbox" checked={confirmed} disabled={!canSend} onChange={e=>setConfirmed(e.target.checked)}/>{tx('sealConfirm')}</label>
+  <button className="button button--primary button--full" disabled={!canSend||!confirmed}>{tx('send')}</button>
+ </form>;
+}

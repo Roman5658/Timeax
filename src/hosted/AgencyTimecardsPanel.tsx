@@ -9,6 +9,8 @@ import {readWithRetry} from './retry-read';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {factoryMonthlyCopy} from './factory-monthly-copy';
+import {factoryMonthlyReport} from './factory-monthly-report';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
@@ -121,6 +123,14 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const reportLabel=(id:string)=>{
    const entry=scopedNames.get(id);return entry?{...entry,source:'current' as const}:undefined;
   };
+  const factoryCopy=factoryMonthlyCopy(i18n.resolvedLanguage||i18n.language||'pl');
+  const monthlyFactoryReport=factory&&period.kind==='month'?factoryMonthlyReport(factory,organizationId,period.month,factoryCopy.title,reportLabel):undefined;
+  useEffect(()=>{
+   if(source!=='factory')return;
+   const onFocus=()=>{if(!pending.current&&!document.hidden)setRevision(n=>n+1)};
+   window.addEventListener('focus',onFocus);
+   return()=>window.removeEventListener('focus',onFocus);
+  },[source]);
   const report=internal?liveTimekeepingReport(internal,matchingWorkers,bounds,c.selectSite,reportLabel,absences):undefined;
   const workerReport=internal&&detailGroup
    ?liveTimekeepingReport(internal,[detailGroup],bounds,c.selectSite,reportLabel,absences?.filter(a=>a.membershipId===detailGroup.id))
@@ -317,6 +327,14 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
         {payslipsEnabled&&<p className="muted-copy">{tt('saveTimecardHint')}</p>}
 
        </>}
+       {source==='factory'&&period.kind==='month'&&<section aria-label={factoryCopy.title}>
+        <h3>{factoryCopy.title}</h3><p>{factoryCopy.hint}</p>
+        {monthlyFactoryReport&&<p>{factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong></p>}
+        <div className="form-actions">
+         <button type="button" className="button button--primary" disabled={busy||!monthlyFactoryReport} onClick={()=>{if(monthlyFactoryReport)openPreview(monthlyFactoryReport)}}><ClipboardList size={17} aria-hidden="true"/>{c.openTimecard}</button>
+         <button type="button" className="button button--outline" disabled={busy||!monthlyFactoryReport} onClick={()=>{if(monthlyFactoryReport)void exportExcel(monthlyFactoryReport)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?c.exporting:c.exportDocument}</button>
+        </div>
+       </section>}
        <p className="muted-copy">{c.shareNotice}</p>
        {excelError&&<p role="alert">{c.exportError}</p>}
       </section>
@@ -346,8 +364,8 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
         {!visibleFactory.length?<p>{c.factoryLiveEmpty}</p>:<div className="agency-hours__rows">
          {visibleFactory.slice(0,factoryLimit).map(s=><article className="notice-box timecards-row" key={s.id}>
           <strong>{label(s.membership_id)} · {sites.get(s.worksite_id)}</strong>
-          <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime} · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</p>
-          <p>{t('factoryHours.'+s.state)}</p>
+          <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime}{!s.tentative&&<> · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</>}</p>
+          <p>{s.tentative?factoryCopy.provisional:<>{t('factoryHours.'+s.state)} · {factoryCopy.pending}</>}</p>
          </article>)}
          {visibleFactory.length>factoryLimit&&<button type="button" className="button button--outline" onClick={()=>setFactoryLimit(n=>n+30)}>{c.showMoreShifts}</button>}
         </div>}
@@ -356,6 +374,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       {!filteredDocuments.length&&<p>{documents.length?c.emptyMatch:source==='internal'?tt('noArchive'):c.emptyReceived}</p>}
       <div className="agency-hours__rows">{filteredDocuments.map(record=><article className="notice-box timecards-row" key={record.id}>
         <strong>{record.factoryName&&record.factoryName+' · '}{record.name}</strong>
+        {source==='factory'&&<span className="monthly-record-tag monthly-record-tag--ready">{factoryCopy.checked}</span>}
         <p>{record.dateFrom} – {record.dateTo} · {tt('counted')}: <strong>{minutesLabel(record.paidMinutes)}</strong></p>
         <div className="form-actions">
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void act(record.id)}>{c.openTimecard}</button>

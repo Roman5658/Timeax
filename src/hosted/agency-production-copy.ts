@@ -224,10 +224,10 @@ export function getTimePlanCopy(language?:string){
 }
 
 const timePlanEditorCopy={
- ru:{stored:'Сохранённый способ учёта',worksiteSaved:'Способ учёта сохранён.',stationaryPending:'Привяжи карту ниже и нажми «Включить запись картой». Эта кнопка сохранит способ учёта.',stationarySaved:'Учёт картой уже сохранён. Можно закрыть окно, повторно сохранять не нужно.',stationaryConnected:'Стационарная карта настраивается здесь только для собственного производства агентства.'},
- pl:{stored:'Zapisany sposób ewidencji',worksiteSaved:'Sposób ewidencji został zapisany.',stationaryPending:'Powiąż kartę poniżej i wybierz „Włącz rejestrację kartą”. Ten przycisk zapisze sposób ewidencji.',stationarySaved:'Rejestracja kartą jest już zapisana. Możesz zamknąć okno bez ponownego zapisywania.',stationaryConnected:'Kartę stacjonarną można tu skonfigurować tylko dla własnego zakładu agencji.'},
- uk:{stored:'Збережений спосіб обліку',worksiteSaved:'Спосіб обліку збережено.',stationaryPending:'Прив’яжи картку нижче й натисни «Увімкнути запис карткою». Ця кнопка збереже спосіб обліку.',stationarySaved:'Облік карткою вже збережено. Можна закрити вікно без повторного збереження.',stationaryConnected:'Стаціонарну картку тут можна налаштувати тільки для власного виробництва агенції.'},
- en:{stored:'Saved time tracking method',worksiteSaved:'Time tracking method saved.',stationaryPending:'Pair the card below, then choose “Enable card recording”. That button saves the method.',stationarySaved:'Card recording is already saved. You can close this window without saving again.',stationaryConnected:'Only the agency’s own worksites support stationary card setup here.'},
+ ru:{stored:'Сохранённый способ учёта',worksiteSaved:'Способ учёта сохранён.',stationaryPending:'Привяжи карту ниже и нажми «Включить запись картой». Эта кнопка сохранит способ учёта.',stationarySaved:'Учёт картой уже сохранён. Можно закрыть окно, повторно сохранять не нужно.',stationaryConnected:'Стационарная карта включает запись только для работников твоего агентства на этой площадке. Остальные способы здесь задают план; без карты действует настройка завода.',stationaryPaused:'Запись картой выключена. Используется настройка завода.'},
+ pl:{stored:'Zapisany sposób ewidencji',worksiteSaved:'Sposób ewidencji został zapisany.',stationaryPending:'Powiąż kartę poniżej i wybierz „Włącz rejestrację kartą”. Ten przycisk zapisze sposób ewidencji.',stationarySaved:'Rejestracja kartą jest już zapisana. Możesz zamknąć okno bez ponownego zapisywania.',stationaryConnected:'Włączenie karty dotyczy tylko pracowników Twojej agencji na tym stanowisku. Pozostałe opcje to plan; bez karty obowiązuje ustawienie zakładu.',stationaryPaused:'Rejestracja kartą wyłączona. Obowiązuje ustawienie zakładu.'},
+ uk:{stored:'Збережений спосіб обліку',worksiteSaved:'Спосіб обліку збережено.',stationaryPending:'Прив’яжи картку нижче й натисни «Увімкнути запис карткою». Ця кнопка збереже спосіб обліку.',stationarySaved:'Облік карткою вже збережено. Можна закрити вікно без повторного збереження.',stationaryConnected:'Стаціонарна картка вмикає облік лише для працівників твоєї агенції на цій ділянці. Решта варіантів є планом; без картки діє налаштування заводу.',stationaryPaused:'Облік карткою вимкнено. Діє налаштування заводу.'},
+ en:{stored:'Saved time tracking method',worksiteSaved:'Time tracking method saved.',stationaryPending:'Pair the card below, then choose “Enable card recording”. That button saves the method.',stationarySaved:'Card recording is already saved. You can close this window without saving again.',stationaryConnected:'Enabling the stationary card applies only to your agency’s workers at this site. Other choices are plans; without a card, the factory’s setting applies.',stationaryPaused:'Card recording is off. The factory’s setting applies.'},
 } as const;
 
 export function getTimePlanEditorCopy(language?:string){
@@ -235,9 +235,9 @@ export function getTimePlanEditorCopy(language?:string){
  return timePlanEditorCopy[lang]??timePlanEditorCopy.en;
 }
 
-export function getTimePlanSaveAction(draft:PlannedTimeMode|null,saved:PlannedTimeMode|null,connected:boolean){
+export function getTimePlanSaveAction(draft:PlannedTimeMode|null,saved:PlannedTimeMode|null){
  if(draft===saved)return 'unchanged';
- if(draft==='nfc_stationary')return connected?'stationary-unavailable':'activate-card';
+ if(draft==='nfc_stationary')return 'activate-card';
  if(draft==='nfc_terminal')return 'terminal-preview';
  return 'save';
 }

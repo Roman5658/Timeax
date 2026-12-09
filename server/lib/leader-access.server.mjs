@@ -28,6 +28,21 @@ export function createLeaderAccess({origin,lane,pepper,now=Date.now}){
   return Boolean(email&&(initialPassword===undefined||validNewPassword(initialPassword))&&
    (await execute({issuer:'',subject:''},'check',{emailTag:tag('email',email),...(initialPassword===undefined?{}:{accessTag:tag('password',email,initialPassword)})})).pending===true);
  }
+ // This in-process continuation is created only after the factory start
+ // password matches a pending binding. Retain the tags, never the password.
+ async function prepareFirstLogin(rawEmail,initialPassword){
+  const email=normalizePublicEmail(rawEmail);
+  if(!email||!validNewPassword(initialPassword))return null;
+  const tags={emailTag:tag('email',email),accessTag:tag('password',email,initialPassword)};
+  if((await execute({issuer:'',subject:''},'check',tags)).pending!==true)return null;
+  return async identity=>{
+   if(identity?.issuer!==ISSUER||!uuid(identity.subject)||identity.emailConfirmed!==true||
+      identity.isAnonymous!==false||normalizePublicEmail(identity.email)!==email)throw Error('Verified leader email required');
+   const out=await execute(identity,'activate',tags);
+   if(!uuid(out.membershipId)||!uuid(out.worksiteId))throw Error('Leader activation unavailable');
+   return {membershipId:out.membershipId,worksiteId:out.worksiteId};
+  };
+ }
  const attempts=new Map();
  function reserveAttempt(subject){
   const at=now();
@@ -37,7 +52,7 @@ export function createLeaderAccess({origin,lane,pepper,now=Date.now}){
   if(attempts.size>=1000)return false;
   attempts.set(subject,{count:1,until:at+10*60_000});return true;
  }
- return {pending,handler:resolveSession=>async request=>{
+ return {pending,prepareFirstLogin,handler:resolveSession=>async request=>{
   try{
    const url=new URL(request.url),from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
    if(url.origin!==origin||url.search||url.hash||!leaderAccessPath(url.pathname))return reply(404,{error:'not-found'});

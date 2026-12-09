@@ -6,6 +6,7 @@ import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {MonthlyTimecardTable} from './MonthlyTimecardTable';
 import {timecardWorkerGroups,type TimecardReport} from './timecard-document';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import type {PayEstimates} from './agency-pay-estimate';
 import type {PayEstimateSetting} from './pay-estimate-settings';
@@ -54,7 +55,7 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
       await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,estimates);
     }catch{setFailure('generate')}finally{saving.current=false;setBusy(false)}
   }
-  return <AgencyBookDrawer centered title={title??(preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
+  return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
     <div className="monthly-toolbar hosted-monthly-timecard__export">
      {!lockedWorker&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
       <option value="">{preview?c.selectWorker:c.fullDocument}</option>{workerOptions.map(({id,name})=><option key={id} value={id}>{name}{(labelCounts.get(name)??0)>1?' · '+id.slice(0,8):''}</option>)}

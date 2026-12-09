@@ -16,7 +16,7 @@ import {createFactoryRegistrationHandler} from './factory-registration.server.mj
 import {createPayNoticeHandler,createPayNoticeStore,payNoticeRoute,PAY_NOTICE_SIGNATURE,PAY_NOTICE_ROLE,PAY_NOTICE_SQL} from './pay-notices.server.mjs';
 import {createPayEstimateHandler,createPayEstimateStore,payEstimateRoute,PAY_ESTIMATE_SIGNATURE,PAY_ESTIMATE_ROLE,PAY_ESTIMATE_SQL} from './pay-estimates.server.mjs';
 import {createInboxHandler,createInboxStore,inboxRoute,INBOX_SIGNATURE,INBOX_ROLE,INBOX_SQL} from './inbox.server.mjs';
-import {createTeamHandler,createTeamStore,TEAM_SQL,TEAM_FUNCTION} from './team-workflow.server.mjs';
+import {createTeamHandler,createTeamStore,TEAM_SQL,TEAM_RANGE_SQL,TEAM_FUNCTION} from './team-workflow.server.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const orgRoute=(prefix,actions)=>new RegExp('^/api/'+prefix+'/('+id+')/(?:'+actions+')$');
@@ -32,7 +32,7 @@ const specs={
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
  registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory)$/},
- team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|schedule|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
+ team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
 const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
@@ -40,11 +40,11 @@ const agencyFactoryActions=new Set(['context','propose-placement','revoke-placem
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history']);
 const factoryChatActions=new Set(['context','read','message']);
 const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','update-plan','cancel']);
-const leaderTeamActions=new Set(['context','read','message','schedule','update-plan','cancel']);
+const leaderTeamActions=new Set(['context','read','message','schedule','schedule-range','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
  // active placement, connection and exact existing factory self-entry policy.
- if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|confirm|dispute|history)$/.test(pathname);
+ if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|confirm|dispute|history)$/.test(pathname);
  if(method!=='GET')return false;
  return name==='timecards'&&new RegExp('/(?:context|history/'+id+')$').test(pathname)
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')
@@ -54,7 +54,7 @@ const lanes=[{id:'payNotices',role:PAY_NOTICE_ROLE,functions:[{signature:PAY_NOT
  {id:'estimates',role:PAY_ESTIMATE_ROLE,functions:[{signature:PAY_ESTIMATE_SIGNATURE,owner:'postgres'}],statements:[PAY_ESTIMATE_SQL],create:createPayEstimateStore},
  {id:'inbox',role:INBOX_ROLE,functions:[{signature:INBOX_SIGNATURE,owner:'postgres'}],statements:[INBOX_SQL],create:createInboxStore},...INTEGRATED_LANES.filter(l=>l.id!=='factory'),
  {id:'profile',role:'timeax_agency_profile_login',functions:[{signature:AGENCY_PROFILE_SIGNATURE,owner:'postgres'}],statements:[AGENCY_PROFILE_SQL],create:createAgencyProfileStore},
- {id:'team',role:'timeax_team_login',functions:[TEAM_FUNCTION],statements:[TEAM_SQL],create:createTeamStore}];
+ {id:'team',role:'timeax_team_login',functions:[TEAM_FUNCTION],statements:[TEAM_SQL,TEAM_RANGE_SQL],create:createTeamStore}];
 const key=v=>typeof v==='string'&&/^[-_A-Za-z0-9]{43,128}$/.test(v);
 const sha=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
 export function managedAgencyOperations(env){

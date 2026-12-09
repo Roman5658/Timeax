@@ -165,6 +165,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9e7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34'].includes(expected.sha256)
     &&digest==='30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f')return true;
+ // Team adds names to authorized contacts and filters the foreman outbox by live scope.
+ if(expected.signature===TEAM_FUNCTION.signature
+    &&(transitions[expected.signature].includes(expected.sha256)||['2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc','3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc'].includes(expected.sha256))
+    &&digest==='4be7389f767d3f50e1ccc362461f25d3b4d142fe90041212408c66cef3908f32')return true;
  // The agency scheduling migration preserves Team access and only adds scoped schedule writes.
  if(expected.signature===TEAM_FUNCTION.signature&&transitions[expected.signature].includes(expected.sha256)
     &&digest==='2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc')return true;
@@ -176,6 +180,17 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
     &&expected.sha256==='d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd'
     &&digest==='a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c')return true;
+ // Foreman roster and exact name visibility rollout; no other definitions accepted.
+ if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
+    &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c'].includes(expected.sha256)
+    &&digest==='e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946')return true;
+ if(expected.signature==='timeax_api.member_names(text,text,text,jsonb)'
+    &&expected.sha256==='74fc8bdbc54f7ecfe6441b118f4143263b66259a4e4d9906a68bb7a7ef512253'
+    &&digest==='08306549b2446401a93846149d170cfc9557d6dbd0404f7f28f7696b306026cd')return true;
+ // Scoped foreman timekeeping preserves the established lane during the reviewed rollout.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
+    &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f'].includes(expected.sha256)
+    &&digest==='c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

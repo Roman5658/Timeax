@@ -15,7 +15,7 @@ test('worker card internal hours use exact membership and optional site',()=>{
  assert.deepEqual(selectInternalWorkerShifts(timecards,{...scope,membershipId:id(99)}),[]);
 });
 function archive(n,agency,site,rows){
- return {id:id(n),agencyId:agency,worksiteId:site,snapshot:{organizationId,version:1,source:'connected-factory',status:'received',timeZone:'Europe/Warsaw',
+ return {id:id(n),agencyId:agency,worksiteId:site,dateFrom:date,dateTo:date,snapshot:{organizationId:agency,dateFrom:date,dateTo:date,version:1,source:'connected-factory',status:'received',timeZone:'Europe/Warsaw',
   factoryId:factory,worksiteId:site,worksiteName:'Sent site',rows,paidMinutes:rows.reduce((n,r)=>n+r.data.paidMinutes,0)}};
 }
 const received=(n,member,revision,minutes)=>({id:id(n),membershipId:member,revision,state:'ready',data:data(minutes)});
@@ -23,11 +23,11 @@ test('factory hours come only from received tables for this agency and deduplica
  const factoryContext={...context,sites:[],agencies:[],workers:[],assignments:[],placements:[],shifts:[],archive:[
   archive(20,organizationId,siteId,[received(21,other,1,99),received(22,membershipId,1,480)]),
   archive(23,organizationId,siteId,[received(22,membershipId,2,450)]),
-  archive(24,otherAgency,siteId,[received(25,membershipId,1,70)]),
   archive(26,organizationId,otherSite,[received(27,membershipId,1,370)]),
  ]};
  assert.deepEqual(selectReceivedWorkerShifts(factoryContext,{...scope,siteId}).map(x=>x.data.paidMinutes),[450]);
  assert.deepEqual(selectReceivedWorkerShifts(factoryContext,scope).map(x=>x.data.paidMinutes),[450,370]);
+ assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,archive:[...factoryContext.archive,archive(24,otherAgency,siteId,[received(25,membershipId,1,70)])]},scope),/unavailable/);
 });
 const entry=(n,sender,extra={})=>({id:id(n),kind:'absence',sender,outgoing:false,state:'active',siteId,payload:{dateFrom:date,dateTo:'2026-11-26'},...extra});
 test('absences are reports not guesses from hours, excluding messages and other workers',()=>{

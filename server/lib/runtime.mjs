@@ -1,4 +1,4 @@
-import {TEAM_SQL,TEAM_FUNCTION,createTeamStore} from './team-workflow.server.mjs';
+import {TEAM_SQL,TEAM_RANGE_SQL,TEAM_FUNCTION,createTeamStore} from './team-workflow.server.mjs';
 import {createOwnerQaLane} from './owner-qa-store.mjs';
 import {INTEGRATED_PROFILE,INTEGRATED_SCOPE,integratedEnabled,createIntegratedStores} from './integrated.contract.mjs';
 import {createReadinessDelivery} from './readiness-delivery.mjs';
@@ -54,7 +54,7 @@ export async function assembleRuntime(config,{laneFactory=createScopedPgLane,fet
    ||f?.signature!==TEAM_FUNCTION.signature||f?.owner!==TEAM_FUNCTION.owner||!/^[a-f0-9]{64}$/.test(f?.sha256??'')
    ||typeof p!=='string'||p.length<24||p.length>256||/[\u0000-\u0020]/.test(p)
    ||Object.entries(secrets).some(([k,v])=>k!=='teamPassword'&&k.endsWith('Password')&&v===p))throw Error('Reviewed separate team lane required');
-  const lane=laneFactory({...common,role:'timeax_team_login',password:p,namespace:'timeax_api',functions:[f],statements:[TEAM_SQL]});
+  const lane=laneFactory({...common,role:'timeax_team_login',password:p,namespace:'timeax_api',functions:[f],statements:[TEAM_SQL,TEAM_RANGE_SQL]});
   team={store:createTeamStore(lane),preflight:()=>lane.preflight()};
  }
 

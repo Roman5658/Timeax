@@ -2,7 +2,7 @@ import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
 
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;pendingCorrection?:boolean};
+export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;pendingCorrection?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{
@@ -27,8 +27,14 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
  }
  if(factory&&same(factory)){
   const names=new Map(factory.sites.map(s=>[s.id,s.name]));
-  for(const s of factory.shifts)if(s.membership_id===membershipId&&s.agency_id===organizationId&&validShift(s.data))
-   shifts.push({id:s.id,site:names.get(s.worksite_id)??'',data:s.data,status:s.sent?'sent':s.state,source:'factory'});
+  for(const s of factory.shifts)if(s.membership_id===membershipId&&s.agency_id===organizationId&&validShift(s.data)){
+   const assignment=factory.assignments.find(a=>a.worksiteId===s.worksite_id&&a.membershipId===membershipId&&a.agencyId===organizationId);
+   const provisional=s.source==='self'&&!s.sent&&s.state==='needs-review'&&s.tentative===true;
+   const editable=s.source==='self'&&s.state==='needs-review'&&!s.sent&&s.workerCanCorrect===true&&!s.data.nfcTaps&&!!assignment;
+   shifts.push({id:s.id,site:names.get(s.worksite_id)??'',data:s.data,status:s.sent?'sent':s.state,source:'factory',revision:s.revision,worksiteId:s.worksite_id,
+    ...(provisional?{provisional:true}:{}),
+    ...(editable?{editable:true,validFrom:assignment.validFrom,validUntil:assignment.validUntil}:{})});
+  }
  }
  if(team&&same(team)){
   const names=new Map(team.sites.map(s=>[s.id,s.name]));
@@ -43,6 +49,9 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
   }
  }
  return {shifts,absences,plans};
+}
+export function approvedCalendarShifts(rows:CalendarShift[]){
+ return rows.filter(s=>s.source==='internal'||!s.provisional&&['ready','sent'].includes(s.status));
 }
 export function calendarDayRecords(day:string,records:ReturnType<typeof workerCalendarRecords>){
  return {shifts:records.shifts.filter(s=>s.data.localDate===day).sort((a,b)=>a.data.startTime.localeCompare(b.data.startTime)),

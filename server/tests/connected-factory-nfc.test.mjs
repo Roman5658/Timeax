@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+
+const path=f=>new URL('../../tools/nfc-stationary-web/'+f,import.meta.url);
+const local=async f=>readFile(path(f),'utf8');
+const item=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const org=item(1), other=item(2), factory=item(3), site=item(4), owned=item(5), foreignSite=item(6);
+const admin=item(11), outsider=item(12), worker=item(13), otherWorker=item(14);
+const aIdent=item(21), oIdent=item(22), wIdent=item(23), owIdent=item(24);
+const wMember=item(33), owMember=item(34), placement=item(41), card=item(51), ownedCard=item(52);
+const issuer='test-issuer',digest='a'.repeat(64), tokenDigest='b'.repeat(64), binding='c'.repeat(32), ownBinding='d'.repeat(32);
+const sessionFor=actor=>actor===admin?'1'.repeat(64):actor===outsider?'2'.repeat(64):actor===worker?'3'.repeat(64):'4'.repeat(64);
+const snapshot=process.env.TIMEAX_TEST_NFC_BASELINE_SQL;
+const setup=String.raw`
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+CREATE ROLE timeax_timecards_login LOGIN NOINHERIT;
+CREATE ROLE timeax_factory_timecards_owner NOLOGIN NOINHERIT;
+CREATE ROLE timeax_nfc_bridge_owner NOLOGIN NOINHERIT;
+CREATE SCHEMA timeax_core; CREATE SCHEMA timeax_api;
+GRANT USAGE ON SCHEMA timeax_core TO timeax_factory_timecards_owner;
+GRANT timeax_factory_timecards_owner TO postgres WITH SET TRUE GRANTED BY postgres;
+CREATE TABLE timeax_core.identities(id uuid PRIMARY KEY,issuer text,subject text,active boolean DEFAULT true);
+CREATE TABLE timeax_core.identity_issuers(issuer text PRIMARY KEY,active boolean);
+CREATE TABLE timeax_core.web_sessions(token_digest text,subject uuid,expires_at timestamptz);
+CREATE TABLE timeax_core.worker_terms_receipts(user_id uuid,document_version text,document_sha256 text);
+CREATE TABLE timeax_core.organizations(id uuid PRIMARY KEY,kind text,state text);
+CREATE TABLE timeax_core.memberships(id uuid PRIMARY KEY,organization_id uuid,identity_id uuid,role text,state text);
+CREATE TABLE timeax_core.worksites(id uuid PRIMARY KEY,owner_organization_id uuid,active boolean);
+CREATE TABLE timeax_core.worksite_membership_grants(organization_id uuid,worksite_id uuid,membership_id uuid,state text,valid_from timestamptz,valid_until timestamptz);
+CREATE TABLE timeax_core.worksite_organization_grants(worksite_id uuid,owner_organization_id uuid,organization_id uuid,state text);
+CREATE TABLE timeax_core.factory_connection_requests(worksite_id uuid,factory_id uuid,agency_id uuid,state text);
+CREATE TABLE timeax_core.factory_worker_placements(id uuid PRIMARY KEY,worksite_id uuid,agency_id uuid,membership_id uuid,starts_at timestamptz,state text);
+CREATE TABLE timeax_core.internal_timecards(id uuid PRIMARY KEY,worksite_id uuid,organization_id uuid,date_from date,date_to date);
+CREATE TABLE timeax_core.received_fixture(worksite_id uuid,agency_id uuid,workday date,shift_id uuid);
+CREATE TABLE timeax_core.factory_timecard_shifts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,membership_id uuid,
+ local_date date,start_at timestamptz,end_at timestamptz,data jsonb,source text,state text,revision int,created_at timestamptz);
+CREATE TABLE timeax_core.factory_timecard_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,shift_id uuid,actor_identity uuid,operation_id uuid,
+ action text,input jsonb,result jsonb,before_record jsonb,after_record jsonb,created_at timestamptz DEFAULT clock_timestamp());
+CREATE TABLE timeax_core.earlier_shift_requests(worker_id uuid,agency_id uuid,state text,input jsonb);
+CREATE TABLE timeax_core.agency_worksite_preferences(organization_id uuid,worksite_id uuid,planned_time_mode text,PRIMARY KEY(organization_id,worksite_id));
+CREATE TABLE timeax_core.timecard_shifts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid,worksite_id uuid,membership_id uuid,
+ local_date date,start_at timestamptz,end_at timestamptz,data jsonb,cancelled_at timestamptz,revision int DEFAULT 1);
+CREATE TABLE timeax_core.timecard_revisions(shift_id uuid,revision int,actor_identity uuid,operation_id uuid,input jsonb,data jsonb,reason text);
+DO $$ DECLARE tab record; BEGIN FOR tab IN SELECT tablename FROM pg_tables WHERE schemaname='timeax_core'
+ LOOP EXECUTE format('ALTER TABLE timeax_core.%I ENABLE ROW LEVEL SECURITY',tab.tablename); END LOOP;END $$;
+`;
+
+async function init(db,full){
+ await db.exec(setup);
+ await db.exec(await local('direct-calendar.sql'));
+ await db.exec(await local('registry-storage.sql'));
+ await db.exec(await local('registry-admin.sql'));
+ await db.exec(await local('registry-pair.sql'));
+ await db.exec(await local('direct-calendar-operator.sql'));
+ await db.exec(await local('registry-operator.sql'));
+ await db.exec(`
+ GRANT SELECT(last_counter),UPDATE(id) ON timeax_core.nfc_calendar_cards TO timeax_stationary_registry_owner;
+ GRANT UPDATE(token_digest) ON timeax_core.nfc_stationary_enrollment TO timeax_stationary_registry_owner;
+ ALTER POLICY stationary_registry_insert ON timeax_core.nfc_stationary_enrollment
+  WITH CHECK (expires_at>clock_timestamp() AND expires_at<=clock_timestamp()+interval '24 hours' AND consumed_at IS NULL);
+ ALTER TABLE timeax_core.nfc_calendar_open ADD COLUMN scan_observed_at timestamptz;
+ ALTER TABLE timeax_core.nfc_calendar_offers ADD COLUMN observed_at timestamptz;
+ CREATE TABLE timeax_core.nfc_site_plan_windows(organization_id uuid,worksite_id uuid,enabled boolean,
+  early_minutes int,late_minutes int,updated_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(organization_id,worksite_id));
+ GRANT SELECT,INSERT,UPDATE ON timeax_core.nfc_site_plan_windows TO timeax_stationary_registry_owner;
+ GRANT SELECT ON timeax_core.nfc_site_plan_windows TO timeax_nfc_calendar_owner;
+ CREATE FUNCTION timeax_core.nfc_plan_proposal(uuid,uuid,uuid,timestamptz,timestamptz) RETURNS jsonb
+  LANGUAGE sql AS $$ SELECT NULL::jsonb $$;
+ CREATE FUNCTION timeax_core.factory_receipt_locks_shift(uuid,uuid,date,uuid) RETURNS boolean
+  LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$ SELECT EXISTS(
+   SELECT 1 FROM timeax_core.received_fixture r WHERE r.worksite_id=$1 AND r.agency_id=$2 AND r.workday=$3
+    AND (r.shift_id IS NULL OR r.shift_id=$4)) $$;
+ REVOKE ALL ON FUNCTION timeax_core.factory_receipt_locks_shift(uuid,uuid,date,uuid) FROM PUBLIC;
+ GRANT EXECUTE ON FUNCTION timeax_core.factory_receipt_locks_shift(uuid,uuid,date,uuid) TO timeax_nfc_calendar_owner;
+ `);
+ if(full){
+  const defs=await readFile(snapshot,'utf8');
+  await db.exec(defs);
+  await db.exec(`
+   GRANT USAGE ON SCHEMA timeax_api TO timeax_nfc_bridge_owner,timeax_timecards_login;
+   GRANT EXECUTE ON FUNCTION timeax_api.nfc_calendar(text,uuid,text,text,jsonb),
+    timeax_api.stationary_site_settings(text,uuid,text,uuid,uuid,text,jsonb),
+    timeax_api.stationary_site_pair(text,uuid,text,uuid,uuid,text,jsonb),
+    timeax_api.stationary_active_envelope(text) TO timeax_nfc_bridge_owner;
+   ALTER FUNCTION timeax_api.stationary_bridge(text,text,uuid,text,uuid,uuid,text,jsonb) OWNER TO timeax_nfc_bridge_owner;
+   REVOKE ALL ON FUNCTION timeax_api.stationary_bridge(text,text,uuid,text,uuid,uuid,text,jsonb) FROM PUBLIC;
+   GRANT EXECUTE ON FUNCTION timeax_api.stationary_bridge(text,text,uuid,text,uuid,uuid,text,jsonb) TO timeax_timecards_login;
+  `);
+ }
+ await db.exec('GRANT timeax_stationary_registry_owner TO postgres WITH ADMIN FALSE, INHERIT FALSE, SET FALSE GRANTED BY postgres');
+ const assertLease=async()=>{
+  const membership=await db.query("SELECT admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid='timeax_stationary_registry_owner'::regrole AND member='postgres'::regrole AND grantor='postgres'::regrole");
+  assert.deepEqual(membership.rows,[{admin_option:false,inherit_option:false,set_option:false}]);
+ };
+ await db.exec(await local('connected-factory-scope.sql'));
+ await assertLease();
+ if(full){
+  await db.exec(await local('connected-factory-recording.sql'));
+  await assertLease();
+  // PGlite's embedded connection cannot switch back to the original session
+  // author after impersonating a login. Synthetic test inspection is intentionally
+  // separate from the real, narrow bridge and only available in this fixture.
+  await db.exec(`
+   GRANT USAGE,CREATE ON SCHEMA timeax_api TO timeax_factory_timecards_owner;
+   CREATE FUNCTION timeax_api.fixture_nfc_enabled(uuid,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER
+     SET search_path=pg_catalog,pg_temp AS $$ SELECT timeax_core.connected_nfc_is_enabled($1,$2) $$;
+   ALTER FUNCTION timeax_api.fixture_nfc_enabled(uuid,uuid) OWNER TO timeax_factory_timecards_owner;
+   CREATE FUNCTION timeax_api.fixture_nfc_state(cmd text,p_id uuid,aux text) RETURNS jsonb
+     LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+   BEGIN
+    CASE cmd
+     WHEN 'placement-state' THEN UPDATE timeax_core.factory_worker_placements SET state=aux WHERE timeax_core.factory_worker_placements.id=p_id;
+     WHEN 'connection-state' THEN UPDATE timeax_core.factory_connection_requests SET state=aux WHERE agency_id=p_id;
+     WHEN 'rewind' THEN UPDATE timeax_core.nfc_calendar_open SET start_at=clock_timestamp()-interval '4 minutes',scan_observed_at=clock_timestamp()-interval '4 minutes' WHERE membership_id=p_id;
+     WHEN 'read-shift' THEN RETURN (SELECT to_jsonb(s) FROM timeax_core.factory_timecard_shifts s WHERE s.id=p_id);
+     WHEN 'read-event' THEN RETURN (SELECT to_jsonb(e) FROM timeax_core.factory_timecard_events e WHERE e.shift_id=p_id);
+     WHEN 'internal-count' THEN RETURN (SELECT to_jsonb(count(*)::int) FROM timeax_core.timecard_shifts);
+     WHEN 'bridge-pin' THEN RETURN to_jsonb(encode(sha256(convert_to(pg_get_functiondef('timeax_api.stationary_bridge(text,text,uuid,text,uuid,uuid,text,jsonb)'::regprocedure),'UTF8')),'hex'));
+     WHEN 'seed-receipt' THEN
+      INSERT INTO timeax_core.received_fixture VALUES('${site}','${org}',(clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date,p_id);
+     WHEN 'clear-receipt' THEN
+      DELETE FROM timeax_core.received_fixture WHERE worksite_id='${site}' AND agency_id='${org}' AND shift_id IS NULL;
+     WHEN 'seed-owned' THEN
+      INSERT INTO timeax_core.nfc_calendar_cards(id,organization_id,worksite_id,active,direct_calendar,verified_at)
+       VALUES (p_id,'${org}','${owned}',true,true,clock_timestamp());
+      INSERT INTO timeax_core.nfc_stationary_key_envelopes(binding,card_id,profile,sealed)
+       VALUES(aux,p_id,'ntag424-aes-sdm-uid-cnt-empty-mac-v1','v1.'||repeat('a',100));
+     ELSE RAISE EXCEPTION 'Unknown test fixture operation';
+    END CASE;
+    RETURN NULL;
+   END $$;
+   REVOKE ALL ON FUNCTION timeax_api.fixture_nfc_enabled(uuid,uuid),timeax_api.fixture_nfc_state(text,uuid,text) FROM PUBLIC;
+   GRANT EXECUTE ON FUNCTION timeax_api.fixture_nfc_enabled(uuid,uuid),timeax_api.fixture_nfc_state(text,uuid,text) TO timeax_timecards_login;
+  `);
+ }
+ await db.exec(`
+ INSERT INTO timeax_core.identity_issuers VALUES ('${issuer}',true);
+ INSERT INTO timeax_core.identities VALUES ('${aIdent}','${issuer}','${admin}',true),('${oIdent}','${issuer}','${outsider}',true),
+  ('${wIdent}','${issuer}','${worker}',true),('${owIdent}','${issuer}','${otherWorker}',true);
+ INSERT INTO timeax_core.web_sessions VALUES ${[admin,outsider,worker,otherWorker].map(a=>`('${sessionFor(a)}','${a}',clock_timestamp()+interval '1 hour')`).join(',')};
+ INSERT INTO timeax_core.worker_terms_receipts VALUES ${[worker,otherWorker].map(a=>`('${a}','2026-11-27','fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e')`).join(',')};
+ INSERT INTO timeax_core.organizations VALUES ('${org}','agency','active'),('${other}','agency','active'),('${factory}','factory','active');
+ INSERT INTO timeax_core.memberships VALUES ('${item(31)}','${org}','${aIdent}','agency_admin','active'),('${item(32)}','${other}','${oIdent}','agency_admin','active'),
+  ('${wMember}','${org}','${wIdent}','worker','active'),('${owMember}','${other}','${owIdent}','worker','active');
+ INSERT INTO timeax_core.worksites VALUES ('${site}','${factory}',true),('${owned}','${org}',true),('${foreignSite}','${factory}',true);
+ INSERT INTO timeax_core.factory_connection_requests VALUES ('${site}','${factory}','${org}','active'),
+  ('${site}','${factory}','${other}','active');
+ INSERT INTO timeax_core.worksite_organization_grants VALUES ('${site}','${factory}','${org}','active'),
+  ('${site}','${org}','${other}','active'),('${foreignSite}','${factory}','${org}','active');
+ INSERT INTO timeax_core.worksite_membership_grants VALUES
+  ('${org}','${site}','${wMember}','active',clock_timestamp()-interval '2 hours',NULL),
+  ('${org}','${owned}','${wMember}','active',clock_timestamp()-interval '2 hours',NULL),
+  ('${other}','${site}','${owMember}','active',clock_timestamp()-interval '2 hours',NULL);
+ INSERT INTO timeax_core.factory_worker_placements VALUES ('${placement}','${site}','${org}','${wMember}',clock_timestamp()-interval '2 hours','approved');
+ INSERT INTO timeax_core.factory_timecard_events (worksite_id,action,result,created_at)
+  VALUES ('${site}','approve-placement',jsonb_build_object('id','${placement}'),clock_timestamp()-interval '1 hour');
+ `);
+}
+async function withDb(fn,full=false){
+ const db=new PGlite();await db.waitReady;
+ try{await init(db,full);await fn(db);}finally{await db.close();}
+}
+const link=(db,siteId,agencyId)=>db.query('SELECT timeax_core.connected_nfc_site($1,$2,true) ok',[siteId,agencyId]).then(r=>r.rows[0].ok);
+test('connected NFC authorization requires an exact active link and matching grant, and grants no public access',()=>withDb(async db=>{
+ assert.equal(await link(db,site,org),true);
+ assert.equal(await link(db,site,other),false,'wrong factory owner on grant');
+ assert.equal(await link(db,foreignSite,org),false,'grant alone is insufficient');
+ assert.equal(await link(db,owned,org),false,'connected scope does not include internal sites');
+ await db.query("UPDATE timeax_core.factory_connection_requests SET state='revoked' WHERE agency_id=$1",[org]);
+ assert.equal(await link(db,site,org),false);
+ const acl=await db.query("SELECT has_function_privilege('authenticated','timeax_core.connected_nfc_site(uuid,uuid,boolean)','EXECUTE') AS ordinary,has_function_privilege('timeax_factory_timecards_owner','timeax_core.connected_nfc_is_enabled(uuid,uuid)','EXECUTE') AS hours");
+ assert.deepEqual(acl.rows,[{ordinary:false,hours:true}]);
+ const writes=await db.query("SELECT has_column_privilege('timeax_stationary_registry_owner','timeax_core.factory_connection_requests','agency_id','UPDATE') AS update_agency");
+ assert.equal(writes.rows[0].update_agency,false);
+}));
+
+test('deployed baseline: pair and activate a connected card, record canonical factory shifts only, preserve internal NFC, and deny foreign or revoked scope',{skip:!snapshot},()=>withDb(async db=>{
+ const invoke=(kind,actor,scopedOrg,scopedSite,action,body)=>db.transaction(async x=>{
+  await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
+  const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,actor?issuer:null,
+   actor,actor?sessionFor(actor):null,scopedOrg,scopedSite,action,JSON.stringify(body)])).rows[0].result;
+  await x.exec('RESET SESSION AUTHORIZATION');
+  return value;
+ });
+ const settings=(actor,agency,worksite,action='status',body={})=>invoke('settings',actor,agency,worksite,action,body);
+ const pair=(actor,agency,worksite,action,body)=>invoke('pair',actor,agency,worksite,action,{tokenDigest,...body});
+ const clock=(actor,command,body)=>invoke('calendar',actor,null,null,command,body);
+ const lookup=binding=>invoke('lookup',null,null,null,'binding',{binding});
+ const prepare={cardId:card,binding,sealed:'v1.'+'a'.repeat(100)};
+ assert.equal(await settings(outsider,other,site),null);
+ assert.equal(await settings(admin,org,foreignSite),null);
+ assert.equal(await pair(outsider,other,site,'prepare',prepare),null);
+ const empty=await settings(admin,org,site);
+ assert.deepEqual(empty.cards,[]);
+ assert.equal(empty.planWindow,null);
+ assert.equal((await pair(admin,org,site,'prepare',prepare)).cardId,card);
+ assert.equal(await lookup(binding),null);
+ assert.equal(await settings(admin,org,site,'activate',{cardId:card}),null);
+ assert.deepEqual(await pair(admin,org,site,'evidence',{counter:11}),{state:'first-read'});
+ assert.equal(await pair(admin,org,site,'evidence',{counter:11}),null);
+ assert.deepEqual(await pair(admin,org,site,'evidence',{counter:12}),{state:'verified',cardId:card});
+ assert.equal((await lookup(binding)).cardId,card);
+ assert.equal((await settings(admin,org,site,'activate',{cardId:card})).mode,'nfc_stationary');
+ const enabled=(agency,worksite)=>db.query('SELECT timeax_api.fixture_nfc_enabled($1,$2) ok',[worksite,agency]).then(x=>x.rows[0].ok);
+ const fixture=(cmd,id=null,aux=null)=>db.query('SELECT timeax_api.fixture_nfc_state($1,$2,$3) val',[cmd,id,aux]).then(r=>r.rows[0].val);
+ assert.equal(await enabled(org,site),true);
+ assert.equal(await enabled(other,site),false);
+ const first={cardId:card,counter:13,offerDigest:digest};
+ assert.equal(await clock(otherWorker,'reserve',first),null);
+ await fixture('seed-receipt');
+ assert.equal(await clock(worker,'reserve',first),null,'legacy sent period may not record NFC');
+ await fixture('clear-receipt');
+ await fixture('seed-receipt',item(99));
+ await fixture('placement-state',placement,'pending');
+ assert.equal(await clock(worker,'reserve',first),null);
+ await fixture('placement-state',placement,'approved');
+ const reserved=await clock(worker,'reserve',first);
+ assert.equal(reserved.action,'start');
+ assert.deepEqual(await clock(worker,'record',{offerDigest:digest,action:'start'}),{state:'started'});
+ assert.equal(await clock(worker,'record',{offerDigest:digest,action:'start'}),null);
+ await fixture('rewind',wMember);
+ const second={cardId:card,counter:14,offerDigest:'e'.repeat(64)};
+ assert.equal((await clock(worker,'reserve',second)).action,'end');
+ await fixture('connection-state',org,'revoked');
+ assert.equal(await lookup(binding),null);
+ assert.equal(await clock(worker,'record',{offerDigest:second.offerDigest,action:'end'}),null);
+ assert.equal(await enabled(org,site),false);
+ await fixture('connection-state',org,'active');
+ assert.equal(await clock(worker,'reserve',second),null,'replayed tap is still refused');
+ const final={cardId:card,counter:15,offerDigest:'f'.repeat(64)};
+ assert.equal((await clock(worker,'reserve',final)).action,'end');
+ const written=await clock(worker,'record',{offerDigest:final.offerDigest,action:'end'});
+ assert.equal(written.state,'ended');
+ const row=await fixture('read-shift',written.canonicalShiftId);
+ assert.deepEqual([row.agency_id,row.worksite_id,row.membership_id,row.source,row.state],[org,site,wMember,'self','needs-review']);
+ assert.ok(Date.parse(row.data.nfcTaps.endAt)>Date.parse(row.data.nfcTaps.startAt));
+ const created=await fixture('read-event',written.canonicalShiftId);
+ assert.equal(created.action,'create');
+ assert.equal(created.input.source,'nfc-stationary-web');
+ assert.deepEqual(created.input.nfcTaps,row.data.nfcTaps);
+ assert.equal(await fixture('internal-count'),0);
+ const accepted=await fixture('bridge-pin');
+ assert.equal(accepted,'30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9');
+ // Internal-card lookup/status and plan-window still use their original branch.
+ await fixture('seed-owned',ownedCard,ownBinding);
+ assert.equal((await lookup(ownBinding)).cardId,ownedCard);
+ assert.equal((await settings(admin,org,owned,'activate',{cardId:ownedCard})).mode,'nfc_stationary');
+ assert.equal((await settings(admin,org,owned)).planWindow.enabled,false);
+ const disabled=await settings(admin,org,site,'disable',{cardId:card,fallback:'manual'});
+ assert.equal(disabled.mode,'manual');
+ assert.equal(await enabled(org,site),false);
+ assert.equal(await lookup(binding),null);
+ assert.equal((await lookup(ownBinding)).cardId,ownedCard);
+},true));

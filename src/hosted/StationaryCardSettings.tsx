@@ -22,6 +22,12 @@ const setupLabels = {
  en:['1. Write the card in NFC Utils','2. Verify the card in Timeax','In NFC Utils select Read Tag and tap the card. Paste the whole URL below. Do not open or share it.','This URL does not match this setup. Read the card again and paste only the URL, without extra characters.','Setup expired. The card was not enabled, and recording mode is unchanged.','If you close this form, resume verification in the same browser before this setup expires. Keys are not shown again.','The card could not be verified. Tap it again and paste the new URL.','Verify the card twice. The current recording method stays in place until the card is enabled.'],
  uk:['1. Запиши картку в NFC Utils','2. Перевір картку в Timeax','У NFC Utils натисни «Зчитати мітку» та піднеси картку. Встав увесь URL у поле нижче. Не відкривай і не пересилай його.','Це посилання не відповідає поточному прив’язанню. Зчитай картку ще раз і встав лише URL, без зайвих символів.','Час налаштування минув. Картка не ввімкнена, спосіб обліку не змінився.','Після закриття форми перевірку можна продовжити в тому самому браузері до завершення строку налаштування. Ключі повторно не показуються.','Картку не вдалося перевірити. Піднеси її ще раз і встав нове посилання.','Перевір картку двічі. Спосіб обліку не зміниться, доки ти не ввімкнеш картку.'],
 } as const;
+const connectedLabels={
+ ru:['Ручной ввод новых смен отключится только для работников твоего агентства на этой площадке.','Без карты запись идёт по настройке завода. Ниже можно выбрать план для своего агентства.'],
+ pl:['Ręczne wpisywanie nowych zmian zostanie wyłączone tylko pracownikom Twojej agencji na tym stanowisku.','Bez karty obowiązuje ustawienie zakładu. Poniżej możesz wybrać plan swojej agencji.'],
+ en:['Manual entry for new shifts will be disabled only for your agency’s workers at this site.','Without the card, the factory’s setting applies. Below you can select your agency’s planned method.'],
+ uk:['Ручне внесення нових змін вимкнеться лише для працівників твоєї агенції на цій ділянці.','Без картки діє налаштування заводу. Нижче можна вибрати план своєї агенції.'],
+} as const;
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const hex=(v:unknown,n:number)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/i.test(v)&&!/^0+$/.test(v);
 const matchTap=/^#tap=([a-f0-9]{32}[.][a-f0-9]{32}[.][a-f0-9]{16})$/i;
@@ -35,10 +41,11 @@ function readTap(raw:string,expected:string){
  }catch{return null;}
 }
 
-export function StationaryCardSettings({organizationId,worksiteId,language,disabled,onMode}:{
- organizationId:string;worksiteId:string;language:string;disabled?:boolean;onMode:(mode:Mode)=>void;
+export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,onMode}:{
+ organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;onMode:(mode:Mode)=>void;
 }){
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
+ const connectedCopy=Object.hasOwn(connectedLabels,language)?connectedLabels[language as keyof typeof connectedLabels]:connectedLabels.en;
  const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
  const help=Object.hasOwn(setupLabels,language)?setupLabels[language as keyof typeof setupLabels]:setupLabels.en;
  const url='/api/agency-profile/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
@@ -104,10 +111,11 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    })}>{c[12]}</button></div>)}
   {site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
    <OwnedCardRecovery cardId={site.recovery.cardId} fresh={site.recovery.fresh} url={url} language={language} disabled={busy||disabled}/>}
+  {connected&&site.cards.length===1&&site.mode==='nfc_stationary'&&<p className="muted-copy">{connectedCopy[1]}</p>}
   {site.cards.length===1&&site.mode==='nfc_stationary'&&<label className="field-label">{c[15]}<select value={fallback??''} onChange={e=>setFallback(e.target.value==='manual'?'manual':e.target.value==='leader'?'leader':null)}>
    <option value="">{c[16]}</option><option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
   </select></label>}
-  {site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{c[21]}</p>}
+  {site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{connected?connectedCopy[0]:c[21]}</p>}
   {site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
    onSave={(planWindow,saved)=>void act(async()=>{
     const result=settings(await request({action:'save-plan-window',planWindow}));

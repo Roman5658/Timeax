@@ -1,0 +1,6 @@
+# These migrations require exact LF for the reviewed SQL definition fingerprints.
+/server/operator/factory-leader-teams.sql text eol=lf
+/server/operator/team-leader-contact-scope.sql text eol=lf
+/server/operator/factory-foreman-timesheets.sql text eol=lf
+/tools/nfc-stationary-web/connected-factory-scope.sql text eol=lf
+/tools/nfc-stationary-web/connected-factory-recording.sql text eol=lf

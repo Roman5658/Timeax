@@ -22,7 +22,7 @@ test('only an exact factory assignment in self entry mode opens the worker form'
  assert.equal(resolveWorkerShiftAssignment({...data,factory:factory('self','worker','other-agency')}).state,'unassigned');
 });
 test('multiple assignments are listed explicitly without treating attendance sites as manual',()=>{
- assert.deepEqual(resolveWorkerShiftAssignment({...data,internal:internal(true),factory:factory('attendance')}),{state:'ready',sites:[{id:'internal',name:'Riello',source:'internal',enabled:true},{id:'factory',name:'Nomet',source:'factory',enabled:false}]});
+ assert.deepEqual(resolveWorkerShiftAssignment({...data,internal:internal(true),factory:factory('attendance')}),{state:'ready',sites:[{id:'internal',name:'Riello',source:'internal',enabled:true},{id:'factory',name:'Nomet',source:'factory',enabled:false,disabledReason:'attendance'}]});
  assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(false),factory:factory(null)}).state,'disabled');
  assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(true),factoryKnown:false}).state,'unknown');
  assert.equal(resolveWorkerShiftAssignment({...data,internal:{...internal(true),membershipId:'other'}}).state,'unknown');

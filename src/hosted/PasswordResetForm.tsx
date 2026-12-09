@@ -12,19 +12,20 @@ export const PASSWORD_RESET_PATH="/account/reset-password";
 export function passwordResetHeading(language:string,title=false){const k=language.split("-")[0] as keyof typeof copy;return (copy[k]??copy.en)[title?1:0]}
 const prefix="/api/timeax/auth/public/password-reset/";
 const validPass=(p:string)=>[...p].length>=12&&new TextEncoder().encode(p).length<=72&&!/[\u0000-\u001f\u007f]/.test(p);
-export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:string)=>void;leaderSetup?:{label:string;differentPassword:string}}={}){
+export type LeaderFirstLoginClaim={membershipId:string;worksiteId:string};
+export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:string)=>void;leaderSetup?:{label:string;differentPassword:string;passwordHint:string;incomplete:string;onActivated:(claim:LeaderFirstLoginClaim)=>void}}={}){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??"en").split("-")[0] as keyof typeof copy;
  const [,,emailLabel,sendLabel,sent,codeLabel,verifyLabel,changeEmail,resend,newPassword,repeat,saveLabel,success,back,badCode,badPassword,saveError,retry]=copy[lang]??copy.en;
  const state=useLocation().state as {email?:unknown}|null;
  const [email,setEmail]=useState(()=>typeof state?.email==="string"?state.email.slice(0,254):"");
  const [stage,setStage]=useState<"email"|"code"|"password"|"done">("email"),[cool,setCool]=useState(0);
- const [initialPassword,setInitialPassword]=useState("");
+ const [initialPassword,setInitialPassword]=useState(""),[incomplete,setIncomplete]=useState(false);
  const [code,setCode]=useState(""),[password,setPassword]=useState(""),[confirmation,setConfirmation]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const pending=useRef<AbortController|undefined>(undefined),focus=useRef<HTMLInputElement>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
  useEffect(()=>{if(stage!=="email")focus.current?.focus()},[stage]);
  useEffect(()=>{if(cool<=0)return;const id=window.setTimeout(()=>setCool(n=>n-1),1000);return()=>window.clearTimeout(id)},[cool]);
- async function request(action:string,body:object,expected:string,next:()=>void,fail:string){
+ async function request(action:string,body:object,expected:string,next:(result:{leaderActivated?:LeaderFirstLoginClaim})=>void,fail:string){
   if(pending.current)return;
   const c=new AbortController();pending.current=c;setBusy(true);setError("");
   try{
@@ -32,8 +33,11 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
     signal:c.signal,headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body)});
    const result=await response.json();
    if(c.signal.aborted)return;
+   if(leaderSetup&&result?.error==="leader-activation-incomplete"){
+    setPassword("");setConfirmation("");setInitialPassword("");setIncomplete(true);setStage("done");return;
+   }
    if(!response.ok||result?.status!==expected){setError(response.status===429||response.status>=500?retry:fail);return}
-   next();
+   next(result);
   }catch{if(!c.signal.aborted)setError(fail)}
   finally{if(pending.current===c)pending.current=undefined;if(!c.signal.aborted)setBusy(false)}
  }
@@ -58,14 +62,18 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
   </div></>}
   {stage==="password"&&<><form className="auth-form" onSubmit={e=>{e.preventDefault();
    if(leaderSetup&&password===initialPassword){setError(leaderSetup.differentPassword);return;}
-   if(!validPass(password)||password!==confirmation){setError(badPassword);return}
-   void request("complete",{password},"password-reset",()=>{setPassword("");setConfirmation("");setInitialPassword("");setStage("done")},saveError);
+   if(!validPass(password)||!leaderSetup&&password!==confirmation){setError(leaderSetup?.passwordHint??badPassword);return}
+   void request("complete",{password},"password-reset",result=>{
+    setPassword("");setConfirmation("");setInitialPassword("");
+    if(leaderSetup&&result.leaderActivated){leaderSetup.onActivated(result.leaderActivated);return;}
+    setStage("done");
+   },saveError);
   }}>
    <label className="field-label">{newPassword}<input ref={focus} type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
-   <label className="field-label">{repeat}<input type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/></label>
+   {leaderSetup?<p className="muted-copy">{leaderSetup.passwordHint}</p>:<label className="field-label">{repeat}<input type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/></label>}
    <button className="button button--primary button--full" disabled={busy}>{saveLabel}</button>
   </form><button type="button" className="button button--outline" disabled={busy} onClick={cancel}>{changeEmail}</button></>}
-  {stage==="done"&&<p role="status">{success}</p>}
+  {stage==="done"&&<p role={incomplete?"alert":"status"}>{incomplete?leaderSetup?.incomplete:success}</p>}
   {error&&<p className="registration-error" role="alert">{error}</p>}
   {onReturn?<button type="button" className={stage==="done"?"button button--primary":"text-button"} disabled={busy} onClick={()=>onReturn(email.trim())}>{back}</button>:<Link className={stage==="done"?"button button--primary":"text-button"} to="/login">{back}</Link>}
  </div>;

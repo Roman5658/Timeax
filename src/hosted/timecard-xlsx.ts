@@ -1,7 +1,8 @@
 import ExcelJS from 'exceljs';
 import {estimatesForRows,type PayEstimate,type PayEstimates} from './agency-pay-estimate.ts';
 import type {PayEstimateCopy} from './pay-estimate-copy.ts';
-import {snapshotExportRows,timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport} from './timecard-document.ts';
+import {factoryMonthlyCopy} from './factory-monthly-copy.ts';
+import {snapshotExportRows,timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport,type ReportRow} from './timecard-document.ts';
 export {snapshotExportRows,type AgencyTimecardSnapshot,type TimecardReport} from './timecard-document.ts';
 
 export type WorkbookCopy={
@@ -12,7 +13,7 @@ export type WorkbookCopy={
  wages?:PayEstimateCopy;emptyDay?:string;
 };
 export const timecardFileName=(s:TimecardReport,membershipId?:string,withEstimates=false)=>
- 'Timeax-'+(s.source==='internal-live'?'preview':s.source==='internal-agency'?'agency':'factory')+'-'+s.dateFrom+'-'+s.dateTo+'-'+(s.worksiteId.slice(0,8)||'all')
+ 'Timeax-'+(s.source==='factory-monthly'?'factory-monthly':s.source==='internal-live'?'preview':s.source==='internal-agency'?'agency':'factory')+'-'+s.dateFrom+'-'+s.dateTo+'-'+(s.worksiteId.slice(0,8)||'all')
  +(membershipId?'-worker-'+membershipId.replaceAll('-','').slice(0,12):'')+(withEstimates&&s.source==='internal-live'?'-agency-pay-estimates':'')+'.xlsx';
 
 const xp={head:'FF385A48',shift:'FFDDF1DF',weekendShift:'FFD5EBE9',absence:'FFE8DEFF',total:'FFDCE7F2',confirmed:'FFBDE6C4',border:'FFD5DDD7',primary:'FF263B30'};
@@ -92,9 +93,11 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  const group=timecardWorkerGroups(picked.rows,c.missingName,c.reference,c.locale),totals=timecardTotals(picked.rows);
  const localeDate=new Intl.DateTimeFormat(c.locale,{weekday:'long',timeZone:'UTC'});
  const received=snapshot.source==='connected-factory';
+ const monthly=snapshot.source==='factory-monthly',review=factoryMonthlyCopy(c.locale);
+ const reviewStatus=(rows:readonly ReportRow[])=>rows.length&&rows.every(r=>r.factoryReview==='checked')?review.checked:review.pending;
  const preview=snapshot.source==='internal-live';
  if(preview&&!c.preview)throw Error('Missing preview labels');
- const from=preview?c.preview!.source:received?c.factorySource:c.internal,status=preview?c.preview!.status:received?c.received:c.archived;
+ const from=preview?c.preview!.source:received||monthly?c.factorySource:c.internal,status=monthly?reviewStatus(picked.rows):preview?c.preview!.status:received?c.received:c.archived;
  const totalLabel=preview?c.preview!.total:c.total;
  const wageLabels=preview?c.wages:undefined;
  const allowedWages=wageLabels&&estimates?estimatesForRows(picked.rows,estimates,membershipId):[];
@@ -104,16 +107,16 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  const period=[snapshot.worksiteName,snapshot.dateFrom+' – '+snapshot.dateTo,snapshot.timeZone].join(' · ');
  const wb=new ExcelJS.Workbook();wb.creator='Timeax';wb.subject=c.worksheet;wb.title=c.worksheet+' – '+snapshot.worksiteName;
  const used=new Set<string>(),summary=wb.addWorksheet(sheetName(totalLabel,used));
- setup(summary,allowedWages.length?[27,34,17,27,21,24,34,23,46]:[27,34,12,18,18,18,22]);
+ setup(summary,allowedWages.length?[27,34,17,27,21,24,34,23,46]:monthly?[27,34,12,18,18,18,22,32]:[27,34,12,18,18,18,22]);
  banner(summary,c.worksheet,7,'title');
  banner(summary,period,7,'sub');
  summary.addRow([c.source,from,c.status,status]);
  if(received)summary.addRow([c.factory,snapshot.factoryName,c.agency,snapshot.agencyName]);
  if(membershipId)summary.addRow([c.scope,c.workerExtract,group[0]?.name??absences?.find(a=>a.membershipId===membershipId)?.name]);
- banner(summary,preview?c.preview!.notice:c.notInSnapshot,7,'sub');
+ banner(summary,monthly?review.hint:preview?c.preview!.notice:c.notInSnapshot,7,'sub');
  if(preview&&absences===undefined&&c.preview!.absenceUnavailable)banner(summary,c.preview!.absenceUnavailable,7,'sub');
  const wageShortcut=wageLabels&&allowedWages.length?summary.addRow([wageLabels.title]):undefined;
- const top=headers(summary,[c.site,c.worker,c.shifts,c.gross,c.break,c.paid,preview?c.preview!.absences??c.absences:c.absences]);
+ const top=headers(summary,[c.site,c.worker,c.shifts,c.gross,c.break,c.paid,preview?c.preview!.absences??c.absences:c.absences,...(monthly?[c.status]:[])]);
  const remaining=new Map<string,NonNullable<typeof absences>>();
  const coveredWorkers=new Set(group.map(person=>person.id));
  for(const row of absences??[]){const key=row.membershipId+'|'+row.worksiteId;if(!remaining.has(key))remaining.set(key,[]);remaining.get(key)!.push(row)}
@@ -127,8 +130,8 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
    const {shiftCount,grossMinutes,breakMinutes,paidMinutes}=timecardTotals(rows);
    const key=person.id+'|'+(rows[0]?.worksiteId??snapshot.worksiteId),absencesAtSite=absences?(remaining.get(key)?.length??0):'—';
    remaining.delete(key);
-   const row=summary.addRow([rows[0]?.worksiteName??snapshot.worksiteName,person.name,shiftCount,duration(grossMinutes),duration(breakMinutes),duration(paidMinutes),absencesAtSite]);
-   fill(row,xp.shift,7);formatted(row,[4,5,6],'[h]:mm');
+   const row=summary.addRow([rows[0]?.worksiteName??snapshot.worksiteName,person.name,shiftCount,duration(grossMinutes),duration(breakMinutes),duration(paidMinutes),absencesAtSite,...(monthly?[reviewStatus(rows)]:[])]);
+   fill(row,xp.shift,monthly?8:7);formatted(row,[4,5,6],'[h]:mm');
   }
  }
  for(const rows of remaining.values()){
@@ -142,9 +145,9 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
   const row=summary.addRow([snapshot.worksiteName,person.name,0,0,0,0,absences?0:'-']);
   formatted(row,[4,5,6],'[h]:mm');
  }
- if(summary.rowCount>top)summary.autoFilter={from:'A'+top,to:'G'+summary.rowCount};
- const sums=summary.addRow([totalLabel,'',totals.shiftCount,duration(totals.grossMinutes),duration(totals.breakMinutes),duration(picked.paidMinutes),absences?.length??'—']);
- total(sums,7);formatted(sums,[4,5,6],'[h]:mm');
+ if(summary.rowCount>top)summary.autoFilter={from:'A'+top,to:(monthly?'H':'G')+summary.rowCount};
+ const sums=summary.addRow([totalLabel,'',totals.shiftCount,duration(totals.grossMinutes),duration(totals.breakMinutes),duration(picked.paidMinutes),absences?.length??'—',...(monthly?[status]:[])]);
+ total(sums,monthly?8:7);formatted(sums,[4,5,6],'[h]:mm');
  if(wageLabels&&allowedWages.length&&wageShortcut){
   summary.addRow([]);
   const heading=banner(summary,wageLabels.title,9,'title');
@@ -195,10 +198,10 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
    if(days[nextDay]?.key===d.localDate)nextDay++;
    const breakValue=d.breakStatus==='not-reported'?c.breakUnreported:d.breakStatus==='not-taken'?c.breakNotTaken:duration(d.breakMinutes);
    const record=sheet.addRow([person.name,received?snapshot.agencyName:'',row.worksiteName??snapshot.worksiteName,when,localeDate.format(when),
-    excelTime(d.startTime),excelTime(d.endTime),duration(d.grossMinutes),breakValue,duration(d.paidMinutes),timecardBreakLabel(d,c),preview?(row.liveState==='archived'?c.archived:c.preview!.recorded):status,d.comment]);
+    excelTime(d.startTime),excelTime(d.endTime),duration(d.grossMinutes),breakValue,duration(d.paidMinutes),timecardBreakLabel(d,c),monthly?reviewStatus([row]):preview?(row.liveState==='archived'?c.archived:c.preview!.recorded):status,d.comment]);
    fill(record,weekday===0||weekday===6?xp.weekendShift:xp.shift,13);
    record.height=Math.min(95,Math.max(22,Math.ceil(d.comment.length/36)*15+6));
-   if(!preview||row.liveState==='archived')record.getCell(12).fill={type:'pattern',pattern:'solid',fgColor:{argb:xp.confirmed}};
+   if(monthly?row.factoryReview==='checked':!preview||row.liveState==='archived')record.getCell(12).fill={type:'pattern',pattern:'solid',fgColor:{argb:xp.confirmed}};
    formatted(record,[4],'dd.mm.yyyy');formatted(record,[6,7],'hh:mm');formatted(record,[8,10],'[h]:mm');
    if(typeof breakValue==='number')formatted(record,[9],'[h]:mm');
   }

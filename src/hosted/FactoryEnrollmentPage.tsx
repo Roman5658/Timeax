@@ -5,7 +5,7 @@ import {LegalLink,RegistrationFrame} from '../components/PublicExperience';impor
 import {createWorkingRegistrationClient,isEmailIdentityOrigin,type AccessContext} from '../modules/auth/registration/contract/registration-client';
 import {workerRegistrationCopy} from './worker-registration-copy';
 import {isWorkerLocal} from './worker-enrollment';import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
-import {PasswordResetForm} from './PasswordResetForm';
+import {PasswordResetForm,type LeaderFirstLoginClaim} from './PasswordResetForm';
 import {LeaderAccessActivation,leaderAccessStatus,type LeaderAccessStatus,useLeaderAccessCopy} from './LeaderAccessProvision';
 import {resolveFactoryClaim} from './factory-claim';
 import '../styles/worker-enrollment.css';import '../styles/factory-enrollment.css';
@@ -81,6 +81,7 @@ export function FactoryEnrollmentPage(){
 function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolean;review:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage);
  const lc=useLeaderAccessCopy();
+ const [firstLoginClaim,setFirstLoginClaim]=useState<LeaderFirstLoginClaim>();
  const leaderSignIn=leader&&!window.location.hash;
  const [leaderEnabled,setLeaderEnabled]=useState(false);
  useEffect(()=>{
@@ -98,17 +99,17 @@ function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolea
  useEffect(()=>{if(worker&&new URLSearchParams(window.location.hash.slice(1)).has(key))history.replaceState(history.state,'',window.location.pathname+window.location.search)},[key,worker]);
  useEffect(()=>{const c=new AbortController();setChecking(true);void client.context(c.signal).then(v=>{if(!c.signal.aborted)setScope(v)}).finally(()=>{if(!c.signal.aborted)setChecking(false)});return()=>c.abort()},[client,revision]);
  return <RegistrationFrame hideExisting={scope?.state==='verified'||review} title={t(leader?(initialInvite?'factoryEnrollment.claimTitle':'factoryEnrollment.leaderLogin'):worker?'factoryIndependent.ownWorkerTitle':review?'factoryIndependent.reviewTitle':'factoryIndependent.registerTitle')} lead={leader&&!initialInvite?'':t(leader?'factoryEnrollment.codeHint':worker?'factoryIndependent.workerCodeHint':review?'factoryIndependent.reviewHint':initialInvite?'factoryIndependent.independentHint':'factoryIndependent.simpleLead')}>
-  {reset?<><h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p><PasswordResetForm leaderSetup={reset==='initial'?{label:lc.initial,differentPassword:lc.differentPassword}:undefined} onReturn={email=>{setPasswordEmail(email);setReset(false);setPurpose('existing');setPasswordMode(true);changed()}}/></>:checking?<p role="status">{t('closedHosted.checking')}</p>:scope?.state==='verified'?
-   leader?(initialInvite?<LeaderInvitationClaim initialInvite={initialInvite}/>:<LeaderCabinetEntry key={revision} onReAuth={changed}/>):<><FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>{!worker&&<button type="button" className="button button--outline" onClick={()=>setReset('recover')}>{t('factoryIndependent.passwordSetup')}</button>}</>:
+  {reset?<><h2>{reset==='initial'?lc.first:t('factoryIndependent.passwordSetup')}</h2><p>{reset==='initial'?lc.firstLead:t('factoryIndependent.passwordSetupHint')}</p><PasswordResetForm leaderSetup={reset==='initial'?{label:lc.initial,differentPassword:lc.differentPassword,passwordHint:lc.passwordHint,incomplete:lc.incomplete,onActivated:claim=>{setFirstLoginClaim(claim);setReset(false);changed()}}:undefined} onReturn={email=>{setPasswordEmail(email);setReset(false);setPurpose('existing');setPasswordMode(true);changed()}}/></>:checking?<p role="status">{t('closedHosted.checking')}</p>:scope?.state==='verified'?
+   leader?(initialInvite?<LeaderInvitationClaim initialInvite={initialInvite}/>:<LeaderCabinetEntry key={revision} onReAuth={changed} firstLoginClaim={firstLoginClaim}/>):<><FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>{!worker&&<button type="button" className="button button--outline" onClick={()=>setReset('recover')}>{t('factoryIndependent.passwordSetup')}</button>}</>:
    <>
     {!review&&!leaderSignIn&&<div className="form-actions">
      <button className={'button '+(purpose==='enrollment'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='enrollment'} onClick={()=>setPurpose('enrollment')}>{copy.newAccount}</button>
      <button className={'button '+(purpose==='existing'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='existing'} onClick={()=>setPurpose('existing')}>{copy.existingAccount}</button>
     </div>}
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/> <LegalLink kind="privacy" to="/privacy#privacy-access"/></p>
+    {leaderSignIn&&leaderEnabled&&<div className="form-actions"><button type="button" className="button button--primary button--full" onClick={()=>setReset('initial')}>{lc.first}</button></div>}
     {purpose==='existing'&&<div className="form-actions"><button type="button" className="button button--outline" aria-pressed={passwordMode} onClick={()=>setPasswordMode(true)}>{t('factoryIndependent.passwordLogin')}</button><button type="button" className="button button--outline" aria-pressed={!passwordMode} onClick={()=>setPasswordMode(false)}>{t('factoryIndependent.codeLogin')}</button></div>}
     {purpose==='existing'&&passwordMode?<FactoryPasswordLogin initialEmail={passwordEmail} onChanged={changed}/>:<StagingSessionPanel key={purpose} purpose={purpose} guided simple signup={purpose==='enrollment'} onChanged={changed}/>}
-    {leaderSignIn&&leaderEnabled&&<button type="button" className="text-button" onClick={()=>setReset('initial')}>{lc.first}</button>}
     {purpose==='existing'&&<button type="button" className="text-button" onClick={()=>setReset('recover')}>{t('factoryIndependent.passwordSetup')}</button>}
    </>}
  </RegistrationFrame>;
@@ -131,7 +132,7 @@ function FactoryPasswordLogin({initialEmail,onChanged}:{initialEmail:string;onCh
  </form>;
 }
 
-function LeaderCabinetEntry({onReAuth}:{onReAuth:()=>void}){
+function LeaderCabinetEntry({onReAuth,firstLoginClaim}:{onReAuth:()=>void;firstLoginClaim?:LeaderFirstLoginClaim}){
  const {t}=useTranslation(),navigate=useNavigate(),lc=useLeaderAccessCopy();
  const [activation,setActivation]=useState<LeaderAccessStatus|null>(null);
  const [cabinet,setCabinet]=useState<{name:string;path:string}[]|null>(null),[unavailable,setUnavailable]=useState(false);
@@ -139,6 +140,8 @@ function LeaderCabinetEntry({onReAuth}:{onReAuth:()=>void}){
   const controller=new AbortController();
   void Promise.all([factoryCall('context',undefined,controller.signal).then(parseSetupContext),leaderAccessStatus(controller.signal)]).then(([scope,pending])=>{
    if(controller.signal.aborted)return;
+   const firstDestination=firstLoginClaim&&resolveFactoryClaim(firstLoginClaim,scope,'team_leader');
+   if(firstDestination){navigate(firstDestination,{replace:true});return;}
    const destinations=scope.memberships.flatMap(member=>{
     if(member.kind!=='factory'||member.role!=='team_leader')return [];
     const site=scope.worksites.find(w=>w.ownerId===member.organizationId&&w.organizationId===member.organizationId&&w.ownerKind==='factory'&&w.role==='team_leader');
@@ -149,7 +152,7 @@ function LeaderCabinetEntry({onReAuth}:{onReAuth:()=>void}){
    setActivation(pending);setCabinet(destinations);
   }).catch(()=>{if(!controller.signal.aborted)setUnavailable(true)});
   return()=>controller.abort();
- },[navigate]);
+ },[navigate,firstLoginClaim]);
  if(unavailable)return <p role="alert">{t('factoryEnrollment.uncertain')}</p>;
  if(cabinet===null)return <p role="status">{t('closedHosted.checking')}</p>;
  const activationForm=activation?.pending&&(activation.freshPassword?<LeaderAccessActivation onActivate={async result=>{
