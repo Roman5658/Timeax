@@ -3,6 +3,7 @@ import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-b
 import {matchesStationaryAgencyPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
 import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
 import {assembleAgencyOperations} from './agency-operations.mjs';
+import {createFactoryProfileHandler,FACTORY_PROFILE_ROLE,FACTORY_PROFILE_OWNER,FACTORY_PROFILE_RPC,FACTORY_PROFILE_SQL} from './factory-profile.server.mjs';
 import {createLeaderAccess,LEADER_ACCESS_ROLE,LEADER_ACCESS_OWNER,LEADER_ACCESS_RPC,LEADER_ACCESS_SQL} from './leader-access.server.mjs';
 import {assembleOwnerNfcCancellation} from './owner-nfc-cancellation.mjs';
 import {ACCOUNT_ADMIN_ROLE,ACCOUNT_ADMIN_SIGNATURE,ACCOUNT_ADMIN_SQL,ACCOUNT_SUPPORT_ROLE,ACCOUNT_SUPPORT_SIGNATURE,ACCOUNT_SUPPORT_SQL,createAccountAdminHandler} from './account-admin.mjs';
@@ -139,6 +140,18 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
   }catch{/* Keep existing sign-in and invitations available. */}
  }
+ let factoryProfileFactory=null;
+ const factoryProfileKey=env.TIMEAX_FACTORY_PROFILE_DB,factoryProfileSha=env.TIMEAX_FACTORY_PROFILE_RPC_SHA256;
+ if(sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(factoryProfileKey??'')&&/^[a-f0-9]{64}$/.test(factoryProfileSha??'')&&
+  ![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,
+   config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,leaderKey,password,
+   ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(factoryProfileKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:FACTORY_PROFILE_ROLE,password:factoryProfileKey,namespace:'timeax_api',
+    functions:[{signature:FACTORY_PROFILE_RPC,owner:FACTORY_PROFILE_OWNER,sha256:factoryProfileSha}],statements:[FACTORY_PROFILE_SQL]});
+   await lane.preflight();factoryProfileFactory=resolveSession=>createFactoryProfileHandler({origin:config.origin,lane,resolveSession,now});
+  }catch{/* Profile settings stay unavailable until their isolated SQL lane is ready. */}
+ }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
  const nfcPasswords=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)];
@@ -171,5 +184,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   return {...agency,handle:async request=>await recordingReady?agency.handle(request):
    Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}})};
  }:null;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
 }

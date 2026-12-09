@@ -2,6 +2,7 @@ import {CompanyConnections} from './CompanyConnections';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
+import {FactoryBusinessProfile} from './FactoryBusinessProfile';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
@@ -156,7 +157,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    </nav>
    {(hours.error||setup.error)&&<p className="muted-copy" role="status">{c.resourceError}</p>}
   </>}
-  {section==='settings'&&<><h3>{c.locations}</h3>{body(setup,()=>sites.length?sites.map(s=>row(s.name,'',s.id)):<p>{c.noSites}</p>)}{button(actionLabel('create'),()=>open('create'),!actionReady)}</>}
+  {section==='settings'&&<>{admin&&<FactoryBusinessProfile key={org} organizationId={org}/>}<h3>{c.locations}</h3>{body(setup,()=>sites.length?sites.map(s=>row(s.name,'',s.id)):<p>{c.noSites}</p>)}{button(actionLabel('create'),()=>open('create'),!actionReady)}</>}
   {section==='setup'&&<>
    {body(setup,()=><>
     <section className="dashboard-panel"><div className="panel-heading"><h3>{v.pending}</h3><span className="panel-period">{pendingLinks.length}</span></div>
