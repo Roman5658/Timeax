@@ -1,6 +1,8 @@
 import {CompanyConnections} from './CompanyConnections';
 import {useEffect,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
+import {bellTarget,useBellAnchor} from './notification-navigation';
+import {announceCompanyConnectionChange,placementRequestAnchor} from './company-connection-notices';
 import {useTranslation} from 'react-i18next';
 import {FactoryBusinessProfile} from './FactoryBusinessProfile';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
@@ -50,6 +52,9 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  const org=access.organization.id,admin=access.membership.role==='factory_admin',base='/workspace/'+org;
  const [setup,setSetup]=useState<Result<SetupContext>>({}),[independent,setIndependent]=useState<Result<FactoryIndependenceContext>>({}),[hours,setHours]=useState<Result<FactoryHoursContext>>({});
  const [refresh,reload]=useState(0),[selected,setSelected]=useState(''),[modal,setModal]=useState<Action>(),[formSite,setFormSite]=useState('');
+ const {hash,key}=useLocation();
+ useBellAnchor(admin&&section==='workers');
+ useEffect(()=>{if(admin&&section==='workers'&&bellTarget(hash)?.startsWith('factory-placement-'))setSelected('')},[admin,section,hash,key]);
  const [value,setValue]=useState(''),[date,setDate]=useState(()=>new Date().toISOString().slice(0,10)),[notice,setNotice]=useState({text:'',error:false}),[busy,setBusy]=useState(false);
  const [initialAgencyInvite,setInitialAgencyInvite]=useState(()=>section==='setup'?new URLSearchParams(window.location.hash.slice(1)).get('agencyInvite')??'':'');
  const [invite,setInvite]=useState<{url:string;expiresAt:string}>(),[confirm,setConfirm]=useState<{label:string;run:()=>Promise<unknown>}>(),pending=useRef(false),operation=useRef(crypto.randomUUID());
@@ -117,7 +122,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  }
  function body<T>(result:Result<T>,render:(v:T)=>React.ReactNode){return result.error?<p role="alert">{c.resourceError}</p>:result.value?render(result.value):<p role="status">{t('timecards.checking')}</p>}
  const button=(label:string,onClick:()=>void,disabled=false)=><button type="button" className="button button--outline" onClick={onClick} disabled={busy||disabled}>{label}</button>;
- const row=(name:string,details:string,key:string,action?:React.ReactNode)=><article className="notice-box timecards-row" key={key}><div><strong>{name}</strong>{details&&<p>{details}</p>}</div>{action}</article>;
+ const row=(name:string,details:string,key:string,action?:React.ReactNode,anchor?:string)=><article className="notice-box timecards-row" key={key} id={anchor} tabIndex={anchor?-1:undefined}><div><strong>{name}</strong>{details&&<p>{details}</p>}</div>{action}</article>;
  const dateText=(d:string)=>Number.isFinite(Date.parse(d))?new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeZone:'UTC'}).format(Date.parse(d)):'';
  const revoke=(label:string,run:()=>Promise<unknown>)=>button(label,()=>{setNotice({text:'',error:false});setConfirm({label,run})});
  const sectionTitle=section==='home'?(admin?c.home:c.leader):section==='setup'?c.setup:section==='workers'?c.workers:section==='teams'?c.teams:c.settings;
@@ -181,7 +186,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <h3>{c.directWorkers}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,claim&&revoke(ind('revokeWorker'),()=>independenceCall('revoke-worker',{id:claim.id})))}):<p>{c.noWorkers}</p>)}
    {button(actionLabel('worker'),()=>open('worker'),!actionReady||!sites.length||!independent.value||independent.error)}
    {body(independent,()=>workerInvites.filter(x=>x.state==='pending').map(x=>row(ind('invitationPending'),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.id,revoke(ind('revokeWorker'),()=>independenceCall('revoke-worker',{id:x.id})))))}
-   <h3>{c.newRequests}</h3>{body(hours,()=>placements.some(p=>p.state==='pending')?placements.filter(p=>p.state==='pending').map(p=>row(label(p.membershipId),siteLabel(p.worksiteId)+' · '+dateText(p.startsAt),p.id,button(h('approvePlacement'),()=>void change(()=>factoryHoursCall(org,'approve-placement',{worksiteId:p.worksiteId,id:p.id,operationId:crypto.randomUUID(),confirmed:true})),!actionReady))):<p>{c.emptyRequests}</p>)}
+   <h3>{c.newRequests}</h3>{body(hours,()=>placements.some(p=>p.state==='pending')?placements.filter(p=>p.state==='pending').map(p=>row(label(p.membershipId),siteLabel(p.worksiteId)+' · '+dateText(p.startsAt),p.id,button(h('approvePlacement'),()=>void change(async()=>{const result=await factoryHoursCall(org,'approve-placement',{worksiteId:p.worksiteId,id:p.id,operationId:crypto.randomUUID(),confirmed:true});announceCompanyConnectionChange(org);return result}),!actionReady),placementRequestAnchor(p.id))):<p>{c.emptyRequests}</p>)}
    <h3>{c.agencyWorkers}</h3>{body(hours,()=>assigned.length?assigned.map(x=>{const placement=placements.find(p=>p.membershipId===x.membershipId&&p.agencyId===x.agencyId&&p.worksiteId===x.worksiteId&&p.state==='approved');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId,placement&&revoke(h('revoke'),()=>factoryHoursCall(org,'revoke-placement',{worksiteId:x.worksiteId,id:placement.id,operationId:crypto.randomUUID()})))}):<p>{c.noWorkers}</p>)}
   </>}
   {!modal&&!confirm&&notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
