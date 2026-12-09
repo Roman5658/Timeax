@@ -172,6 +172,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203','a8c1d03771645b0bfe6ea13d0b67360aa614011aaab63f17d2e0610582eb9d81'].includes(expected.sha256)
     &&digest==='db408f9185ad5b3e4ec1107890ee3ff78407521827835172a3e2a839a6d80607')return true;
+ // A single reviewed transition keeps existing factory requests live during the directory rollout.
+ if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
+    &&expected.sha256==='d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd'
+    &&digest==='a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)
