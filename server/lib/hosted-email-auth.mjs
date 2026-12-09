@@ -81,6 +81,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
        config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
     :null;
    accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
+    testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
  }

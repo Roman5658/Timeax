@@ -52,11 +52,12 @@ export function managedAccountAdmin(env){
   typeof supportSha==='string'&&/^[a-f0-9]{64}$/.test(supportSha)?{password:supportPassword,sha:supportSha}:null;
  return {keySha,password,functionSha,...(support?{support}:{})};
 }
-export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null}){
+export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null,testCohortEnabled=false}){
  const hash=Buffer.from(keySha,'hex');
  if(hash.length!==32||typeof lane?.query!=='function'||typeof revoked!=='function')throw Error('Account admin configuration invalid');
  let failures=0,windowStart=now();
  const previews=new Map();
+ let cohortPreview=null;
  const sql=(action,id=null,email=null)=>lane.query(ACCOUNT_ADMIN_SQL,[action,id,email]).then(r=>r.rows[0]?.result);
  return async r=>{
   if(r.method!=='POST'||r.headers.get('origin')!==origin||r.headers.has('sec-fetch-site')&&r.headers.get('sec-fetch-site')!=='same-origin')return reply(403,{error:'denied'});
@@ -115,10 +116,34 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,n
     if(action==='revoke-sessions')revoked(accountId,'sessions');
     return reply(200,{state:result.state,id:result.id});
    }
+   if(testCohortEnabled&&v?.action==='preview-test-cohort'&&exact(v,['action'])){
+    const p=await sql('preview-test-cohort');
+    if(p?.state==='changed')return reply(409,{error:'changed'});
+    if(p?.state!=='preview'||!exact(p.impact,['accounts','organizations','shifts','activeCards','cardRecords','connections','placements'])
+      ||!Object.values(p.impact).every(validCount)||p.impact.accounts!==5||p.impact.organizations!==2
+      ||!Array.isArray(p.accounts)||p.accounts.length!==5||typeof p.nfcRecoveryRequired!=='boolean'||!/^[a-f0-9]{64}$/.test(p.revision??''))return reply(409,{error:'blocked'});
+    const accounts=p.accounts.map(a=>{
+     if(!exact(a,['email','kind'])||typeof a.email!=='string'||!validSearch(a.email)||!['agency','factory','reviewer','worker'].includes(a.kind))throw Error('Invalid cohort targets');
+     return {email:a.email,kind:a.kind};
+    });
+    const token=p.nfcRecoveryRequired?null:randomBytes(32).toString('base64url');
+    cohortPreview=token?{token,revision:p.revision,expires:current+120_000}:null;
+    return reply(200,{impact:p.impact,accounts,nfcRecoveryRequired:p.nfcRecoveryRequired,token});
+   }
+   if(testCohortEnabled&&v?.action==='delete-test-cohort'&&exact(v,['action','token','confirmed'])&&typeof v.token==='string'&&v.confirmed===true){
+    const p=cohortPreview;
+    if(!p||p.expires<=current||v.token!==p.token)return reply(409,{error:'changed'});
+    cohortPreview=null;
+    const r=await sql('delete-test-cohort',null,p.revision);
+    if(r?.state==='changed')return reply(409,{error:'changed'});
+    if(r?.state!=='deleted'||!Array.isArray(r.ids)||r.ids.length!==5||new Set(r.ids).size!==5||!r.ids.every(uuid))return reply(409,{error:'blocked'});
+    for(const id of r.ids)revoked(id);
+    return reply(200,{state:'deleted',count:r.ids.length});
+   }
    if(v?.action==='summary'&&exact(v,['action'])){
     const result=await sql('summary');
     if(!exact(result,summaryKeys)||!summaryKeys.every(k=>validCount(result[k])))throw Error('Invalid summary');
-    return reply(200,result);
+    return reply(200,testCohortEnabled?{...result,testCohortEnabled:true}:result);
    }
    if(v?.action==='organizations'&&exact(v,['action','after'])&&(v.after===null||uuid(v.after))){
     const result=await sql('organizations',v.after);

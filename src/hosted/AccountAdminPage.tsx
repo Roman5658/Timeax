@@ -26,7 +26,16 @@ const accountResetCopy = {
   en:{worker:"This worker’s account, memberships, shifts and personal payslips will be deleted.",factory:"The factory and its owner’s login will be deleted. Other user accounts will remain.",membershipsRemoved:"Memberships removed",payslipsRemoved:"Personal payslips removed",submit:"Delete permanently"},
 };
 type Organization = { id: string; name: string; kind: "agency" | "factory"; state: string; activeMembers: number };
-type Summary = { accounts: number; verifiedAccounts: number; agencies: number; factories: number; newAgencies30d: number };
+type Summary = { accounts: number; verifiedAccounts: number; agencies: number; factories: number; newAgencies30d: number; testCohortEnabled?: boolean };
+type CohortPreview = { accounts: {email: string; kind: "agency"|"factory"|"worker"|"reviewer"}[]; impact: Record<CohortCount, number>; nfcRecoveryRequired: boolean; token: string|null };
+const cohortCounts = ["accounts","organizations","shifts","activeCards","cardRecords","connections","placements"] as const;
+type CohortCount = typeof cohortCounts[number];
+const cohortCopy = {
+  ru:{title:"Сброс тестового цикла",check:"Проверить точный список перед сбросом",notice:"Все указанные тестовые аккаунты и данные будут удалены одной операцией. Ключ администратора и почтовый ящик останутся.",hold:"Перед сбросом нужно подтвердить безопасное восстановление NFC-карты. Ключи здесь не отображаются.",confirmed:"Я проверил список и подтверждаю безвозвратное удаление этих данных.",apply:"Удалить перечисленные тестовые данные",accounts:"Входы Timeax",organizations:"Организации",shifts:"Записи смен, включая отменённые",activeCards:"Активные привязки NFC",cardRecords:"Записи привязок NFC",connections:"Подключения",placements:"Назначения"},
+  en:{title:"Reset test cycle",check:"Review exact test accounts",notice:"The listed test logins and data will be removed atomically. The owner key and mailbox remain.",hold:"Confirm secure NFC recovery before deleting. No keys are shown here.",confirmed:"I verified the list and confirm permanent deletion of these data.",apply:"Delete the listed test data",accounts:"Timeax logins",organizations:"Organizations",shifts:"Shift records, including cancelled",activeCards:"Active NFC bindings",cardRecords:"NFC binding records",connections:"Connections",placements:"Placements"},
+  pl:{title:"Reset cyklu testowego",check:"Sprawdź dokładną listę kont testowych",notice:"Wymienione konta i dane testowe zostaną usunięte w jednej operacji. Klucz administratora i skrzynka pocztowa pozostaną dla Ciebie.",hold:"Przed usunięciem potwierdź bezpieczne odzyskanie NFC. Klucze nie są tu wyświetlane.",confirmed:"Sprawdziłem listę i potwierdzam trwałe usunięcie tych danych.",apply:"Usuń wymienione dane testowe",accounts:"Konta Timeax",organizations:"Organizacje",shifts:"Zapisy zmian, w tym anulowane",activeCards:"Aktywne powiązania NFC",cardRecords:"Zapisy powiązań NFC",connections:"Połączenia",placements:"Przydziały"},
+  uk:{title:"Скидання тестового циклу",check:"Перевірити точний список тестових акаунтів",notice:"Зазначені тестові акаунти й дані буде видалено однією операцією. Ключ адміністратора та поштова скринька залишаться.",hold:"Перед видаленням підтвердьте безпечне відновлення NFC. Ключі тут не відображаються.",confirmed:"Я перевірив список і підтверджую остаточне видалення цих даних.",apply:"Видалити зазначені тестові дані",accounts:"Облікові записи Timeax",organizations:"Організації",shifts:"Записи змін, зокрема скасовані",activeCards:"Активні прив'язки NFC",cardRecords:"Записи прив'язок NFC",connections:"Підключення",placements:"Призначення"},
+};
 type OrganizationKindFilter = "all" | Organization["kind"];
 const keyPattern = /^[-_A-Za-z0-9]{43,128}$/;
 const summaryMetrics = ["accounts", "verifiedAccounts", "agencies", "factories", "newAgencies30d"] as const;
@@ -71,6 +80,10 @@ export function AccountAdminPage() {
   const [draftSearch, setDraftSearch] = useState("");
   const [search, setSearch] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [cohort, setCohort] = useState<CohortPreview | null>(null);
+  const [cohortConfirmed, setCohortConfirmed] = useState(false);
+  const [cohortDone, setCohortDone] = useState(false);
+  const cohortText = cohortCopy[lang] ?? cohortCopy.en;
   const [supportId,setSupportId]=useState<string>();
   const [busy, setBusy] = useState(false);
   const [listBusy, setListBusy] = useState(false);
@@ -98,13 +111,13 @@ export function AccountAdminPage() {
   function lock() {
     setDraftKey(""); setKey(""); setSummary(null); setAccounts(null); setOrganizations(null); setIncidents(null);
     setCursor(null); setNext(null); setDraftSearch(""); setSearch(null);
-    setPreview(null); setListBusy(false); setListError(""); setStatus("");
+    setPreview(null); setCohort(null); setCohortConfirmed(false); setCohortDone(false); setListBusy(false); setListError(""); setStatus("");
     clearOrganizationFilters();
     setSupportId(undefined);
   }
 
   useEffect(() => {
-    setPreview(null); setStatus("");
+    setPreview(null); setCohort(null); setCohortConfirmed(false); setStatus("");
     setCursor(null); setSearch(null); setDraftSearch("");
     setSupportId(undefined);
   }, [section]);
@@ -270,6 +283,30 @@ export function AccountAdminPage() {
           </div>
         </section>}
         {section === "users" && <>
+          {summary?.testCohortEnabled===true&&!cohortDone&&<section className="notice-box owner-panel__leaf" aria-labelledby="owner-cohort-title">
+            <h2 id="owner-cohort-title">{cohortText.title}</h2>
+            <p>{cohortText.notice}</p>
+            <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => void run(async()=>{
+              setCohort(null); setCohortConfirmed(false); setPreview(null);
+              const result=await ownerCall<CohortPreview>(key,{action:"preview-test-cohort"});
+              if(sectionRef.current==="users")setCohort(result);
+            })}>{cohortText.check}</button>
+            {cohort&&<>
+              <ul>{cohort.accounts.map(a=><li key={a.email}>{a.email}</li>)}</ul>
+              <ul>{cohortCounts.map(k=><li key={k}>{cohortText[k]}: {number.format(cohort.impact[k])}</li>)}</ul>
+              {cohort.nfcRecoveryRequired&&<p role="status">{cohortText.hold}</p>}
+              {cohort.token&&!cohort.nfcRecoveryRequired&&<>
+                <label className="field-label"><span>{cohortText.confirmed}</span><input type="checkbox" checked={cohortConfirmed} disabled={controlsDisabled} onChange={e=>setCohortConfirmed(e.target.checked)} /></label>
+                <button type="button" className="button button--primary" disabled={controlsDisabled||!cohortConfirmed} onClick={()=>void run(async()=>{
+                  if(!cohort.token||!cohortConfirmed)return;
+                  setCohort(null);setCohortConfirmed(false);
+                  const result=await ownerCall<{state:string;count:number}>(key,{action:"delete-test-cohort",token:cohort.token,confirmed:true});
+                  if(result.state!=="deleted"||result.count!==cohort.impact.accounts)throw Error("unavailable");
+                  setCohortDone(true);setStatus("deleted");refresh(n=>n+1);
+                })}>{cohortText.apply}</button>
+              </>}
+            </>}
+          </section>}
           <form className="owner-panel__search" onSubmit={e => {
             e.preventDefault(); goTo(null); setSearch(draftSearch.trim() || null); refresh(n => n + 1);
           }}>

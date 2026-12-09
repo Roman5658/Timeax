@@ -127,3 +127,38 @@ test('shared admin confirmation never takes the target role or account details f
  assert.equal((await send({action:'delete-test-account',token:factory.token,confirmed:true})).status,200);
  assert.deepEqual(calls.at(-1),['delete-test-factory',id,JSON.stringify({email,organizationId:org,revision})]);
 });
+
+test('cohort reset is off by default, NFC hold never receives a token, and apply sends only an approved revision',async()=>{
+ const ids=Array.from({length:5},(_,i)=>'12345678-1234-4123-8123-'+String(i+1).padStart(12,'0'));
+ const summary={accounts:5,verifiedAccounts:5,agencies:1,factories:1,newAgencies30d:1};
+ const rev='a'.repeat(64),impact={accounts:5,organizations:2,shifts:15,activeCards:1,cardRecords:8,connections:1,placements:1};
+ const states=['agency','factory','reviewer','worker','worker'];
+ const accounts=states.map((kind,i)=>({kind,email:'fixture-'+i+'@example.test'}));
+ const revoked=[],seen=[];let hold=true;
+ const lane={async query(_,args){seen.push(args);
+  const [action]=args;
+  if(action==='summary')return {rows:[{result:summary}]};
+  if(action==='preview-test-cohort')return {rows:[{result:{state:'preview',revision:rev,impact,accounts,nfcRecoveryRequired:hold}}]};
+  if(action==='delete-test-cohort')return {rows:[{result:{state:'deleted',ids}}]};
+  throw Error('unexpected command');
+ }};
+ const req=(body,bearer=token)=>new Request(origin+'/api/timeax/account-admin',{method:'POST',
+  headers:{origin,authorization:'Bearer '+bearer,'content-type':'application/json'},body:JSON.stringify(body)});
+ const options={origin,keySha,revoked:id=>revoked.push(id),lane};
+ const off=createAccountAdminHandler(options);
+ assert.equal((await off(req({action:'preview-test-cohort'}))).status,400);
+ assert.deepEqual(seen,[]);
+ const on=createAccountAdminHandler({...options,testCohortEnabled:true});
+ assert.equal((await on(req({action:'preview-test-cohort'},'invalid'))).status,401);
+ assert.equal((await (await on(req({action:'summary'}))).json()).testCohortEnabled,true);
+ const held=await (await on(req({action:'preview-test-cohort'}))).json();
+ assert.equal(held.token,null);assert.equal(held.nfcRecoveryRequired,true);assert.equal(held.revision,undefined);
+ assert.equal((await on(req({action:'delete-test-cohort',token:'unbound',confirmed:true}))).status,409);
+ hold=false;
+ const p=await (await on(req({action:'preview-test-cohort'}))).json();
+ assert.equal(p.token.length,43);assert.deepEqual(p.impact,impact);assert.equal(p.revision,undefined);
+ assert.equal((await on(req({action:'delete-test-cohort',token:p.token,confirmed:true,ids}))).status,400);
+ const deleted=await (await on(req({action:'delete-test-cohort',token:p.token,confirmed:true}))).json();
+ assert.deepEqual(deleted,{state:'deleted',count:5});assert.deepEqual(seen.at(-1),['delete-test-cohort',null,rev]);assert.deepEqual(revoked,ids);
+ assert.equal((await on(req({action:'delete-test-cohort',token:p.token,confirmed:true}))).status,409);
+});
