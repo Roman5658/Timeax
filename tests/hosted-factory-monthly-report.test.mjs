@@ -25,10 +25,18 @@ test('one agency month merges several leaders and sites, dedupes immutable shift
  const report=factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label);
  assert.deepEqual(report.rows.map(r=>[r.id,r.factoryReview]),[[first.id,'checked'],[second.id,'checked'],[third.id,'pending']]);
  assert.equal(report.checkedCount,2);assert.equal(report.paidMinutes,1350);assert.equal(report.dateTo,'2026-12-31');
+ assert.deepEqual(report.provisionalRows.map(r=>r.id),[id(57)]);
  assert.equal(factoryMonthlyReport({...context,role:'team_leader'},org,'2026-12','Factory timesheets',label),undefined);
  assert.equal(factoryMonthlyReport(context,foreign,'2026-12','Factory timesheets',label),undefined);
  context.liveAgencyShifts.push(live({...first,revision:2},org,site));
  assert.equal(factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label).rows[0].factoryReview,'pending');
+});
+test('a provisional-only month opens as a preview but cannot export or accumulate forecast hours',()=>{
+ const {context}=fixture();
+ const preview=factoryMonthlyReport({...context,archive:[],liveAgencyShifts:context.liveAgencyShifts.filter(row=>row.tentative)},org,'2026-12','Factory timesheets',label);
+ assert.equal(preview.rows.length,0);assert.equal(preview.paidMinutes,0);assert.equal(preview.grossMinutes,0);
+ assert.deepEqual(preview.provisionalRows.map(r=>r.id),[id(57)]);
+ assert.throws(()=>buildAgencyTimecardWorkbook(preview,copy),/No finished shifts to export/);
 });
 test('one actual XLSX includes all workers, reviewed and pending labels, and the complete selected month',async()=>{
  const {context}=fixture();
@@ -43,6 +51,7 @@ test('one actual XLSX includes all workers, reviewed and pending labels, and the
  assert.equal(first.getCell('L6').value,'Checked by foreman');
  assert.equal(second.getCell('L6').value,'Checked by foreman');
  assert.equal(third.getCell('L7').value,'Not yet confirmed by foreman');
+ assert.ok(!JSON.stringify(workbook.model).includes('Estimated end time'));
  assert.equal(third.getCell('D35').value.toISOString().slice(0,10),'2026-12-31');
  assert.match(timecardFileName(report),/^Timeax-factory-monthly-2026-12-01/);
 });

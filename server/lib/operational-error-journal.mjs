@@ -19,7 +19,7 @@ const fixed=new Map([
 const actions=(words)=>new Set(words.split(' '));
 const scoped=new Map([
  ['timecards',actions('context create archive backdated-list backdated-read earlier-list earlier-approve earlier-reject earlier-edit earlier-accept earlier-dispute read history')],
- ['factory-timecards',actions('context create correct set-mode propose-placement approve-placement revoke-placement review confirm dispute send history read')],
+ ['factory-timecards',actions('context create correct worker-cancel set-mode propose-placement approve-placement revoke-placement review confirm dispute send history read')],
  ['payslips',actions('context settings group group-member rate create assign save issue read')],
  ['member-names',actions('context set')],
  ['team',actions('context read message absence schedule update-plan cancel save-template delete-template invite-accountant revoke-accountant')],

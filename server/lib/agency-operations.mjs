@@ -27,7 +27,7 @@ const specs={
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
  timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
- factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
+ factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|worker-cancel|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},

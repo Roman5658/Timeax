@@ -30,9 +30,11 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
   for(const s of factory.shifts)if(s.membership_id===membershipId&&s.agency_id===organizationId&&validShift(s.data)){
    const assignment=factory.assignments.find(a=>a.worksiteId===s.worksite_id&&a.membershipId===membershipId&&a.agencyId===organizationId);
    const provisional=s.source==='self'&&!s.sent&&s.state==='needs-review'&&s.tentative===true;
-   const editable=s.source==='self'&&s.state==='needs-review'&&!s.sent&&s.workerCanCorrect===true&&!s.data.nfcTaps&&!!assignment;
+   const ownPendingManual=s.source==='self'&&s.state==='needs-review'&&!s.sent&&!s.data.nfcTaps;
+   const editable=ownPendingManual&&s.workerCanCorrect===true&&!!assignment;
+   const cancellable=ownPendingManual&&s.workerCanCancel===true;
    shifts.push({id:s.id,site:names.get(s.worksite_id)??'',data:s.data,status:s.sent?'sent':s.state,source:'factory',revision:s.revision,worksiteId:s.worksite_id,
-    ...(provisional?{provisional:true}:{}),
+    ...(provisional?{provisional:true}:{}),...(cancellable?{cancellable:true}:{}),
     ...(editable?{editable:true,validFrom:assignment.validFrom,validUntil:assignment.validUntil}:{})});
   }
  }

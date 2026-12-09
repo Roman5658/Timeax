@@ -3,12 +3,15 @@ import {useTranslation} from 'react-i18next';
 import type {FactoryHoursContext} from './factory-timecards';
 import {factoryMonthBounds} from './factory-monthly-report';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
+import {FactoryProvisionalRows} from './FactoryProvisionalRows';
+import {useMemberNames} from './MemberNames';
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
 export function LeaderTimesheetSend({context,site,busy,onSend}:{context:FactoryHoursContext;site:string;busy:boolean;onSend:(input:{worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;confirmed:true})=>Promise<void>}){
  const {t,i18n}=useTranslation(),tx=(key:string)=>t('factoryHours.'+key),tt=(key:string)=>t('timecards.'+key);
  const copy=factoryMonthlyCopy(i18n.resolvedLanguage||i18n.language||'pl');
+ const {label}=useMemberNames(context.organizationId);
  const now=today(),[month,setMonth]=useState(now.slice(0,7)),[agencyChoice,setAgency]=useState(''),[confirmed,setConfirmed]=useState(false);
  const range=factoryMonthBounds(month);
  const [dateFrom,setDateFrom]=useState(range?.from??now),[dateTo,setDateTo]=useState(now);
@@ -16,7 +19,8 @@ export function LeaderTimesheetSend({context,site,busy,onSend}:{context:FactoryH
  const agency=agencies.some(a=>a.id===agencyChoice)?agencyChoice:agencies.length===1?agencies[0].id:'';
  const valid=!!range&&dateFrom>=range.from&&dateTo<=range.to&&dateFrom<=dateTo&&dateTo<=now;
  const shifts=site&&agency&&valid?context.shifts.filter(s=>s.worksite_id===site&&s.agency_id===agency&&!s.sent&&dateFrom<=s.data.localDate&&s.data.localDate<=dateTo):[];
- const blocked=shifts.filter(s=>s.state!=='ready').length;
+ const provisional=shifts.filter(s=>s.tentative).map(s=>({id:s.id,date:s.data.localDate,start:s.data.startTime,end:s.data.endTime,worker:label(s.membership_id)}));
+ const blocked=shifts.filter(s=>s.tentative||s.state!=='ready').length;
  const canSend=!busy&&!!site&&!!agency&&valid&&shifts.length>0&&blocked===0;
  return <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!canSend||!confirmed)return;setConfirmed(false);void onSend({worksiteId:site,agencyId:agency,dateFrom,dateTo,confirmed:true})}}>
   <h3>{tx('sendTitle')}</h3>
@@ -32,6 +36,7 @@ export function LeaderTimesheetSend({context,site,busy,onSend}:{context:FactoryH
   </div>
   <p>{copy.sendHint}</p>
   {site&&agency&&valid&&<p role="status">{shifts.length?<>{copy.sendReady}: <strong>{shifts.length-blocked}</strong> · {copy.sendPending}: <strong>{blocked}</strong></>:copy.sendEmpty}</p>}
+  <FactoryProvisionalRows rows={provisional}/>
   <label className="timecards-check"><input type="checkbox" checked={confirmed} disabled={!canSend} onChange={e=>setConfirmed(e.target.checked)}/>{tx('sealConfirm')}</label>
   <button className="button button--primary button--full" disabled={!canSend||!confirmed}>{tx('send')}</button>
  </form>;

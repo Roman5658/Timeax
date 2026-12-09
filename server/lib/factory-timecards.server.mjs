@@ -10,7 +10,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -20,6 +20,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
+  if(action==='worker-cancel'&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -32,10 +33,11 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       if(!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
       if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'invalid'});
       const correction=action==='correct';
-      const {id:shiftId,revision,reason,...fields}=body;
+      const {id:shiftId,revision,reason,allowProvisional,...fields}=body;
+      if(Object.hasOwn(body,'allowProvisional')&&(!correction||allowProvisional!==true))return reply(400,{error:'invalid'});
       const draft=assignedWorkerDraft(correction?fields:body,s);if(draft.unassigned)return reply(409,{error:'assignment-required'});
       const scoped=draft.value&&(correction?normalizeTimecard({...fields,worksiteId:draft.value.worksiteId,id:shiftId,revision,reason},true):draft.value);
-      if(!scoped)return reply(400,{error:'invalid'});value={...scoped,membershipId:s.workspaceMembershipId};
+      if(!scoped)return reply(400,{error:'invalid'});value={...scoped,membershipId:s.workspaceMembershipId,...(allowProvisional===true?{allowProvisional:true}:{})};
      }else{
       if(!id(body.membershipId))return reply(400,{error:'invalid'});
       const {membershipId,...draft}=body;const normalized=normalizeTimecard(draft,action==='correct');if(!normalized)return reply(400,{error:'invalid'});value={...normalized,membershipId};
@@ -43,6 +45,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
     }else{
      const fields={
       'set-mode':['worksiteId','operationId','revision','mode'],
+      'worker-cancel':['worksiteId','operationId','id','revision','confirmed'],
       'propose-placement':['worksiteId','operationId','membershipId','startsAt'],
       'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id'],
       'review':['worksiteId','operationId','id','revision',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],'confirm':['worksiteId','operationId','id','revision'],
@@ -52,7 +55,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
      }[action];
      if(!fields||!exact(body,fields))return reply(400,{error:'invalid'});
      for(const key of fields){const v=body[key];if((key==='id'||key.endsWith('Id'))&&!id(v))return reply(400,{error:'invalid'});
-      if(key==='revision'&&(!Number.isInteger(v)||v<(action==='set-mode'?0:1)))return reply(400,{error:'invalid'});
+      if(key==='revision'&&(!Number.isSafeInteger(v)||v<(action==='set-mode'?0:1)||v>999_999_999))return reply(400,{error:'invalid'});
       if(key==='mode'&&!['self','attendance'].includes(v)||key==='confirmed'&&v!==true||key==='note'&&!clean(v))return reply(400,{error:'invalid'});
       if(['dateFrom','dateTo'].includes(key)&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)))return reply(400,{error:'invalid'});
       if(key==='startsAt'&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)||!Number.isFinite(Date.parse(v))))return reply(400,{error:'invalid'});
@@ -62,9 +65,15 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(action==='worker-cancel'){
+   if(result?.id!==value.id||result?.revision!==value.revision+1||result?.cancelled!==true)return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,revision:result.revision,cancelled:true});
+  }
   if(s.workspaceRole==='worker'&&['create','correct'].includes(action)){
    if(!id(result?.id)||!Number.isSafeInteger(result?.revision)||result.revision<1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
-   return reply(200,{id:result.id,revision:result.revision,saved:true});
+   if(action==='correct'&&(result.id!==value.id||result.revision!==value.revision+1))return reply(503,{error:'unavailable'});
+   if(value.allowProvisional===true&&typeof result.tentative!=='boolean')return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,revision:result.revision,saved:true,...(value.allowProvisional===true?{tentative:result.tentative}:{})});
   }
   return reply(200,result);
  }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};

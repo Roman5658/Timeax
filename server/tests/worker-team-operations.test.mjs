@@ -110,7 +110,7 @@ test('worker entry is limited to the session scope and cannot claim another site
  assert.equal((await worker.dispatch(route+'create',{...draft,membershipId:foreign})).status,403);
  assert.equal((await worker.dispatch(route+'create',{...draft,worksiteId:foreign})).status,409);
  assert.equal((await worker.dispatch(route+'propose-placement',{})).status,401);
- assert.equal((await worker.dispatch(route+'correct',draft)).status,401);
+ assert.equal((await worker.dispatch(route+'correct',draft)).status,400);
  assert.equal((await agency.dispatch(route+'create',draft)).status,401);
  const internal='/api/timecards/'+org+'/create';
  assert.equal((await worker.dispatch(internal,draft)).status,200);

@@ -14,11 +14,12 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
  const bounds=factoryMonthBounds(month);
  if(!bounds||context.role!=='agency_admin'||context.organizationId!==organizationId)return;
  const inMonth=(day:string)=>day>=bounds.from&&day<=bounds.to;
- const byId=new Map<string,ReportRow>();
- const remember=(next:ReportRow)=>{
-  const prior=byId.get(next.id);
-  if(!prior||next.revision>prior.revision||next.revision===prior.revision&&next.factoryReview==='checked'&&prior.factoryReview!=='checked')
-   byId.set(next.id,next);
+ const byId=new Map<string,{row:ReportRow;provisional:boolean}>();
+ const remember=(row:ReportRow,provisional=false)=>{
+  const prior=byId.get(row.id);
+  if(!prior||row.revision>prior.row.revision||
+     row.revision===prior.row.revision&&row.factoryReview==='checked'&&prior.row.factoryReview!=='checked')
+   byId.set(row.id,{row,provisional});
  };
  for(const a of context.archive){
   const s=a.snapshot;
@@ -30,14 +31,16 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
  const sites=new Map(context.sites.map(s=>[s.id,s.name]));
  for(const row of context.liveAgencyShifts??[]){
   const worksiteName=sites.get(row.worksite_id);
-  if(row.agency_id!==organizationId||row.sent||row.tentative||worksiteName===undefined||!inMonth(row.data.localDate))continue;
+  if(row.agency_id!==organizationId||row.sent||worksiteName===undefined||!inMonth(row.data.localDate))continue;
   remember({id:row.id,membershipId:row.membership_id,revision:row.revision,data:row.data,workerLabel:label(row.membership_id),
-   worksiteId:row.worksite_id,worksiteName,factoryReview:'pending'});
+   worksiteId:row.worksite_id,worksiteName,factoryReview:'pending'},row.tentative===true);
  }
- const rows=[...byId.values()].sort(timecardRowOrder);
- if(!rows.length)return;
+ const entries=[...byId.values()];
+ const rows=entries.filter(item=>!item.provisional).map(item=>item.row).sort(timecardRowOrder);
+ const provisionalRows=entries.filter(item=>item.provisional).map(item=>item.row).sort(timecardRowOrder);
+ if(!rows.length&&!provisionalRows.length)return;
  const {paidMinutes,grossMinutes}=timecardTotals(rows);
  return {source:'factory-monthly',status:'preview',organizationId,worksiteId:'',worksiteName:title,
   dateFrom:bounds.from,dateTo:bounds.to,timeZone:'Europe/Warsaw',paidMinutes,grossMinutes,rows,
-  checkedCount:rows.filter(r=>r.factoryReview==='checked').length};
+  checkedCount:rows.filter(r=>r.factoryReview==='checked').length,provisionalRows};
 }

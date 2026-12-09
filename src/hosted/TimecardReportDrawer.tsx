@@ -7,6 +7,8 @@ import {MonthlyTimecardTable} from './MonthlyTimecardTable';
 import {timecardWorkerGroups,type TimecardReport} from './timecard-document';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
+import {FactoryProvisionalRows} from './FactoryProvisionalRows';
+import {workerLabelText} from './member-label';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import type {PayEstimates} from './agency-pay-estimate';
 import type {PayEstimateSetting} from './pay-estimate-settings';
@@ -29,14 +31,19 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
   const [paySaving,setPaySaving]=useState(false);
   const worker=lockedWorker??selectedWorker;
   const locale=i18n.resolvedLanguage||'pl';
-  const c=agencyTimecardsCopy(locale),preview=snapshot.source==='internal-live';
+  const c=agencyTimecardsCopy(locale),preview=snapshot.source==='internal-live',factoryMonthly=snapshot.source==='factory-monthly';
+  const factoryCopy=factoryMonthlyCopy(locale),canExport=!factoryMonthly||snapshot.rows.some(row=>!worker||row.membershipId===worker);
+  const provisional=factoryMonthly?snapshot.provisionalRows.filter(row=>!worker||row.membershipId===worker).map(row=>({
+    id:row.id,date:row.data.localDate,start:row.data.startTime,end:row.data.endTime,worksite:row.worksiteName,
+    worker:workerLabelText(row.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))
+  })):[];
   const [reloadExplanation,reloadLabel]=workbookReloadCopy[locale.split('-')[0] as keyof typeof workbookReloadCopy]??workbookReloadCopy.en;
   useEffect(()=>{
    // Fetch the version-matched module when the report opens, not on initial app load or first export click.
-   if(actionBusy||exportWaiting)return;
+   if(actionBusy||exportWaiting||!canExport)return;
    workbook.current??=loadWorkbook();
    void workbook.current.catch(()=>{});
-  },[actionBusy,exportWaiting]);
+  },[actionBusy,exportWaiting,canExport]);
   const workerOptions=timecardWorkerGroups(snapshot.rows,t('memberNames.historicalMissing'),t('memberNames.reference'),locale);
   if(snapshot.source==='internal-live'){
    const existing=new Set(workerOptions.map(w=>w.id));
@@ -45,7 +52,7 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
   const labelCounts=new Map<string,number>();
   for(const {name} of workerOptions)labelCounts.set(name,(labelCounts.get(name)??0)+1);
   async function download(){
-    if(saving.current||actionBusy||exportWaiting||failure==='load')return;
+    if(saving.current||actionBusy||exportWaiting||failure==='load'||!canExport)return;
     saving.current=true;setBusy(true);setFailure(undefined);
     try{
       workbook.current??=loadWorkbook();
@@ -57,10 +64,10 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
   }
   return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
     <div className="monthly-toolbar hosted-monthly-timecard__export">
-     {!lockedWorker&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
+     {!lockedWorker&&(!factoryMonthly||workerOptions.length>0)&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
       <option value="">{preview?c.selectWorker:c.fullDocument}</option>{workerOptions.map(({id,name})=><option key={id} value={id}>{name}{(labelCounts.get(name)??0)>1?' · '+id.slice(0,8):''}</option>)}
      </select></label>}
-     <button type="button" className="button button--primary" disabled={busy||actionBusy||exportWaiting||failure==='load'} onClick={()=>void download()}>{busy||exportWaiting?c.exporting:c.download}</button>
+     <button type="button" className="button button--primary" disabled={busy||actionBusy||exportWaiting||failure==='load'||!canExport} onClick={()=>void download()}>{busy||exportWaiting?c.exporting:c.download}</button>
      {reportAction}
      {csv&&!worker&&<a className="button button--outline" href={csv.url} download={csv.filename}>{tt('download')}</a>}
     </div>
@@ -71,8 +78,10 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
     {failure==='load'&&<div><p role="alert">{reloadExplanation}</p><button type="button" className="button button--outline" onClick={()=>window.location.reload()}>{reloadLabel}</button></div>}
     {pay?.unavailable&&<p role="status">{tt('workerPayUnavailable')}</p>}
     {preview&&pay&&<p className="muted-copy">{tt('workerPayHint')}</p>}
-    <MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
-      onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,name,month)=>setEditing({workerId,name,month}):undefined} actionBusy={busy||actionBusy||paySaving}/>
+    {provisional.length>0&&<FactoryProvisionalRows rows={provisional}/>}
+    {!canExport&&<p role="status">{factoryCopy.noFinished}</p>}
+    {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
+      onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,name,month)=>setEditing({workerId,name,month}):undefined} actionBusy={busy||actionBusy||paySaving}/>}
     {extra}
     {editing&&pay?.settings&&<AgencyBookDrawer centered title={editing.name} closeLabel={tt('close')} busy={paySaving} onClose={()=>setEditing(undefined)}>
      <WorkerPayEstimateSettings key={editing.workerId+':'+editing.month} organizationId={snapshot.organizationId} workerId={editing.workerId}

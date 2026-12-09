@@ -28,7 +28,7 @@ test('worker can record a running shift; actual hours and foreman attendance sti
 test('worker totals omit provisional and unchecked factory hours; only own pending manual shift is editable',()=>{
  const data={localDate:day,startTime:'18:00',endTime:'22:00',paidMinutes:240};
  const base={organizationId:'agency',membershipId:'me'};
- const s={id:'planned',worksite_id:'site',agency_id:'agency',membership_id:'me',revision:1,source:'self',state:'needs-review',sent:false,tentative:true,workerCanCorrect:true,data};
+ const s={id:'planned',worksite_id:'site',agency_id:'agency',membership_id:'me',revision:1,source:'self',state:'needs-review',sent:false,tentative:true,workerCanCorrect:true,workerCanCancel:true,data};
  const all=workerCalendarRecords({...base,factory:{...base,role:'worker',sites:[{id:'site',name:'Factory'}],
   assignments:[{worksiteId:'site',membershipId:'me',agencyId:'agency',validFrom:floor}],shifts:[
    s,{...s,id:'foreign',membership_id:'someone-else'},
@@ -43,6 +43,8 @@ test('worker totals omit provisional and unchecked factory hours; only own pendi
  assert.equal(row('planned').provisional,true);
  assert.equal(row('planned').editable,true);
  assert.equal(row('planned').validFrom,floor);
+ assert.equal(row('planned').cancellable,true);
+ for(const id of ['attendance','nfc','checked','sent'])assert.equal(row(id).cancellable,undefined);
  assert.equal(row('attendance').editable,undefined);
  assert.equal(row('nfc').editable,undefined);
  assert.equal(row('checked').editable,undefined);

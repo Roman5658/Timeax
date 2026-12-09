@@ -13,7 +13,7 @@ export type LiveTimekeepingReport={
  absences?:Array<VisibleAbsence&{name:string}>;
  exportRoster?:ReadonlyArray<{id:string;name:string}>;
 };
-export type FactoryMonthlyReport=Omit<LiveTimekeepingReport,'source'>&{source:'factory-monthly';checkedCount:number};
+export type FactoryMonthlyReport=Omit<LiveTimekeepingReport,'source'>&{source:'factory-monthly';checkedCount:number;provisionalRows:readonly ReportRow[]};
 export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport|FactoryMonthlyReport;
 type Row=ReportRow;
 
@@ -44,6 +44,7 @@ export function timecardTotals(rows:readonly {data:ShiftData}[]):TimecardTotals{
 }
 export function snapshotExportRows(snapshot:TimecardReport,membershipId?:string){
  const rows=membershipId?snapshot.rows.filter(r=>r.membershipId===membershipId):snapshot.rows;
+ if(snapshot.source==='factory-monthly'&&!rows.length)throw Error('No finished shifts to export');
  if(membershipId&&!rows.length&&!(snapshot.source==='internal-live'&&snapshot.absences?.some(a=>a.membershipId===membershipId)))throw Error('Worker does not match the report scope');
  return {rows,paidMinutes:membershipId?timecardTotals(rows).paidMinutes:snapshot.paidMinutes};
 }

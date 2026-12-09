@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {PGlite} from '@electric-sql/pglite';
+import {pathToFileURL} from 'node:url';
 
 // Supply only pg_get_functiondef (no data) from the exact previous reviewed lane.
 const baselinePath=process.env.TIMEAX_FACTORY_TIMECARDS_BASE_SQL;
@@ -17,6 +17,7 @@ const sql=`
  CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT;
  CREATE ROLE timeax_factory_timecards_owner NOLOGIN;
  CREATE ROLE timeax_nfc_calendar_owner NOLOGIN;
+ CREATE ROLE timeax_timecards_owner NOLOGIN;
  CREATE SCHEMA timeax_core; CREATE SCHEMA timeax_api;
  CREATE TABLE timeax_core.identity_issuers(issuer text PRIMARY KEY,active boolean NOT NULL);
  CREATE TABLE timeax_core.identities(id uuid PRIMARY KEY,issuer text,subject text,active boolean DEFAULT true);
@@ -28,7 +29,13 @@ const sql=`
  CREATE TABLE timeax_core.factory_timecard_modes(worksite_id uuid PRIMARY KEY,mode text,revision integer);
  CREATE TABLE timeax_core.factory_worker_placements(id uuid PRIMARY KEY,agency_id uuid,worksite_id uuid,membership_id uuid,starts_at timestamptz,state text);
  CREATE TABLE timeax_core.factory_timecard_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,shift_id uuid,actor_identity uuid,operation_id uuid,action text,input jsonb,result jsonb,before_record jsonb,after_record jsonb,created_at timestamptz DEFAULT now());
- CREATE TABLE timeax_core.factory_timecard_shifts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,membership_id uuid,local_date date,start_at timestamptz,end_at timestamptz,data jsonb,source text,state text,revision integer,created_at timestamptz DEFAULT now());
+ CREATE TABLE timeax_core.factory_timecard_shifts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,membership_id uuid,local_date date,start_at timestamptz,end_at timestamptz,data jsonb,source text,state text,revision integer,created_at timestamptz DEFAULT now(), UNIQUE(membership_id,start_at,end_at));
+ ALTER TABLE timeax_core.factory_timecard_shifts ENABLE ROW LEVEL SECURITY;
+ CREATE POLICY owner_can_manage ON timeax_core.factory_timecard_shifts TO timeax_factory_timecards_owner USING(true) WITH CHECK(true);
+ CREATE POLICY lanes_can_read ON timeax_core.factory_timecard_shifts FOR SELECT TO timeax_nfc_calendar_owner,timeax_timecards_owner USING(true);
+ GRANT USAGE ON SCHEMA timeax_core TO timeax_nfc_calendar_owner,timeax_timecards_owner;
+ GRANT SELECT (id,membership_id,start_at,end_at) ON timeax_core.factory_timecard_shifts TO timeax_nfc_calendar_owner,timeax_timecards_owner;
+ CREATE TABLE timeax_core.payroll_sources(agency_id uuid,member_id uuid,payload jsonb);
  CREATE TABLE timeax_core.timecard_shifts(membership_id uuid,cancelled_at timestamptz,start_at timestamptz,end_at timestamptz);
  CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),worksite_id uuid,agency_id uuid,date_from date,date_to date,created_by uuid,snapshot jsonb,created_at timestamptz DEFAULT now(), UNIQUE(worksite_id,agency_id,date_from,date_to));
  CREATE TABLE timeax_core.fixture_teams(site uuid,worker uuid,leader uuid, PRIMARY KEY(site,worker));
@@ -42,7 +49,7 @@ const sql=`
   'SELECT g.worksite_id FROM timeax_core.worksite_organization_grants g WHERE g.organization_id=$3 UNION SELECT w.id FROM timeax_core.worksites w WHERE w.owner_organization_id=$3';
  GRANT USAGE ON SCHEMA timeax_core TO timeax_factory_timecards_owner;
  GRANT USAGE,CREATE ON SCHEMA timeax_api TO timeax_factory_timecards_owner;
- GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_timecards_login;
+ GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_timecards_login,timeax_nfc_calendar_owner,timeax_timecards_owner;
  GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA timeax_core TO timeax_factory_timecards_owner;
  INSERT INTO timeax_core.identity_issuers VALUES('fixture',true);
  INSERT INTO timeax_core.organizations(id,kind,name) VALUES ('${factory}','factory','Own factory'),('${agency}','agency','Own agency'),('${foreign}','agency','Foreign agency');
@@ -54,6 +61,7 @@ const sql=`
 const workerData=(start='08:00',end='16:00')=>({localDate:d,startTime:start,endTime:end,startAt:dayTime(start),endAt:dayTime(end),grossMinutes:480,breakMinutes:0,breakStatus:'not-taken',breakTreatment:'unpaid',paidMinutes:480,comment:''});
 
 test('scoped PostgreSQL receipts allow two foremen to send the same month without exposing or locking each other’s workers',{skip:baselinePath?false:'Requires the exact previous function source via TIMEAX_FACTORY_TIMECARDS_BASE_SQL'},async()=>{
+ const {PGlite}=await import(process.env.TIMEAX_PGLITE_MODULE?pathToFileURL(process.env.TIMEAX_PGLITE_MODULE).href:'@electric-sql/pglite');
  const db=new PGlite();await db.waitReady;
  try{
   await db.exec(sql);
@@ -62,7 +70,17 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   await db.exec(old);
   await db.exec("ALTER FUNCTION timeax_api.factory_timecards(text,text,text,jsonb) OWNER TO timeax_factory_timecards_owner");
   await db.exec(await readFile(new URL('../operator/factory-foreman-timesheets.sql',import.meta.url),'utf8'));
-  await db.exec("CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)'");
+  await db.exec(await readFile(new URL('../operator/factory-worker-shift-management.sql',import.meta.url),'utf8'));
+  await db.exec(`CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)';
+   CREATE FUNCTION timeax_api.fixture_shift_flag(p_org uuid,p_member uuid,p_shift uuid,p_flag text)
+   RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $flag$
+   BEGIN
+    IF p_flag='payroll' THEN INSERT INTO timeax_core.payroll_sources VALUES(p_org,p_member,jsonb_build_object('rows',jsonb_build_array(jsonb_build_object('id',p_shift))));
+    ELSIF p_flag='no-payroll' THEN DELETE FROM timeax_core.payroll_sources;
+    ELSIF p_flag='nfc' THEN UPDATE timeax_core.factory_timecard_shifts SET data=data||'{"nfcTaps":{}}'::jsonb WHERE id=p_shift;
+    ELSIF p_flag='no-nfc' THEN UPDATE timeax_core.factory_timecard_shifts SET data=data-'nfcTaps' WHERE id=p_shift;
+    END IF;
+   END $flag$;`);
   await db.query("INSERT INTO timeax_core.received_factory_timecards(worksite_id,agency_id,date_from,date_to,created_by,snapshot) VALUES($1,$2,$3,$3,$4,'{}')",[site,foreign,historical,principal(leaderA)]);
   for(const [member,org,kind,role] of [[leaderA,factory,'factory','team_leader'],[leaderB,factory,'factory','team_leader'],[owner,factory,'factory','factory_admin'],[workerA,agency,'agency','worker'],[workerB,agency,'agency','worker'],[agencyAdmin,agency,'agency','agency_admin'],[foreignAdmin,foreign,'agency','agency_admin']]){
    await db.query("INSERT INTO timeax_core.identities(id,issuer,subject) VALUES($1,'fixture',$2)",[principal(member),member]);
@@ -74,10 +92,12 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
    await db.query("INSERT INTO timeax_core.factory_timecard_events(worksite_id,action,result,created_at) VALUES($1,'approve-placement',jsonb_build_object('id',$2::text),'2026-10-02')",[site,placement]);
    await db.query("INSERT INTO timeax_core.factory_timecard_shifts(id,worksite_id,agency_id,membership_id,local_date,start_at,end_at,data,source,state,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'self',$9,1)",[i,site,agency,member,d,dayTime(),dayTime('16:00'),{...workerData(),...(i===shiftB?{provisional:true}:{})},i===shiftA?'ready':'needs-review']);
   }
-  const invoke=(subject,organizationId,action,input={})=>db.transaction(async txn=>{
-   await txn.exec('SET LOCAL SESSION AUTHORIZATION timeax_factory_timecards_login');
-   return (await txn.query("SELECT timeax_api.factory_timecards('fixture',$1,$2,$3::jsonb) AS result",[subject,action,JSON.stringify({organizationId,...input})])).rows[0].result;
-  });
+  const invoke=async(subject,organizationId,action,input={})=>{
+   try{return await db.transaction(async txn=>{
+    await txn.exec('SET LOCAL SESSION AUTHORIZATION timeax_factory_timecards_login');
+    return (await txn.query("SELECT timeax_api.factory_timecards('fixture',$1,$2,$3::jsonb) AS result",[subject,action,JSON.stringify({organizationId,...input})])).rows[0].result;
+   })}finally{await db.exec('RESET SESSION AUTHORIZATION')}
+  };
   const aBefore=await invoke(leaderA,factory,'context'),bBefore=await invoke(leaderB,factory,'context');
   assert.deepEqual(aBefore.assignments.map(x=>x.membershipId),[workerA]);
   assert.deepEqual(bBefore.shifts.map(x=>x.id),[shiftB]);
@@ -123,15 +143,52 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   const provisional=await invoke(workerB,agency,'create',draft);
   assert.equal(provisional.state,'needs-review');
   const own=(await invoke(workerB,agency,'context')).shifts.find(s=>s.id===provisional.id);
-  assert.equal(own.workerCanCorrect,true);assert.equal(own.tentative,true);
+  assert.equal(own.workerCanCorrect,true);assert.equal(own.workerCanCancel,true);assert.equal(own.tentative,true);
   await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:1,operationId:uuid(82),confirmed:true}),{code:'P0002'});
   await assert.rejects(invoke(leaderB,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:draft.data.localDate,dateTo:draft.data.localDate,confirmed:true,operationId:uuid(83)}),{code:'P0002'});
-  const correction={...draft,id:provisional.id,revision:1,reason:'Actual end',data:shifted(now-30*minute,now-1*minute),operationId:uuid(84)};
+  const extend={...draft,id:provisional.id,revision:1,reason:'Correct estimate',data:shifted(now-30*minute,now+90*minute),operationId:uuid(88)};
+  await assert.rejects(invoke(workerB,agency,'correct',extend),{code:'22023'});
+  const extended=await invoke(workerB,agency,'correct',{...extend,allowProvisional:true});
+  assert.equal(extended.revision,2);assert.equal(extended.tentative,true);
+  const correction={...draft,id:provisional.id,revision:2,reason:'Actual end',data:shifted(now-30*minute,now-1*minute),operationId:uuid(84),allowProvisional:true};
   await assert.rejects(invoke(workerA,agency,'correct',correction),{code:'42501'});
-  assert.equal((await invoke(workerB,agency,'correct',correction)).revision,2);
+  const actual=await invoke(workerB,agency,'correct',correction);
+  assert.equal(actual.revision,3);assert.equal(actual.tentative,false);
   assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===provisional.id).tentative,false);
   await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:1,operationId:uuid(85)}),{code:'23505'});
-  assert.equal((await invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:2,operationId:uuid(86)})).state,'ready');
+  assert.equal((await invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:3,operationId:uuid(86)})).state,'ready');
   await assert.rejects(invoke(workerB,agency,'create',{...draft,operationId:uuid(87),data:shifted(now+10*minute,now+220*minute)}),{code:'22023'});
+  const newDraft={...draft,data:shifted(now-85*minute,now-31*minute),operationId:uuid(89)};
+  const pending=await invoke(workerB,agency,'create',newDraft);
+  const cancel={worksiteId:site,operationId:uuid(90),id:pending.id,revision:1,confirmed:true};
+  await assert.rejects(invoke(workerA,agency,'worker-cancel',cancel),{code:'42501'});
+  await assert.rejects(invoke(leaderB,factory,'worker-cancel',cancel),{code:'42501'});
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',{...cancel,confirmed:false}),{code:'22023'});
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',{...cancel,revision:2}),{code:'23505'});
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',{...cancel,id:shiftB,revision:2}),{code:'P0001'});
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',{...cancel,id:provisional.id,revision:4}),{code:'42501'});
+  const flag=name=>db.query('SELECT timeax_api.fixture_shift_flag($1,$2,$3,$4)',[agency,workerB,pending.id,name]);
+  await flag('payroll');
+  assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===pending.id).workerCanCancel,false);
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',cancel),{code:'P0001'});
+  await flag('no-payroll');
+  await flag('nfc');
+  await assert.rejects(invoke(workerB,agency,'worker-cancel',cancel),{code:'42501'});
+  await flag('no-nfc');
+  const receipt={id:pending.id,revision:2,cancelled:true};
+  assert.deepEqual(await invoke(workerB,agency,'worker-cancel',cancel),receipt);
+  assert.deepEqual(await invoke(workerB,agency,'worker-cancel',cancel),receipt);
+  for(const [member,org,key] of [[workerB,agency,'shifts'],[leaderB,factory,'shifts'],[owner,factory,'shifts'],[agencyAdmin,agency,'liveAgencyShifts']])
+   assert.ok(!(await invoke(member,org,'context'))[key].some(row=>row.id===pending.id));
+  const history=await invoke(workerB,agency,'history',{worksiteId:site,id:pending.id});
+  assert.equal(history.events.at(-1).action,'worker-cancel');
+  assert.equal(history.events.at(-1).before.cancelled_at,null);
+  assert.ok(history.events.at(-1).after.cancelled_at);
+  for(const reader of ['timeax_nfc_calendar_owner','timeax_timecards_owner'])await db.transaction(async txn=>{
+   await txn.exec('SET LOCAL SESSION AUTHORIZATION '+reader);
+   assert.deepEqual((await txn.query('SELECT id FROM timeax_core.factory_timecard_shifts WHERE id=$1',[pending.id])).rows,[]);
+  });
+  const recreated=await invoke(workerB,agency,'create',{...newDraft,operationId:uuid(91)});
+  assert.notEqual(recreated.id,pending.id);
  } finally {await db.close();}
 });

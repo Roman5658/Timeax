@@ -48,17 +48,27 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
     const status=row.provisional?connectedCopy.provisional:t((row.source==='internal'?'timecards.':'factoryHours.')+row.status);
     const needsAttention=['needs-review','needs-confirmation','disputed'].includes(row.status),confirmation=row.source==='factory'&&row.status==='needs-confirmation';
     const overnight=endTime<startTime,key=row.source+'-'+row.id,isOpen=expanded===key;
-    const moreLabel=[c.details,day.format(new Date(localDate+'T12:00:00Z')),startTime+'–'+endTime,needsAttention?status:''].filter(Boolean).join(', ');
+    const shiftLabel=[day.format(new Date(localDate+'T12:00:00Z')),startTime+'-'+endTime,row.site].filter(Boolean).join(', ');
+    const canEdit=!!organizationId&&row.editable&&!row.pendingCorrection,canDelete=!!organizationId&&row.cancellable===true&&!row.pendingCorrection;
     return <WorkerShiftTableRow key={key} row={
-     <tr id={row.source==='factory'?'factory-shift-'+row.id:undefined} tabIndex={row.source==='factory'?-1:undefined}>
+     <tr className="worker-shift-rows__summary" id={row.source==='factory'?'factory-shift-'+row.id:undefined} tabIndex={row.source==='factory'?-1:undefined}>
       {dayCell(localDate)}
-      <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}
-       <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
-       {organizationId&&row.cancellable===true&&!row.pendingCorrection&&<button type="button" className="worker-shift-rows__delete" aria-label={[c.removeLabel,day.format(new Date(localDate+'T12:00:00Z')),startTime+'–'+endTime].join(', ')} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}</td>
-      <td className="worker-shift-rows__duration"><span>{row.provisional&&<small>{connectedCopy.estimatedHours}: </small>}{minutesLabel(paidMinutes)}{row.pendingCorrection&&<span className="status-pill"> {editCopy.pending}</span>}</span><button type="button" className="worker-shift-rows__toggle" title={moreLabel} aria-label={moreLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
-       {(confirmation||row.provisional)&&<span className="status-pill">{status}</span>}{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
-      </button></td>
+      <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}</td>
+      <td className="worker-shift-rows__duration">{row.provisional&&<small>{connectedCopy.estimatedHours}</small>}{minutesLabel(paidMinutes)}</td>
      </tr>
+    } controls={<tr className="worker-shift-rows__controls"><td colSpan={3}>
+     <div className="worker-shift-rows__badges">
+      <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
+      {(needsAttention||row.provisional||row.pendingCorrection)&&<span className="status-pill">{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{status}{row.pendingCorrection&&status!==editCopy.pending&&(' · '+editCopy.pending)}</span>}
+     </div>
+     <div className="worker-shift-rows__actions">
+      {canEdit&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={editCopy.edit+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
+      {canDelete&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={c.removeLabel+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}
+      <button type="button" className="worker-shift-rows__action" aria-label={c.details+', '+shiftLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
+       <span>{c.details}</span>{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
+      </button>
+     </div>
+    </td></tr>
     } details={<tr id={prefix+key} hidden={!isOpen} className="worker-shift-rows__detail"><td colSpan={3}><div className="worker-shift-rows__content">
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
@@ -66,7 +76,6 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      {row.provisional&&<p>{connectedCopy.estimate}</p>}
      {<NfcTapDetails data={row.data}/>}
      {isOpen&&confirmation&&organizationId&&row.worksiteId&&row.revision!==undefined&&<ConnectedShiftConfirmation key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} id={row.id} revision={row.revision}/>}
-     {isOpen&&organizationId&&row.editable&&!row.pendingCorrection&&<button type="button" className="button button--outline button--small" onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{row.provisional?connectedCopy.actual:editCopy.edit}</button>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
      {isOpen&&organizationId&&row.source==='internal'&&row.editable&&!row.pendingCorrection&&row.cancellable!==true&&<p>{c.removeBlocked}</p>}
      {isOpen&&revisionDetails?.(row)}
@@ -77,6 +86,6 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
  </table>{edit&&organizationId&&edit.organizationId===organizationId&&<WorkerShiftEdit key={edit.row.id+'-'+edit.mode} row={edit.row} organizationId={organizationId} mode={edit.mode} onClose={()=>setEdit(undefined)}/>}</>;
 }
 
-function WorkerShiftTableRow({row,details}:{row:ReactNode;details:ReactNode}){
- return <>{row}{details}</>;
+function WorkerShiftTableRow({row,controls,details}:{row:ReactNode;controls:ReactNode;details:ReactNode}){
+ return <>{row}{controls}{details}</>;
 }
