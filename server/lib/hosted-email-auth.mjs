@@ -149,7 +149,8 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  const stationaryCalendarFactory=sessionStore&&config.webSessions?.persistent&&sharedNfcSelected
   ? resolveManagedSession=>{
    const live=assembleSharedStationary({origin:config.origin,issuer:ISSUER,resolveManagedSession,
-    mode:env.TIMEAX_NFC_CALENDAR_MODE,lane:agencyOperationsFactory?.sharedNfc,vaultConfig:env.TIMEAX_STATIONARY_CARD_VAULT,now});
+    mode:env.TIMEAX_NFC_CALENDAR_MODE,lane:agencyOperationsFactory?.sharedNfc,vaultConfig:env.TIMEAX_STATIONARY_CARD_VAULT,
+    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,now});
    return {matches:path=>calendarPaths.has(path)||matchesStationaryAgencyPath(path),handle:async request=>{
     const app=await live;
     if(!app)return Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}});
@@ -170,5 +171,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   return {...agency,handle:async request=>await recordingReady?agency.handle(request):
    Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}})};
  }:null;
- return createEmailIdentityRuntime({incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess});
 }

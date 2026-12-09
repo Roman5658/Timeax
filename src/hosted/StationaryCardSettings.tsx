@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
+import {OwnedCardRecovery} from './OwnedCardRecovery';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
-type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;cards:{id:string;verifiedAt:string}[]};
+type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
 const labels={
  ru:['Карта на производстве','Привязать карту','Заводской номер NTAG 424 DNA','Открой настройку NTAG 424 DNA в приложении для записи карты. Защищённую ссылку и два ключа используй только там. Мастер-ключ не меняй без резервной копии.','Ссылка для карты','Ключ метаданных','Ключ подписи','Ссылка после касания','Проверить касание','Нужно ещё одно касание карты.','Карта привязана. Теперь можно включить запись через карту.','Включить запись через карту','Отключить карту','Не получилось. Проверь данные и текущий статус карты.','Метка NFC ещё недоступна на этой площадке. Режим записи не изменён.','Режим без карты','Не менять режим','Ручная запись','Запись руководителем','Открытая смена не даёт отключить карту. Сначала закройте её.','Выбери, кто будет записывать часы после отключения карты.','Ручная запись отключится только для этой площадки.','Отменить настройку','Проверяем карты…'],
@@ -101,6 +102,8 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
     const result=settings(await request({action:'disable',cardId:card.id,fallback:site.mode==='nfc_stationary'&&site.cards.length===1?fallback:null}));
     setSite(result);onMode(result.mode);setFallback(null);
    })}>{c[12]}</button></div>)}
+  {site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
+   <OwnedCardRecovery cardId={site.recovery.cardId} fresh={site.recovery.fresh} url={url} language={language} disabled={busy||disabled}/>}
   {site.cards.length===1&&site.mode==='nfc_stationary'&&<label className="field-label">{c[15]}<select value={fallback??''} onChange={e=>setFallback(e.target.value==='manual'?'manual':e.target.value==='leader'?'leader':null)}>
    <option value="">{c[16]}</option><option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
   </select></label>}

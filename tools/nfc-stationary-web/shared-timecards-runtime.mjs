@@ -4,9 +4,10 @@ import {createStationaryWeb} from './server.mjs';
 import {createCardKeyVault,createScopedCardLoader} from './card-key-vault.mjs';
 import {createStationaryAgencyHandler,matchesStationaryAgencyPath} from './registry-http.mjs';
 import {createSdmCalendarVerifier} from './sdm-verifier.mjs';
+import {createOwnedCardRecovery} from './owned-card-recovery.mjs';
 import {createSharedStationaryStore,SHARED_NFC_MODE,SHARED_NFC_SQL} from './shared-timecards-bridge.mjs';
 
-export async function assembleSharedStationary({origin,issuer,resolveManagedSession,mode,lane,vaultConfig,now=Date.now}){
+export async function assembleSharedStationary({origin,issuer,resolveManagedSession,mode,lane,vaultConfig,recoveryConfig,now=Date.now}){
  if(origin!=='https://timeax.pl'||mode!==SHARED_NFC_MODE||!issuer||typeof resolveManagedSession!=='function'||
    typeof lane?.preflight!=='function'||typeof lane?.query!=='function'||typeof vaultConfig!=='string'||vaultConfig.length>600)return null;
  try{
@@ -25,7 +26,8 @@ export async function assembleSharedStationary({origin,issuer,resolveManagedSess
     return {...s,role:'worker',dbSessionDigest:s.pushSessionKey};
    },
    verifyTap:createSdmCalendarVerifier({loadCard:createScopedCardLoader({store:store.registry,vault})}),store:store.calendar});
-  const agency=createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now});
+  const recovery=createOwnedCardRecovery({configuration:recoveryConfig,store:store.registry,vault,now});
+  const agency=createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now,recovery});
   return Object.freeze({calendar,agency,matchesAgency:matchesStationaryAgencyPath});
  }catch{return null}
 }

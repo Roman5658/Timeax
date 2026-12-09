@@ -35,6 +35,7 @@ export function createSharedStationaryStore(lane){
    readPending:(actor,scope,tokenDigest)=>send('pair',actor,scope,'pending',{tokenDigest}),
    resume:(actor,scope,tokenDigest)=>send('pair',actor,scope,'pending',{tokenDigest,resume:true}),
    verifyCounter:(actor,scope,tokenDigest,counter)=>send('pair',actor,scope,'evidence',{tokenDigest,counter}),
+   consumeOwnedRecovery:(actor,scope,input)=>send('pair',actor,scope,'evidence',input),
    loadActiveBinding:binding=>send('lookup',null,null,'binding',{binding})}),
  });
 }

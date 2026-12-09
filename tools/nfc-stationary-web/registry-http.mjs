@@ -51,7 +51,7 @@ function settings(value,scope){
 // Site authority, expiry, replay and record activation are decided in the
 // persistent store, which independently validates the actual cookie digest.
 // The browser never supplies its claimed role/scope or marks its own proof valid.
-export function createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store,vault,now=Date.now}){
+export function createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store,vault,now=Date.now,recovery=null}){
  if(origin!=='https://timeax.pl'||typeof issuer!=='string'||!issuer||typeof resolveManagedSession!=='function'||
    ['settings','begin','readPending','verifyCounter'].some(k=>typeof store?.[k]!=='function')||
    typeof vault?.seal!=='function'||typeof vault?.open!=='function')throw Error('Stationary provisioning is not configured');
@@ -70,10 +70,16 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
    const actor={issuer,subject:s.subject,sessionDigest:s.pushSessionKey};
    if(method==='GET'){
     const result=settings(await store.settings(actor,scope,'status',{}),scope);
-    return result?reply(200,result):reply(403,{error:'denied'});
+    if(!result)return reply(403,{error:'denied'});
+    const recoveryHint=recovery?.offer(s,scope);
+    return reply(200,recoveryHint&&result.cards.some(c=>c.id===recoveryHint.cardId)?{...result,recovery:recoveryHint}:result);
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
+   if(p?.action==='recover-own-card'&&exact(p,['action','cardId','tagEntry'])&&uuid(p.cardId)&&scan(p.tagEntry)){
+    const result=await recovery?.redeem(s,actor,scope,p,request.signal);
+    return result?.keys?reply(200,result.keys):reply(result?.freshRequired?428:409,{error:result?.freshRequired?'fresh-email-required':'recovery-unavailable'});
+   }
    if(p?.action==='resume'&&exact(p,['action'])&&typeof store.resume==='function'){
     const setup=randomBytes(32).toString('base64url');
     const card=await store.resume(actor,scope,digest(setup));

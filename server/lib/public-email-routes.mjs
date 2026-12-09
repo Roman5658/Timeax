@@ -151,7 +151,7 @@ export function createPublicEmailRoutes({origin,provider,admitSend,issueIdentity
      return respond(200,{status:'email-verified'},[issueCookie(challengeName)]);
     }
     const session=await issueIdentitySession({issuer:identity.issuer,subject:identity.subject,
-     email:challenge.email,emailConfirmed:true,isAnonymous:false,flow:challenge.flow},setup||workerSetup?identity:null,readSessionId(request));
+     email:challenge.email,emailConfirmed:true,isAnonymous:false,flow:challenge.flow},setup||workerSetup?identity:null,readSessionId(request),challenge.flow==='login');
     if(!token.test(session?.id??'')||!Number.isInteger(session?.maxAge)||session.maxAge<1||session.maxAge>maxSessionAge)
      return respond(503,{error:'service-unavailable'});
     return respond(200,{status:'email-verified'},[issueCookie(sessionName,session.id,session.maxAge),issueCookie(challengeName)]);
