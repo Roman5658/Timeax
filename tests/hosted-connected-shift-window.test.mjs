@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {connectedTimeFloor,connectedShiftDefaults,connectedShiftIssue,connectedShiftStillRunning} from '../src/hosted/connected-shift-window.ts';
+import {personalPayCents} from '../src/hosted/personal-hourly-rate.ts';
 import {leaderScheduleDays,leaderScheduleWeekdays} from '../src/hosted/leader-schedule.ts';
-import {approvedCalendarShifts,workerCalendarRecords,workerRecordedUnconfirmedMinutes} from '../src/hosted/worker-calendar-data.ts';
+import {approvedCalendarShifts,workerCalendarRecords,workerCalendarTotals} from '../src/hosted/worker-calendar-data.ts';
 
 const floor='2026-12-09T16:31:53.035Z',day='2026-12-09',now=Date.parse('2026-12-09T17:10:04Z');
 test('connected shift entry starts with the first allowed local minute after a new assignment',()=>{
@@ -25,7 +26,7 @@ test('worker can record a running shift; actual hours and foreman attendance sti
  assert.equal(connectedShiftIssue({...running,endTime:'06:00'},{...assigned,validUntil:'2026-12-09T20:00:00Z'},at,'started'),'outside-assignment-period');
  assert.equal(connectedShiftStillRunning(running,Date.parse('2026-12-09T21:00:00Z')),false);
 });
-test('worker totals omit provisional and unchecked factory hours; only own pending manual shift is editable',()=>{
+test('worker sees their recorded hours and estimate without changing confirmed hours',()=>{
  const data={localDate:day,startTime:'18:00',endTime:'22:00',paidMinutes:240};
  const base={organizationId:'agency',membershipId:'me'};
  const s={id:'planned',worksite_id:'site',agency_id:'agency',membership_id:'me',revision:1,source:'self',state:'needs-review',sent:false,tentative:true,workerCanCorrect:true,workerCanCancel:true,data};
@@ -45,7 +46,9 @@ test('worker totals omit provisional and unchecked factory hours; only own pendi
  assert.equal(row('unchecked').selfRecorded,true);
  assert.equal(row('nfc').selfRecorded,undefined);
  assert.equal(row('attendance').selfRecorded,undefined);
- assert.equal(workerRecordedUnconfirmedMinutes(all.shifts),240);
+ assert.deepEqual(workerCalendarTotals(all.shifts),{recorded:960,confirmed:480,estimated:240});
+ assert.deepEqual(workerCalendarTotals([row('planned')]),{recorded:240,confirmed:0,estimated:240});
+ assert.equal(personalPayCents({basis:'net',cents:3000},workerCalendarTotals([row('planned')]).recorded),12000);
  assert.equal(row('planned').editable,true);
  assert.equal(row('planned').validFrom,floor);
  assert.equal(row('planned').cancellable,true);

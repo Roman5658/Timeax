@@ -52,8 +52,16 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
  }
  return {shifts,absences,plans};
 }
-export function workerRecordedUnconfirmedMinutes(rows:CalendarShift[]){
- return rows.filter(s=>s.selfRecorded&&!s.provisional&&s.status==='needs-review').reduce((n,s)=>n+s.data.paidMinutes,0);
+export function workerCalendarTotals(rows:CalendarShift[]){
+ const approved=approvedCalendarShifts(rows);
+ const confirmed=approved.reduce((n,s)=>n+s.data.paidMinutes,0);
+ let recorded=confirmed,estimated=0;
+ for(const row of rows){
+  if(row.source!=='factory'||!row.selfRecorded||row.status!=='needs-review')continue;
+  recorded+=row.data.paidMinutes;
+  if(row.provisional)estimated+=row.data.paidMinutes;
+ }
+ return {recorded,confirmed,estimated};
 }
 export function approvedCalendarShifts(rows:CalendarShift[]){
  return rows.filter(s=>s.source==='internal'||!s.provisional&&['ready','sent'].includes(s.status));

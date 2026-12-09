@@ -9,7 +9,7 @@ import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerSaveStatus} from './worker-save-status';
-import {approvedCalendarShifts,calendarDayRecords,workerCalendarRecords,workerRecordedUnconfirmedMinutes} from './worker-calendar-data';
+import {calendarDayRecords,workerCalendarRecords,workerCalendarTotals} from './worker-calendar-data';
 import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
 import {WorkerQuickShift,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
@@ -72,13 +72,12 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   setMonth(shown);setSelected(dateKey(shown));
  }
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
- const paid=approvedCalendarShifts(monthly).reduce((sum,s)=>sum+s.data.paidMinutes,0);
- const recorded=workerRecordedUnconfirmedMinutes(monthly);
+ const {recorded,confirmed,estimated}=workerCalendarTotals(monthly);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory)&&!partial;
- const estimate=personalRate&&completeHours?personalPayCents(personalRate,paid):undefined;
+ const estimate=personalRate&&completeHours?personalPayCents(personalRate,recorded):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
  const cards=[
-  {title:t('dashboard.statHours'),value:minutesLabel(paid),icon:Clock3,color:'mint'},
+  {title:saveCopy.hours,value:minutesLabel(recorded),icon:Clock3,color:'mint'},
   {title:t('dashboard.statShifts'),value:monthly.length,icon:CalendarDays,color:'blue'},
   {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(dateKey(month).slice(0,7))).length,icon:MessageCircleWarning,color:'peach'},
   {title:t('workflow.dispute.eyebrow'),value:monthly.filter(s=>s.status==='disputed').length,icon:AlertCircle,color:'peach'},
@@ -89,7 +88,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
  <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
   {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{!completeHours?'—':value}</strong>
-   {index===0&&completeHours&&recorded>0&&<small>{saveCopy.unsettled}: <b>{minutesLabel(recorded)}</b></small>}
+   {index===0&&completeHours&&estimated>0&&<small>{saveCopy.estimated}: <b>{minutesLabel(estimated)}</b></small>}
+   {index===0&&completeHours&&recorded!==confirmed&&<small>{saveCopy.confirmed}: <b>{minutesLabel(confirmed)}</b></small>}
    {index===0&&estimate!==undefined&&<small className="worker-personal-earnings">{estimatedLabel}: <b>{new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}</b></small>}
   </div>)}
  </div>
