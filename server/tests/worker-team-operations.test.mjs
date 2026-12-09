@@ -101,20 +101,20 @@ test('the approved worker read paths never disclose a misprojected label, paysli
  assert.equal((await good.dispatch('/api/member-names/'+foreign+'/context')).status,401);
  assert.equal((await good.dispatch('/api/payslips/'+foreign+'/read/'+id)).status,401);
 });
-test('worker entry gets its site and membership from the session scope, not the submitted form',async()=>{
+test('worker entry is limited to the session scope and cannot claim another site or membership',async()=>{
  const worker=await setup(),agency=await setup({role:'agency_admin'});
  const route='/api/factory-timecards/'+org+'/';
  const draft={operationId:op,localDate:'2026-11-27',startTime:'06:00',endTime:'14:00',
   breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''};
  const r=await worker.dispatch(route+'create',draft);assert.equal(r.status,200);assert.deepEqual(await r.json(),{id,revision:1,saved:true});
  assert.equal((await worker.dispatch(route+'create',{...draft,membershipId:foreign})).status,403);
- assert.equal((await worker.dispatch(route+'create',{...draft,worksiteId:site})).status,403);
+ assert.equal((await worker.dispatch(route+'create',{...draft,worksiteId:foreign})).status,409);
  assert.equal((await worker.dispatch(route+'propose-placement',{})).status,401);
  assert.equal((await worker.dispatch(route+'correct',draft)).status,401);
  assert.equal((await agency.dispatch(route+'create',draft)).status,401);
  const internal='/api/timecards/'+org+'/create';
  assert.equal((await worker.dispatch(internal,draft)).status,200);
- assert.equal((await worker.dispatch(internal,{...draft,worksiteId:site})).status,400);
+ assert.equal((await worker.dispatch(internal,{...draft,worksiteId:foreign})).status,409);
  assert.equal((await worker.dispatch(internal,{...draft,breakStatus:'not-reported',breakMinutes:15})).status,400);
  for(const worksites of [[],[{id:site,name:'Site'},{id:foreign,name:'Other'}]]){
   const blocked=await setup({worksites});assert.equal((await blocked.dispatch(route+'create',draft)).status,409);

@@ -29,7 +29,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
     if(['create','correct'].includes(action)){
      if(s.workspaceRole==='worker'){
-      if(action!=='create'||!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'worksiteId')||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
+      if(action!=='create'||!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
       const draft=assignedWorkerDraft(body,s);if(draft.unassigned)return reply(409,{error:'assignment-required'});
       if(!draft.value)return reply(400,{error:'invalid'});value={...draft.value,membershipId:s.workspaceMembershipId};
      }else{

@@ -2715,6 +2715,7 @@
     "invitationPending": "Awaiting invitation acceptance"
   },
   "factoryHours": {
+    "siteHoursEmpty": "No shifts were recorded here for this period. Hours from other worksites are not shown.",
     "title": "Factory hours and received timecards",
     "lead": "Connected factory worksites use the assigned foreman's mode. Internal agency folders remain separate.",
     "worker": "Enter your own assigned shifts in self-entry mode. Confirm or dispute attendance entered for you.",

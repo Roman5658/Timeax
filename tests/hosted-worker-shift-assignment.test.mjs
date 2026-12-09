@@ -7,22 +7,23 @@ const scope={organizationId:'agency',membershipId:'worker',role:'worker'};
 const emptyInternal={...scope,worksites:[]};
 const emptyFactory={...scope,assignments:[],sites:[]};
 const data={...scope,internal:emptyInternal,factory:emptyFactory,internalKnown:true,factoryKnown:true};
-const internal=(manualEntry,id='internal')=>({...emptyInternal,worksites:[{id,manualEntry}]});
+const internal=(manualEntry,id='internal')=>({...emptyInternal,worksites:[{id,name:'Riello',manualEntry}]});
 const factory=(mode,membershipId='worker',agencyId='agency',id='factory')=>({...emptyFactory,
- sites:[{id,mode}],assignments:[{membershipId,agencyId,worksiteId:id}]});
+ sites:[{id,name:'Nomet',mode}],assignments:[{membershipId,agencyId,worksiteId:id}]});
 test('only an explicit internal manual mode opens the worker form',()=>{
- assert.deepEqual(resolveWorkerShiftAssignment({...data,internal:internal(true)}),{state:'ready',source:'internal'});
+ assert.deepEqual(resolveWorkerShiftAssignment({...data,internal:internal(true)}),{state:'ready',sites:[{id:'internal',name:'Riello',source:'internal',enabled:true}]});
  for(const value of [false,undefined])assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(value)}).state,'disabled');
  assert.equal(resolveWorkerShiftAssignment({...data}).state,'unassigned');
 });
 test('only an exact factory assignment in self entry mode opens the worker form',()=>{
- assert.deepEqual(resolveWorkerShiftAssignment({...data,factory:factory('self')}),{state:'ready',source:'factory'});
+ assert.deepEqual(resolveWorkerShiftAssignment({...data,factory:factory('self')}),{state:'ready',sites:[{id:'factory',name:'Nomet',source:'factory',enabled:true}]});
  assert.equal(resolveWorkerShiftAssignment({...data,factory:factory('attendance')}).state,'disabled');
  assert.equal(resolveWorkerShiftAssignment({...data,factory:factory('self','someone-else')}).state,'unassigned');
  assert.equal(resolveWorkerShiftAssignment({...data,factory:factory('self','worker','other-agency')}).state,'unassigned');
 });
-test('never guess a site with competing assignments or a missing read',()=>{
- assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(true),factory:factory('attendance')}).state,'multiple');
+test('multiple assignments are listed explicitly without treating attendance sites as manual',()=>{
+ assert.deepEqual(resolveWorkerShiftAssignment({...data,internal:internal(true),factory:factory('attendance')}),{state:'ready',sites:[{id:'internal',name:'Riello',source:'internal',enabled:true},{id:'factory',name:'Nomet',source:'factory',enabled:false}]});
+ assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(false),factory:factory(null)}).state,'disabled');
  assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(true),factoryKnown:false}).state,'unknown');
  assert.equal(resolveWorkerShiftAssignment({...data,internal:{...internal(true),membershipId:'other'}}).state,'unknown');
  assert.equal(resolveWorkerShiftAssignment({...data,internal:internal(true),factory:factory('self','worker','agency','internal')}).state,'unknown');

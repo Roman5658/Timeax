@@ -7,10 +7,14 @@ const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).
 const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(x);
 const ownFields=['operationId','localDate','startTime','endTime','breakStatus','breakMinutes','breakTreatment','comment'];
 export function assignedWorkerDraft(body,session){
- if(!exact(body,ownFields))return {};
+ const explicit=body!=null&&Object.hasOwn(body,'worksiteId');
+ if(!exact(body,explicit?[...ownFields,'worksiteId']:ownFields))return {};
+ if(explicit&&!id(body.worksiteId))return {};
  const sites=session.workspaceWorksites;
- if(!Array.isArray(sites)||sites.length!==1||!id(sites[0]))return {unassigned:true};
- const value=normalizeTimecard({...body,worksiteId:sites[0]});
+ if(!Array.isArray(sites)||(!explicit&&sites.length!==1))return {unassigned:true};
+ const site=explicit?body.worksiteId:sites[0];
+ if(!id(site)||!sites.includes(site))return {unassigned:true};
+ const value=normalizeTimecard({...body,worksiteId:site});
  return {value};
 }
 export function normalizeTimecard(input,correction=false){

@@ -2715,6 +2715,7 @@
     "invitationPending": "Oczekuje na przyjęcie zaproszenia"
   },
   "factoryHours": {
+    "siteHoursEmpty": "W tym okresie nie ma tu zapisanych zmian. Godziny z innych lokalizacji nie są wyświetlane.",
     "title": "Godziny zakładu i otrzymane karty czasu",
     "lead": "Na połączonym miejscu pracy tryb ustala przypisany brygadzista. Wewnętrzne foldery agencji pozostają osobno.",
     "worker": "W trybie samodzielnym wpisuj własne zmiany. Obecność wpisaną przez brygadzistę potwierdź lub zakwestionuj.",

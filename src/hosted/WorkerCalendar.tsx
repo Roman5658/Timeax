@@ -9,8 +9,8 @@ import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {calendarDayRecords,workerCalendarRecords} from './worker-calendar-data';
-import {resolveWorkerShiftAssignment} from './worker-shift-assignment';
-import {WorkerQuickShift,type WorkerShiftSource,type QuickTemplate} from './WorkerQuickShift';
+import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
+import {WorkerQuickShift,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
 import {TeamPanel} from './TeamWorkflow';
 import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
@@ -36,7 +36,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
- const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[entry,setEntry]=useState<{source:WorkerShiftSource;day:string;template?:QuickTemplate}>();
+ const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
  useEffect(()=>{
   const ctl=new AbortController();
   const exact=<T extends {membershipId:string;role:string;organizationId:string},>(v:T)=>{
@@ -61,7 +61,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const dayReviews=ownReviews.filter(r=>r.day===selected);
  const detailRecords=calendarDayRecords(selected,records);
  const assignment=resolveWorkerShiftAssignment({organizationId,membershipId,internal,factory,internalKnown:!enableInternal||!!internal,factoryKnown:!enableFactory||!!factory});
- function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setEntry({source:assignment.source,day:selected,template})}}
+ function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
  const dateText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{dateStyle:'full',timeZone:'UTC'});
  const monthText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{month:'long',year:'numeric',timeZone:'UTC'}).format(month);
  const count=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate(),today=wardate();
