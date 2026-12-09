@@ -23,7 +23,7 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  const [value,setValue]=useState<SetupContext>();
  const [issued,setIssued]=useState(0);
  const [name,setName]=useState(''),[rename,setRename]=useState(''),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[loadError,setLoadError]=useState(false),[attempt,setAttempt]=useState(0);
- const [createOpen,setCreateOpen]=useState(false),[selectedConnection,setConnection]=useState<SetupConnection>();
+ const [createOpen,setCreateOpen]=useState(false),[connectOpen,setConnectOpen]=useState(false),[requestRevision,setRequestRevision]=useState(0),[selectedConnection,setConnection]=useState<SetupConnection>();
  const [settings,setSettings]=useState(false),[settingsBusy,setSettingsBusy]=useState(false),[confirmDisconnect,setConfirmDisconnect]=useState(false);
  const [selectedWorkers,setSelectedWorkers]=useState<string[]>([]),[starts,setStarts]=useState(today);
  const [assignmentResult,setAssignmentResult]=useState<{saved:number;failed:number}>();
@@ -108,21 +108,25 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
   <h2>{tx('internalList')}</h2>
   <div className="form-actions agency-production-actions">
    <button type="button" className="button button--primary" disabled={!value||busy} onClick={()=>{setStatus('');setCreateOpen(true)}}>{tx('create')}</button>
-
+   <button type="button" className="button button--outline" disabled={!value||busy} onClick={()=>setConnectOpen(true)}>{t('agencyFactoryConnect.title')}</button>
   </div>
   {!enabled&&<p className="notice-box" role="status">{tx('notEnabled')}</p>}
   {enabled&&!value&&!loadError&&<p role="status">{t('workspaceRead.checking')}</p>}
   {loadError&&<p role="alert">{tx('loadError')} <button type="button" className="button button--outline" onClick={()=>setAttempt(n=>n+1)}>{copy.retry}</button></p>}
-  {value&&<CompanyConnections key={organizationId} organizationId={organizationId} kind="agency" onChanged={()=>setAttempt(n=>n+1)}/>}
   <div className="agency-production-leaf">
    {sites.length>0&&<h3>{copy.internalSites}</h3>}
    {sites.length?<ul className="agency-site-list">{sites.map(w=><li key={w.id}><button type="button" className="button button--outline agency-site-open" onClick={()=>show(w.id)}>{w.name}<span>{copy.open}</span></button>
    {value&&<button type="button" className="button button--outline agency-site-settings" aria-label={copy.settings+': '+w.name} onClick={()=>show(w.id,true)}><Settings2 size={16} aria-hidden="true"/>{copy.settings}</button>}</li>)}</ul>:value&&!activeConnections.length?<p>{copy.noSites}</p>:null}
    {activeConnections.length>0&&<><h3>{copy.connectedSites}</h3>{connectionList(activeConnections)}</>}
    {otherConnections.length>0&&<><h3>{copy.connectionRequests}</h3>{connectionList(otherConnections)}</>}
-   {value&&factoryInvites&&<details><summary>{tx('legacyConnectionLinks')}</summary><AgencyFactoryConnect organizationId={organizationId} disabled={busy} onIssued={()=>setIssued(n=>n+1)}/><FactoryIndependencePanel organizationId={organizationId} revision={issued} agencyOnly/></details>}
+   {value&&<CompanyConnections key={organizationId} organizationId={organizationId} kind="agency" mode="inbox" revision={requestRevision} onChanged={()=>setAttempt(n=>n+1)}/>}
+   {value&&factoryInvites&&<details><summary>{tx('legacyConnectionLinks')}</summary><FactoryIndependencePanel organizationId={organizationId} revision={issued} agencyOnly/></details>}
   </div>
-  {!createOpen&&!site&&!connection&&notice}
+  {connectOpen&&<AgencyBookDrawer title={t('agencyFactoryConnect.title')} closeLabel={t('common.close')} centered onClose={()=>setConnectOpen(false)}>
+   <CompanyConnections key={organizationId} organizationId={organizationId} kind="agency" mode="search" onChanged={()=>setRequestRevision(n=>n+1)}/>
+   {factoryInvites&&<details><summary>{tx('legacyConnectionLinks')}</summary><AgencyFactoryConnect organizationId={organizationId} disabled={busy} onIssued={()=>setIssued(n=>n+1)}/></details>}
+  </AgencyBookDrawer>}
+  {!createOpen&&!connectOpen&&!site&&!connection&&notice}
   {createOpen&&<AgencyBookDrawer title={tx('create')} closeLabel={t('common.close')} centered busy={busy} onClose={()=>{setCreateOpen(false);setStatus('')}}>
    <form className="auth-form" onSubmit={e=>{e.preventDefault();if(name.trim())void send('create-site',{organizationId,name:name.trim(),operationId:op.current})}}>
     <label className="field-label">{ft('siteName')}<input required maxLength={120} value={name} disabled={busy} onChange={e=>{op.current=crypto.randomUUID();setName(e.currentTarget.value)}}/></label>

@@ -16,19 +16,20 @@ const valid=(s:string)=>/^\d{10}$/.test(s)&&[6,5,7,2,3,4,5,6,7].reduce((n,w,i)=>
 const isMatch=(x:Match)=>typeof x?.id==='string'&&typeof x.name==='string'&&(x.address===null||typeof x.address==='string')&&typeof x.declared==='boolean';
 const isOffer=(x:Offer)=>typeof x?.id==='string'&&typeof x.name==='string'&&typeof x.incoming==='boolean'&&(x.siteName===null||typeof x.siteName==='string');
 
-export function CompanyConnections({organizationId,kind,sites=[],onChanged}:{organizationId:string;kind:'agency'|'factory';sites?:Site[];onChanged:()=>void}){
+export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode='both',revision=0}:{organizationId:string;kind:'agency'|'factory';sites?:Site[];onChanged:()=>void;mode?:'search'|'inbox'|'both';revision?:number}){
  const {i18n}=useTranslation();const c=copy[i18n.resolvedLanguage?.split('-')[0] as keyof typeof copy]??copy.en;
  const [nip,setNip]=useState(''),[found,setFound]=useState<Match[]>(),[selected,setSelected]=useState<Match>(),[site,setSite]=useState(''),[decisionSite,setDecisionSite]=useState('');
  const [offers,setOffers]=useState<Offer[]|null>(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false),[notice,setNotice]=useState<'sent'|'accepted'>(),[checked,setChecked]=useState(false),[review,setReview]=useState<string>(),[refresh,refreshOffers]=useState(0);
  const pending=useRef(false);
  useEffect(()=>{
+  if(mode==='search')return;
   const controller=new AbortController();
   void factoryCall('company-connection-list',{organizationId},controller.signal).then(result=>{
    const rows=(result as {offers?:Offer[]}).offers;if(!Array.isArray(rows)||!rows.every(isOffer))throw Error();
    if(!controller.signal.aborted)setOffers(rows);
   }).catch(()=>{if(!controller.signal.aborted){setOffers([]);setFailed(true)}});
   return()=>controller.abort();
- },[organizationId,refresh]);
+ },[organizationId,refresh,mode,revision]);
  async function run(fn:()=>Promise<void>){
   if(pending.current)return;pending.current=true;setBusy(true);setFailed(false);setNotice(undefined);
   try{await fn()}catch{setFailed(true)}finally{pending.current=false;setBusy(false)}
@@ -41,7 +42,7 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged}:{org
  async function send(){
   if(!selected||!checked)return;
   const r=await factoryCall('company-connection-send',{organizationId,nip:normalized(nip),targetId:selected.id,worksiteId:kind==='factory'?site:null,confirmed:true}) as {state:string};
-  if(r.state!=='pending')throw Error();setNotice('sent');setSelected(undefined);setFound(undefined);setChecked(false);refreshOffers(n=>n+1);
+  if(r.state!=='pending')throw Error();setNotice('sent');setSelected(undefined);setFound(undefined);setChecked(false);refreshOffers(n=>n+1);onChanged();
  }
  async function decide(id:string,decision:'accept'|'reject'|'withdraw'){
   const r=await factoryCall('company-connection-decide',{organizationId,id,decision,worksiteId:kind==='factory'&&decision==='accept'?decisionSite:null,confirmed:decision==='accept'}) as {state:string};
@@ -50,9 +51,10 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged}:{org
  }
  const pick=(value:string,set:(v:string)=>void)=><label className="field-label">{c.choose}<select required value={value} onChange={e=>set(e.target.value)} disabled={busy}><option value="">{c.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
  const list=(incoming:boolean)=>(offers??[]).filter(o=>o.incoming===incoming);
- return <section className="notice-box">
-  <h3>{c.title}</h3><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setFailed(false);refreshOffers(n=>n+1)}}>{c.refresh}</button>
-  <form className="auth-form" onSubmit={e=>{e.preventDefault();if(valid(normalized(nip)))void run(lookup)}}>
+ if(mode==='inbox'&&(!offers?.length)&&!failed)return null;
+ return <section className={mode==='search'?'company-connection-search':'notice-box'}>
+  {mode!=='search'&&<><h3>{c.title}</h3><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setFailed(false);refreshOffers(n=>n+1)}}>{c.refresh}</button></>}
+  {mode!=='inbox'&&<><form className="auth-form" onSubmit={e=>{e.preventDefault();if(valid(normalized(nip)))void run(lookup)}}>
    <label className="field-label">{c.nip}<input inputMode="numeric" autoComplete="off" maxLength={20} value={nip} disabled={busy} onChange={e=>{setNip(e.target.value);setFound(undefined);setSelected(undefined);setChecked(false)}} /></label>
    <button type="submit" className="button button--primary" disabled={busy||!valid(normalized(nip))}>{c.find}</button>
   </form>
@@ -62,8 +64,8 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged}:{org
    {kind==='factory'&&pick(site,setSite)}
    <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy}/>{c.checked}</label>
    <button type="button" className="button button--primary" disabled={busy||!checked||kind==='factory'&&!site} onClick={()=>void run(send)}>{c.send}</button>
-  </div>}
-  {offers===null&&!failed&&<p role="status">{c.load}</p>}
+  </div>}</>}
+  {mode==='both'&&offers===null&&!failed&&<p role="status">{c.load}</p>}
   {[true,false].map(incoming=>list(incoming).length>0&&<div key={String(incoming)}><h4>{incoming?c.incoming:c.outgoing}</h4>
    <ul className="hosted-site-list">{list(incoming).map(o=><li key={o.id}><strong>{o.name}</strong>{o.siteName&&<p>{o.siteName}</p>}
     {incoming?<><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReview(o.id);setDecisionSite('')}}>{c.accept}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'reject'))}>{c.reject}</button>
