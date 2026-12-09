@@ -39,3 +39,18 @@ test('absences are reports not guesses from hours, excluding messages and other 
  assert.deepEqual(selectWorkerAbsences(workflow,{...scope,siteId}),[{id:id(30),siteName:'Site',dateFrom:date,dateTo:'2026-11-26',state:'active'}]);
  assert.throws(()=>selectWorkerAbsences({...workflow,role:'team_leader'},scope),/denied/);
 });
+
+
+test('live factory worker hours preserve exact agency/site, archive wins at handoff, and status is not approval',()=>{
+ const live=(n,member,site,minutes)=>({id:id(n),membership_id:member,worksite_id:site,agency_id:organizationId,revision:1,source:'self',state:'needs-review',sent:false,data:data(minutes)});
+ const factoryContext={...context,sites:[{id:siteId,name:'Site A',factoryId:factory,mode:'self',modeRevision:1},{id:otherSite,name:'Site B',factoryId:factory,mode:'self',modeRevision:1}],
+  agencies:[],workers:[],assignments:[],placements:[],shifts:[],
+  liveAgencyShifts:[live(41,membershipId,siteId,360),live(43,membershipId,siteId,180),live(44,other,siteId,90),live(45,membershipId,otherSite,60)],
+  archive:[archive(40,organizationId,siteId,[received(41,membershipId,1,345)])]};
+ const rows=selectReceivedWorkerShifts(factoryContext,{...scope,siteId});
+ assert.deepEqual(rows.map(x=>[x.id,x.data.paidMinutes,x.factoryState]),[[id(41),345,undefined],[id(43),180,'needs-review']]);
+ assert.equal(selectReceivedWorkerShifts(factoryContext,scope).length,3);
+ assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[{...live(46,membershipId,siteId,20),agency_id:otherAgency}]},scope),/unavailable/);
+ assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[live(46,membershipId,id(99),20)]},scope),/unavailable/);
+ assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[{...live(46,membershipId,siteId,20),sent:true}]},scope),/unavailable/);
+});

@@ -1,9 +1,9 @@
 import {parseTimecards,type ShiftData} from './timecards.ts';
-import {parseFactoryHours} from './factory-timecards.ts';
+import {parseFactoryHours,type FactoryShift} from './factory-timecards.ts';
 import type {TeamEntry} from './team-workflow';
 
 export type WorkerActivityScope={organizationId:string;membershipId:string;siteId?:string};
-export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData};
+export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;factoryState?:FactoryShift['state']};
 export type ActivityAbsence={id:string;siteName:string;dateFrom:string;dateTo:string;state:'active'|'cancelled'};
 const day=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
  Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -33,9 +33,14 @@ export function selectInternalWorkerShifts(response:unknown,{organizationId,memb
 export function selectReceivedWorkerShifts(response:unknown,{organizationId,membershipId,siteId}:WorkerActivityScope){
  const data=parseFactoryHours(response,organizationId);
  if(data.role!=='agency_admin')throw Error('denied');
- return newestShifts(data.archive.filter(row=>row.agencyId===organizationId&&row.snapshot.organizationId===organizationId&&
+ const archived=data.archive.filter(row=>row.agencyId===organizationId&&row.snapshot.organizationId===organizationId&&
   row.worksiteId===row.snapshot.worksiteId&&relevantSite(row.worksiteId,siteId)).flatMap(({snapshot})=>
-  snapshot.rows.filter(r=>r.membershipId===membershipId).map(({id,revision,data})=>({id,revision,data,siteName:snapshot.worksiteName}))));
+  snapshot.rows.filter(r=>r.membershipId===membershipId).map(({id,revision,data})=>({id,revision,data,siteName:snapshot.worksiteName})));
+ const sealedIds=new Set(archived.map(r=>r.id));
+ const sites=new Map(data.sites.map(s=>[s.id,s.name]));
+ const live=(data.liveAgencyShifts??[]).filter(row=>row.membership_id===membershipId&&relevantSite(row.worksite_id,siteId)&&!sealedIds.has(row.id))
+  .map(({id,revision,data,worksite_id,state})=>({id,revision,data,factoryState:state,siteName:sites.get(worksite_id)??''}));
+ return newestShifts([...archived,...live]);
 }
 
 export function selectWorkerAbsences(response:unknown,{organizationId,membershipId,siteId}:WorkerActivityScope):ActivityAbsence[]{

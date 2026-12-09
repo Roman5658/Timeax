@@ -3,7 +3,7 @@ import {workerLabelText} from './member-label.ts';
 import {isWorkerLocal} from './worker-enrollment.ts';import type {ShiftData,Snapshot} from './timecards';
 export type FactoryShift={id:string;worksite_id:string;agency_id:string;membership_id:string;revision:number;source:'self'|'attendance';state:'needs-review'|'needs-confirmation'|'disputed'|'ready';sent:boolean;data:ShiftData};
 export type FactorySnapshot=Omit<Snapshot,'source'|'status'>&{source:'connected-factory';status:'received';factoryId:string;factoryName:string;agencyName:string};
-export type FactoryHoursContext={factoryAdminRead?:boolean;organizationId:string;membershipId:string;role:'worker'|'team_leader'|'agency_admin'|'factory_admin';sites:{id:string;name:string;factoryId:string;mode:'self'|'attendance'|null;modeRevision:number}[];agencies:{id:string;name:string;worksiteId:string}[];workers:{membershipId:string;agencyId:string}[];assignments:{worksiteId:string;membershipId:string;agencyId:string;agencyName:string}[];placements:{id:string;worksiteId:string;membershipId:string;agencyId:string;startsAt:string;state:string}[];shifts:FactoryShift[];archive:{id:string;worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;snapshot:FactorySnapshot}[]};
+export type FactoryHoursContext={factoryAdminRead?:boolean;organizationId:string;membershipId:string;role:'worker'|'team_leader'|'agency_admin'|'factory_admin';sites:{id:string;name:string;factoryId:string;mode:'self'|'attendance'|null;modeRevision:number}[];agencies:{id:string;name:string;worksiteId:string}[];workers:{membershipId:string;agencyId:string}[];assignments:{worksiteId:string;membershipId:string;agencyId:string;agencyName:string}[];placements:{id:string;worksiteId:string;membershipId:string;agencyId:string;startsAt:string;state:string}[];shifts:FactoryShift[];liveAgencyShifts?:FactoryShift[];archive:{id:string;worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;snapshot:FactorySnapshot}[]};
 export async function factoryHoursCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/factory-timecards/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -20,10 +20,14 @@ export function parseFactoryHours(v:unknown,org:string):FactoryHoursContext{
  const c=v as FactoryHoursContext;if(!c||c.organizationId!==org||!uuid(c.membershipId)||!['worker','team_leader','agency_admin','factory_admin'].includes(c.role))throw Error('unavailable');
  for(const k of ['sites','agencies','workers','assignments','placements','shifts','archive'] as const)if(!Array.isArray(c[k]))throw Error('unavailable');
  for(const s of c.sites)if(!uuid(s.id)||!uuid(s.factoryId)||typeof s.name!=='string'||![null,'self','attendance'].includes(s.mode)||!Number.isInteger(s.modeRevision))throw Error('unavailable');
- for(const s of c.shifts)if(!uuid(s.id)||!uuid(s.membership_id)||!uuid(s.worksite_id)||!uuid(s.agency_id)||!['self','attendance'].includes(s.source)||!['needs-review','needs-confirmation','disputed','ready'].includes(s.state)||!Number.isInteger(s.revision)||!s.data||!Number.isInteger(s.data.paidMinutes)||s.data.paidMinutes<=0)throw Error('unavailable');
+ if(c.liveAgencyShifts!==undefined&&(!Array.isArray(c.liveAgencyShifts)||c.role!=='agency_admin'&&c.liveAgencyShifts.length))throw Error('unavailable');
+ for(const s of [...c.shifts,...(c.liveAgencyShifts??[])])if(!s||!uuid(s.id)||!uuid(s.membership_id)||!uuid(s.worksite_id)||!uuid(s.agency_id)||!['self','attendance'].includes(s.source)||!['needs-review','needs-confirmation','disputed','ready'].includes(s.state)||!Number.isInteger(s.revision)||!s.data||!Number.isInteger(s.data.paidMinutes)||s.data.paidMinutes<=0)throw Error('unavailable');
  for(const a of c.archive){if(!uuid(a.id))throw Error('unavailable');parseFactorySnapshot(a.snapshot);if(c.role==='agency_admin'&&a.snapshot.organizationId!==org)throw Error('unavailable')}
  if(c.role==='worker'&&(c.archive.length||c.shifts.some(s=>s.membership_id!==c.membershipId)||c.assignments.some(s=>s.membershipId!==c.membershipId)))throw Error('unavailable');
- if(c.role==='agency_admin'&&c.shifts.length)throw Error('unavailable');
+ if(c.role==='agency_admin'){
+  const sites=new Set(c.sites.map(s=>s.id));
+  if(c.shifts.length||c.liveAgencyShifts?.some(s=>s.agency_id!==org||s.sent!==false||!sites.has(s.worksite_id)))throw Error('unavailable');
+ }
  if(c.role==='factory_admin'){
   if(c.factoryAdminRead!==true&&(c.shifts.length||c.archive.length))throw Error('unavailable');
   const sites=new Set(c.sites.filter(s=>s.factoryId===org).map(s=>s.id));

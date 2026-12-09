@@ -11,10 +11,10 @@ import {payEstimateCopy} from './pay-estimate-copy';
 import './agency-worker-activity.css';
 
 const copy={
- en:{internal:'Hours · internal sites',factory:'Hours · received factory timecards',absences:'Reported absences',noneHours:'No shifts recorded in this section.',noneAbsences:'No absences reported.',paid:'Paid hours',shifts:'Shifts',cancelled:'Cancelled',reported:'Reported',unavailable:'This section is unavailable.',loading:'Loading…',again:'Retry',more:'Show more',noHistory:'Hours and absence history are not available for this account.'},
- pl:{internal:'Godziny · zakłady wewnętrzne',factory:'Godziny · otrzymane ewidencje z fabryk',absences:'Zgłoszone nieobecności',noneHours:'Brak zmian w tej sekcji.',noneAbsences:'Nie zgłoszono nieobecności.',paid:'Płatne godziny',shifts:'Zmiany',cancelled:'Anulowane',reported:'Zgłoszone',unavailable:'Ta sekcja jest niedostępna.',loading:'Wczytywanie…',again:'Spróbuj ponownie',more:'Pokaż więcej',noHistory:'Historia godzin i nieobecności jest niedostępna dla tego konta.'},
- ru:{internal:'Часы · внутренние производства',factory:'Часы · полученные табели заводов',absences:'Сообщения об отсутствии',noneHours:'В этом разделе нет записанных смен.',noneAbsences:'Об отсутствии не сообщалось.',paid:'Часы к оплате',shifts:'Смены',cancelled:'Отменено',reported:'Сообщено',unavailable:'Этот раздел недоступен.',loading:'Загрузка…',again:'Повторить',more:'Показать ещё',noHistory:'История часов и отсутствий недоступна для этого аккаунта.'},
- uk:{internal:'Години · внутрішні виробництва',factory:'Години · отримані табелі заводів',absences:'Повідомлення про відсутність',noneHours:'У цьому розділі немає записаних змін.',noneAbsences:'Про відсутність не повідомляли.',paid:'Години до оплати',shifts:'Зміни',cancelled:'Скасовано',reported:'Повідомлено',unavailable:'Цей розділ недоступний.',loading:'Завантаження…',again:'Спробувати ще раз',more:'Показати ще',noHistory:'Історія годин і відсутностей недоступна для цього облікового запису.'},
+ en:{internal:'Hours · internal sites',factory:'Hours · connected factories',absences:'Reported absences',noneHours:'No shifts recorded in this section.',noneAbsences:'No absences reported.',paid:'Paid hours',shifts:'Shifts',cancelled:'Cancelled',reported:'Reported',unavailable:'This section is unavailable.',loading:'Loading…',again:'Retry',more:'Show more',noHistory:'Hours and absence history are not available for this account.'},
+ pl:{internal:'Godziny · zakłady wewnętrzne',factory:'Godziny · podłączone zakłady',absences:'Zgłoszone nieobecności',noneHours:'Brak zmian w tej sekcji.',noneAbsences:'Nie zgłoszono nieobecności.',paid:'Płatne godziny',shifts:'Zmiany',cancelled:'Anulowane',reported:'Zgłoszone',unavailable:'Ta sekcja jest niedostępna.',loading:'Wczytywanie…',again:'Spróbuj ponownie',more:'Pokaż więcej',noHistory:'Historia godzin i nieobecności jest niedostępna dla tego konta.'},
+ ru:{internal:'Часы · внутренние производства',factory:'Часы · подключённые заводы',absences:'Сообщения об отсутствии',noneHours:'В этом разделе нет записанных смен.',noneAbsences:'Об отсутствии не сообщалось.',paid:'Часы к оплате',shifts:'Смены',cancelled:'Отменено',reported:'Сообщено',unavailable:'Этот раздел недоступен.',loading:'Загрузка…',again:'Повторить',more:'Показать ещё',noHistory:'История часов и отсутствий недоступна для этого аккаунта.'},
+ uk:{internal:'Години · внутрішні виробництва',factory:'Години · підключені заводи',absences:'Повідомлення про відсутність',noneHours:'У цьому розділі немає записаних змін.',noneAbsences:'Про відсутність не повідомляли.',paid:'Години до оплати',shifts:'Зміни',cancelled:'Скасовано',reported:'Повідомлено',unavailable:'Цей розділ недоступний.',loading:'Завантаження…',again:'Спробувати ще раз',more:'Показати ще',noHistory:'Історія годин і відсутностей недоступна для цього облікового запису.'},
 };
 type Words=typeof copy.en;
 type Load<T>=(scope:WorkerActivityScope,signal:AbortSignal)=>Promise<T>;
@@ -84,15 +84,16 @@ function WageCard({scope,lang,month,rows,hoursEnabled,settings,feedback}:{
  </section>;
 }
 function Hours({rows,labels,format}:{rows:ActivityShift[];labels:Words;format:(day:string)=>string}){
+ const {t}=useTranslation();
  const [limit,setLimit]=useState(12);
  if(!rows.length)return <p className="muted-copy">{labels.noneHours}</p>;
  return <>
   <dl className="agency-worker-activity__summary">
-   <div><dt>{labels.paid}</dt><dd>{minutesLabel(rows.reduce((sum,row)=>sum+row.data.paidMinutes,0))}</dd></div>
+   <div><dt>{rows.some(r=>r.factoryState)?t('timecards.counted'):labels.paid}</dt><dd>{minutesLabel(rows.reduce((sum,row)=>sum+row.data.paidMinutes,0))}</dd></div>
    <div><dt>{labels.shifts}</dt><dd>{rows.length}</dd></div>
   </dl>
-  <ul className="agency-worker-activity__rows">{rows.slice(0,limit).map(({id,siteName,data})=><li key={id}>
-   <div><strong><time dateTime={data.localDate}>{format(data.localDate)}</time></strong>{siteName&&<span>{siteName}</span>}</div>
+  <ul className="agency-worker-activity__rows">{rows.slice(0,limit).map(({id,siteName,data,factoryState})=><li key={id}>
+   <div><strong><time dateTime={data.localDate}>{format(data.localDate)}</time></strong>{siteName&&<span>{siteName}</span>}{factoryState&&<span>{t('factoryHours.'+factoryState)}</span>}</div>
    <div><b>{minutesLabel(data.paidMinutes)}</b><span>{data.startTime}–{data.endTime}</span></div>
   </li>)}</ul>
   {rows.length>limit&&<button className="button button--outline button--small" type="button" onClick={()=>setLimit(n=>n+12)}>{labels.more}</button>}

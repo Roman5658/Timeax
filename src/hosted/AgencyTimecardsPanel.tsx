@@ -55,7 +55,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
   const wageCopy=payEstimateCopy(i18n.resolvedLanguage||i18n.language||'pl');
   const [data,setData]=useState<TimecardContext|FactoryHoursContext>(),[status,setStatus]=useState('checking'),[revision,setRevision]=useState(0);
-  const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>agencyPeriodToday());
+  const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>agencyPeriodToday()),[factoryLimit,setFactoryLimit]=useState(30);
   const [search,setSearch]=useState(''),[days,setDays]=useState<readonly number[]>(weekdays),[detail,setDetail]=useState<string>();
   const dayName=new Intl.DateTimeFormat(i18n.language,{weekday:'long',timeZone:'UTC'});
   const [closeTarget,setCloseTarget]=useState<CloseTarget>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[snapshot,setSnapshot]=useState<TimecardReport>(),[excelError,setExcelError]=useState(false),[exporting,setExporting]=useState(false);
@@ -64,7 +64,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [snapshotId,setSnapshotId]=useState<string>();
   const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
-  const {label,context:names}=useMemberNames(source==='internal'?organizationId:undefined,revision);
+  const {label,context:names}=useMemberNames(organizationId,revision);
   useEffect(()=>{
     const controller=new AbortController();
     setStatus('checking');setData(undefined);
@@ -109,6 +109,11 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const documents:DocumentRow[]=internal?internal.archive.map(row=>({...row,name:row.worksiteName})):
     (factory?.archive??[]).map(row=>({id:row.id,name:row.snapshot.worksiteName,worksiteId:row.worksiteId,dateFrom:row.dateFrom,dateTo:row.dateTo,paidMinutes:row.snapshot.paidMinutes,factoryName:row.snapshot.factoryName,factoryId:row.snapshot.factoryId}));
   const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const)]);
+  const liveFactory=(factory?.liveAgencyShifts??[]).filter(row=>(!site||row.worksite_id===site)&&
+    agencyPeriodOverlaps(row.data.localDate,row.data.localDate,bounds)).sort((a,b)=>b.data.localDate.localeCompare(a.data.localDate)||
+    b.data.startTime.localeCompare(a.data.startTime)||a.id.localeCompare(b.id));
+  const factoryWorkers=[...new Set(liveFactory.map(row=>row.membership_id))].sort((a,b)=>label(a).localeCompare(label(b),i18n.language));
+  const visibleFactory=worker?liveFactory.filter(row=>row.membership_id===worker):liveFactory;
   const filteredDocuments=documents.filter(row=>(!site||row.worksiteId===site)&&agencyPeriodOverlaps(row.dateFrom,row.dateTo,bounds))
     .sort((a,b)=>b.dateTo.localeCompare(a.dateTo)||a.name.localeCompare(b.name,i18n.language));
   const scopedNames=useMemo(()=>new Map(names?.workers.filter(w=>w.organizationId===organizationId).map(w=>[w.membershipId,w])),[names,organizationId]);
@@ -237,7 +242,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       if(!controller.signal.aborted)setBusy(false);
     }
   }
-  const updateFilters=()=>{setCloseTarget(undefined);setWorker('');setHistory(undefined);setDetail(undefined);setNotice('');setExcelError(false);setSiteExportError('')};
+  const updateFilters=()=>{setFactoryLimit(30);setCloseTarget(undefined);setWorker('');setHistory(undefined);setDetail(undefined);setNotice('');setExcelError(false);setSiteExportError('')};
   function shiftRow(row:TimecardShift){return <article className="notice-box timecards-row" key={row.id}>
     <strong>{row.worksiteName}</strong>
     <ShiftDayBadge mark={shiftMarks.get(row.id)} language={i18n.resolvedLanguage}/>
@@ -266,6 +271,8 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          <label className="field-label">{t('workflow.timekeeping.search')}<input type="search" value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);updateFilters()}}/></label>
          <label className="field-label">{tt('workerRef')}<select value={worker} disabled={busy||!workers.length} onChange={e=>{updateFilters();setWorker(e.target.value)}}><option value="">{c.selectWorker}</option>{workers.map(group=><option value={group.id} key={group.id}>{group.name}</option>)}</select></label>
         </>}
+        {source==='factory'&&<label className="field-label">{tt('workerRef')}<select value={worker} disabled={busy||!factoryWorkers.length}
+         onChange={e=>{updateFilters();setWorker(e.target.value)}}><option value="">{c.selectWorker}</option>{factoryWorkers.map(id=><option key={id} value={id}>{label(id)}</option>)}</select></label>}
       </div>
       {source==='internal'&&<fieldset className="agency-hours__weekday" disabled={busy}>
        <legend>{c.weekdays}</legend>
@@ -334,6 +341,17 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
           </details>}/>}
 
       </>}
+      {source==='factory'&&<section aria-label={c.factoryLive}>
+        <div className="agency-hours__heading"><h2>{c.factoryLive}</h2></div>
+        {!visibleFactory.length?<p>{c.factoryLiveEmpty}</p>:<div className="agency-hours__rows">
+         {visibleFactory.slice(0,factoryLimit).map(s=><article className="notice-box timecards-row" key={s.id}>
+          <strong>{label(s.membership_id)} · {sites.get(s.worksite_id)}</strong>
+          <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime} · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</p>
+          <p>{t('factoryHours.'+s.state)}</p>
+         </article>)}
+         {visibleFactory.length>factoryLimit&&<button type="button" className="button button--outline" onClick={()=>setFactoryLimit(n=>n+30)}>{c.showMoreShifts}</button>}
+        </div>}
+      </section>}
       <div className="agency-hours__heading"><h2>{source==='internal'?c.archive:c.received}</h2></div>
       {!filteredDocuments.length&&<p>{documents.length?c.emptyMatch:source==='internal'?tt('noArchive'):c.emptyReceived}</p>}
       <div className="agency-hours__rows">{filteredDocuments.map(record=><article className="notice-box timecards-row" key={record.id}>
