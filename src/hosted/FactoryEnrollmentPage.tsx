@@ -5,6 +5,7 @@ import {LegalLink,RegistrationFrame} from '../components/PublicExperience';impor
 import {createWorkingRegistrationClient,isEmailIdentityOrigin,type AccessContext} from '../modules/auth/registration/contract/registration-client';
 import {workerRegistrationCopy} from './worker-registration-copy';
 import {isWorkerLocal} from './worker-enrollment';import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
+import {PasswordResetForm} from './PasswordResetForm';
 import {resolveFactoryClaim} from './factory-claim';
 import '../styles/worker-enrollment.css';import '../styles/factory-enrollment.css';
 export function FactorySetupPanel({organizationId,revision=0,leader=false}:{organizationId?:string;revision?:number;leader?:boolean}){
@@ -78,6 +79,8 @@ export function FactoryEnrollmentPage(){
 
 function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolean;review:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage);
+ const [reset,setReset]=useState(false),[passwordMode,setPasswordMode]=useState(false),[passwordEmail,setPasswordEmail]=useState('');
+ const changed=()=>refresh(n=>n+1);
  const [purpose,setPurpose]=useState<'existing'|'enrollment'>(review?'existing':'enrollment'),[scope,setScope]=useState<AccessContext>(),[revision,refresh]=useState(0),[checking,setChecking]=useState(true);
  const key=leader?'invite':worker?'factoryWorker':'agencyInvite';
  const [initialInvite]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get(key)??'');
@@ -86,18 +89,37 @@ function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolea
  // The fragment is not sent to the server; the agency token is only sent in a guarded request body.
  useEffect(()=>{if(key!=='agencyInvite'&&new URLSearchParams(window.location.hash.slice(1)).has(key))history.replaceState(history.state,'',window.location.pathname+window.location.search)},[key]);
  useEffect(()=>{const c=new AbortController();setChecking(true);void client.context(c.signal).then(v=>{if(!c.signal.aborted)setScope(v)}).finally(()=>{if(!c.signal.aborted)setChecking(false)});return()=>c.abort()},[client,revision]);
- return <RegistrationFrame title={t(leader?'factoryEnrollment.claimTitle':worker?'factoryIndependent.ownWorkerTitle':review?'factoryIndependent.reviewTitle':'factoryIndependent.registerTitle')} lead={t(leader?'factoryEnrollment.codeHint':worker?'factoryIndependent.workerCodeHint':review?'factoryIndependent.reviewHint':'factoryIndependent.independentHint')}>
-  {checking?<p role="status">{t('closedHosted.checking')}</p>:scope?.state==='verified'?
-   leader?<LeaderInvitationClaim initialInvite={initialInvite}/>:<FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>:
+ return <RegistrationFrame hideExisting={scope?.state==='verified'||review} title={t(leader?'factoryEnrollment.claimTitle':worker?'factoryIndependent.ownWorkerTitle':review?'factoryIndependent.reviewTitle':'factoryIndependent.registerTitle')} lead={t(leader?'factoryEnrollment.codeHint':worker?'factoryIndependent.workerCodeHint':review?'factoryIndependent.reviewHint':'factoryIndependent.independentHint')}>
+  {reset?<><h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p><PasswordResetForm onReturn={email=>{setPasswordEmail(email);setReset(false);setPurpose('existing');setPasswordMode(true);changed()}}/></>:checking?<p role="status">{t('closedHosted.checking')}</p>:scope?.state==='verified'?
+   leader?<LeaderInvitationClaim initialInvite={initialInvite}/>:<><FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>{!worker&&<button type="button" className="button button--outline" onClick={()=>setReset(true)}>{t('factoryIndependent.passwordSetup')}</button>}</>:
    <>
     {!review&&<div className="form-actions">
      <button className={'button '+(purpose==='enrollment'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='enrollment'} onClick={()=>setPurpose('enrollment')}>{copy.newAccount}</button>
      <button className={'button '+(purpose==='existing'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='existing'} onClick={()=>setPurpose('existing')}>{copy.existingAccount}</button>
     </div>}
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
-    <StagingSessionPanel key={purpose} purpose={purpose} guided simple signup={purpose==='enrollment'} onChanged={()=>refresh(n=>n+1)}/>
+    {purpose==='existing'&&<div className="form-actions"><button type="button" className="button button--outline" aria-pressed={passwordMode} onClick={()=>setPasswordMode(true)}>{t('factoryIndependent.passwordLogin')}</button><button type="button" className="button button--outline" aria-pressed={!passwordMode} onClick={()=>setPasswordMode(false)}>{t('factoryIndependent.codeLogin')}</button></div>}
+    {purpose==='existing'&&passwordMode?<FactoryPasswordLogin initialEmail={passwordEmail} onChanged={changed}/>:<StagingSessionPanel key={purpose} purpose={purpose} guided simple signup={purpose==='enrollment'} onChanged={changed}/>}
+    {purpose==='existing'&&<button type="button" className="text-button" onClick={()=>setReset(true)}>{t('factoryIndependent.passwordSetup')}</button>}
    </>}
  </RegistrationFrame>;
+}
+
+function FactoryPasswordLogin({initialEmail,onChanged}:{initialEmail:string;onChanged:()=>void}){
+ const {t}=useTranslation(),[email,setEmail]=useState(initialEmail),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false),pending=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{pending.current?.abort();pending.current=null},[]);
+ return <form className="auth-form" aria-busy={busy} onSubmit={async e=>{
+  e.preventDefault();if(pending.current)return;const c=new AbortController();pending.current=c;setBusy(true);setFailed(false);
+  try{const response=await fetch('/api/timeax/auth/public/password',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:c.signal,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email:email.trim(),password})});
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('application/json'))throw Error();
+   if(!c.signal.aborted)onChanged();
+  }catch{if(!c.signal.aborted)setFailed(true)}finally{if(!c.signal.aborted){setPassword('');setBusy(false)}if(pending.current===c)pending.current=null;}
+ }}>
+  <label className="field-label">E-mail<input type="email" autoComplete="username" required maxLength={254} disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+  <label className="field-label">{t('auth.password')}<input type="password" autoComplete="current-password" required maxLength={72} disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+  {failed&&<p role="alert">{t('factoryIndependent.passwordLoginError')}</p>}
+  <button className="button button--primary" disabled={busy}>{t('factoryIndependent.passwordLogin')}</button>
+ </form>;
 }
 
 function LeaderInvitationClaim({initialInvite}:{initialInvite:string}){

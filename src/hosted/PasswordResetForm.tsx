@@ -12,7 +12,7 @@ export const PASSWORD_RESET_PATH="/account/reset-password";
 export function passwordResetHeading(language:string,title=false){const k=language.split("-")[0] as keyof typeof copy;return (copy[k]??copy.en)[title?1:0]}
 const prefix="/api/timeax/auth/public/password-reset/";
 const validPass=(p:string)=>[...p].length>=12&&new TextEncoder().encode(p).length<=72&&!/[\u0000-\u001f\u007f]/.test(p);
-export function PasswordResetForm(){
+export function PasswordResetForm({onReturn}:{onReturn?:(email:string)=>void}={}){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??"en").split("-")[0] as keyof typeof copy;
  const [,,emailLabel,sendLabel,sent,codeLabel,verifyLabel,changeEmail,resend,newPassword,repeat,saveLabel,success,back,badCode,badPassword,saveError,retry]=copy[lang]??copy.en;
  const state=useLocation().state as {email?:unknown}|null;
@@ -64,6 +64,6 @@ export function PasswordResetForm(){
   </form><button type="button" className="button button--outline" disabled={busy} onClick={cancel}>{changeEmail}</button></>}
   {stage==="done"&&<p role="status">{success}</p>}
   {error&&<p className="registration-error" role="alert">{error}</p>}
-  <Link className={stage==="done"?"button button--primary":"text-button"} to="/login">{back}</Link>
+  {onReturn?<button type="button" className={stage==="done"?"button button--primary":"text-button"} disabled={busy} onClick={()=>onReturn(email.trim())}>{back}</button>:<Link className={stage==="done"?"button button--primary":"text-button"} to="/login">{back}</Link>}
  </div>;
 }

@@ -2648,6 +2648,11 @@
     "back": "Wróć do panelu"
   },
   "factoryIndependent": {
+    "passwordSetup": "Ustaw lub zmień hasło",
+    "passwordSetupHint": "Potwierdź e-mail nowym kodem i ustaw hasło. Po zapisaniu zaloguj się ponownie.",
+    "passwordLogin": "Zaloguj się hasłem",
+    "codeLogin": "Zaloguj się kodem z e-maila",
+    "passwordLoginError": "Nie udało się zalogować. Sprawdź adres i hasło lub użyj kodu z e-maila.",
     "pendingQueue": "Oczekujące na weryfikację",
     "pendingQueueEmpty": "Brak zgłoszeń oczekujących na weryfikację.",
     "registerTitle": "Rejestracja zakładu",

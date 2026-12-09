@@ -2648,6 +2648,11 @@
     "back": "Back to workspace"
   },
   "factoryIndependent": {
+    "passwordSetup": "Create or change a password",
+    "passwordSetupHint": "Verify your email with a fresh code, then set a password. Sign in again after saving it.",
+    "passwordLogin": "Sign in with a password",
+    "codeLogin": "Sign in with an email code",
+    "passwordLoginError": "Could not sign in. Check your email and password or use an email code.",
     "pendingQueue": "Awaiting review",
     "pendingQueueEmpty": "No applications are awaiting review.",
     "registerTitle": "Register your factory",
