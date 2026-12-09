@@ -150,6 +150,7 @@ GRANT EXECUTE ON FUNCTION timeax_core.company_connection_self_service(text,text,
 
 DO $guard$
 DECLARE d text:=pg_get_functiondef('timeax_api.factory_setup(text,text,text,jsonb)'::regprocedure);
+ needs_owner_lease boolean:=NOT pg_has_role(current_user,'timeax_factory_setup_owner','USAGE');
  a constant text:=$a$ IF p_action='context' THEN$a$;
  p constant text:=$p$ IF p_action IN ('company-connection-list','company-connection-search','company-connection-send','company-connection-decide') THEN
   RETURN timeax_core.company_connection_self_service(p_issuer,p_subject,p_action,p_input);
@@ -159,7 +160,9 @@ $p$;
 BEGIN
  IF encode(sha256(convert_to(d,'UTF8')),'hex')<>'d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd'
   OR length(d)-length(replace(d,a,''))<>length(a) THEN RAISE EXCEPTION 'Unexpected factory setup baseline';END IF;
+ IF needs_owner_lease THEN EXECUTE format('GRANT timeax_factory_setup_owner TO %I WITH INHERIT TRUE, SET TRUE',current_user); END IF;
  EXECUTE replace(d,a,p||a);
+ IF needs_owner_lease THEN EXECUTE format('REVOKE timeax_factory_setup_owner FROM %I',current_user); END IF;
  IF encode(sha256(convert_to(pg_get_functiondef('timeax_api.factory_setup(text,text,text,jsonb)'::regprocedure),'UTF8')),'hex')<>'a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c'
  THEN RAISE EXCEPTION 'Unexpected resulting factory setup fingerprint';END IF;
 END $guard$;
