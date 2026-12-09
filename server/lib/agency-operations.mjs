@@ -39,6 +39,7 @@ const workerTeamActions=new Set(['context','read','message','absence','update-pl
 const agencyFactoryActions=new Set(['context','propose-placement','revoke-placement']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history']);
 const factoryChatActions=new Set(['context','read','message']);
+const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','update-plan','cancel']);
 const leaderTeamActions=new Set(['context','read','message','schedule','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
@@ -180,7 +181,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
       const role=scope.membership.role,method=request.method;
       const context=method==='GET'&&action==='context';
       const allowed=role==='factory_admin'&&(name==='factoryTimecards'&&(context||method==='GET'&&new RegExp('/read/'+id+'$').test(pathname)||method==='POST'&&['approve-placement','revoke-placement'].includes(action))
-       ||name==='names'&&(context||method==='POST'&&action==='set')||name==='team'&&factoryChatActions.has(action))
+       ||name==='names'&&(context||method==='POST'&&action==='set')||name==='team'&&factoryAdminTeamActions.has(action))
        ||role==='team_leader'&&(name==='team'&&leaderTeamActions.has(action)||name==='names'&&context
         ||name==='factoryTimecards'&&(context||method==='GET'&&new RegExp('/read/'+id+'$').test(pathname)||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryChatActions.has(action)&&await workerTerms?.accepted(session)===true;

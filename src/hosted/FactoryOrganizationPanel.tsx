@@ -1,6 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
+import {AgencyScheduleForm} from './AgencyScheduleForm';
+import {useTeam} from './team-workflow';
 import {factoryCall} from './factory-enrollment';
 import {factoryRoleCopy} from './factory-role-copy';
 import {parseFactoryRoster,parseFactorySchedule,validFactoryPeriod,type FactoryRoster,type FactoryRosterUnit} from './factory-organization';
@@ -32,6 +34,7 @@ export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess
  const [error,setError]=useState(''),[saved,setSaved]=useState(false);
  const scoped=organizationId+':'+membershipId+':'+worksiteId,period=scoped+':'+from+':'+to;
  const scopedRoster=roster.key===scoped?roster.data:undefined,scopedPlans=schedule.key===period?schedule.data:undefined,periodOk=validFactoryPeriod(from,to);
+ const {value:team}=useTeam(organizationId);
  const {context:names}=useMemberNames(authorized?organizationId:undefined,refresh);
  useEffect(()=>{
   if(!authorized||!worksiteId)return;
@@ -68,7 +71,21 @@ export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess
  }
  const inputSite=<label className="field-label">{c.locations}<select value={worksiteId} onChange={e=>switchSite(e.target.value)} disabled={busy}>{access.worksites.map(site=><option value={site.id} key={site.id}>{site.name}</option>)}</select></label>;
  const status=(r:Resource<unknown>,key:string)=>r.key===key&&r.failed?<p role="alert">{c.resourceError} <button type="button" className="button button--outline" onClick={()=>{setRoster({key:scoped});setSchedule({key:period});setRefresh(n=>n+1)}}>{t('timecards.refresh')}</button></p>:<p role="status">{t('timecards.checking')}</p>;
- const showable=scopedPlans?.rows.filter(p=>(!worker||p.membershipId===worker)&&(!group||Boolean(find(group)?.workers.includes(p.membershipId))));
+ const currentMembers=new Set(scopedRoster?.members??[]);
+ const ownScheduleRows=scopedRoster&&team?.role==='factory_admin'&&team.factoryScheduleWrite===true&&team.membershipId===membershipId?team.entries.flatMap(entry=>{
+  if(entry.kind!=='schedule'||!entry.outgoing||entry.sender!==membershipId||entry.siteId!==worksiteId||
+     entry.state!=='active'&&entry.state!=='cancelled')return [];
+  const {localDate,startTime,endTime}=entry.payload;
+  const time=(v:unknown)=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+  if(typeof localDate!=='string'||!validFactoryPeriod(localDate,localDate)||localDate<from||localDate>to||
+     typeof startTime!=='string'||typeof endTime!=='string'||!time(startTime)||!time(endTime))return [];
+  const state:'active'|'cancelled'=entry.state;
+
+  return [...new Set(entry.recipients)].filter(id=>currentMembers.has(id)).map(membershipId=>({id:entry.id,membershipId,localDate,startTime,endTime,state}));
+ }):[];
+ const showable=[...(scopedPlans?.rows??[]),...ownScheduleRows]
+  .filter(p=>(!worker||p.membershipId===worker)&&(!group||Boolean(find(group)?.workers.includes(p.membershipId))))
+  .sort((a,b)=>(a.localDate+a.startTime).localeCompare(b.localDate+b.startTime));
  const visibleDate=(value:string)=>new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value));
  if(!worksiteId)return <section className="dashboard-panel"><p>{c.noSites}</p></section>;
  if(screen==='schedule')return <section className="dashboard-panel schedule-center-panel factory-organization">
@@ -81,7 +98,9 @@ export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess
    <label className="field-label">{t('workflow.schedule.worker')}<select value={worker} onChange={e=>setWorker(e.target.value)}><option value="">{t('common.all')}</option>{labels.map(({id,name},i)=><option key={id} value={id}>{name}{multiplicity.get(name)!>1?' ('+(i+1)+')':''}</option>)}</select></label>
    {scopedRoster&&!!scopedRoster.units.length&&<label className="field-label">{t('workflow.groups.title')}<select value={group} onChange={e=>setGroup(e.target.value)}><option value="">{t('common.all')}</option>{scopedRoster.units.map(u=><option value={u.id} key={u.id}>{u.name}</option>)}</select></label>}
   </div>
-  {!periodOk?<p role="status">{x.dateLimit}</p>:!scopedPlans?status(schedule,period):!showable?.length?<p>{t('workflow.schedule.empty')}</p>:<div className="factory-organization__list">{showable.map(p=><article className={'schedule-card'+(p.state==='cancelled'?' is-cancelled':'')} key={p.id+':'+p.membershipId}><div className="schedule-card-head"><div><strong>{prefLabel(p.membershipId)}</strong><span>{visibleDate(p.localDate)} · {p.startTime}–{p.endTime}</span></div><span className={'status-pill status-pill--'+p.state}>{t('workflow.schedule.state.'+p.state)}</span></div></article>)}</div>}
+  {scopedRoster&&team?.role==='factory_admin'&&team.factoryScheduleWrite===true&&team.membershipId===membershipId&&
+   <AgencyScheduleForm key={scoped} context={team} workerLabel={prefLabel} language={i18n.language.split('-')[0]} factorySite={{id:worksiteId,members:scopedRoster.members}}/>}
+  {!periodOk?<p role="status">{x.dateLimit}</p>:!scopedPlans?status(schedule,period):!showable.length?<p>{t('workflow.schedule.empty')}</p>:<div className="factory-organization__list">{showable.map(p=><article className={'schedule-card'+(p.state==='cancelled'?' is-cancelled':'')} key={p.id+':'+p.membershipId}><div className="schedule-card-head"><div><strong>{prefLabel(p.membershipId)}</strong><span>{visibleDate(p.localDate)} · {p.startTime}–{p.endTime}</span></div><span className={'status-pill status-pill--'+p.state}>{t('workflow.schedule.state.'+p.state)}</span></div></article>)}</div>}
   {scopedPlans?.overflow&&<p role="status">{x.tooMany}</p>}
  </section>;
  return <section className="dashboard-panel factory-organization">

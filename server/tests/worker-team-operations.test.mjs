@@ -146,7 +146,15 @@ test('the hosted production workspace only mounts known role-specific operations
  assert.equal((await manager.dispatch(hours+'approve-placement',{worksiteId:site,id,operationId:op,confirmed:true})).status,200);
  assert.equal((await manager.dispatch(hours+'send',{})).status,401);
  assert.equal((await manager.dispatch(root+'context')).status,200);
- assert.equal((await manager.dispatch(root+'schedule',{})).status,401);
+ const plan={operationId:op,siteId:site,recipients:[member],payload:{localDate:'2099-12-10',startTime:'06:00',endTime:'14:00'}};
+ assert.equal((await manager.dispatch(root+'schedule',{})).status,400);
+ assert.equal((await manager.dispatch(root+'schedule',plan)).status,200);
+ assert.equal((await manager.dispatch(root+'update-plan',{operationId:op,id,revision:1,payload:plan.payload})).status,200);
+ assert.equal((await manager.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
+ assert.equal((await manager.dispatch('/api/team/'+foreign+'/schedule',plan)).status,401);
+ const factoryWorker=await setup({role:'worker',kind:'factory'});
+ assert.equal((await factoryWorker.dispatch(root+'schedule',plan)).status,401);
+ assert.equal((await factoryWorker.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,401);
  assert.equal((await manager.dispatch(root+'invite-accountant',{})).status,401);
  assert.equal((await leader.dispatch(hours+'context')).status,200);
  assert.equal((await leader.dispatch(hours+'set-mode',{worksiteId:site,operationId:op,revision:0,mode:'attendance'})).status,200);

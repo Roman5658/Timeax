@@ -8,9 +8,16 @@ const formCopy={
  uk:{title:'Запланувати зміну',hint:'Лише для власних працівників, закріплених за внутрішнім майданчиком. Графік не записує відпрацьовані години.',site:'Майданчик',choose:'Виберіть майданчик',date:'Дата зміни',start:'З',end:'До',workers:'Працівники',search:'Пошук працівника',all:'Позначити видимих',clear:'Зняти вибір',none:'У цьому списку немає працівників.',limit:'Вибрано {n} із 100',save:'Зберегти у графіку',change:'Зберегти правку',saved:'Зміну збережено у графіку працівників.',invalid:'Виберіть працівників, майбутню дату та різний час початку й кінця зміни.',failure:'Не вдалося підтвердити збереження. Перевірте дату та призначення працівників, а тоді спробуйте ще раз.',overnight:'Зміна закінчиться наступного дня.',edit:'Редагувати',cancel:'Скасувати зміну',stop:'Повернутися до нової зміни',ask:'Скасувати цю зміну у графіку працівників?',cancelled:'Зміну скасовано.'},
  en:{title:'Schedule a shift',hint:'For your own workers assigned to an internal worksite. A schedule does not record hours worked.',site:'Worksite',choose:'Choose worksite',date:'Shift date',start:'From',end:'To',workers:'Workers',search:'Find a worker',all:'Select visible workers',clear:'Clear selection',none:'No workers in this list.',limit:'Selected {n} of 100',save:'Save to schedule',change:'Save changes',saved:'Saved to the workers’ schedules.',invalid:'Choose workers, a future date and different start and end times.',failure:'Could not confirm the save. Check the date and worker assignments, then try again.',overnight:'The shift ends the next day.',edit:'Edit',cancel:'Cancel shift',stop:'Return to new shift',ask:'Cancel this shift in the workers’ schedules?',cancelled:'Shift cancelled.'},
 };
+const factoryHints={pl:'Dla pracowników z aktywnym przydziałem do tej lokalizacji, także agencyjnych. Grafik nie zapisuje przepracowanych godzin.',ru:'Для работников, назначенных на эту площадку, в том числе из агентств. График не записывает отработанные часы.',uk:'Для працівників, призначених на цей майданчик, зокрема з агенцій. Графік не записує відпрацьовані години.',en:'For workers assigned to this worksite, including agency workers. The schedule does not record hours worked.'};
+type FactoryPlanningSite={id:string;members:string[]};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const TIME=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
-export function scheduleAudience(context:TeamContext,site:string){
+export function scheduleAudience(context:TeamContext,site:string,factorySite?:FactoryPlanningSite){
+ if(factorySite){
+  if(context.role!=='factory_admin'||context.factoryScheduleWrite!==true||factorySite.id!==site||!context.sites.some(w=>w.id===site))return [];
+  const assigned=new Set(factorySite.members);
+  return [...new Set(context.recipients.filter(r=>r.role==='worker'&&UUID.test(r.id)&&assigned.has(r.id)&&r.worksiteIds.includes(site)).map(r=>r.id))];
+ }
  if(context.role!=='agency_admin'||context.agencyScheduleWrite!==true||!context.sites.some(w=>w.canPlan===true&&w.id===site))return [];
  const workers=context.recipients.filter(r=>r.role==='worker'&&r.organizationId===context.organizationId&&UUID.test(r.id)&&r.worksiteIds.includes(site));
  return [...new Set(workers.map(r=>r.id))];
@@ -20,17 +27,20 @@ const future=(date:string,time:string)=>date>warsawTeamDay()||date===warsawTeamD
 export const editableAgencyPlan=(context:TeamContext,entry:TeamEntry)=>context.agencyScheduleWrite===true&&entry.kind==='schedule'&&entry.outgoing&&entry.state==='active'&&
  !!entry.siteId&&context.sites.some(s=>s.id===entry.siteId&&s.canPlan===true)&&future(String(entry.payload.localDate),String(entry.payload.startTime));
 
-export function AgencyScheduleForm({context,workerLabel,language}:{context:TeamContext;workerLabel:(id:string)=>string;language:string}){
+export function AgencyScheduleForm({context,workerLabel,language,factorySite}:{context:TeamContext;workerLabel:(id:string)=>string;language:string;factorySite?:FactoryPlanningSite}){
  const c=formCopy[language as keyof typeof formCopy]??formCopy.en;
- const sites=context.sites.filter(s=>s.canPlan===true);
+ const sites=factorySite?context.sites.filter(s=>s.id===factorySite.id):context.sites.filter(s=>s.canPlan===true);
+ const enabled=factorySite?context.role==='factory_admin'&&context.factoryScheduleWrite===true:context.role==='agency_admin'&&context.agencyScheduleWrite===true;
+ const editable=(e:TeamEntry)=>factorySite?enabled&&e.kind==='schedule'&&e.outgoing&&e.sender===context.membershipId&&e.state==='active'&&
+  e.siteId===factorySite.id&&future(String(e.payload.localDate),String(e.payload.startTime)):editableAgencyPlan(context,e);
  const [site,Site]=useState(()=>sites.length===1?sites[0].id:''),[date,DateInput]=useState(warsawTeamDay),[start,Start]=useState('08:00'),[end,End]=useState('16:00');
  const [selected,Selected]=useState<string[]>([]),[query,Query]=useState(''),[edit,Edit]=useState<TeamEntry>(),[pending,Pending]=useState(false),[notice,Notice]=useState({ok:true,text:''});
  const active=useRef(false),attempt=useRef<{signature:string;id:string}|undefined>(undefined);
- const eligible=scheduleAudience(context,site);
+ const eligible=scheduleAudience(context,site,factorySite);
  const chosen=selected.filter(id=>eligible.includes(id));
  const shown=eligible.map(id=>({id,label:workerLabel(id)})).filter(w=>w.label.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)))
    .sort((a,b)=>a.label.localeCompare(b.label,language)||a.id.localeCompare(b.id));
- const saved=context.entries.filter(e=>editableAgencyPlan(context,e)).sort((a,b)=>String(a.payload.localDate).localeCompare(String(b.payload.localDate)));
+ const saved=context.entries.filter(editable).sort((a,b)=>String(a.payload.localDate).localeCompare(String(b.payload.localDate)));
  const toggle=(id:string)=>Selected(v=>v.includes(id)?v.filter(x=>x!==id):[...new Set([...v.filter(x=>eligible.includes(x)),id])].slice(0,100));
  function reset(){
   Edit(undefined);Selected([]);Query('');Site(sites.length===1?sites[0].id:'');DateInput(warsawTeamDay());Start('08:00');End('16:00');
@@ -54,20 +64,20 @@ export function AgencyScheduleForm({context,workerLabel,language}:{context:TeamC
  }
  async function submit(e:FormEvent){
   e.preventDefault();
-  if(!cleanTeamDay(date)||!TIME.test(start)||!TIME.test(end)||start===end||!future(date,start)||!(edit?editableAgencyPlan(context,edit):chosen.length)){
+  if(!cleanTeamDay(date)||!TIME.test(start)||!TIME.test(end)||start===end||!future(date,start)||!(edit?editable(edit):chosen.length)){
    Notice({ok:false,text:c.invalid});return;
   }
   const payload={localDate:date,startTime:start,endTime:end};
   await (edit?write('update-plan',{id:edit.id,revision:edit.revision,payload}):write('schedule',{siteId:site,recipients:[...chosen].sort(),payload}));
  }
- if(context.role!=='agency_admin'||context.agencyScheduleWrite!==true||!sites.length)return null;
+ if(!enabled||!sites.length)return null;
  return <section className="notice-box agency-schedule-editor" aria-label={c.title}>
-  <h2>{c.title}</h2><p>{c.hint}</p>
+  <h2>{c.title}</h2><p>{factorySite?factoryHints[language as keyof typeof factoryHints]??factoryHints.en:c.hint}</p>
   <form className="auth-form" onSubmit={submit} aria-busy={pending}>
    <fieldset disabled={pending}>
-    <label className="field-label">{c.site}<select value={site} required disabled={!!edit} onChange={e=>{Site(e.target.value);Selected([]);Query('')}}>
+    {!factorySite&&<label className="field-label">{c.site}<select value={site} required disabled={!!edit} onChange={e=>{Site(e.target.value);Selected([]);Query('')}}>
      <option value="">{c.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-    </select></label>
+    </select></label>}
     <div className="agency-schedule-times">
      <label className="field-label">{c.date}<input required type="date" min={warsawTeamDay()} value={date} onChange={e=>DateInput(e.target.value)}/></label>
      <label className="field-label">{c.start}<input required type="time" value={start} onChange={e=>Start(e.target.value)}/></label>
