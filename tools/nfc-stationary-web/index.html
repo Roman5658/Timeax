@@ -12,7 +12,14 @@
 </head>
 <body>
  <main>
-  <header><span>Timeax</span><span class="badge" aria-hidden="true">NFC</span></header>
+  <header><span>Timeax</span><div class="header-actions">
+   <select id="language" aria-label="Język">
+    <option value="pl" lang="pl">Polski</option>
+    <option value="uk" lang="uk">Українська</option>
+    <option value="ru" lang="ru">Русский</option>
+    <option value="en" lang="en">English</option>
+   </select><span class="badge" aria-hidden="true">NFC</span>
+  </div></header>
   <h1 id="heading">Rejestracja zmiany</h1>
   <p id="status" role="status" aria-live="polite">Aby odblokować przycisk, przyłóż telefon do karty w zakładzie.</p>
   <button id="record" type="button" disabled>Potwierdź zmianę</button>

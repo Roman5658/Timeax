@@ -12,6 +12,19 @@ const closeCopy={
  en:['Close tab','You can now close this tab in your browser.'],
 };
 
+const languageKey='timeax-language';
+const langNames={pl:'Język',ru:'Язык',uk:'Мова',en:'Language'};
+const normalizeLanguage=value=>{
+ const code=typeof value==='string'?value.trim().toLowerCase().split('-')[0]:'';
+ return Object.hasOwn(copy,code)?code:undefined;
+};
+export function resolveNfcLanguage(storage,browser){
+ let saved;
+ try{saved=storage?.getItem(languageKey)}catch{/* Access may be blocked. */}
+ return normalizeLanguage(saved)??normalizeLanguage(browser?.language)??
+  Array.from(browser?.languages??[]).map(normalizeLanguage).find(Boolean)??'pl';
+}
+
 export function parseTagEntry(fragment){
  const m=/^#tap=([a-f0-9]{32}\.[a-f0-9]{32}\.[a-f0-9]{16})$/i.exec(fragment);
  return m?.[1]??null;
@@ -22,21 +35,39 @@ const isOffer=x=>x&&(x.action==='start'||x.action==='end')&&typeof x.offer==='st
 export const mayCloseNewNfcTab=({openedWithTap,historyLength,standalone})=>
  openedWithTap===true&&historyLength===1&&standalone===false;
 export function setupNfcPanel(){
- const lang=(navigator.language??'pl').split('-')[0];
- const c=Object.hasOwn(copy,lang)?copy[lang]:copy.pl;
  const $=id=>document.getElementById(id);
- document.documentElement.lang=Object.hasOwn(copy,lang)?lang:'pl';
- document.title='Timeax · '+c.heading;
- $('heading').textContent=c.heading;
  const status=$('status'),button=$('record'),login=$('login');
  const openedWithTap=parseTagEntry(location.hash)!==null;
- const closeButton=$('close-tab'),closeHint=$('close-hint');
- const closeText=closeCopy[lang]??closeCopy.pl;
- closeButton.textContent=closeText[0];closeHint.textContent=closeText[1];
+ const closeButton=$('close-tab'),closeHint=$('close-hint'),languagePicker=$('language');
+ let storage;
+ try{storage=globalThis.localStorage}catch{/* Access may be blocked. */}
+ let lang=resolveNfcLanguage(storage,navigator),c=copy[lang],statusKey='locked';
  let saved=false,closeTimer;
- const note=key=>{status.textContent=c[key]};
- login.textContent=c.login;$('cabinet').textContent=c.cabinet;
  let offer,timer,deadline,busy=false,pending,controller;
+ const note=key=>{statusKey=key;status.textContent=c[key];};
+ function renderLanguage(){
+  c=copy[lang];
+  document.documentElement.lang=lang;
+  document.title='Timeax · '+c.heading;
+  $('heading').textContent=c.heading;
+  login.textContent=c.login;$('cabinet').textContent=c.cabinet;
+  [closeButton.textContent,closeHint.textContent]=closeCopy[lang];
+  languagePicker.value=lang;languagePicker.setAttribute('aria-label',langNames[lang]);
+  button.textContent=offer?c[offer.action]:c.confirm;
+  note(statusKey);
+ }
+ languagePicker.addEventListener('change',()=>{
+  const selected=normalizeLanguage(languagePicker.value);
+  if(!selected)return;
+  lang=selected;
+  try{storage?.setItem(languageKey,lang)}catch{/* Keep the current selection even without storage. */}
+  renderLanguage();
+ });
+ window.addEventListener('storage',e=>{
+  if(e.key!==languageKey&&e.key!==null)return;
+  lang=resolveNfcLanguage(storage,navigator);renderLanguage();
+ });
+ renderLanguage();
  function cancelClose(){clearTimeout(closeTimer);closeTimer=undefined;}
  function resetClose(){cancelClose();saved=false;closeButton.hidden=true;closeHint.hidden=true;}
  function closeScanTab(){

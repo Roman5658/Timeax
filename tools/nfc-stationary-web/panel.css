@@ -46,4 +46,7 @@ a{color:#b4eedb;text-decoration:underline;text-underline-offset:.25em}
 button:focus-visible,a:focus-visible{outline:2px solid #eef8f3;outline-offset:3px}
 .close-tab{background:#26433f;color:#e1f6ee;border:1px solid #47736a}
 #close-hint{margin:.65rem 0 0;color:#cee4dd;font-size:.85rem;line-height:1.35}
+.header-actions{display:flex;align-items:center;gap:.45rem}
+#language{font:500 1rem/1.3 system-ui,sans-serif;letter-spacing:normal;color:#e3f5ef;background:#203a39;border:1px solid #47736a;border-radius:10px;padding:.3rem .4rem;max-width:8rem;min-height:44px}
+#language:focus-visible{outline:2px solid #eef8f3;outline-offset:2px}
 [hidden]{display:none}
