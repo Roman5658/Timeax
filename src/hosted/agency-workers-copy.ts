@@ -1,6 +1,7 @@
 export const agencyWorkerCopy = {
  en:{
   previous:"Previous", next:"Next", workerFallback:"Worker",
+  refreshRoster:'Refresh workers', placementsChecking:'Checking placements…', placementsUnavailable:'Could not check placements.',
   roster:'Workers', applications:'Applications', add:'Add worker', allProductions:'All productions', unassigned:'Without assignment',
   production:'Production', fromProduction:'Current production', toProduction:'New production', settings:'Worker settings', options:'Settings',
   emptyRoster:'No workers yet.', noMatches:'No workers in this production.', rosterUnavailable:'Could not load the worker roster.',
@@ -15,6 +16,7 @@ export const agencyWorkerCopy = {
  },
  ru:{
   previous:"Назад", next:"Далее", workerFallback:"Работник",
+  refreshRoster:'Обновить список', placementsChecking:'Проверяем назначения…', placementsUnavailable:'Не удалось проверить назначения.',
   roster:'Список работников', applications:'Заявки', add:'Добавить работника', allProductions:'Все производства', unassigned:'Без назначения',
   production:'Производство', fromProduction:'Текущее производство', toProduction:'Новое производство', settings:'Настройки работника', options:'Настройки',
   emptyRoster:'Работников пока нет.', noMatches:'По этому фильтру работников нет.', rosterUnavailable:'Не удалось загрузить список работников.',
@@ -29,6 +31,7 @@ export const agencyWorkerCopy = {
  },
  pl:{
   previous:"Wstecz", next:"Dalej", workerFallback:"Pracownik",
+  refreshRoster:'Odśwież listę', placementsChecking:'Sprawdzamy przydziały…', placementsUnavailable:'Nie udało się sprawdzić przydziałów.',
   roster:'Lista pracowników', applications:'Zgłoszenia', add:'Dodaj pracownika', allProductions:'Wszystkie zakłady', unassigned:'Bez przydziału',
   production:'Zakład', fromProduction:'Obecny zakład', toProduction:'Nowy zakład', settings:'Ustawienia pracownika', options:'Ustawienia',
   emptyRoster:'Nie ma jeszcze pracowników.', noMatches:'Brak pracowników dla tego filtra.', rosterUnavailable:'Nie udało się wczytać listy pracowników.',
@@ -43,6 +46,7 @@ export const agencyWorkerCopy = {
  },
  uk:{
   previous:"Назад", next:"Далі", workerFallback:"Працівник",
+  refreshRoster:'Оновити список', placementsChecking:'Перевіряємо призначення…', placementsUnavailable:'Не вдалося перевірити призначення.',
   roster:'Список працівників', applications:'Заявки', add:'Додати працівника', allProductions:'Усі виробництва', unassigned:'Без призначення',
   production:'Виробництво', fromProduction:'Поточне виробництво', toProduction:'Нове виробництво', settings:'Налаштування працівника', options:'Налаштування',
   emptyRoster:'Працівників ще немає.', noMatches:'За цим фільтром працівників немає.', rosterUnavailable:'Не вдалося завантажити список працівників.',

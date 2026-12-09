@@ -8,6 +8,7 @@ import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {AgencyWorkerActivity} from './AgencyWorkerActivity';
 import {WorkerPayEstimateSettings} from './WorkerPayEstimateSettings';
 import {agencyWorkerCopy} from './agency-workers-copy';
+import {agencyRosterAssignments,matchesAgencyRosterSite,type WorkAssignment} from './agency-roster-assignments';
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {memberNamesCall,useMemberNames} from './MemberNames';
@@ -24,7 +25,6 @@ type Member={membershipId:string;state:string;endedAt:string|null};
 type WorkersResponse={organizationId:string;workers:Member[]};
 type UiDrawer={type:'email';cardId?:string}|{type:'worker';id:string}|{type:'activity';id:string};
 type CopyKey=keyof typeof agencyWorkerCopy.en;
-type WorkAssignment={worksiteId:string;startsAt:string;endsAt?:string|null};
 const ROSTER_PAGE_SIZE=25;
 const hoursCopy={
  en:{month:'Hours month',total:'Hours',unavailable:'Could not load worked hours.'},
@@ -160,10 +160,10 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const siteById=new Map(sites.map(site=>[site.id,site]));
  const internalIds=new Set(internalSites.map(site=>site.id));
  const connectedIds=new Set(connectedSites.map(site=>site.id));
- const assignmentsByWorker=new Map<string,WorkAssignment[]>();
- const addAssignment=(id:string,a:WorkAssignment)=>{const rows=assignmentsByWorker.get(id);if(rows)rows.push(a);else assignmentsByWorker.set(id,[a])};
- for(const a of scopedSetup?.assignments??[])if(a.organizationId===organizationId&&a.state==='active'&&internalIds.has(a.worksiteId))addAssignment(a.membershipId,a);
- for(const a of scopedFactory?.placements??[])if(a.agencyId===organizationId&&a.state==='approved'&&connectedIds.has(a.worksiteId))addAssignment(a.membershipId,a);
+ const assignmentsByWorker=agencyRosterAssignments(organizationId,internalIds,connectedIds,scopedSetup?.assignments??[],scopedFactory?.placements??[]);
+ const assignmentLoadFailed=rosterFailures.includes('setup')||rosterFailures.includes('factory');
+ const assignmentsReady=!assignmentLoadFailed&&(!productionsEnabled||!!scopedSetup)&&(!factoryHoursEnabled||!!scopedFactory);
+ const noAssignmentText=assignmentsReady?copy('unassigned'):copy(assignmentLoadFailed?'placementsUnavailable':'placementsChecking');
  const workAssignments=(id:string)=>assignmentsByWorker.get(id)??[];
  const entries=new Map(scopedNames?.workers.filter(w=>w.organizationId===organizationId).map(w=>[w.membershipId,w]));
  const lifecycle=new Map(scopedMembers?.workers.map(w=>[w.membershipId,w]));
@@ -201,7 +201,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const namesPending=namesEnabled&&!scopedNames&&nameState==='checking';
  const roster=[...active].flatMap(id=>{
   const assignments=workAssignments(id).filter(a=>currentAt(a,dateNow));
-  if(effectiveFilter&&(effectiveFilter==='none'?assignments.length>0:!assignments.some(a=>a.worksiteId===effectiveFilter)))return [];
+  if(!matchesAgencyRosterSite(assignments,effectiveFilter,assignmentsReady))return [];
   const display=displayName(id);
   if(q&&!display.toLocaleLowerCase(lang).includes(q))return [];
   const assignedSites=[...new Set(assignments.map(a=>a.worksiteId))].flatMap(id=>{const site=siteById.get(id);return site?[site]:[]}).sort((a,b)=>a.name.localeCompare(b.name,lang));
@@ -267,6 +267,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
     {hoursAvailable&&<label className="field-label">{hoursText.month}<select value={month} onChange={e=>setSelectedMonth(e.target.value)}>
      {months.map(value=><option key={value} value={value}>{monthLabel.format(new Date(value+'-01T12:00:00Z'))}</option>)}
     </select></label>}
+    {rosterEnabled&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>R(n=>n+1)}>{copy('refreshRoster')}</button>}
    </div>
    {loadFailed&&<div className="agency-worker-status" role="alert"><p>{copy('rosterUnavailable')}</p><button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></div>}
    {!rosterEnabled&&<p>{copy('noPermission')}</p>}
@@ -275,10 +276,11 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
    {rosterReady&&hoursFailed&&<p className="muted-copy" role="status">{hoursText.unavailable} <button type="button" className="button button--outline button--small" onClick={()=>{if(needsInternal&&scopedHours?.failed)retryHours();if(needsFactory&&factoryHoursFailed)retryFactoryHours()}}>{copy('retry')}</button></p>}
    {rosterReady&&active.size>0&&(!namesEnabled||nameState==='unavailable')&&<p role="status">{t('memberNames.unavailable')}{namesEnabled&&<> <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></>}</p>}
    {filterUnavailable&&<p role="status">{copy('rosterUnavailable')} <button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></p>}
-   {rosterReady&&!loadFailed&&!filterUnavailable&&!(namesPending&&q)&&!roster.length&&<p>{copy(active.size?'noMatches':'emptyRoster')}</p>}
+   {rosterReady&&effectiveFilter==='none'&&!assignmentsReady&&!filterUnavailable&&<p role="status">{noAssignmentText}</p>}
+   {rosterReady&&!loadFailed&&!filterUnavailable&&(effectiveFilter!=='none'||assignmentsReady)&&!(namesPending&&q)&&!roster.length&&<p>{copy(active.size?'noMatches':'emptyRoster')}</p>}
    {groups.map(group=><section className="agency-worker-group" key={group||'unassigned'}>
-    <h3>{group||copy('unassigned')}</h3><ul>{visibleRows.filter(w=>w.group===group).map(w=><li key={w.id}>
-     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}{hoursAvailable&&<> {'\u00b7'} {hoursText.total}: {totalFor(w.id)}</>}</strong><span className="muted-copy">{w.assignedSites.map(s=>s.name).join(' · ')||copy('unassigned')}</span></button>
+    <h3>{group||noAssignmentText}</h3><ul>{visibleRows.filter(w=>w.group===group).map(w=><li key={w.id}>
+     <button type="button" className="agency-worker-activity-link" aria-haspopup="dialog" disabled={busy} onClick={()=>open({type:'activity',id:w.id})}><strong>{w.display}{hoursAvailable&&<> {'\u00b7'} {hoursText.total}: {totalFor(w.id)}</>}</strong><span className="muted-copy">{w.assignedSites.map(s=>s.name).join(' · ')||noAssignmentText}</span></button>
      <button type="button" className="button button--outline button--small" data-worker-settings={w.id} onClick={()=>selectWorker(w.id)}>{copy('options')}</button>
     </li>)}</ul></section>)}
    {totalPages>1&&<div className="agency-worker-status" role="group" aria-label={copy('roster')}>
