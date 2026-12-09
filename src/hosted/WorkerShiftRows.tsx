@@ -3,6 +3,8 @@ import {ChevronDown,ChevronUp,CircleAlert} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
+import {shiftDayMarks} from './shift-day-marks';
+import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
@@ -21,6 +23,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
  const {t,i18n}=useTranslation(),language=i18n.resolvedLanguage||'pl';
  const c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
  const [expanded,setExpanded]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift;mode:'edit'|'delete'}>(),prefix=useId();
+ const marks=shiftDayMarks(groups.flatMap(g=>g.shifts),()=>'',row=>row.source+'-'+row.id);
  const editCopy=workerEditCopy(language);
  const day=new Intl.DateTimeFormat(language,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  const dayCell=(value:string)=><th scope="row"><time dateTime={value}>{day.format(new Date(value+'T12:00:00Z'))}</time></th>;
@@ -38,6 +41,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      <tr>
       {dayCell(localDate)}
       <td className="worker-shift-rows__time">{startTime}–{endTime}{overnight&&<small title={c.nextDay} aria-label={c.nextDay}> +1</small>}
+       <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
        {organizationId&&row.cancellable===true&&!row.pendingCorrection&&<button type="button" className="worker-shift-rows__delete" aria-label={[c.removeLabel,day.format(new Date(localDate+'T12:00:00Z')),startTime+'–'+endTime].join(', ')} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}</td>
       <td className="worker-shift-rows__duration"><span>{minutesLabel(paidMinutes)}{row.pendingCorrection&&<span className="status-pill"> {editCopy.pending}</span>}</span><button type="button" className="worker-shift-rows__toggle" title={moreLabel} aria-label={moreLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
        {needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}

@@ -9,6 +9,8 @@ import {readWithRetry} from './retry-read';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {shiftDayMarks} from './shift-day-marks';
+import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
 import {timecardCall,parseTimecards,parseSnapshot,minutesLabel,type TimecardContext,type ShiftData,type TimecardShift} from './timecards';
 import {factoryHoursCall,parseFactoryHours,parseFactorySnapshot,type FactoryHoursContext} from './factory-timecards';
@@ -103,6 +105,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const workers=agencyShiftGroups(internal?.shifts??[],{...baseScope,worker:''});
   const matchingWorkers=worker?workers.filter(group=>group.id===worker):workers;
   const detailGroup=matchingWorkers.find(group=>group.id===detail);
+  const shiftMarks=useMemo(()=>shiftDayMarks(internal?.shifts??[],row=>row.membershipId),[internal?.shifts]);
   const documents:DocumentRow[]=internal?internal.archive.map(row=>({...row,name:row.worksiteName})):
     (factory?.archive??[]).map(row=>({id:row.id,name:row.snapshot.worksiteName,worksiteId:row.worksiteId,dateFrom:row.dateFrom,dateTo:row.dateTo,paidMinutes:row.snapshot.paidMinutes,factoryName:row.snapshot.factoryName,factoryId:row.snapshot.factoryId}));
   const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const)]);
@@ -237,6 +240,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const updateFilters=()=>{setCloseTarget(undefined);setWorker('');setHistory(undefined);setDetail(undefined);setNotice('');setExcelError(false);setSiteExportError('')};
   function shiftRow(row:TimecardShift){return <article className="notice-box timecards-row" key={row.id}>
     <strong>{row.worksiteName}</strong>
+    <ShiftDayBadge mark={shiftMarks.get(row.id)} language={i18n.resolvedLanguage}/>
     <p>{row.data.localDate} &middot; {row.data.startTime}-{row.data.endTime} &middot; {tt('counted')}: <strong>{minutesLabel(row.data.paidMinutes)}</strong> &middot; {tt(row.state)}</p>
     <p>{tt('break')}: {row.data.breakStatus==='not-reported'?t('workflow.breakReport.notReported'):row.data.breakStatus==='not-taken'?t('breaks.notTaken'):row.data.breakTreatment==='paid'?t('workflow.breakReport.paidChoice'):`${t('workflow.breakReport.unpaidChoice')} · ${minutesLabel(row.data.breakMinutes)}`}</p>{row.data.comment&&<p>{row.data.comment}</p>}
     <NfcTapDetails data={row.data}/>
@@ -320,7 +324,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
           </li>)}
         </ul>
         {detailGroup&&workerReport&&<TimecardReportDrawer key={detailGroup.id} title={detailGroup.name} snapshot={workerReport}
-          lockedWorker={detailGroup.id} pay={pay}
+          lockedWorker={detailGroup.id} pay={pay} shiftMarks={shiftMarks}
           reportAction={report&&payslipsEnabled?<button type="button" className="button button--outline" disabled={busy}
            onClick={()=>{setDetail(undefined);setHistory(undefined);openPreview(report)}}>{tt('openFullTimecard')}</button>:null}
           estimates={wageEstimates} exportWaiting={ratesLoading} actionBusy={busy} onClose={()=>{setDetail(undefined);setHistory(undefined)}}
@@ -340,7 +344,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
         </div>
       </article>)}</div>
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy} onClose={()=>setSnapshot(undefined)}
+      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy} onClose={()=>setSnapshot(undefined)}
         pay={snapshot.source==='internal-live'?pay:undefined}
         reportAction={snapshot.source==='internal-live'?saveButton??(payslipsEnabled?<small>{tt('saveTimecardScope')}</small>:null):
          payslipsEnabled&&snapshotId?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}

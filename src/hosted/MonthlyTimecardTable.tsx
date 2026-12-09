@@ -1,3 +1,5 @@
+import {shiftDayCopy,shiftDayMarks,type ShiftDayMark} from './shift-day-marks';
+import {ShiftDayBadge} from './ShiftDayBadge';
 import {Fragment,useId,useMemo,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
@@ -8,13 +10,15 @@ import {payEstimateCopy} from './pay-estimate-copy';
 import {EMPTY_MONTH_CELL,timecardMonth} from './timecard-calendar';
 import '../styles/hosted-monthly-timecard.css';
 
-type Props={snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;actionBusy?:boolean;workerPay?:boolean;onEditPay?:(workerId:string,name:string,month:string)=>void};
-export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates,workerPay,onEditPay,actionBusy}:Props){
+type Props={shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;actionBusy?:boolean;workerPay?:boolean;onEditPay?:(workerId:string,name:string,month:string)=>void};
+export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates,workerPay,onEditPay,actionBusy,shiftMarks}:Props){
  const {t,i18n}=useTranslation(),mt=(key:string)=>t('monthlyTimesheets.'+key),tt=(key:string)=>t('timecards.'+key);
  const disclosureId=useId(),[open,setOpen]=useState<string[]>([]),[view,setView]=useState<'sheet'|'workers'|'month'>(workerPay?'workers':'sheet');
  const [day,setDay]=useState(''),[selectedMonth,setMonth]=useState(snapshot.dateFrom.slice(0,7)),[page,setPage]=useState(0);
  const language=i18n.resolvedLanguage||'pl',copy=agencyTimecardsCopy(language),payCopy=payEstimateCopy(language);
  const rows=useMemo(()=>membershipId?snapshot.rows.filter(r=>r.membershipId===membershipId):snapshot.rows,[snapshot,membershipId]);
+ const reportMarks=useMemo(()=>shiftDayMarks(rows,row=>row.membershipId),[rows]);
+ const marks=shiftMarks??reportMarks;
  const shownEstimates=useMemo(()=>new Map(estimates?estimatesForRows(rows,estimates).map(p=>[p.workerId,p.months] as const):[]),[rows,estimates]);
  const money=new Intl.NumberFormat(language,{style:'currency',currency:'PLN'});
  const wage=(m:PayEstimateMonth|undefined)=>m?.netCents!==undefined?money.format(m.netCents/100)+' netto':m?.hourlyBaseCents!==undefined?money.format(m.hourlyBaseCents/100)+' brutto':'–';
@@ -97,7 +101,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
      </tr>}
      const row=entry.row as ReportRow,d=row.data;
      return <tr className="hosted-timesheet-grid__shift" key={'shift:'+row.id}>
-      <td>{date.format(dateAt)}</td><td>{weekday.format(dateAt)}</td><td>{nameById.get(row.membershipId)}</td><td>{row.worksiteName??snapshot.worksiteName}</td>
+      <td>{date.format(dateAt)}</td><td>{weekday.format(dateAt)}</td><td>{nameById.get(row.membershipId)}<ShiftDayBadge mark={marks.get(row.id)} language={language}/></td><td>{row.worksiteName??snapshot.worksiteName}</td>
       <td>{d.startTime}</td><td>{d.endTime}</td><td>{minutesLabel(d.grossMinutes)}</td>
       <td>{d.breakStatus==='taken'&&d.breakMinutes>0?minutesLabel(d.breakMinutes)+' · ':''}{timecardBreakLabel(d,breaks)}</td>
       <td><strong>{minutesLabel(d.paidMinutes)}</strong></td>
@@ -132,6 +136,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
          return <article className="monthly-record monthly-record--shift" key={'shift:'+row.id}>
           <div className="monthly-record-head"><strong>{date.format(day)} · {weekday.format(day)}</strong>
            <span className={'monthly-record-tag monthly-record-tag--'+rowTone(row)}>{rowStatus(row)}</span></div>
+          <ShiftDayBadge mark={marks.get(row.id)} language={language}/>
           <div className="monthly-record-facts">
            {preview&&row.worksiteName&&<span>{copy.site}: {row.worksiteName}</span>}
            <span>{mt('shift')}: {d.startTime} – {d.endTime}</span><span>{mt('gross')}: {minutesLabel(d.grossMinutes)}</span>
@@ -167,9 +172,11 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
       {monthData.days.map(d=>{
        const cell=person.cells.get(d.day)??EMPTY_MONTH_CELL;
        const tone=cell.absent&&cell.shifts?'overlap':cell.absent?'absence':cell.shifts?'shift':undefined;
+       const check=cell.shifts>1?shiftDayCopy(language).check:'';
        const label=!d.inScope?copy.outOfRange:cell.shifts?(minutesLabel(cell.minutes)+(cell.absent?' · '+copy.absenceCell:'')):cell.absent?copy.absenceCell:copy.noEntries;
-       return <td key={d.day} data-weekend={d.weekend||undefined} data-outside={!d.inScope||undefined} data-tone={tone} title={label}>
+       return <td key={d.day} data-weekend={d.weekend||undefined} data-outside={!d.inScope||undefined} data-tone={tone} title={[label,check].filter(Boolean).join(' · ')}>
         <span>{cell.shifts?minutesLabel(cell.minutes):'–'}{cell.absent&&<sup aria-hidden="true">*</sup>}</span>
+        {check&&<small className="shift-day-count" aria-label={check}>{cell.shifts}</small>}
         {cell.absent&&<span className="sr-only"> {copy.absenceCell}</span>}
        </td>
       })}

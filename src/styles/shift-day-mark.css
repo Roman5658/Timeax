@@ -1,0 +1,10 @@
+.shift-day-mark,.shift-day-count{--shift-mark:#56cec1}
+[data-tone="1"].shift-day-mark{--shift-mark:#a89cff}
+[data-tone="2"].shift-day-mark{--shift-mark:#74bcff}
+[data-tone="3"].shift-day-mark{--shift-mark:#ed9fca}
+.shift-day-mark{display:grid;grid-template-columns:minmax(0,1fr);gap:.125rem;margin-block:.25rem;padding:.2rem .4rem;border-inline-start:3px solid var(--shift-mark);border-radius:.25rem;background:color-mix(in srgb,var(--shift-mark) 12%,transparent);font-size:.77rem;line-height:1.28;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.shift-day-mark__number,.shift-day-mark__site{font-weight:700}
+.shift-day-mark__label{font-weight:500}
+.shift-day-mark__label[data-review]{border-block-start:1px dashed currentColor;font-weight:700}
+.shift-day-count{border-radius:.3rem;box-shadow:inset 0 -2px var(--shift-mark);padding:0 .2rem;font-size:.73rem;font-weight:700}
+.shift-day-count[data-review]{--shift-mark:#f6b85d}

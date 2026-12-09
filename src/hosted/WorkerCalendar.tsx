@@ -15,6 +15,7 @@ import {workerShiftCopy} from './worker-shift-copy';
 import {TeamPanel} from './TeamWorkflow';
 import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
+import {shiftDayCopy,shiftDayMarks} from './shift-day-marks';
 import {WorkerShiftRows} from './WorkerShiftRows';
 import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
 import {RightDrawer} from '../modules/workflows/components/RightDrawer';
@@ -104,11 +105,14 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {Array.from({length:count},(_,i)=>{
     const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=calendarDayRecords(day,records);
     const pendingDay=ownReviews.some(r=>r.day===day&&r.state==='pending');
-    const name=[pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
+    const marks=shiftDayMarks(entry.shifts,()=>'',row=>row.source+'-'+row.id);
+    const kind=[...marks.values()].some(mark=>mark.kind==='duplicate')?'duplicate':[...marks.values()].some(mark=>mark.kind==='overlap')?'overlap':'check';
+    const shiftLabel=marks.size?shiftDayCopy(i18n.resolvedLanguage)[kind]:'';
+    const name=[shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
     return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
      <span>{i+1}</span><span className="worker-hosted-calendar__daymarks" aria-hidden="true">
       {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
-      {!!entry.shifts.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
+      {marks.size>0?<small className="shift-day-count" data-review={kind!=='check'||undefined}>{entry.shifts.length}</small>:entry.shifts.length>0&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
       {!!entry.absences.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
       {!!entry.plans.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
      </span>

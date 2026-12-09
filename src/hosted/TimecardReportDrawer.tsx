@@ -1,3 +1,4 @@
+import type {ShiftDayMark} from './shift-day-marks';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -18,7 +19,7 @@ const workbookReloadCopy={
  en:['The Excel export could not load. Refresh the page, then reopen the timecard.','Refresh page'],
 };
 
-export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction}:{snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode}){
+export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction,shiftMarks}:{shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),m=(k:string)=>t('monthlyTimesheets.'+k);
   const saving=useRef(false);
   const workbook=useRef<ReturnType<typeof loadWorkbook>|undefined>(undefined);
@@ -69,7 +70,7 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
     {failure==='load'&&<div><p role="alert">{reloadExplanation}</p><button type="button" className="button button--outline" onClick={()=>window.location.reload()}>{reloadLabel}</button></div>}
     {pay?.unavailable&&<p role="status">{tt('workerPayUnavailable')}</p>}
     {preview&&pay&&<p className="muted-copy">{tt('workerPayHint')}</p>}
-    <MonthlyTimecardTable key={worker} snapshot={snapshot} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
+    <MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
       onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,name,month)=>setEditing({workerId,name,month}):undefined} actionBusy={busy||actionBusy||paySaving}/>
     {extra}
     {editing&&pay?.settings&&<AgencyBookDrawer centered title={editing.name} closeLabel={tt('close')} busy={paySaving} onClose={()=>setEditing(undefined)}>
