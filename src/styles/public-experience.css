@@ -139,7 +139,7 @@
 }
 @media(prefers-reduced-motion:reduce) { .public-experience *, .public-experience *::before, .public-experience *::after { scroll-behavior:auto; animation:none !important; transition:none !important; } }
 
-@media(max-width:700px) { .public-hero-actions .button--primary { flex:1.7; } }
+@media(max-width:700px) { .public-hero-actions .button--primary { flex:1.7; } .public-hero-actions .public-leader-login { flex:1 0 100%; } }
 
 .public-experience .enrollment-code-help { font-size:12px; line-height:1.6; color:var(--muted-strong); }
 .public-experience .enrollment-code-help summary { cursor:pointer; min-height:44px; padding-block:12px; }

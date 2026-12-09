@@ -11,7 +11,7 @@ export function StartPage({ videoGuides }: { videoGuides?: ReactNode } = {}) {
     <section className="public-hero">
       <div className="public-hero-copy"><span className="public-kicker public-hero-brand">Timeax</span><h1>{tx("landingTitle")}</h1>
         <p className="public-hero-lead">{tx("landingLead")}</p>
-        <div className="public-hero-actions"><Link className="button button--primary" to="/register">{tx("create")} <ArrowRight size={18} /></Link><Link className="button button--outline" to="/login">{t("common.login")}</Link></div>
+        <div className="public-hero-actions"><Link className="button button--primary" to="/register">{tx("create")} <ArrowRight size={18} /></Link><Link className="button button--outline" to="/login">{t("common.login")}</Link><Link className="button button--outline public-leader-login" to="/leader/access">{t("factoryEnrollment.leaderLogin")}</Link></div>
       </div>
       <WorkspacePreview id="features" />
     </section>
