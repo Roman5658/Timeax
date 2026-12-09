@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryCall} from './factory-enrollment';
+import {useBellAnchor} from './notification-navigation';
+import {announceCompanyConnectionChange,companyConnectionAnchor} from './company-connection-notices';
 
 const copy={
  ru:{title:'Связь с другой организацией',nip:'NIP организации',find:'Найти по NIP',empty:'По этому NIP ничего не найдено. Если ищешь завод, проверь, что он указал адрес и включил показ в поиске.',declared:'Данные указаны самой организацией',send:'Отправить заявку',choose:'Выбери площадку',incoming:'Входящие заявки',outgoing:'Отправленные заявки',accept:'Принять заявку',reject:'Отклонить',withdraw:'Отозвать',error:'Не удалось выполнить действие. Проверь выбранный кабинет и площадку или попробуй позже.',sent:'Заявка отправлена. Вторая сторона увидит её в своём кабинете.',accepted:'Связь установлена.',checked:'Я сверил данные организации.',consent:'Подтверждаю связь с этой организацией.',load:'Проверяем заявки…',refresh:'Обновить заявки'},
@@ -17,6 +19,7 @@ const isMatch=(x:Match)=>typeof x?.id==='string'&&typeof x.name==='string'&&(x.a
 const isOffer=(x:Offer)=>typeof x?.id==='string'&&typeof x.name==='string'&&typeof x.incoming==='boolean'&&(x.siteName===null||typeof x.siteName==='string');
 
 export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode='both',revision=0}:{organizationId:string;kind:'agency'|'factory';sites?:Site[];onChanged:()=>void;mode?:'search'|'inbox'|'both';revision?:number}){
+ useBellAnchor(mode!=='search');
  const {i18n}=useTranslation();const c=copy[i18n.resolvedLanguage?.split('-')[0] as keyof typeof copy]??copy.en;
  const [nip,setNip]=useState(''),[found,setFound]=useState<Match[]>(),[selected,setSelected]=useState<Match>(),[site,setSite]=useState(''),[decisionSite,setDecisionSite]=useState('');
  const [offers,setOffers]=useState<Offer[]|null>(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false),[notice,setNotice]=useState<'sent'|'accepted'>(),[checked,setChecked]=useState(false),[review,setReview]=useState<string>(),[refresh,refreshOffers]=useState(0);
@@ -42,12 +45,12 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
  async function send(){
   if(!selected||!checked)return;
   const r=await factoryCall('company-connection-send',{organizationId,nip:normalized(nip),targetId:selected.id,worksiteId:kind==='factory'?site:null,confirmed:true}) as {state:string};
-  if(r.state!=='pending')throw Error();setNotice('sent');setSelected(undefined);setFound(undefined);setChecked(false);refreshOffers(n=>n+1);onChanged();
+  if(r.state!=='pending')throw Error();setNotice('sent');setSelected(undefined);setFound(undefined);setChecked(false);refreshOffers(n=>n+1);onChanged();announceCompanyConnectionChange(organizationId);
  }
  async function decide(id:string,decision:'accept'|'reject'|'withdraw'){
   const r=await factoryCall('company-connection-decide',{organizationId,id,decision,worksiteId:kind==='factory'&&decision==='accept'?decisionSite:null,confirmed:decision==='accept'}) as {state:string};
   if(decision==='accept'&&r.state!=='accepted')throw Error();
-  setReview(undefined);setDecisionSite('');refreshOffers(n=>n+1);onChanged();if(decision==='accept')setNotice('accepted');
+  setReview(undefined);setDecisionSite('');refreshOffers(n=>n+1);onChanged();announceCompanyConnectionChange(organizationId);if(decision==='accept')setNotice('accepted');
  }
  const pick=(value:string,set:(v:string)=>void)=><label className="field-label">{c.choose}<select required value={value} onChange={e=>set(e.target.value)} disabled={busy}><option value="">{c.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
  const list=(incoming:boolean)=>(offers??[]).filter(o=>o.incoming===incoming);
@@ -67,7 +70,7 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
   </div>}</>}
   {mode==='both'&&offers===null&&!failed&&<p role="status">{c.load}</p>}
   {[true,false].map(incoming=>list(incoming).length>0&&<div key={String(incoming)}><h4>{incoming?c.incoming:c.outgoing}</h4>
-   <ul className="hosted-site-list">{list(incoming).map(o=><li key={o.id}><strong>{o.name}</strong>{o.siteName&&<p>{o.siteName}</p>}
+   <ul className="hosted-site-list">{list(incoming).map(o=><li key={o.id} id={incoming?companyConnectionAnchor(o.id):undefined} tabIndex={incoming?-1:undefined} className="notice-box"><strong>{o.name}</strong>{o.siteName&&<p>{o.siteName}</p>}
     {incoming?<><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReview(o.id);setDecisionSite('')}}>{c.accept}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'reject'))}>{c.reject}</button>
      {review===o.id&&<div>{kind==='factory'&&pick(decisionSite,setDecisionSite)}<button type="button" className="button button--primary" disabled={busy||kind==='factory'&&!decisionSite} onClick={()=>void run(()=>decide(o.id,'accept'))}>{c.consent}</button></div>}</>:<button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'withdraw'))}>{c.withdraw}</button>}
    </li>)}</ul></div>)}
