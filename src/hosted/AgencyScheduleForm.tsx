@@ -1,3 +1,4 @@
+import '../styles/team-workflow.css';
 import {useRef,useState,type FormEvent} from 'react';
 import {teamCall,changed,type TeamContext,type TeamEntry} from './team-workflow';
 import {cleanTeamDay,warsawTeamDay} from './team-communication';
