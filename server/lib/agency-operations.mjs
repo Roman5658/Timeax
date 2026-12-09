@@ -196,7 +196,12 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
      return {state:'anonymous'};
     }})];
   });
-  return {enabled:[...ready.map(([name])=>name),...(provisioning?['workerProvisioning']:[]),...(workerTerms?['workerTerms']:[])],provisioning,workerSession,workerPassword,workerSelfService:ready.some(([name])=>name==='worker'),find:path=>handlers.find(([match])=>match.test(path))?.[1]};
+  const registration=ready.find(([name])=>name==='registration')?.[1];
+  const privateFactory=registration?{
+   get:async actor=>{const value=await registration.invoke(actor,'context',{});return value.privateRegistration===true?value.privateWorkspaceId??null:undefined},
+   create:async (actor,input)=>(await registration.invoke(actor,'create-private',input)).organizationId,
+  }:null;
+  return {privateFactory,enabled:[...ready.map(([name])=>name),...(provisioning?['workerProvisioning']:[]),...(workerTerms?['workerTerms']:[])],provisioning,workerSession,workerPassword,workerSelfService:ready.some(([name])=>name==='worker'),find:path=>handlers.find(([match])=>match.test(path))?.[1]};
  };
  const sharedNfc=ready.find(([name])=>name==='timecards')?.[3];
  return sharedNfc?Object.assign(factory,{sharedNfc}):factory;

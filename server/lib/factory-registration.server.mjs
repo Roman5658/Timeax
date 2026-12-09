@@ -4,6 +4,7 @@ export const FACTORY_REGISTRATION_SQL='SELECT timeax_api.factory_registration($1
 export function createFactoryRegistrationStore(lane){if(typeof lane?.query!=='function')throw Error('Factory registration RPC lane missing');return {async invoke(actor,action,input){const r=await lane.query(FACTORY_REGISTRATION_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value||typeof r.rows[0].value!=='object')throw Error('Invalid factory result');return r.rows[0].value}}}
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 const fields={
+ 'create-private':['name'],
  'submit':['name','nip','siteName','confirmed'],'review':['id','decision','reference','confirmed'],
  'invite-worker':['worksiteId','startsAt'],'claim-worker':['code'],'revoke-worker':['id'],
  'invite-factory':['agencyId','factoryNip'],'claim-agency-invitation':['worksiteId','code'],'revoke-agency-invitation':['id'],

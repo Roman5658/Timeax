@@ -1,6 +1,6 @@
 import {isWorkerLocal} from './worker-enrollment';
 export type FactoryRequest={id:string;name:string;nip:string;siteName:string;address?:string|null;state:'pending'|'approved'|'rejected';organizationId:string|null;worksiteId:string|null;createdAt:string};
-export type FactoryIndependenceContext={reviewer:boolean;requests:FactoryRequest[];workerInvitations:{id:string;factoryId:string;worksiteId:string;membershipId:string|null;startsAt:string;state:string}[];agencyInvitations:{id:string;agencyId:string;factoryNip:string;state:string}[]};
+export type FactoryIndependenceContext={reviewer:boolean;privateRegistration?:true;privateWorkspaceId?:string|null;requests:FactoryRequest[];workerInvitations:{id:string;factoryId:string;worksiteId:string;membershipId:string|null;startsAt:string;state:string}[];agencyInvitations:{id:string;agencyId:string;factoryNip:string;state:string}[]};
 export function parseFactoryLookup(v:unknown):{state:'new'}|{state:'registered';name:string;address:string|null}{
  const r=v as {state?:unknown;name?:unknown;address?:unknown}|null;
  if(r?.state==='new')return {state:'new'};
@@ -27,7 +27,7 @@ export async function independenceCall(action:string,body?:unknown,signal?:Abort
 }
 export function parseIndependence(v:unknown):FactoryIndependenceContext{
  const c=v as FactoryIndependenceContext,id=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
- if(!c||typeof c.reviewer!=='boolean'||!Array.isArray(c.requests)||!Array.isArray(c.workerInvitations)||!Array.isArray(c.agencyInvitations))throw Error('unavailable');
+ if(!c||typeof c.reviewer!=='boolean'||c.privateRegistration!==undefined&&c.privateRegistration!==true||c.privateWorkspaceId!=null&&!id(c.privateWorkspaceId)||!Array.isArray(c.requests)||!Array.isArray(c.workerInvitations)||!Array.isArray(c.agencyInvitations))throw Error('unavailable');
  for(const r of c.requests)if(!id(r.id)||typeof r.name!=='string'||typeof r.siteName!=='string'||!/^\d{10}$/.test(r.nip)||!['pending','approved','rejected'].includes(r.state)||!Number.isFinite(Date.parse(r.createdAt))||(r.state==='approved'?(!id(r.organizationId)||!id(r.worksiteId)):(r.organizationId!==null||r.worksiteId!==null)))throw Error('unavailable');
  for(const r of c.workerInvitations)if(!id(r.id)||!id(r.factoryId)||!id(r.worksiteId)||!['pending','claimed','revoked','expired'].includes(r.state)||!Number.isFinite(Date.parse(r.startsAt)))throw Error('unavailable');
  for(const r of c.agencyInvitations)if(!id(r.id)||!id(r.agencyId)||!/^\d{10}$/.test(r.factoryNip)||!['pending','claimed','revoked','expired'].includes(r.state))throw Error('unavailable');

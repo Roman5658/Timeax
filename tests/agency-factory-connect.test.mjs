@@ -19,5 +19,10 @@ test('factory connection actions require verified same-origin requests and valid
  assert.equal((await send('preview-factory-invitation',{code:'a'.repeat(64)})).status,200);
  assert.equal((await send('submit-invited-factory',{code:'a'.repeat(64),confirmed:false})).status,400);
  assert.equal((await send('submit-invited-factory',{code:'a'.repeat(64),confirmed:true})).status,200);
+ assert.equal((await send('create-private',{name:'Private factory'})).status,400);
+ assert.equal((await send('create-private',{name:'Private factory',nip:lookup.factoryNip})).status,400);
+ assert.equal((await send('create-private',{name:'Private factory',organizationId:lookup.agencyId})).status,400);
+ assert.equal((await send('create-private',{name:'Private factory'},{origin:'https://other.test'})).status,403);
+ assert.equal((await handler(new Request(origin+'/api/factory-registration/create-private',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'Private factory'})}))).status,401);
  assert.deepEqual(calls.map(c=>c.action),['lookup-factory','prepare-factory','preview-factory-invitation','submit-invited-factory']);
 });

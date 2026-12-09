@@ -3,7 +3,7 @@ import {ISSUER} from './provider-adapters.mjs';
 import {normalizePublicEmail,validPasswordInput,validNewPassword} from './public-email-provider.mjs';
 import {readBody} from './session-router.mjs';
 
-const login='/api/timeax/auth/public/password',setup='/api/timeax/agency/setup';
+const login='/api/timeax/auth/public/password',setup='/api/timeax/agency/setup',factorySetup='/api/timeax/factory/setup';
 const registrationTermsVersion='2026-11-27';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const validId=id=>typeof id==='string'&&uuid.test(id)&&id!=='00000000-0000-0000-0000-000000000000';
@@ -17,7 +17,7 @@ const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed==
 
 // Only compose this with a role-pinned store and after workspace routing is ready.
 // OTP setup credentials stay server-side; normal login OTPs cannot set a password.
-export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,now=Date.now}){
+export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,now=Date.now}){
  if(![provider?.passwordLogin,provider?.setPassword,store?.get,store?.create,readSession,issueSession,isActive].every(f=>typeof f==='function'))
   throw Error('Incomplete agency onboarding configuration');
  const key=randomBytes(32),attempts=new Map(),windowMs=60_000;
@@ -28,7 +28,7 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
   if(total>=60||n>=6)return false;
   total++;attempts.set(tag,n+1);return true;
  }
- const matches=path=>path===login||path===setup;
+ const matches=path=>path===login||path===setup||path===factorySetup;
  return {matches,async handler(request){
   try{
    const url=new URL(request.url),path=url.pathname,post=request.method==='POST',from=request.headers.get('origin');
@@ -48,14 +48,18 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     if(!identityOf(identity)||request.signal.aborted)return respond(401,{error:'invalid-credentials'});
     const organizationId=await store.get(identityOf(identity));
     if(organizationId!==null&&!validId(organizationId))throw Error('Invalid workspace response');
-    const completed=Boolean(organizationId)||await isWorkerAccount(identityOf(identity))===true;
+    let completed=Boolean(organizationId)||await isWorkerAccount(identityOf(identity))===true;
+    if(!completed){try{completed=validId(await getFactoryStore()?.get(identityOf(identity)));}catch{/* optional factory lookup must not block password login */}}
     if(request.signal.aborted)return respond(400,{error:'invalid-request'});
     return respond(200,{state:organizationId?'ready':'details-required',organizationId},await issueSession(identity,request,completed));
    }
    if(!['GET','POST'].includes(request.method))return respond(405,{error:'not-allowed'});
    const session=await readSession(request),identity=identityOf(session);
    if(!identity||!await isActive(request,session))return respond(401,{error:'valid-session-required'});
-   const old=await store.get(identity);
+   const factory=path===factorySetup,target=factory?getFactoryStore():store;
+   if(!target)return respond(503,{error:'service-unavailable'});
+   const old=await target.get(identity);
+   if(factory&&old===undefined)return respond(503,{error:'service-unavailable'});
    if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
    if(old!==null){
     if(!validId(old))throw Error('Invalid workspace response');
@@ -69,10 +73,12 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
    try{
     let body;try{body=JSON.parse(await readBody(request,2048))}catch{}
     if(body?.termsVersion!==registrationTermsVersion)return respond(400,{error:'terms-required'});
-    if(!exact(body,passwordRequired?['agencyName','nip','password','termsVersion']:['agencyName','nip','termsVersion'])||typeof body.agencyName!=='string'||typeof body.nip!=='string')
+    const name=factory?'factoryName':'agencyName',fields=[name,'nip','termsVersion',...(factory?['siteName']:[]),...(passwordRequired?['password']:[])];
+    if(!exact(body,fields)||typeof body[name]!=='string'||typeof body.nip!=='string'||factory&&typeof body.siteName!=='string')
      return respond(400,{error:'invalid-request'});
-    const agencyName=body.agencyName.trim(),nip=body.nip.trim().replace(/[ -]/g,'');
-    if([...agencyName].length<2||[...agencyName].length>120||/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(agencyName))
+    const organizationName=body[name].trim(),nip=body.nip.trim().replace(/[ -]/g,''),siteName=factory?body.siteName.trim():'';
+    const validName=v=>[...v].length>=2&&[...v].length<=120&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v);
+    if(!validName(organizationName)||factory&&!validName(siteName))
      return respond(400,{error:'invalid-name'});
     if(!goodNip(nip))return respond(400,{error:'invalid-nip'});
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
@@ -82,7 +88,7 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
      session.passwordSet=true;session.credential=null;
     }
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
-    const organizationId=await store.create(identity,{agencyName,nip,termsVersion:registrationTermsVersion});
+    const organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
     if(!validId(organizationId))throw Error('Invalid workspace response');
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
     return respond(200,{state:'ready',organizationId},rotateOnComplete?await issueSession(session,request):undefined);

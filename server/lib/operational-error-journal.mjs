@@ -9,7 +9,7 @@ const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const fixed=new Map([
  ['/v1/session/timeax-email','auth.session'],
  ['/api/agency-registration','registration.agency'],
- ['/api/timeax/agency/setup','registration.setup'],
+ ['/api/timeax/agency/setup','registration.setup'],['/api/timeax/factory/setup','registration.factory-setup'],
  ['/hooks/before-user-created','auth.signup-hook'],
  ['/api/web-push','notifications.push'],
  ['/api/timeax/account-admin','admin.request'],

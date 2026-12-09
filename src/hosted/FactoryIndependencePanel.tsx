@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';import {Link,useNavigate} from 'react-router-dom';import {useTranslation} from 'react-i18next';
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
 import {resolveFactoryClaim} from './factory-claim';
+import {FactorySelfRegistration} from './FactorySelfRegistration';
 import {independenceCall,parseIndependence,parseFactoryPreview,type FactoryIndependenceContext} from './factory-independence';
 export function FactoryIndependencePanel({organizationId,revision=0,review=false,worker=false,agencyOnly=false,initialInvite}:{organizationId?:string;revision?:number;review?:boolean;worker?:boolean;agencyOnly?:boolean;initialInvite?:string}){
  const {t}=useTranslation(),tx=(k:string)=>t('factoryIndependent.'+k),navigate=useNavigate();
@@ -25,7 +26,7 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  },[revision,refresh,organizationId]);
  const admin=setup?.memberships.find(m=>m.organizationId===organizationId&&['agency_admin','factory_admin'].includes(m.role)),sites=setup?.worksites.filter(w=>w.ownerId===organizationId&&w.organizationId===organizationId)??[];
  async function act(action:string,input:unknown){if(pending.current)return;pending.current=true;setBusy(true);setNotice('');try{
- const result=await independenceCall(action,input) as {code?:string;expiresAt?:string};
+ const result=await independenceCall(action,input) as {code?:string;expiresAt?:string;organizationId?:string};
  if(action==='claim-worker'){
   const destination=resolveFactoryClaim(result,parseSetupContext(await factoryCall('context')),'worker');
   if(destination){navigate(destination,{replace:true});return}
@@ -35,7 +36,11 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  if(action==='review'){setReviewId(undefined);setReference('');setReviewed(false);}
  setNotice('saved');
  }catch(e){setNotice(e instanceof Error&&e.message==='invalid'?'invalid':'uncertain')}finally{setRefresh(n=>n+1);setBusy(false);pending.current=false}}
- const visibleRequests=review?context?.reviewer?context.requests.filter(r=>r.state==='pending').sort((a,b)=>a.createdAt.localeCompare(b.createdAt)):[]:context?.requests??[];
+ const selfSignup=context?.privateRegistration===true&&!invited&&!review&&!worker&&!organizationId;
+ const ownFactories=setup?.memberships.filter(m=>m.kind==='factory'&&m.role==='factory_admin')??[];
+ const destination=selfSignup&&ownFactories.length===1?ownFactories[0].organizationId:undefined;
+ useEffect(()=>{if(destination)navigate('/workspace/'+destination,{replace:true})},[destination,navigate]);
+ const visibleRequests=review?context?.reviewer?context.requests.filter(r=>r.state==='pending').sort((a,b)=>a.createdAt.localeCompare(b.createdAt)):[]:selfSignup?[]:context?.requests??[];
  const chooseSite=<label className="field-label">{tx('site')}<select value={site} disabled={busy} onChange={e=>{setSite(e.target.value);setInvite(undefined)}} required><option value="">{tx('choose')}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
  return <section className="worker-enrollment" aria-busy={busy}>
  {!context||!setup?<><p className="notice-box" role="status">{tx(status)}</p>{!agencyOnly&&<Link to="/login">{t('common.login')}</Link>}</>:<>
@@ -43,7 +48,7 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  worker?<><h2>{tx('ownWorkerTitle')}</h2><p>{tx('workerCodeHint')}</p><form className="auth-form" onSubmit={e=>{e.preventDefault();void act('claim-worker',{code:code.trim()})}}>
  <label className="field-label">{tx('code')}<input value={code} autoComplete="off" maxLength={64} required disabled={busy} onChange={e=>setCode(e.target.value)}/></label><button className="button button--primary button--full" disabled={busy||!/^[0-9a-f]{64}$/.test(code.trim())}>{tx('claimWorker')}</button></form></>:
  !organizationId?<>
- {invited&&previewError&&<p role="alert">{fx('invalidInvite')}</p>}
+ {selfSignup&&(ownFactories.length===0?<FactorySelfRegistration/>:ownFactories.map(m=><Link className="button button--primary" key={m.id} to={'/workspace/'+m.organizationId}>{tx('openPrivate')}: {m.name}</Link>))} {invited&&previewError&&<p role="alert">{fx('invalidInvite')}</p>}
  {invited&&!preview&&!previewError&&<p role="status">{tx('checking')}</p>}
  {invited&&preview?.state==='registered'&&<div className="notice-box">
   <h2>{preview.name}</h2>
@@ -54,7 +59,7 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
   <label className="factory-confirm"><input type="checkbox" checked={confirmed} required disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/><span>{tx('declaration')}</span></label>
   <button className="button button--primary" disabled={busy||!confirmed}>{fx('beginRegistration')}</button>
  </form>}
- {(!invited||preview?.state==='legacy')&&!context.requests.length&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void act('submit',{name:name.trim(),nip,siteName:siteName.trim(),confirmed})}}>
+ {(invited?preview?.state==='legacy':!selfSignup)&&!context.requests.length&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void act('submit',{name:name.trim(),nip,siteName:siteName.trim(),confirmed})}}>
  <label className="field-label">{tx('name')}<input value={name} required maxLength={120} autoComplete="organization" disabled={busy} onChange={e=>setName(e.target.value)}/></label>
  <label className="field-label">NIP<input value={nip} required pattern="[0-9]{10}" inputMode="numeric" maxLength={10} disabled={busy} onChange={e=>setNip(e.target.value)}/></label>
  <label className="field-label">{tx('firstSite')}<input value={siteName} required maxLength={120} disabled={busy} onChange={e=>setSiteName(e.target.value)}/></label>
@@ -63,7 +68,7 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  {setup.memberships.some(m=>m.kind==='agency'&&m.role==='agency_admin')&&<div className="form-actions">
   {setup.memberships.filter(m=>m.kind==='agency'&&m.role==='agency_admin').map(m=><Link className="button button--outline" key={m.id} to={'/workspace/'+m.organizationId+'/setup'}>{tx('openAgencyProduction')}: {m.name}</Link>)}
  </div>}
- <p>{tx('agencyInviteHint')}</p></>:null}
+ {!selfSignup&&<p>{tx('agencyInviteHint')}</p>}</>:null}
  {(!organizationId||review)&&!worker&&visibleRequests.map(r=><article className="notice-box" key={r.id}><h3>{r.name}</h3><p>NIP: {r.nip} · {r.siteName}</p><strong data-testid="factory-registration-status">{tx(r.state)}</strong><p>{tx(r.state+'Hint')}</p>
  {!review&&r.state==='approved'&&!(invited&&preview?.state==='registered'&&preview.organizationId===r.organizationId)&&<><Link className="button button--primary button--full" to={'/workspace/'+r.organizationId}>{tx('workspace')}</Link><Link to={'/workspace/'+r.organizationId+'/setup'+(code?'#agencyInvite='+encodeURIComponent(code):'')}>{tx('teamAndConnections')}</Link></>}
  {typeof r.address==='string'&&<p>{fx('address')}: {r.address}</p>}

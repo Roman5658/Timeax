@@ -122,6 +122,7 @@ function rpcFingerprintMatches(expected,definition){
  const digest=createHash('sha256').update(definition).digest('hex');
  if(digest===expected.sha256)return true;
  const transitions={
+  'timeax_api.factory_registration(text,text,text,jsonb)':['5a4e97f3cbf10ac9a90be3fe892f5baca3566072824e0a2e1a5f7db14511e3b4','80b228f9e3ef354f7e2aff1ece4ca92ff5059db59ff624fb63a9c645970991d7'],
   'timeax_api.payslips(text,text,text,jsonb)':['746c84a4e316d98af92d73a7b92bdefdab24c3bdd0c4c53a25835316ec2ca57c','2d22b8aa2ae266a57e4822c98187b611bbc22e6484f8b01ebb44be0e0f94beef'],
   'timeax_api.timecards(text,text,text,jsonb)':['4029f751f4ab0d6920b578a38485455d7ef5b3f351bc3d445e0b4fb53bbe78e3','168278948547d33033c00de1cd3d88ee91788780904cdf96c485403be1773361'],
   [PUSH_SIGNATURE]:['e3541d6fb0be3ac5c30fa99d50fcde449b93bac69cecb44a049e32d394d4188f','c94ef33a0a9ecb9f1e2ff1bc1199b76d8f7b9ed97d66c2b1e54ab4e7f33b548c'],

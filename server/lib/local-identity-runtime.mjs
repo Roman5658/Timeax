@@ -108,7 +108,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   isActive:async(request,session)=>{const id=idFrom(request,name);if(session.expiresAt<=now()||request.signal.aborted||removedSubjects.has(session.subject))return false;
    const local=sessions.get(id);if(local)return local===session;
    const stored=await sessionStore?.get(id);return stored?.subject===session.subject&&!request.signal.aborted},
-  rotateOnComplete:Boolean(sessionStore),isWorkerAccount:identity=>ops?.workerPassword?.(identity)??false,
+  rotateOnComplete:Boolean(sessionStore),isWorkerAccount:identity=>ops?.workerPassword?.(identity)??false,getFactoryStore:()=>ops?.privateFactory??null,
  });
  const workspace=onboarding&&workspaceFactory?.(resolve);
  const productions=onboarding&&agencyProductionsFactory?.(resolve);
