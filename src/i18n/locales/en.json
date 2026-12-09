@@ -2648,6 +2648,8 @@
     "back": "Back to workspace"
   },
   "factoryIndependent": {
+    "pendingQueue": "Awaiting review",
+    "pendingQueueEmpty": "No applications are awaiting review.",
     "registerTitle": "Register your factory",
     "independentHint": "A separate factory workspace is for a factory representative to manage its worksites and team. Agency approval is not needed. If you only need to track hours for your agency's workers, create an internal worksite in your agency workspace. No factory review is required for that.",
     "name": "Factory name",

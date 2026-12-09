@@ -213,6 +213,7 @@ export function AccountAdminPage() {
       <nav aria-label={tx("panel")}>
         <Link to="/super-admin" aria-current={section === "overview" ? "page" : undefined}>{tx("overview")}</Link>
         <Link to="/super-admin?section=organizations" aria-current={section === "organizations" ? "page" : undefined}>{tx("organizations")}</Link>
+        <Link to="/factory/review" target="_blank" rel="noopener noreferrer">{t("factoryIndependent.pendingQueue")}</Link>
         <Link to="/super-admin/accounts" aria-current={section === "users" ? "page" : undefined}>{tx("users")}</Link>
         <Link to="/super-admin?section=incidents" aria-current={section === "incidents" ? "page" : undefined}>{incidentText.title}</Link>
       </nav>

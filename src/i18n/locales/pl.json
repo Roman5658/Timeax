@@ -2648,6 +2648,8 @@
     "back": "Wróć do panelu"
   },
   "factoryIndependent": {
+    "pendingQueue": "Oczekujące na weryfikację",
+    "pendingQueueEmpty": "Brak zgłoszeń oczekujących na weryfikację.",
     "registerTitle": "Rejestracja zakładu",
     "independentHint": "Osobny panel zakładu jest przeznaczony dla jego przedstawiciela do zarządzania miejscami pracy i zespołem. Agencja nie zatwierdza tej rejestracji. Jeśli chcesz tylko rozliczać godziny swoich pracowników, dodaj własne miejsce pracy w panelu agencji — bez weryfikacji.",
     "name": "Nazwa zakładu",
