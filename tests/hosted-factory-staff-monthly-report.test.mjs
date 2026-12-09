@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {buildFactoryStaffMonthlyReport} from '../src/hosted/factory-staff-monthly-report.ts';
+import {snapshotExportRows} from '../src/hosted/timecard-document.ts';
+
+const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const org=id(1),foreign=id(2),foreman=id(3),admin=id(4),site=id(5),otherSite=id(6),foreignSite=id(7);
+const agency=id(8),anotherAgency=id(9),worker=id(10),formerWorker=id(11),otherWorker=id(12);
+const archivedLabel={name:'Historical label',reference:'2',revision:1,source:'archive'};
+const row=(shift,membershipId=worker,localDate='2028-02-02',revision=1)=>({id:id(shift),membershipId,revision,
+ data:{localDate,startTime:'06:00',endTime:'14:00',grossMinutes:480,breakMinutes:30,paidMinutes:450}});
+const archive=(n,rows,changes={})=>{
+ const {worksiteId=site,agencyId=agency,snapshot, ...rest}=changes;
+ const dateFrom='2028-02-01',dateTo='2028-02-29';
+ return {id:id(n),worksiteId,agencyId,dateFrom,dateTo,...rest,snapshot:{source:'connected-factory',status:'received',
+  factoryId:org,organizationId:agencyId,worksiteId,worksiteName:'Historic name',dateFrom,dateTo,rows,...snapshot}};
+};
+const live=(r,changes={})=>({id:r.id,membership_id:r.membershipId,worksite_id:site,agency_id:agency,revision:r.revision,
+ state:'needs-review',source:'self',sent:false,data:r.data,...changes});
+const context=(overrides={})=>({role:'team_leader',membershipId:foreman,organizationId:org,sites:[
+ {id:site,name:'First line',factoryId:org},{id:otherSite,name:'Second line',factoryId:org},{id:foreignSite,name:'Foreign line',factoryId:foreign}],
+ agencies:[{id:agency,worksiteId:site},{id:anotherAgency,worksiteId:otherSite}],assignments:[],workers:[],placements:[],archive:[],shifts:[],...overrides});
+const options=(overrides={})=>({role:'team_leader',membershipId:foreman,organizationId:org,month:'2028-02',title:'Factory timesheets',
+ resolveWorkerName:member=>member===worker?' Worker One ':undefined,...overrides});
+
+test('foreman merges own receipt and live rows, retaining historical workers and exact review/provisional markers',()=>{
+ const history={...row(50,formerWorker),workerLabel:archivedLabel};
+ const active=row(51),ready=row(52),sent=row(53),estimated=row(54);
+ const c=context({archive:[archive(100,[history]),archive(101,[history])],shifts:[
+  live(history,{sent:true}),live(active),live(ready,{state:'ready'}),live(sent,{sent:true}),live(estimated,{tentative:true,state:'ready'})]});
+ const report=buildFactoryStaffMonthlyReport(c,options());
+ assert.deepEqual(report.rows.map(r=>[r.id,r.factoryReview]),[[history.id,'checked'],[active.id,'pending'],[ready.id,'checked-unsent'],[sent.id,'checked']]);
+ assert.equal(report.rows[0].workerLabel,archivedLabel);
+ assert.equal(report.rows[0].worksiteName,'Historic name');
+ assert.equal(report.rows[1].workerLabel.name,'Worker One');
+ assert.deepEqual(report.provisionalRows.map(r=>[r.id,r.factoryReview]),[[estimated.id,'pending']]);
+ assert.equal(report.checkedCount,3);
+ assert.equal(report.paidMinutes,1800);
+ assert.equal(report.grossMinutes,1920);
+ assert.equal(report.dateTo,'2028-02-29');
+ assert.deepEqual(snapshotExportRows(report).rows.map(r=>r.id),report.rows.map(r=>r.id));
+ c.shifts.push(live({...history,revision:2}));
+ assert.equal(buildFactoryStaffMonthlyReport(c,options()).rows[0].factoryReview,'pending');
+});
+
+test('foreman cannot mix sessions, organization role, mismatched snapshots, or leave exact site/agency scope',()=>{
+ const c=context({archive:[
+  archive(110,[row(61,otherWorker)],{agencyId:anotherAgency}),
+  archive(111,[row(62,otherWorker)],{snapshot:{factoryId:foreign}}),
+  archive(112,[row(63,otherWorker)],{snapshot:{organizationId:foreign}}),
+  archive(113,[row(64,otherWorker)],{snapshot:{worksiteId:otherSite}}),
+  archive(114,[row(65)],{snapshot:{dateTo:'2028-02-25'}})
+ ],shifts:[live(row(60)),live(row(66,otherWorker),{agency_id:anotherAgency}),live(row(67,otherWorker),{worksite_id:foreignSite}),
+  live(row(68,otherWorker),{worksite_id:otherSite,agency_id:anotherAgency}),live(row(69,otherWorker,'2028-03-01'))]});
+ const resolved=[];
+ const report=buildFactoryStaffMonthlyReport(c,options({siteId:site,resolveWorkerName:id=>{resolved.push(id)}}));
+ assert.deepEqual(report.rows.map(r=>r.id),[id(60)]);
+ assert.deepEqual(resolved,[worker]);
+ assert.equal(report.worksiteId,site);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({workerMembershipId:formerWorker})),undefined);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({siteId:foreignSite})),undefined);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({membershipId:admin})),undefined);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({organizationId:foreign})),undefined);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({role:'factory_admin'})),undefined);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({month:'2028-13'})),undefined);
+});
+
+test('authorized factory owner uses its factory-scoped response with no agency directory; a provisional-only worker cannot export',()=>{
+ const c=context({role:'factory_admin',membershipId:admin,factoryAdminRead:true,agencies:[],
+  archive:[archive(120,[row(70,formerWorker)],{agencyId:anotherAgency}),archive(121,[row(71)],{worksiteId:foreignSite})],
+  shifts:[live(row(72),{tentative:true}),live(row(73),{worksite_id:foreignSite})]});
+ const config=options({role:'factory_admin',membershipId:admin});
+ const report=buildFactoryStaffMonthlyReport(c,config);
+ assert.deepEqual(report.rows.map(r=>r.id),[id(70)]);
+ assert.deepEqual(report.provisionalRows.map(r=>r.id),[id(72)]);
+ const workerOnly=buildFactoryStaffMonthlyReport(c,{...config,workerMembershipId:worker});
+ assert.equal(workerOnly.paidMinutes,0);
+ assert.equal(workerOnly.grossMinutes,0);
+ assert.equal(workerOnly.checkedCount,0);
+ assert.throws(()=>snapshotExportRows(workerOnly),/No finished shifts to export/);
+ assert.equal(buildFactoryStaffMonthlyReport({...c,factoryAdminRead:false},config),undefined);
+});

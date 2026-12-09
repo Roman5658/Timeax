@@ -39,12 +39,12 @@ const workerTeamActions=new Set(['context','read','message','absence','update-pl
 const agencyFactoryActions=new Set(['context','propose-placement','revoke-placement']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history']);
 const factoryChatActions=new Set(['context','read','message']);
-const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','update-plan','cancel']);
+const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','schedule-range','update-plan','cancel']);
 const leaderTeamActions=new Set(['context','read','message','schedule','schedule-range','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
  // active placement, connection and exact existing factory self-entry policy.
- if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|confirm|dispute|history)$/.test(pathname);
+ if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|worker-cancel|confirm|dispute|history)$/.test(pathname);
  if(method!=='GET')return false;
  return name==='timecards'&&new RegExp('/(?:context|history/'+id+')$').test(pathname)
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')

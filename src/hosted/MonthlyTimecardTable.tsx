@@ -3,7 +3,7 @@ import {ShiftDayBadge} from './ShiftDayBadge';
 import {Fragment,useId,useMemo,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
-import {timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport,type ReportRow} from './timecard-document';
+import {factoryReviewLabel,isFactoryRowChecked,timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport,type ReportRow} from './timecard-document';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
 import {estimatesForRows,type PayEstimates,type PayEstimateMonth} from './agency-pay-estimate';
 import {payEstimateCopy} from './pay-estimate-copy';
@@ -34,7 +34,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
   if(!nameById.has(a.membershipId)){nameById.set(a.membershipId,a.name);groups.push({id:a.membershipId,name:a.name,rows:[],totals:timecardTotals([])})}
  }
  const factoryMonthly=snapshot.source==='factory-monthly',review=factoryMonthlyCopy(language);
- const reviewStatus=(values:readonly ReportRow[])=>values.length&&values.every(r=>r.factoryReview==='checked')?review.checked:review.pending;
+ const reviewStatus=(values:readonly ReportRow[])=>factoryReviewLabel(values,review);
  const status=received?t(sent?'factoryHours.sent':'factoryHours.received'):factoryMonthly?reviewStatus(rows):preview?copy.preview:tt('archived');
  const date=new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'});
  const weekday=new Intl.DateTimeFormat(language,{weekday:'long',timeZone:'UTC'});
@@ -44,7 +44,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const paid=membershipId?totals.paidMinutes:snapshot.paidMinutes;
  const summary=[groups.length,totals.shiftCount,minutesLabel(totals.grossMinutes),minutesLabel(totals.breakMinutes),minutesLabel(paid),absences?.length??'—'];
  const rowStatus=(r:ReportRow)=>factoryMonthly?reviewStatus([r]):preview&&r.liveState?tt(r.liveState):status;
- const rowTone=(r:ReportRow)=>factoryMonthly?(r.factoryReview==='checked'?'ready':'check'):preview&&r.liveState!=='archived'?'check':'ready';
+ const rowTone=(r:ReportRow)=>factoryMonthly?(isFactoryRowChecked(r)?'ready':'check'):preview&&r.liveState!=='archived'?'check':'ready';
  const totalTitle=preview?copy.previewTotal:mt('productionTotal');
  const dateFilter=day>=snapshot.dateFrom&&day<=snapshot.dateTo?day:'';
  const firstMonth=snapshot.dateFrom.slice(0,7),lastMonth=snapshot.dateTo.slice(0,7);
@@ -130,7 +130,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
        </th>
         <td>{person.totals.shiftCount}</td><td>{minutesLabel(person.totals.grossMinutes)}</td><td>{minutesLabel(person.totals.breakMinutes)}</td>
         <td><strong>{minutesLabel(person.totals.paidMinutes)}</strong></td><td>{absences?ownAbsence.length:'—'}</td>{workerPay&&workerPayCells(person.id,person.name)}
-        <td><span className={'monthly-record-tag monthly-record-tag--'+(factoryMonthly?(person.rows.every(r=>r.factoryReview==='checked')?'ready':'check'):preview?'check':'ready')}>{factoryMonthly?reviewStatus(person.rows):status}</span></td>
+        <td><span className={'monthly-record-tag monthly-record-tag--'+(factoryMonthly?(person.rows.every(isFactoryRowChecked)?'ready':'check'):preview?'check':'ready')}>{factoryMonthly?reviewStatus(person.rows):status}</span></td>
        </tr>
        {expanded&&<tr className="monthly-worker-detail" id={rowId}><td colSpan={columns}>
         <div className="monthly-record-list">{person.rows.map(row=>{

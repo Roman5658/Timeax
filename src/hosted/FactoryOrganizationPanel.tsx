@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
-import {AgencyScheduleForm} from './AgencyScheduleForm';
+import {AgencyScheduleForm,scheduleAudience} from './AgencyScheduleForm';
+import {SchedulePeriodForm,scheduleWords} from './SchedulePeriodForm';
 import {useTeam} from './team-workflow';
 import {factoryCall} from './factory-enrollment';
 import {factoryRoleCopy} from './factory-role-copy';
@@ -27,14 +28,15 @@ type Resource<T>={key:string;data?:T;failed?:boolean};
 export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess;screen:'teams'|'schedule'}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),x=languageCopy(i18n.language);
  const organizationId=access.organization.id,membershipId=access.membership.id,authorized=access.organization.kind==='factory'&&access.membership.role==='factory_admin';
- const [requested,setRequested]=useState(''),worksiteId=access.worksites.find(s=>s.id===requested)?.id??access.worksites[0]?.id??'';
+ const {value:team,error:teamError,refresh:refreshTeam}=useTeam(organizationId);
+ const schedulingSites=screen==='schedule'&&team?.factoryScheduleWrite===true?access.worksites.filter(s=>team.sites.some(w=>w.id===s.id)):access.worksites;
+ const [requested,setRequested]=useState(''),worksiteId=schedulingSites.find(s=>s.id===requested)?.id??schedulingSites[0]?.id??'';
  const [from,setFrom]=useState(()=>localDate()),[to,setTo]=useState(()=>localDate(6)),[worker,setWorker]=useState(''),[group,setGroup]=useState('');
  const [roster,setRoster]=useState<Resource<FactoryRoster>>({key:''}),[schedule,setSchedule]=useState<Resource<Plans>>({key:''}),[refresh,setRefresh]=useState(0);
  const [editor,setEditor]=useState<Editor>(),[archiving,setArchiving]=useState<FactoryRosterUnit>(),[workerFilter,setWorkerFilter]=useState(''),[busy,setBusy]=useState(false),pending=useRef(false);
  const [error,setError]=useState(''),[saved,setSaved]=useState(false);
  const scoped=organizationId+':'+membershipId+':'+worksiteId,period=scoped+':'+from+':'+to;
  const scopedRoster=roster.key===scoped?roster.data:undefined,scopedPlans=schedule.key===period?schedule.data:undefined,periodOk=validFactoryPeriod(from,to);
- const {value:team}=useTeam(organizationId);
  const {context:names}=useMemberNames(authorized?organizationId:undefined,refresh);
  useEffect(()=>{
   if(!authorized||!worksiteId)return;
@@ -90,18 +92,24 @@ export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess
  if(!worksiteId)return <section className="dashboard-panel"><p>{c.noSites}</p></section>;
  if(screen==='schedule')return <section className="dashboard-panel schedule-center-panel factory-organization">
   <header className="panel-heading"><h2>{t('workflow.schedule.title')}</h2></header>
-  <p className="muted-copy">{t('workflow.factory.plannedSchedulesSeparate')}</p>
+  {team?.role==='factory_admin'&&team.factoryScheduleWrite===true&&team.membershipId===membershipId
+   ?<SchedulePeriodForm organizationId={organizationId} workerLabel={prefLabel} siteId={worksiteId} onSiteChange={switchSite}
+     workerStatus={!scopedRoster?status(roster,scoped):undefined}
+     sites={schedulingSites.map(s=>({...s,workers:scheduleAudience(team,s.id,{id:s.id,members:s.id===worksiteId?scopedRoster?.members??[]:[]})}))}/>
+   :!team?<p role="status">{t(teamError==='loading'?'team.loading':'team.unavailable')} {teamError!=='loading'&&<button type="button" className="button button--outline" onClick={refreshTeam}>{t('timecards.refresh')}</button>}</p>:null}
+  <details className="notice-box"><summary>{scheduleWords(i18n.language).manage}</summary>
   <div className="schedule-readonly-filters factory-organization__filters">
-   {inputSite}
+   {!team?.factoryScheduleWrite&&inputSite}
    <label className="field-label">{t('workflow.schedule.startDate')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
    <label className="field-label">{t('workflow.schedule.endDate')}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
    <label className="field-label">{t('workflow.schedule.worker')}<select value={worker} onChange={e=>setWorker(e.target.value)}><option value="">{t('common.all')}</option>{labels.map(({id,name},i)=><option key={id} value={id}>{name}{multiplicity.get(name)!>1?' ('+(i+1)+')':''}</option>)}</select></label>
    {scopedRoster&&!!scopedRoster.units.length&&<label className="field-label">{t('workflow.groups.title')}<select value={group} onChange={e=>setGroup(e.target.value)}><option value="">{t('common.all')}</option>{scopedRoster.units.map(u=><option value={u.id} key={u.id}>{u.name}</option>)}</select></label>}
   </div>
   {scopedRoster&&team?.role==='factory_admin'&&team.factoryScheduleWrite===true&&team.membershipId===membershipId&&
-   <AgencyScheduleForm key={scoped} context={team} workerLabel={prefLabel} language={i18n.language.split('-')[0]} factorySite={{id:worksiteId,members:scopedRoster.members}}/>}
+   <AgencyScheduleForm editOnly key={scoped} context={team} workerLabel={prefLabel} language={i18n.language.split('-')[0]} factorySite={{id:worksiteId,members:scopedRoster.members}}/>}
   {!periodOk?<p role="status">{x.dateLimit}</p>:!scopedPlans?status(schedule,period):!showable.length?<p>{t('workflow.schedule.empty')}</p>:<div className="factory-organization__list">{showable.map(p=><article className={'schedule-card'+(p.state==='cancelled'?' is-cancelled':'')} key={p.id+':'+p.membershipId}><div className="schedule-card-head"><div><strong>{prefLabel(p.membershipId)}</strong><span>{visibleDate(p.localDate)} · {p.startTime}–{p.endTime}</span></div><span className={'status-pill status-pill--'+p.state}>{t('workflow.schedule.state.'+p.state)}</span></div></article>)}</div>}
   {scopedPlans?.overflow&&<p role="status">{x.tooMany}</p>}
+  </details>
  </section>;
  return <section className="dashboard-panel factory-organization">
   <header className="panel-heading"><h3>{t('workflow.factory.sharedDepartments')} / {t('workflow.groups.title')}</h3></header>

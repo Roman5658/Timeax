@@ -186,11 +186,13 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   </>}
   {listPeople&&!admin&&<LeaderTeamPanel access={access}/>}
   {section==='teams'&&admin&&<>
+   {leaders.length>0&&<p className="muted-copy">{tc.chooseReplacement}</p>}
+   {leaderAdmin.error&&<p role="alert">{tc.freshError} <button type="button" className="button button--outline" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}
    {body(setup,()=>leaders.length?leaders.map(x=>{
     const alias=leaderAdmin.value?.names.find(n=>n.membershipId===x.membershipId);
-    return row(alias?alias.firstName+' '+alias.lastName:label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">
-     {revoke(f('revokeAssignment'),()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId}))}
-     {leaderAdmin.value&&<>{button(tc.leaderName,()=>{setNotice({text:'',error:false});setRenameLeader(x.membershipId)})}{leaders.some(z=>z.worksiteId===x.worksiteId&&z.membershipId!==x.membershipId)&&button(tc.moveTeam,()=>{setNotice({text:'',error:false});setTransferLeader({leaderId:x.membershipId,worksiteId:x.worksiteId})})}{button(tc.disable,()=>setConfirm({label:tc.disable,detail:tc.disableHelp,run:()=>factoryCall('leader-team-disable',{organizationId:org,leaderId:x.membershipId,confirmed:true})}))}</>}
+    return row(alias?alias.firstName+' '+alias.lastName:tc.nameMissing,siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">
+     {revoke(tc.removeSite,()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId}))}
+     {leaderAdmin.value&&<>{button(alias?tc.leaderName:tc.addName,()=>{setNotice({text:'',error:false});setRenameLeader(x.membershipId)})}{leaders.some(z=>z.worksiteId===x.worksiteId&&z.membershipId!==x.membershipId)&&button(tc.moveTeam,()=>{setNotice({text:'',error:false});setTransferLeader({leaderId:x.membershipId,worksiteId:x.worksiteId})})}{button(tc.disable,()=>setConfirm({label:tc.disable,detail:tc.disableHelp,run:()=>factoryCall('leader-team-disable',{organizationId:org,leaderId:x.membershipId,confirmed:true})}))}</>}
     </div>);
    }):<p>{c.noLeaders}</p>)}
    {leaderAdmin.value?.pending.filter(p=>scoped(p.worksiteId)).map(p=>row(tc.pending,siteLabel(p.worksiteId)+' · '+tc.expiry+' '+new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Warsaw'}).format(Date.parse(p.expiresAt)),p.id,<Link className="button button--outline" to="/leader/access">{t('factoryEnrollment.leaderLogin')}</Link>))}
@@ -210,7 +212,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   {transferLeader&&<AgencyBookDrawer title={tc.moveTeam} closeLabel={c.close} busy={busy} onClose={()=>setTransferLeader(undefined)}>
    <LeaderTransferForm choices={leaders.filter(x=>x.worksiteId===transferLeader.worksiteId&&x.membershipId!==transferLeader.leaderId).map((x,i)=>{
     const alias=leaderAdmin.value?.names.find(n=>n.membershipId===x.membershipId);
-    return {id:x.membershipId,name:(alias?alias.firstName+' '+alias.lastName:label(x.membershipId))+' ('+(i+1)+')'};
+    return {id:x.membershipId,name:(alias?alias.firstName+' '+alias.lastName:tc.nameMissing)+' ('+(i+1)+')'};
    })} busy={busy} onSave={replacementId=>void change(async()=>{
     const result=await factoryCall('leader-team-transfer',{organizationId:org,...transferLeader,replacementId,confirmed:true});
     setTransferLeader(undefined);return result;
@@ -234,7 +236,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <form className="auth-form" onSubmit={e=>{e.preventDefault();void send()}}>
     {modal!=='create'&&<label className="field-label">{c.locations}<select required disabled={busy} value={formSite} onChange={e=>setFormSite(e.target.value)}>{sites.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>}
     {(modal==='leader'||modal==='provision')&&!linkReady&&<p>{c.inviteFirst}</p>}
-    {modal==='provision'&&<><p>{lc.hint}</p><label className="field-label">{lc.email}<input type="email" autoComplete="off" required maxLength={254} disabled={busy} value={value} onChange={e=>setValue(e.target.value)}/></label>
+    {modal==='provision'&&<><p>{lc.hint}</p><p className="muted-copy">{tc.adminHint}</p><label className="field-label">{lc.email}<input type="email" autoComplete="off" required maxLength={254} disabled={busy} value={value} onChange={e=>setValue(e.target.value)}/></label>
      <label className="field-label">{lc.initial}<input type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} value={initial} onChange={e=>setInitial(e.target.value)}/></label></>}
     {modal==='leader'||modal==='worker'||modal==='provision'?<label className="field-label">{f('starts')}<input type="date" required disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>:
      <label className="field-label">{modal==='create'?f('siteName'):modal==='connect'?f('agencyNip'):ind('agencyCode')}<input required disabled={busy} inputMode={modal==='connect'?'numeric':'text'} autoComplete="off" maxLength={modal==='create'?120:modal==='connect'?10:64} value={value} onChange={e=>{setValue(e.target.value);operation.current=crypto.randomUUID()}}/></label>}

@@ -53,7 +53,7 @@ export function LegalLink({ kind, to }: { kind: LegalDocument; to: string }) {
   if(kind === "support")return <Link to={to} onClick={show}>{t("common.support")}</Link>;
   return <Link to={to} onClick={show}>{t(kind === "terms" ? "hostedLegal.termsLink" : "hostedPrivacy.link")}</Link>;
 }
-export function RegistrationFrame({ children, title, lead, back = "/register", backLabel, hideExisting = false }: { children: ReactNode; title: string; lead: string; back?: string; backLabel?: string; hideExisting?: boolean }) {
+export function RegistrationFrame({ children, title, lead, back = "/register", backLabel, hideExisting = false, intro }: { children: ReactNode; title: string; lead: string; back?: string; backLabel?: string; hideExisting?: boolean; intro?: {title:string;lead:string} }) {
   const { t } = useTranslation();
   const inPanel=useContext(AuthPanelContext);
   if(inPanel)return <section className="enrollment-card auth-book-content">
@@ -61,7 +61,7 @@ export function RegistrationFrame({ children, title, lead, back = "/register", b
     <h1 id="auth-book-title">{title}</h1>{lead&&<p className="enrollment-lead">{lead}</p>}{children}
   </section>;
   return <div className="public-experience"><PublicHeader /><main className="enrollment-layout">
-    <aside className="enrollment-intro"><span className="public-kicker">TIMEAX</span><h2>{t("publicExperience.joinTitle")}</h2><p>{t("publicExperience.joinLead")}</p>
+    <aside className="enrollment-intro"><span className="public-kicker">TIMEAX</span><h2>{intro?.title??t("publicExperience.joinTitle")}</h2><p>{intro?.lead??t("publicExperience.joinLead")}</p>
       <div className="enrollment-trust"><ShieldCheck size={24} /><p>{t("publicExperience.access")}</p></div>
       {!hideExisting&&<p className="enrollment-existing">{t("publicExperience.already")} <Link to="/login">{t("common.login")} <ArrowRight size={16} /></Link></p>}
     </aside>

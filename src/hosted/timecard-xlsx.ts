@@ -1,3 +1,4 @@
+import {factoryReviewLabel,isFactoryRowChecked} from './timecard-document.ts';
 import ExcelJS from 'exceljs';
 import {estimatesForRows,type PayEstimate,type PayEstimates} from './agency-pay-estimate.ts';
 import type {PayEstimateCopy} from './pay-estimate-copy.ts';
@@ -94,7 +95,7 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  const localeDate=new Intl.DateTimeFormat(c.locale,{weekday:'long',timeZone:'UTC'});
  const received=snapshot.source==='connected-factory';
  const monthly=snapshot.source==='factory-monthly',review=factoryMonthlyCopy(c.locale);
- const reviewStatus=(rows:readonly ReportRow[])=>rows.length&&rows.every(r=>r.factoryReview==='checked')?review.checked:review.pending;
+ const reviewStatus=(rows:readonly ReportRow[])=>factoryReviewLabel(rows,review);
  const preview=snapshot.source==='internal-live';
  if(preview&&!c.preview)throw Error('Missing preview labels');
  const from=preview?c.preview!.source:received||monthly?c.factorySource:c.internal,status=monthly?reviewStatus(picked.rows):preview?c.preview!.status:received?c.received:c.archived;
@@ -201,7 +202,7 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
     excelTime(d.startTime),excelTime(d.endTime),duration(d.grossMinutes),breakValue,duration(d.paidMinutes),timecardBreakLabel(d,c),monthly?reviewStatus([row]):preview?(row.liveState==='archived'?c.archived:c.preview!.recorded):status,d.comment]);
    fill(record,weekday===0||weekday===6?xp.weekendShift:xp.shift,13);
    record.height=Math.min(95,Math.max(22,Math.ceil(d.comment.length/36)*15+6));
-   if(monthly?row.factoryReview==='checked':!preview||row.liveState==='archived')record.getCell(12).fill={type:'pattern',pattern:'solid',fgColor:{argb:xp.confirmed}};
+   if(monthly?isFactoryRowChecked(row):!preview||row.liveState==='archived')record.getCell(12).fill={type:'pattern',pattern:'solid',fgColor:{argb:xp.confirmed}};
    formatted(record,[4],'dd.mm.yyyy');formatted(record,[6,7],'hh:mm');formatted(record,[8,10],'[h]:mm');
    if(typeof breakValue==='number')formatted(record,[9],'[h]:mm');
   }

@@ -8,13 +8,13 @@ import {useMemberNames} from './MemberNames';
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
-export function LeaderTimesheetSend({context,site,busy,onSend}:{context:FactoryHoursContext;site:string;busy:boolean;onSend:(input:{worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;confirmed:true})=>Promise<void>}){
+export function LeaderTimesheetSend({context,site,busy,onSend,initialMonth}:{context:FactoryHoursContext;site:string;busy:boolean;initialMonth?:string;onSend:(input:{worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;confirmed:true})=>Promise<void>}){
  const {t,i18n}=useTranslation(),tx=(key:string)=>t('factoryHours.'+key),tt=(key:string)=>t('timecards.'+key);
  const copy=factoryMonthlyCopy(i18n.resolvedLanguage||i18n.language||'pl');
  const {label}=useMemberNames(context.organizationId);
- const now=today(),[month,setMonth]=useState(now.slice(0,7)),[agencyChoice,setAgency]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const now=today(),[month,setMonth]=useState(()=>initialMonth&&factoryMonthBounds(initialMonth)&&initialMonth<=now.slice(0,7)?initialMonth:now.slice(0,7)),[agencyChoice,setAgency]=useState(''),[confirmed,setConfirmed]=useState(false);
  const range=factoryMonthBounds(month);
- const [dateFrom,setDateFrom]=useState(range?.from??now),[dateTo,setDateTo]=useState(now);
+ const [dateFrom,setDateFrom]=useState(range?.from??now),[dateTo,setDateTo]=useState(range&&range.to<=now?range.to:now);
  const agencies=context.agencies.filter(a=>a.worksiteId===site);
  const agency=agencies.some(a=>a.id===agencyChoice)?agencyChoice:agencies.length===1?agencies[0].id:'';
  const valid=!!range&&dateFrom>=range.from&&dateTo<=range.to&&dateFrom<=dateTo&&dateTo<=now;

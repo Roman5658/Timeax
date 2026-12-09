@@ -23,13 +23,13 @@ test('one agency month merges several leaders and sites, dedupes immutable shift
  assert.equal(factoryMonthBounds('2026-13'),undefined);
  const {first,second,third,context}=fixture();
  const report=factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label);
- assert.deepEqual(report.rows.map(r=>[r.id,r.factoryReview]),[[first.id,'checked'],[second.id,'checked'],[third.id,'pending']]);
- assert.equal(report.checkedCount,2);assert.equal(report.paidMinutes,1350);assert.equal(report.dateTo,'2026-12-31');
+ assert.deepEqual(report.rows.map(r=>[r.id,r.factoryReview]),[[first.id,'checked'],[second.id,'checked'],[third.id,'checked-unsent']]);
+ assert.equal(report.checkedCount,3);assert.equal(report.paidMinutes,1350);assert.equal(report.dateTo,'2026-12-31');
  assert.deepEqual(report.provisionalRows.map(r=>r.id),[id(57)]);
  assert.equal(factoryMonthlyReport({...context,role:'team_leader'},org,'2026-12','Factory timesheets',label),undefined);
  assert.equal(factoryMonthlyReport(context,foreign,'2026-12','Factory timesheets',label),undefined);
  context.liveAgencyShifts.push(live({...first,revision:2},org,site));
- assert.equal(factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label).rows[0].factoryReview,'pending');
+ assert.equal(factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label).rows[0].factoryReview,'checked-unsent');
 });
 test('a provisional-only month opens as a preview but cannot export or accumulate forecast hours',()=>{
  const {context}=fixture();
@@ -47,10 +47,10 @@ test('one actual XLSX includes all workers, reviewed and pending labels, and the
  const [summary,first,second,third]=workbook.worksheets;
  assert.equal(summary.getCell('H5').value,'Status');
  assert.equal(summary.getCell('H6').value,'Checked by foreman');
- assert.equal(summary.getCell('H8').value,'Not yet confirmed by foreman');
+ assert.equal(summary.getCell('H8').value,'Checked, not yet sent');
  assert.equal(first.getCell('L6').value,'Checked by foreman');
  assert.equal(second.getCell('L6').value,'Checked by foreman');
- assert.equal(third.getCell('L7').value,'Not yet confirmed by foreman');
+ assert.equal(third.getCell('L7').value,'Checked, not yet sent');
  assert.ok(!JSON.stringify(workbook.model).includes('Estimated end time'));
  assert.equal(third.getCell('D35').value.toISOString().slice(0,10),'2026-12-31');
  assert.match(timecardFileName(report),/^Timeax-factory-monthly-2026-12-01/);

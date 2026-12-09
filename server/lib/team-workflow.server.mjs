@@ -78,7 +78,9 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
    if(action==='schedule-range'){
     const rows=expandScheduleRange({...b,organizationId:org});if(!rows)return reply(400,{error:'invalid'});
     const role=s.workspaceRole??(await store.invoke(s,'context',{organizationId:org}))?.role;
-    if(role!=='team_leader'||!await active())return reply(403,{error:'denied'});
+    // Each date still runs the exact existing schedule RPC with its role,
+    // owned worksite, effective assignment, and recipient checks intact.
+    if(!['team_leader','factory_admin'].includes(role)||!await active())return reply(403,{error:'denied'});
     const result=await store.invoke(s,action,rows);
     if(!await active())return reply(401,{error:'login'});
     if(!Array.isArray(result?.shifts)||result.shifts.length!==rows.length||result.shifts.some(x=>!id(x?.id)||!Number.isSafeInteger(x.revision)||x.revision<1||x.state!=='active'))return reply(503,{error:'unavailable'});

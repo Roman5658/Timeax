@@ -1,0 +1,19 @@
+export type LeaderTeamWorker={membershipId:string;organizationName:string;accepted:boolean;folderId:string|null};
+export type LeaderTeamFolder={id:string;name:string};
+
+export function visibleLeaderTeam(folders:LeaderTeamFolder[],workers:LeaderTeamWorker[],query:string,label:(id:string)=>string){
+ const term=query.trim().toLocaleLowerCase();
+ const owned=workers.filter(w=>w.accepted);
+ const unassigned=workers.filter(w=>!w.accepted);
+ const matches=(w:LeaderTeamWorker)=>!term||[label(w.membershipId),w.organizationName].some(value=>value.toLocaleLowerCase().includes(term));
+ const grouped=new Map(folders.map(f=>[f.id,[] as LeaderTeamWorker[]]));
+ const withoutFolder:LeaderTeamWorker[]=[];
+ for(const worker of owned){
+  if(!matches(worker))continue;
+  const group=worker.folderId?grouped.get(worker.folderId):undefined;
+  if(group)group.push(worker);else withoutFolder.push(worker);
+ }
+ const groups=folders.map(folder=>({...folder,workers:grouped.get(folder.id)??[]})).filter(f=>!term||f.workers.length);
+ return {ownCount:owned.length,availableCount:unassigned.length,withoutFolder,groups,available:unassigned.filter(matches),
+  matchesOwned:withoutFolder.length+groups.reduce((n,f)=>n+f.workers.length,0)};
+}

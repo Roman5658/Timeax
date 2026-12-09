@@ -2,6 +2,7 @@ export const productionCopy={
  "ru": {
   "open": "Открыть",
   "settings": "Настройки",
+  "nfcCard": "Карта NFC",
   "saveName": "Сохранить название",
   "renamed": "Название сохранено.",
   "team": "Работники производства",
@@ -24,6 +25,7 @@ export const productionCopy={
  "pl": {
   "open": "Otwórz",
   "settings": "Ustawienia",
+  "nfcCard": "Karta NFC",
   "saveName": "Zapisz nazwę",
   "renamed": "Nazwa zapisana.",
   "team": "Pracownicy zakładu",
@@ -46,6 +48,7 @@ export const productionCopy={
  "uk": {
   "open": "Відкрити",
   "settings": "Налаштування",
+  "nfcCard": "Картка NFC",
   "saveName": "Зберегти назву",
   "renamed": "Назву збережено.",
   "team": "Працівники виробництва",
@@ -68,6 +71,7 @@ export const productionCopy={
  "en": {
   "open": "Open",
   "settings": "Settings",
+  "nfcCard": "NFC card",
   "saveName": "Save name",
   "renamed": "Name saved.",
   "team": "Worksite workers",

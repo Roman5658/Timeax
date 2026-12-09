@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {createTeamHandler} from '../lib/team-workflow.server.mjs';
+import {ISSUER} from '../lib/provider-adapters.mjs';
 
 const id=n=>'12345678-1200-4200-8200-'+String(n).padStart(12,'0');
 const factory=id(1),a=id(2),b=id(3),c=id(4),site=id(5),otherSite=id(6);
@@ -75,6 +77,35 @@ test('leader chat restricts shared-site workers and agencies to their actual ass
   let n=100;
   const send=(actor,org,peer,siteId=site)=>handle(actor,org,'message',{operationId:id(++n),siteId,recipients:[peer],payload:{text:'Scoped fixture'}});
   const context=(actor,org)=>handle(actor,org,'context');
+  // Exercise the real public HTTP handler with distinct verified, isolated test sessions.
+  const call=(actor,org,action,data)=>{
+   const origin='https://timeax.example.test';
+   const dispatch=createTeamHandler({origin,
+    resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:actor,email:'test@example.test',
+      emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true}),
+    now:()=>1,store:{invoke:(session,kind,input)=>handle(session.subject,input.organizationId,kind,input)}
+   });
+   return dispatch(new Request(origin+'/api/team/'+org+'/'+action,{method:data?'POST':'GET',
+    headers:data?{Origin:origin,'Content-Type':'application/json'}:undefined,body:data?JSON.stringify(data):undefined}));
+  };
+  const routes=[
+   [a1,a,aAdmin,a,null], [aAdmin,a,a1,a,null],
+   [a1,a,leader,factory,site], [leader,factory,a1,a,site],
+   [leader,factory,bAdmin,b,site], [bAdmin,b,leader,factory,site]
+  ];
+  for(const [sender,senderOrg,receiver,receiverOrg,messageSite] of routes){
+   const sent=await call(sender,senderOrg,'message',{operationId:id(++n),siteId:messageSite,recipients:[receiver],payload:{text:'Role route fixture'}});
+   assert.equal(sent.status,200);
+   const item=await sent.json();
+   const inbox=await call(receiver,receiverOrg,'context');
+   assert.equal(inbox.status,200);
+   assert.ok((await inbox.json()).entries.some(entry=>entry.id===item.id&&!entry.outgoing&&!entry.read));
+   const read=await call(receiver,receiverOrg,'read',{id:item.id});
+   assert.equal(read.status,200);
+  }
+  assert.equal((await call(a1,b,'context')).status,403);
+  const disallowed=await call(leader,factory,'message',{operationId:id(++n),siteId:site,recipients:[a2],payload:{text:'No other team'}});
+  assert.equal(disallowed.status,403);
   const recipients=value=>value.recipients.map(r=>r.id).sort();
   assert.deepEqual(recipients(await context(leader,factory)),[a1,b1,aAdmin,bAdmin].sort());
   assert.deepEqual(recipients(await context(a1,a)),[leader,aAdmin].sort());

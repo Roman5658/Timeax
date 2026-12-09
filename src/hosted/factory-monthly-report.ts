@@ -1,5 +1,5 @@
 import type {FactoryHoursContext} from './factory-timecards.ts';
-import {timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
+import {isFactoryRowChecked,timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
 import type {WorkerLabel} from './member-label.ts';
 
 export function factoryMonthBounds(month:string){
@@ -9,7 +9,7 @@ export function factoryMonthBounds(month:string){
 }
 
 /** Read-only view for one agency, not a payroll snapshot. Only an immutable
- * received revision can be called checked; live ready shifts are still pending. */
+ * received revision is filed; live ready shifts are checked but not filed. */
 export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:string,month:string,title:string,label:(id:string)=>WorkerLabel|undefined):FactoryMonthlyReport|undefined{
  const bounds=factoryMonthBounds(month);
  if(!bounds||context.role!=='agency_admin'||context.organizationId!==organizationId)return;
@@ -33,7 +33,7 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
   const worksiteName=sites.get(row.worksite_id);
   if(row.agency_id!==organizationId||row.sent||worksiteName===undefined||!inMonth(row.data.localDate))continue;
   remember({id:row.id,membershipId:row.membership_id,revision:row.revision,data:row.data,workerLabel:label(row.membership_id),
-   worksiteId:row.worksite_id,worksiteName,factoryReview:'pending'},row.tentative===true);
+   worksiteId:row.worksite_id,worksiteName,factoryReview:row.state==='ready'&&row.tentative!==true?'checked-unsent':'pending'},row.tentative===true);
  }
  const entries=[...byId.values()];
  const rows=entries.filter(item=>!item.provisional).map(item=>item.row).sort(timecardRowOrder);
@@ -42,5 +42,5 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
  const {paidMinutes,grossMinutes}=timecardTotals(rows);
  return {source:'factory-monthly',status:'preview',organizationId,worksiteId:'',worksiteName:title,
   dateFrom:bounds.from,dateTo:bounds.to,timeZone:'Europe/Warsaw',paidMinutes,grossMinutes,rows,
-  checkedCount:rows.filter(r=>r.factoryReview==='checked').length,provisionalRows};
+  checkedCount:rows.filter(isFactoryRowChecked).length,provisionalRows};
 }

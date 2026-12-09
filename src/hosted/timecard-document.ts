@@ -6,7 +6,9 @@ import type {FactorySnapshot} from './factory-timecards.ts';
 import {workerLabelText} from './member-label.ts';
 
 export type AgencyTimecardSnapshot=Snapshot|FactorySnapshot;
-export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state'];factoryReview?:'checked'|'pending'};
+export const isFactoryRowChecked=(row:ReportRow)=>row.factoryReview==='checked'||row.factoryReview==='checked-unsent';
+export const factoryReviewLabel=(rows:readonly ReportRow[],labels:{checked:string;checkedUnsent:string;pending:string})=>!rows.length||rows.some(row=>!isFactoryRowChecked(row))?labels.pending:rows.some(row=>row.factoryReview==='checked-unsent')?labels.checkedUnsent:labels.checked;
+export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state'];factoryReview?:'checked'|'checked-unsent'|'pending'};
 export type LiveTimekeepingReport={
  source:'internal-live';status:'preview';organizationId:string;worksiteId:string;worksiteName:string;
  dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:ReportRow[];

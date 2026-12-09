@@ -28,7 +28,7 @@ const future=(date:string,time:string)=>date>warsawTeamDay()||date===warsawTeamD
 export const editableAgencyPlan=(context:TeamContext,entry:TeamEntry)=>context.agencyScheduleWrite===true&&entry.kind==='schedule'&&entry.outgoing&&entry.state==='active'&&
  !!entry.siteId&&context.sites.some(s=>s.id===entry.siteId&&s.canPlan===true)&&future(String(entry.payload.localDate),String(entry.payload.startTime));
 
-export function AgencyScheduleForm({context,workerLabel,language,factorySite}:{context:TeamContext;workerLabel:(id:string)=>string;language:string;factorySite?:FactoryPlanningSite}){
+export function AgencyScheduleForm({context,workerLabel,language,factorySite,editOnly=false}:{context:TeamContext;workerLabel:(id:string)=>string;language:string;factorySite?:FactoryPlanningSite;editOnly?:boolean}){
  const c=formCopy[language as keyof typeof formCopy]??formCopy.en;
  const sites=factorySite?context.sites.filter(s=>s.id===factorySite.id):context.sites.filter(s=>s.canPlan===true);
  const enabled=factorySite?context.role==='factory_admin'&&context.factoryScheduleWrite===true:context.role==='agency_admin'&&context.agencyScheduleWrite===true;
@@ -65,16 +65,16 @@ export function AgencyScheduleForm({context,workerLabel,language,factorySite}:{c
  }
  async function submit(e:FormEvent){
   e.preventDefault();
-  if(!cleanTeamDay(date)||!TIME.test(start)||!TIME.test(end)||start===end||!future(date,start)||!(edit?editable(edit):chosen.length)){
+  if(editOnly&&!edit||!cleanTeamDay(date)||!TIME.test(start)||!TIME.test(end)||start===end||!future(date,start)||!(edit?editable(edit):chosen.length)){
    Notice({ok:false,text:c.invalid});return;
   }
   const payload={localDate:date,startTime:start,endTime:end};
   await (edit?write('update-plan',{id:edit.id,revision:edit.revision,payload}):write('schedule',{siteId:site,recipients:[...chosen].sort(),payload}));
  }
- if(!enabled||!sites.length)return null;
- return <section className="notice-box agency-schedule-editor" aria-label={c.title}>
-  <h2>{c.title}</h2><p>{factorySite?factoryHints[language as keyof typeof factoryHints]??factoryHints.en:c.hint}</p>
-  <form className="auth-form" onSubmit={submit} aria-busy={pending}>
+ if(!enabled||!sites.length||editOnly&&!saved.length&&!edit)return null;
+ return <section className="notice-box agency-schedule-editor" aria-label={editOnly?c.edit:c.title}>
+  {!editOnly&&<><h2>{c.title}</h2><p>{factorySite?factoryHints[language as keyof typeof factoryHints]??factoryHints.en:c.hint}</p></>}
+  {(!editOnly||edit)&&<form className="auth-form" onSubmit={submit} aria-busy={pending}>
    <fieldset disabled={pending}>
     {!factorySite&&<label className="field-label">{c.site}<select value={site} required disabled={!!edit} onChange={e=>{Site(e.target.value);Selected([]);Query('')}}>
      <option value="">{c.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
@@ -92,9 +92,9 @@ export function AgencyScheduleForm({context,workerLabel,language,factorySite}:{c
      {!shown.length?<p>{c.none}</p>:<ul>{shown.map(w=><li key={w.id}><label><input type="checkbox" checked={chosen.includes(w.id)} disabled={chosen.length>=100&&!chosen.includes(w.id)} onChange={()=>toggle(w.id)}/>{w.label}</label></li>)}</ul>}
     </fieldset>}
     <div className="form-actions"><button className="button button--primary" disabled={!edit&&!chosen.length}>{edit?c.change:c.save}</button>
-     {edit&&<button type="button" className="button button--outline" onClick={reset}>{c.stop}</button>}</div>
+     {edit&&<button type="button" className="button button--outline" onClick={reset}>{editOnly?c.clear:c.stop}</button>}</div>
    </fieldset>
-  </form>
+  </form>}
   {notice.text&&<p role={notice.ok?'status':'alert'}>{notice.text}</p>}
   {saved.length>0&&<ul className="agency-schedule-own">{saved.map(e=><li key={e.id}>
    <span>{e.payload.localDate} · {e.payload.startTime}–{e.payload.endTime}</span>

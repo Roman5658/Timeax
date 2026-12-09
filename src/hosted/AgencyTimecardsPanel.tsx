@@ -329,7 +329,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
        </>}
        {source==='factory'&&period.kind==='month'&&<section aria-label={factoryCopy.title}>
         <h3>{factoryCopy.title}</h3><p>{factoryCopy.hint}</p>
-        {monthlyFactoryReport&&<p>{factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong></p>}
+        {monthlyFactoryReport&&<p>{factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong>{monthlyFactoryReport.rows.some(r=>r.factoryReview==='checked-unsent')&&<> · {factoryCopy.checkedUnsent}: <strong>{monthlyFactoryReport.rows.filter(r=>r.factoryReview==='checked-unsent').length}</strong></>}</p>}
         {!!monthlyFactoryReport?.provisionalRows.length&&<p>{factoryCopy.provisionalTitle}: <strong>{monthlyFactoryReport.provisionalRows.length}</strong>. {factoryCopy.provisionalHint}</p>}
         <div className="form-actions">
          <button type="button" className="button button--primary" disabled={busy||!monthlyFactoryReport} onClick={()=>{if(monthlyFactoryReport)openPreview(monthlyFactoryReport)}}><ClipboardList size={17} aria-hidden="true"/>{c.openTimecard}</button>
@@ -366,7 +366,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          {visibleFactory.slice(0,factoryLimit).map(s=><article className="notice-box timecards-row" key={s.id}>
           <strong>{label(s.membership_id)} · {sites.get(s.worksite_id)}</strong>
           <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime}{!s.tentative&&<> · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</>}</p>
-          <p>{s.tentative?factoryCopy.provisionalHint:<>{t('factoryHours.'+s.state)} · {factoryCopy.pending}</>}</p>
+          <p>{s.tentative?factoryCopy.provisionalHint:<>{s.state==='ready'?factoryCopy.checkedUnsent:factoryCopy.pending}</>}</p>
          </article>)}
          {visibleFactory.length>factoryLimit&&<button type="button" className="button button--outline" onClick={()=>setFactoryLimit(n=>n+30)}>{c.showMoreShifts}</button>}
         </div>}

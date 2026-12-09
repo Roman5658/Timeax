@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
 import {OwnedCardRecovery} from './OwnedCardRecovery';
+import {stationaryCardTapEvidence,stationaryCardWriteTemplate} from './stationary-card-links';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
 type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
@@ -30,22 +31,20 @@ const connectedLabels={
 } as const;
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const hex=(v:unknown,n:number)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/i.test(v)&&!/^0+$/.test(v);
-const matchTap=/^#tap=([a-f0-9]{32}[.][a-f0-9]{32}[.][a-f0-9]{16})$/i;
-
-function readTap(raw:string,expected:string){
- try{
-  const a=new URL(raw.trim()),b=new URL(expected);
-  if(a.origin!==window.location.origin||a.pathname!==b.pathname||a.search||a.username||a.password)return null;
-  const val=matchTap.exec(a.hash)?.[1];
-  return val&&val.slice(0,32).toLowerCase()===b.hash.slice(5,37).toLowerCase()?val:null;
- }catch{return null;}
-}
+const cardLinkCopy={
+ ru:{write:'Ссылка для записи на карту',copy:'Скопировать ссылку',resume:'Если карта уже записана, не перезаписывай её. Для проверки приложи телефон и вставь свежую ссылку ниже.'},
+ pl:{write:'Link do zapisania na karcie',copy:'Skopiuj link',resume:'Jeśli karta jest już zapisana, nie zapisuj jej ponownie. Zbliż telefon i wklej poniżej nowy adres odczytu.'},
+ en:{write:'Link to write to the card',copy:'Copy link',resume:'If the card is already programmed, do not write it again. Tap it and paste a fresh scan URL below.'},
+ uk:{write:'Посилання для запису на картку',copy:'Скопіювати посилання',resume:'Якщо картку вже записано, не перезаписуй її. Приклади телефон і встав нове посилання нижче.'},
+} as const;
+const readTap=(raw:string,setup:string)=>stationaryCardTapEvidence(raw,setup,window.location.origin);
 
 export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,onMode}:{
  organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;onMode:(mode:Mode)=>void;
 }){
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
  const connectedCopy=Object.hasOwn(connectedLabels,language)?connectedLabels[language as keyof typeof connectedLabels]:connectedLabels.en;
+ const linkCopy=Object.hasOwn(cardLinkCopy,language)?cardLinkCopy[language as keyof typeof cardLinkCopy]:cardLinkCopy.en;
  const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
  const help=Object.hasOwn(setupLabels,language)?setupLabels[language as keyof typeof setupLabels]:setupLabels.en;
  const url='/api/agency-profile/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
@@ -127,33 +126,37 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    <button type="button" className="button button--outline" disabled={busy||disabled||!hex(normalized,14)} onClick={()=>void act(async()=>{
     const g=await request({action:'prepare',uid:normalized}) as Grant;
     if(!/^[A-Za-z0-9_-]{43}$/.test(g.setup)||!hex(g.metaKey,32)||!hex(g.readKey,32)||g.metaKey===g.readKey||
-       !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!readTap(g.cardUrl,g.cardUrl))throw Error();
+       !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!stationaryCardWriteTemplate(g.cardUrl,window.location.origin))throw Error();
     setShown(null);setGrant(g);setUid('');
    })}>{c[1]}</button>
    <button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
     try{
      const g=await request({action:'resume'}) as Grant;
      if(!/^[A-Za-z0-9_-]{43}$/.test(g.setup)||typeof g.firstRead!=='boolean'||'metaKey' in g||'readKey' in g||
-        !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!readTap(g.cardUrl,g.cardUrl))throw Error();
+        !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!stationaryCardWriteTemplate(g.cardUrl,window.location.origin))throw Error();
      setShown(null);setScan('');setGrant(g);
      if(g.firstRead)setMessage(c[9]);
     }catch{setMessage(resumeCopy[1]);}
    })}>{resumeCopy[0]}</button></>:<>
     <p className="muted-copy">{({ru:'Настройка действует до',pl:'Konfiguracja ważna do',uk:'Налаштування діє до'} as Record<string,string>)[language]??'Setup expires at'}{' '}
      <time dateTime={grant.expiresAt}>{new Date(grant.expiresAt).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})}</time></p>
-    {grant.metaKey&&grant.readKey&&<><h4>{help[0]}</h4><p>{controls[6]}</p>
-    {([['cardUrl',controls[5]],['metaKey',c[5]],['readKey',c[6]]] as const).map(([field,label])=>{
-     const value=field==='cardUrl'?grant.cardUrl.replace(/[.]0{32}[.]0{16}$/u,'.{picc}.{cmac}'):grant[field]??'';
+    {grant.metaKey&&grant.readKey&&<><h4>{help[0]}</h4><p>{controls[6]}</p></>}
+    <div><label className="field-label">{linkCopy.write}<input value={stationaryCardWriteTemplate(grant.cardUrl,window.location.origin)??''}
+      readOnly autoComplete="off" spellCheck={false}/></label>
+     <button type="button" className="button button--outline" onClick={()=>{const link=stationaryCardWriteTemplate(grant.cardUrl,window.location.origin);if(link)void copySetup(link)}}>{linkCopy.copy}</button>
+    </div>
+    {grant.metaKey&&grant.readKey?([['metaKey',c[5]],['readKey',c[6]]] as const).map(([field,label])=>{
+     const value=grant[field]??'';
      return <div key={field}>
       <label className="field-label">{label}<input value={value}
-       type={field==='cardUrl'||shown===field?'text':'password'} readOnly autoComplete="off" spellCheck={false}/></label>
+       type={shown===field?'text':'password'} readOnly autoComplete="off" spellCheck={false}/></label>
       <div className="form-actions">
-       {field!=='cardUrl'&&<button type="button" className="button button--outline" aria-pressed={shown===field}
-        onClick={()=>setShown(current=>current===field?null:field)}>{shown===field?controls[1]:controls[0]}</button>}
+       <button type="button" className="button button--outline" aria-pressed={shown===field}
+        onClick={()=>setShown(current=>current===field?null:field)}>{shown===field?controls[1]:controls[0]}</button>
        <button type="button" className="button button--outline" onClick={()=>void copySetup(value)}>{controls[2]}</button>
       </div>
      </div>;
-    })}</>}
+    }):<p className="muted-copy">{linkCopy.resume}</p>}
     <h4>{help[1]}</h4><p>{help[2]}</p><p className="muted-copy">{help[7]}</p>
     <label className="field-label">{c[7]}<input value={scan} onChange={e=>setScan(e.target.value)} maxLength={240} autoComplete="off" disabled={busy||disabled}/></label>
     {scan.trim()&&!readTap(scan,grant.cardUrl)&&<p role="status">{help[3]}</p>}

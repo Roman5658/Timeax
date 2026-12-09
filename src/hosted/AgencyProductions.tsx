@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {Settings2} from 'lucide-react';
+import {Nfc,Settings2} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {AgencyFactoryConnect} from './AgencyFactoryConnect';
@@ -24,7 +24,7 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  const [issued,setIssued]=useState(0);
  const [name,setName]=useState(''),[rename,setRename]=useState(''),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[loadError,setLoadError]=useState(false),[attempt,setAttempt]=useState(0);
  const [createOpen,setCreateOpen]=useState(false),[connectOpen,setConnectOpen]=useState(false),[requestRevision,setRequestRevision]=useState(0),[selectedConnection,setConnection]=useState<SetupConnection>();
- const [settings,setSettings]=useState(false),[settingsBusy,setSettingsBusy]=useState(false),[confirmDisconnect,setConfirmDisconnect]=useState(false);
+ const [settings,setSettings]=useState(false),[settingsBusy,setSettingsBusy]=useState(false),[confirmDisconnect,setConfirmDisconnect]=useState(false),[openNfc,setOpenNfc]=useState(false);
  const [selectedWorkers,setSelectedWorkers]=useState<string[]>([]),[starts,setStarts]=useState(today);
  const [assignmentResult,setAssignmentResult]=useState<{saved:number;failed:number}>();
  const [newSite,setNewSite]=useState<{id:string;name:string}>();
@@ -54,9 +54,9 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  const available=workers.filter(w=>!here.some(a=>a.membershipId===w.id)).sort((a,b)=>label(a.id).localeCompare(label(b.id),i18n.resolvedLanguage));
  const startInstant=zonedDateTime(starts,'00:00',timeZone);
  const root='/workspace/'+organizationId;
- function show(id:string|null,edit=false){setSettings(edit);setConnection(undefined);setStatus('');setRename('');setSelectedWorkers([]);setStarts(today());setAssignmentResult(undefined);setSearch(id?{site:id}:{},{replace:true})}
- function showConnection(c:SetupConnection|undefined,edit=false){
-  setSettings(edit);setConnection(c);setConfirmDisconnect(false);setStatus('');setSearch({},{replace:true});
+ function show(id:string|null,edit=false){setSettings(edit);setOpenNfc(false);setConnection(undefined);setStatus('');setRename('');setSelectedWorkers([]);setStarts(today());setAssignmentResult(undefined);setSearch(id?{site:id}:{},{replace:true})}
+ function showConnection(c:SetupConnection|undefined,edit=false,nfc=false){
+  setSettings(edit);setOpenNfc(nfc);setConnection(c);setConfirmDisconnect(false);setStatus('');setSearch({},{replace:true});
  }
  function saveSiteName(id:string,updatedName:string){
   setValue(v=>v&&({...v,worksites:v.worksites.map(w=>w.id===id?{...w,name:updatedName}:w)}));
@@ -101,7 +101,10 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  }
  const connectionList=(items:SetupConnection[])=><ul className="agency-site-list">{items.map(c=><li key={c.id}>
   <button type="button" className="button button--outline agency-site-open" onClick={()=>showConnection(c)}>{c.factoryName} &middot; {c.worksiteName}<span>{ft(c.state)}</span></button>
-  {c.state==='active'&&<button type="button" className="button button--outline agency-site-settings" aria-label={copy.settings+': '+c.worksiteName} onClick={()=>showConnection(c,true)}><Settings2 size={16} aria-hidden="true"/>{copy.settings}</button>}
+  {c.state==='active'&&<div className="form-actions">
+   <button type="button" className="button button--outline agency-site-settings" aria-label={copy.settings+': '+c.worksiteName} onClick={()=>showConnection(c,true)}><Settings2 size={16} aria-hidden="true"/>{copy.settings}</button>
+   {settingsEnabled&&<button type="button" className="button button--outline agency-site-settings" aria-label={copy.nfcCard+': '+c.worksiteName} onClick={()=>showConnection(c,true,true)}><Nfc size={16} aria-hidden="true"/>{copy.nfcCard}</button>}
+  </div>}
  </li>)}</ul>;
  const notice=status&&<p role={status==='saveError'?'alert':'status'}>{status==='renamed'?copy.renamed:tx(status)}</p>;
  return <section className="dashboard-panel worker-enrollment agency-site-panel" aria-busy={busy||enabled&&!value&&!loadError}>
@@ -170,10 +173,12 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
      <button className="button button--outline" disabled={busy} onClick={()=>void send('decline-connection',{id:c.id})}>{ft('decline')}</button>
     </div>}
     {c.state==='active'&&<>
-     <div className="form-actions"><button className="button button--outline" type="button" aria-pressed={settings} disabled={busy||settingsBusy} onClick={()=>{setSettings(v=>!v);setConfirmDisconnect(false);setStatus('')}}><Settings2 size={16} aria-hidden="true"/>{copy.settings}</button></div>
-     {settingsEnabled&&<AgencyProductionSettings organizationId={organizationId} worksiteId={c.worksiteId} connected form={settings} suspended={busy||confirmDisconnect} onBusy={setSettingsBusy} onSaved={()=>{}}/>}
+     <div className="form-actions"><button className="button button--outline" type="button" aria-pressed={settings&&!openNfc} disabled={busy||settingsBusy} onClick={()=>{setSettings(v=>openNfc||!v);setOpenNfc(false);setConfirmDisconnect(false);setStatus('')}}><Settings2 size={16} aria-hidden="true"/>{copy.settings}</button>
+      {settingsEnabled&&!settings&&<button type="button" className="button button--outline" disabled={busy||settingsBusy} onClick={()=>showConnection(c,true,true)}><Nfc size={16} aria-hidden="true"/>{copy.nfcCard}</button>}
+     </div>
+     {settingsEnabled&&<AgencyProductionSettings organizationId={organizationId} worksiteId={c.worksiteId} connected form={settings} openNfc={openNfc} suspended={busy||confirmDisconnect} onBusy={setSettingsBusy} onSaved={()=>{}}/>}
      {!settings&&placementsEnabled&&<FactoryTimecardsPanel organizationId={organizationId} placementOnly placementSiteId={c.worksiteId}/>}
-     {settings&&<section className="notice-box">
+     {settings&&!openNfc&&<section className="notice-box">
       {!confirmDisconnect?<button type="button" className="button button--outline" disabled={busy||settingsBusy} onClick={()=>setConfirmDisconnect(true)}>{ft('revokeConnection')}</button>
        :<><p>{copy.disconnectHint}</p><div className="form-actions">
         <button type="button" className="button button--outline" disabled={busy} onClick={()=>void send('revoke-connection',{id:c.id})}>{ft('revokeConnection')}</button>

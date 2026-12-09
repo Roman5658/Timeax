@@ -1,0 +1,16 @@
+.leader-team__header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.leader-team__header p,.leader-team__confirm p{margin:4px 0 0}
+.leader-team__toolbar,.leader-team__folder-form,.leader-team__worker-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.leader-team__toolbar .field-label,.leader-team__folder-form .field-label{flex:1 1 11rem;margin:0}
+.leader-team__group{scroll-margin-top:6rem}
+.leader-team__group h3{margin:0}
+.leader-team__worker>*{min-width:0}
+.leader-team__worker-actions .field-label{margin:0}
+.leader-team__folder{border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.leader-team__folder summary{cursor:pointer}
+.leader-team__folder summary+div{margin-top:8px}
+.leader-team__confirm{display:grid;gap:4px}
+@media(max-width:640px){
+ .leader-team .leader-team__worker{align-items:flex-start;flex-direction:column}
+ .leader-team__worker-actions,.leader-team__worker-actions .field-label,.leader-team__worker-actions .button{width:100%}
+}

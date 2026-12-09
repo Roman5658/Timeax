@@ -44,3 +44,11 @@ export function teamMessageAudiences(context:TeamRecipientScope):TeamAudience[]{
  return modes.filter(mode=>teamMessageNeedsSite(context.role,mode)
     ?teamMessageSites(context,mode).length>0:eligibleTeamRecipients(context,mode,'').length>0);
 }
+
+export function resolveTeamMessageDraft(context:TeamRecipientScope|undefined,mode:TeamAudience,requestedSite?:string){
+ const sites=context?teamMessageSites(context,mode):[];
+ // An explicit choice never silently jumps to a different worksite.
+ const site=requestedSite!==undefined?(sites.includes(requestedSite)?requestedSite:''):sites.length===1?sites[0]:'';
+ const peers=context?eligibleTeamRecipients(context,mode,site):[];
+ return {site,selected:peers.length===1?[peers[0].id]:[]};
+}

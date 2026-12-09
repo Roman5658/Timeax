@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {cleanTeamDay,eligibleTeamRecipients,teamMessageAudiences,teamMessageSites} from '../src/hosted/team-communication.ts';
+import {cleanTeamDay,eligibleTeamRecipients,resolveTeamMessageDraft,teamMessageAudiences,teamMessageSites} from '../src/hosted/team-communication.ts';
 
 const id=n=>'12345678-1234-4123-8123-'+String(n).padStart(12,'0');
 const org=id(1),other=id(2),site=id(3),site2=id(4),own=id(5),foreign=id(6),leader=id(7),admin=id(8);
@@ -144,4 +144,16 @@ test('a foreman on multiple sites sees only explicit agency and worker choices',
  assert.deepEqual(eligibleTeamRecipients(context,'agency',site),[]);
  assert.deepEqual(eligibleTeamRecipients(context,'workers',site),[]);
  assert.deepEqual(teamMessageSites({...context,role:'agency_admin',recipients:[recipients[2]]},'leader'),[site]);
+});
+
+test('message shortcuts only preselect a single authorized peer for the selected site',()=>{
+ const ctx={role:'team_leader',organizationId:other,sites:[{id:site},{id:site2}],
+  recipients:[{id:own,role:'worker',organizationId:org,worksiteIds:[site]},
+   {id:foreign,role:'worker',organizationId:other,worksiteIds:[site2]},
+   {id:admin,role:'agency_admin',organizationId:org,worksiteIds:[site]}]};
+ assert.deepEqual(resolveTeamMessageDraft(ctx,'workers'),{site:'',selected:[]});
+ assert.deepEqual(resolveTeamMessageDraft(ctx,'workers',site2),{site:site2,selected:[foreign]});
+ assert.deepEqual(resolveTeamMessageDraft(ctx,'agency'),{site,selected:[admin]});
+ assert.deepEqual(resolveTeamMessageDraft(ctx,'agency',site2),{site:'',selected:[]});
+ assert.deepEqual(resolveTeamMessageDraft(ctx,'agency',''),{site:'',selected:[]});
 });
