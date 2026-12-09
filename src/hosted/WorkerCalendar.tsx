@@ -8,7 +8,8 @@ import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './fac
 import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
-import {approvedCalendarShifts,calendarDayRecords,workerCalendarRecords} from './worker-calendar-data';
+import {workerSaveStatus} from './worker-save-status';
+import {approvedCalendarShifts,calendarDayRecords,workerCalendarRecords,workerRecordedUnconfirmedMinutes} from './worker-calendar-data';
 import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
 import {WorkerQuickShift,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
@@ -28,7 +29,7 @@ const monthOf=(s:string)=>new Date(s.slice(0,7)+'-01T12:00:00Z');
 function dateKey(d:Date){return d.toISOString().slice(0,10)}
 export function WorkerCalendar({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true,personalRate}:{organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;personalRate?:PersonalHourlyRate}){
  const {t,i18n}=useTranslation(),c=workerCalendarCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language),modeCopy=connectedTimeCopy(i18n.language);
- const lang=(i18n.resolvedLanguage??'en').split('-')[0];
+ const lang=(i18n.resolvedLanguage??'en').split('-')[0],saveCopy=workerSaveStatus(lang);
  const planLabel=lang==='ru'?'Смена по графику':lang==='pl'?'Zmiana w grafiku':lang==='uk'?'Запланована зміна':'Scheduled shift';
  const [selected,setSelected]=useState(wardate),[month,setMonth]=useState(()=>monthOf(wardate()));
  const [internal,setInternal]=useState<TimecardContext>(),[factory,setFactory]=useState<FactoryHoursContext>();
@@ -37,7 +38,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
- const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'review'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
+ const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'recorded'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
  useEffect(()=>{
   const ctl=new AbortController();
   const exact=<T extends {membershipId:string;role:string;organizationId:string},>(v:T)=>{
@@ -72,13 +73,14 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  }
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
  const paid=approvedCalendarShifts(monthly).reduce((sum,s)=>sum+s.data.paidMinutes,0);
+ const recorded=workerRecordedUnconfirmedMinutes(monthly);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory)&&!partial;
  const estimate=personalRate&&completeHours?personalPayCents(personalRate,paid):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
  const cards=[
   {title:t('dashboard.statHours'),value:minutesLabel(paid),icon:Clock3,color:'mint'},
   {title:t('dashboard.statShifts'),value:monthly.length,icon:CalendarDays,color:'blue'},
-  {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>['needs-review','needs-confirmation'].includes(s.status)).length+ownReviews.filter(r=>r.state==='pending'&&r.day.startsWith(dateKey(month).slice(0,7))).length,icon:MessageCircleWarning,color:'peach'},
+  {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(dateKey(month).slice(0,7))).length,icon:MessageCircleWarning,color:'peach'},
   {title:t('workflow.dispute.eyebrow'),value:monthly.filter(s=>s.status==='disputed').length,icon:AlertCircle,color:'peach'},
  ];
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
@@ -87,6 +89,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
  <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
   {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{!completeHours?'—':value}</strong>
+   {index===0&&completeHours&&recorded>0&&<small>{saveCopy.unsettled}: <b>{minutesLabel(recorded)}</b></small>}
    {index===0&&estimate!==undefined&&<small className="worker-personal-earnings">{estimatedLabel}: <b>{new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}</b></small>}
   </div>)}
  </div>
@@ -135,7 +138,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {!loading&&assignment.state!=='ready'&&(assignment.state==='disabled'&&assignment.sites.some(s=>s.disabledReason)?<ul className="notice-box">{assignment.sites.map(s=><li key={s.id}><strong>{s.name}</strong>: {s.disabledReason==='attendance'?modeCopy.leader:s.disabledReason==='nfc'?modeCopy.nfc:s.disabledReason==='unset'?modeCopy.unset:shiftCopy.disabled}</li>)}</ul>:<p className="muted-copy">{shiftCopy[assignment.state]}</p>)}
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
-   {connectedSaved?.day===selected&&<p role="status">{connectedSaved.state==='provisional'?modeCopy.provisional+'. '+modeCopy.estimate:modeCopy.pendingReview}</p>}
+   {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
    {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>

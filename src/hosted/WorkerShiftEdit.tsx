@@ -16,10 +16,10 @@ const words={
  uk:{edit:'Змінити години',pending:'На перевірці',closed:'Період закрито. Щоб виправити зміну, звернися до агенції.',failed:'Не вдалося зберегти виправлення. Онови зміну та спробуй ще раз.',kept:'До підтвердження враховуються раніше записані години.'},
 };
 const estimateEditCopy={
- en:'You are changing the expected end time. Hours count only after review.',
- pl:'Zmieniasz przewidywaną godzinę zakończenia. Godziny będą rozliczone po weryfikacji.',
- ru:'Ты меняешь ожидаемое время окончания. Часы зачтут после проверки.',
- uk:'Ти змінюєш очікуваний час закінчення. Години зарахують після перевірки.',
+ en:'You are changing the expected end time.',
+ pl:'Zmieniasz przewidywaną godzinę zakończenia.',
+ ru:'Ты меняешь ожидаемое время окончания.',
+ uk:'Ти змінюєш очікуваний час закінчення.',
 };
 const cancellationCopy={
  en:{action:'Cancel shift',prompt:'This shift will disappear from your calendar and totals. You can enter it again. The cancellation is retained for audit.',confirm:'Confirm cancellation',back:'Keep shift',error:'The shift could not be cancelled. Refresh and check its status, or contact the agency.'},

@@ -8,7 +8,8 @@ import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './fac
 import {useTeam} from './team-workflow';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerShiftCopy} from './worker-shift-copy';
-import {approvedCalendarShifts,calendarDate,workerCalendarRecords} from './worker-calendar-data';
+import {workerSaveStatus} from './worker-save-status';
+import {approvedCalendarShifts,calendarDate,workerCalendarRecords,workerRecordedUnconfirmedMinutes} from './worker-calendar-data';
 import {workerHistoryDays,workerHistoryMonth} from './worker-shift-history';
 import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftRows} from './WorkerShiftRows';
@@ -83,7 +84,8 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   }catch{if(!ctrl.signal.aborted)H({shiftId:id,state:'failed'})}
  }
  const reviews=(internal?.organizationId===organizationId&&internal.membershipId===membershipId?internal?.reviewRequests??[]:[]).filter(r=>r.day.startsWith(month));
- const paid=approvedCalendarShifts(days.flatMap(d=>d.shifts)).reduce((sum,row)=>sum+row.data.paidMinutes,0);
+ const historyShifts=days.flatMap(d=>d.shifts);
+ const paid=approvedCalendarShifts(historyShifts).reduce((sum,row)=>sum+row.data.paidMinutes,0),recorded=workerRecordedUnconfirmedMinutes(historyShifts);
  return <section className="dashboard-panel worker-history-hosted" aria-labelledby={anchor} aria-busy={waiting}>
   <div className="panel-heading"><h2 id={anchor}>{t('workflow.history.open')}</h2>
    <div className="form-actions">
@@ -99,6 +101,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   {incomplete&&<p role="status">{calendar.partial}</p>}
   {!waiting&&!incomplete&&!days.length&&!reviews.length&&<p>{shift.monthEmpty}</p>}
   {!!days.length&&<p className="muted-copy">{t('workflow.calendar.periodHours',{hours:minutesLabel(paid)})}</p>}
+  {recorded>0&&<p className="muted-copy">{workerSaveStatus(i18n.resolvedLanguage||i18n.language).unsettled}: {minutesLabel(recorded)}</p>}
   {days.length>0&&<WorkerShiftRows organizationId={organizationId} focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days.map(d=>({...d,notes:d.absences.length||d.plans.length?<>
    {d.absences.map(absence=><p className="inline-notice" key={absence.id}>{calendar.absence}{absence.site?' · '+absence.site:''}</p>)}
    {d.plans.map(plan=><p className="inline-notice" key={plan.id}>{t('team.planned')}:  {plan.start} – {plan.end}{plan.site?' · '+plan.site:''}</p>)}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {connectedTimeFloor,connectedShiftDefaults,connectedShiftIssue,connectedShiftStillRunning} from '../src/hosted/connected-shift-window.ts';
 import {leaderScheduleDays,leaderScheduleWeekdays} from '../src/hosted/leader-schedule.ts';
-import {approvedCalendarShifts,workerCalendarRecords} from '../src/hosted/worker-calendar-data.ts';
+import {approvedCalendarShifts,workerCalendarRecords,workerRecordedUnconfirmedMinutes} from '../src/hosted/worker-calendar-data.ts';
 
 const floor='2026-12-09T16:31:53.035Z',day='2026-12-09',now=Date.parse('2026-12-09T17:10:04Z');
 test('connected shift entry starts with the first allowed local minute after a new assignment',()=>{
@@ -41,6 +41,11 @@ test('worker totals omit provisional and unchecked factory hours; only own pendi
  const row=id=>all.shifts.find(s=>s.id===id);
  assert(!row('foreign'));
  assert.equal(row('planned').provisional,true);
+ assert.equal(row('planned').selfRecorded,true);
+ assert.equal(row('unchecked').selfRecorded,true);
+ assert.equal(row('nfc').selfRecorded,undefined);
+ assert.equal(row('attendance').selfRecorded,undefined);
+ assert.equal(workerRecordedUnconfirmedMinutes(all.shifts),240);
  assert.equal(row('planned').editable,true);
  assert.equal(row('planned').validFrom,floor);
  assert.equal(row('planned').cancellable,true);

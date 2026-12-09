@@ -2,7 +2,7 @@ import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
 
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;pendingCorrection?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
+export type CalendarShift={id:string;site:string;data:ShiftData;status:string;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;pendingCorrection?:boolean;selfRecorded?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{
@@ -34,7 +34,7 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
    const editable=ownPendingManual&&s.workerCanCorrect===true&&!!assignment;
    const cancellable=ownPendingManual&&s.workerCanCancel===true;
    shifts.push({id:s.id,site:names.get(s.worksite_id)??'',data:s.data,status:s.sent?'sent':s.state,source:'factory',revision:s.revision,worksiteId:s.worksite_id,
-    ...(provisional?{provisional:true}:{}),...(cancellable?{cancellable:true}:{}),
+    ...(ownPendingManual?{selfRecorded:true}:{}),...(provisional?{provisional:true}:{}),...(cancellable?{cancellable:true}:{}),
     ...(editable?{editable:true,validFrom:assignment.validFrom,validUntil:assignment.validUntil}:{})});
   }
  }
@@ -51,6 +51,9 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
   }
  }
  return {shifts,absences,plans};
+}
+export function workerRecordedUnconfirmedMinutes(rows:CalendarShift[]){
+ return rows.filter(s=>s.selfRecorded&&!s.provisional&&s.status==='needs-review').reduce((n,s)=>n+s.data.paidMinutes,0);
 }
 export function approvedCalendarShifts(rows:CalendarShift[]){
  return rows.filter(s=>s.source==='internal'||!s.provisional&&['ready','sent'].includes(s.status));

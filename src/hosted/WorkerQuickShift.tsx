@@ -7,6 +7,7 @@ import {elapsedShiftMinutes} from '../modules/workflows/domain/zoned-time';
 
 import {timecardCall,minutesLabel} from './timecards';
 import {factoryHoursCall} from './factory-timecards';
+import {workerSaveStatus} from './worker-save-status';
 import type {ShiftTemplate} from './team-workflow';
 import {warsawTeamDay} from './team-communication';
 import {workerShiftCopy} from './worker-shift-copy';
@@ -24,7 +25,7 @@ function initialDraft(day:string,template?:QuickTemplate,site?:WorkerShiftSite){
 }
 
 export function WorkerQuickShift({organizationId,sites,day,template,onClose,onSaved}:{
- organizationId:string;sites:WorkerShiftSite[];day:string;template?:QuickTemplate;onClose:()=>void;onSaved:(day:string,pending?:boolean,connectedState?:'provisional'|'review')=>void;
+ organizationId:string;sites:WorkerShiftSite[];day:string;template?:QuickTemplate;onClose:()=>void;onSaved:(day:string,pending?:boolean,connectedState?:'provisional'|'recorded')=>void;
 }){
  const {t,i18n}=useTranslation(),heading=useId(),copy=workerShiftCopy(i18n.language),modeCopy=connectedTimeCopy(i18n.language);
  const onlySite=sites.filter(s=>s.enabled).length===1?sites.find(s=>s.enabled):undefined;
@@ -52,7 +53,7 @@ export function WorkerQuickShift({organizationId,sites,day,template,onClose,onSa
      ...breakShiftData(shiftBreak)}) as {id?:unknown;revision?:unknown;saved?:unknown;state?:unknown;tentative?:unknown};
     if(source==='internal'&&result.state==='pending'&&uuid(result.id)){window.dispatchEvent(new Event('timeax-timecards-changed'));onSaved(draft.localDate,true);return}
     if(result.saved!==true||!uuid(result.id)||typeof result.revision!=='number'||!Number.isSafeInteger(result.revision)||result.revision<1)throw Error('uncertain');
-    window.dispatchEvent(new Event('timeax-timecards-changed'));onSaved(draft.localDate,false,source==='factory'?(result.tentative===true||result.tentative===undefined&&provisional?'provisional':'review'):undefined);
+    window.dispatchEvent(new Event('timeax-timecards-changed'));onSaved(draft.localDate,false,source==='factory'?(result.tentative===true||result.tentative===undefined&&provisional?'provisional':'recorded'):undefined);
    }catch(e){const message=(e as Error).message;setNotice(['login','denied','invalid','conflict','period-closed','assignment-required','outside-assignment-period','entry-mode'].includes(message)?message:'uncertain')}
    finally{pending.current=false;setBusy(false)}
   }}>
@@ -78,7 +79,7 @@ export function WorkerQuickShift({organizationId,sites,day,template,onClose,onSa
    {timeFloor&&<p className="muted-copy field-label--wide">{modeCopy.assignmentFrom} {timeFloor.day} {timeFloor.minute} (Europe/Warsaw).</p>}
    {dateIssue==='outside-assignment-period'&&<p className="notice-box field-label--wide" role="status">{copy.outsideAssignment}</p>}
    {dateIssue==='not-started'&&<p className="notice-box field-label--wide" role="status">{modeCopy.notStarted}</p>}
-   {provisional&&<p className="notice-box field-label--wide" role="status">{modeCopy.estimate}</p>}
+   {provisional&&<p className="notice-box field-label--wide" role="status">{workerSaveStatus(i18n.resolvedLanguage||i18n.language).estimate}</p>}
    {source==='internal'&&draft.localDate&&draft.localDate<warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{copy.pastDate}</p>}
    {source==='internal'&&draft.localDate>warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{reviewCopy(i18n.resolvedLanguage).future}</p>}
    {notice&&<p className="notice-box field-label--wide" role="alert">{notice==='assignment-required'?copy.assignmentChanged:notice==='outside-assignment-period'?copy.outsideAssignment:notice==='entry-mode'?copy.assignmentChanged:t('timecards.'+notice)}</p>}

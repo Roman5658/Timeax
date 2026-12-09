@@ -8,6 +8,7 @@ import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
 import {connectedTimeCopy} from './connected-time-copy';
+import {workerSaveStatus} from './worker-save-status';
 import {ConnectedShiftConfirmation} from './ConnectedShiftConfirmation';
 import {WorkerShiftEdit,workerEditCopy} from './WorkerShiftEdit';
 import '../styles/worker-shift-rows.css';
@@ -36,7 +37,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
   el?.focus({preventScroll:true});el?.scrollIntoView({block:'nearest'});
  },[focused,location.key]);
  const marks=shiftDayMarks(groups.flatMap(g=>g.shifts),()=>'',row=>row.source+'-'+row.id);
- const editCopy=workerEditCopy(language),connectedCopy=connectedTimeCopy(language);
+ const editCopy=workerEditCopy(language),connectedCopy=connectedTimeCopy(language),saveCopy=workerSaveStatus(language);
  const day=new Intl.DateTimeFormat(language,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  const dayCell=(value:string)=><th scope="row"><time dateTime={value}>{day.format(new Date(value+'T12:00:00Z'))}</time></th>;
  if(!groups.length)return null;
@@ -45,8 +46,8 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
   {groups.map(group=><tbody key={group.day} ref={group.day===focusDay?focusRef:undefined} tabIndex={group.day===focusDay?-1:undefined}>
    {group.shifts.map(row=>{
     const {localDate,startTime,endTime,paidMinutes,breakStatus,breakTreatment,breakMinutes,comment}=row.data;
-    const status=row.provisional?connectedCopy.provisional:t((row.source==='internal'?'timecards.':'factoryHours.')+row.status);
-    const needsAttention=['needs-review','needs-confirmation','disputed'].includes(row.status),confirmation=row.source==='factory'&&row.status==='needs-confirmation';
+    const status=row.selfRecorded?saveCopy.recorded:t((row.source==='internal'?'timecards.':'factoryHours.')+row.status);
+    const needsAttention=['needs-confirmation','disputed'].includes(row.status)||row.status==='needs-review'&&!row.selfRecorded,confirmation=row.source==='factory'&&row.status==='needs-confirmation';
     const overnight=endTime<startTime,key=row.source+'-'+row.id,isOpen=expanded===key;
     const shiftLabel=[day.format(new Date(localDate+'T12:00:00Z')),startTime+'-'+endTime,row.site].filter(Boolean).join(', ');
     const canEdit=!!organizationId&&row.editable&&!row.pendingCorrection,canDelete=!!organizationId&&row.cancellable===true&&!row.pendingCorrection;
@@ -59,7 +60,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
     } controls={<tr className="worker-shift-rows__controls"><td colSpan={3}>
      <div className="worker-shift-rows__badges">
       <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
-      {(needsAttention||row.provisional||row.pendingCorrection)&&<span className="status-pill">{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{status}{row.pendingCorrection&&status!==editCopy.pending&&(' · '+editCopy.pending)}</span>}
+      {(needsAttention||row.selfRecorded||row.pendingCorrection)&&<span className="status-pill">{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{status}{row.pendingCorrection&&status!==editCopy.pending&&(' · '+editCopy.pending)}</span>}
      </div>
      <div className="worker-shift-rows__actions">
       {canEdit&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={editCopy.edit+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
@@ -73,7 +74,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
      {comment&&<p>{comment}</p>}
-     {row.provisional&&<p>{connectedCopy.estimate}</p>}
+     {row.provisional&&<p>{saveCopy.estimate}</p>}
      {<NfcTapDetails data={row.data}/>}
      {isOpen&&confirmation&&organizationId&&row.worksiteId&&row.revision!==undefined&&<ConnectedShiftConfirmation key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} id={row.id} revision={row.revision}/>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
