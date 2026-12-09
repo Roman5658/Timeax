@@ -147,6 +147,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&expected.sha256==='7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e'
     &&digest==='cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b')return true;
+ // Factory roster read adds only approved placements on the administrator's own sites.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
+    &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b'].includes(expected.sha256)
+    &&digest==='b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34')return true;
  // The agency scheduling migration preserves Team access and only adds scoped schedule writes.
  if(expected.signature===TEAM_FUNCTION.signature&&transitions[expected.signature].includes(expected.sha256)
     &&digest==='2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc')return true;

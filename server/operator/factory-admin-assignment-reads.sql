@@ -22,7 +22,7 @@ DECLARE
    )))$new$;
 BEGIN
  IF pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid=fn))<>role_owner
- OR encode(sha256(convert_to(ddl,'UTF8')),'hex')<>'cff4375b875872e62c8095e19474838cbb86f92240bf9e7e72054b6723d1bd5b'
+ OR encode(sha256(convert_to(ddl,'UTF8')),'hex')<>'cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b'
  OR cardinality(string_to_array(ddl,old_roles))<>2
  OR cardinality(string_to_array(ddl,old_filter))<>2 THEN
    RAISE EXCEPTION 'Unexpected factory timecards definition; assignments not changed';
