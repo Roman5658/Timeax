@@ -2566,6 +2566,7 @@
     "saved": "Serwer zapisał wynik. Aktualny dostęp jest widoczny na stronie.",
     "uncertain": "Nie potwierdzono wyniku. Odśwież zapisany stan przed ponowną próbą.",
     "invalidCode": "Wpisz 64-znakowy kod zaproszenia brygadzisty, nie kod z e-maila.",
+    "leaderLogin": "Logowanie brygadzisty",
     "leaderEntry": "Przyjmij zaproszenie brygadzisty",
     "representativeGate": "Do konta nie przypisano zweryfikowanego członkostwa w organizacji. Samo podanie nazwy lub NIP-u nie nadaje uprawnień.",
     "workerNumber": "Twój numer pracownika"

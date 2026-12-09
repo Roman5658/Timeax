@@ -2566,6 +2566,7 @@
     "saved": "The server saved the result. Current access is shown below.",
     "uncertain": "The result could not be confirmed. Refresh the saved state before retrying.",
     "invalidCode": "Enter the 64-character foreman invitation, not an email code.",
+    "leaderLogin": "Foreman sign-in",
     "leaderEntry": "Accept a foreman invitation",
     "representativeGate": "This account has no verified organization membership. Entering a name or NIP does not grant access.",
     "workerNumber": "Your worker reference"

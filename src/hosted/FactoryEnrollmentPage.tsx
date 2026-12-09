@@ -81,17 +81,16 @@ function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolea
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage);
  const [reset,setReset]=useState(false),[passwordMode,setPasswordMode]=useState(false),[passwordEmail,setPasswordEmail]=useState('');
  const changed=()=>refresh(n=>n+1);
- const [purpose,setPurpose]=useState<'existing'|'enrollment'>(review?'existing':'enrollment'),[scope,setScope]=useState<AccessContext>(),[revision,refresh]=useState(0),[checking,setChecking]=useState(true);
  const key=leader?'invite':worker?'factoryWorker':'agencyInvite';
  const [initialInvite]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get(key)??'');
+ const [purpose,setPurpose]=useState<'existing'|'enrollment'>(review||(leader&&!initialInvite)?'existing':'enrollment'),[scope,setScope]=useState<AccessContext>(),[revision,refresh]=useState(0),[checking,setChecking]=useState(true);
  const client=useMemo(()=>createWorkingRegistrationClient(window.location.origin,window.fetch.bind(window),purpose),[purpose]);
- // Retain the factory invitation fragment through email-code verification and reloads.
- // The fragment is not sent to the server; the agency token is only sent in a guarded request body.
- useEffect(()=>{if(key!=='agencyInvite'&&new URLSearchParams(window.location.hash.slice(1)).has(key))history.replaceState(history.state,'',window.location.pathname+window.location.search)},[key]);
+ // Keep the leader fragment through email verification and reloads until the cabinet route replaces it.
+ useEffect(()=>{if(worker&&new URLSearchParams(window.location.hash.slice(1)).has(key))history.replaceState(history.state,'',window.location.pathname+window.location.search)},[key,worker]);
  useEffect(()=>{const c=new AbortController();setChecking(true);void client.context(c.signal).then(v=>{if(!c.signal.aborted)setScope(v)}).finally(()=>{if(!c.signal.aborted)setChecking(false)});return()=>c.abort()},[client,revision]);
- return <RegistrationFrame hideExisting={scope?.state==='verified'||review} title={t(leader?'factoryEnrollment.claimTitle':worker?'factoryIndependent.ownWorkerTitle':review?'factoryIndependent.reviewTitle':'factoryIndependent.registerTitle')} lead={t(leader?'factoryEnrollment.codeHint':worker?'factoryIndependent.workerCodeHint':review?'factoryIndependent.reviewHint':initialInvite?'factoryIndependent.independentHint':'factoryIndependent.simpleLead')}>
+ return <RegistrationFrame hideExisting={scope?.state==='verified'||review} title={t(leader?(initialInvite?'factoryEnrollment.claimTitle':'factoryEnrollment.leaderLogin'):worker?'factoryIndependent.ownWorkerTitle':review?'factoryIndependent.reviewTitle':'factoryIndependent.registerTitle')} lead={leader&&!initialInvite?'':t(leader?'factoryEnrollment.codeHint':worker?'factoryIndependent.workerCodeHint':review?'factoryIndependent.reviewHint':initialInvite?'factoryIndependent.independentHint':'factoryIndependent.simpleLead')}>
   {reset?<><h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p><PasswordResetForm onReturn={email=>{setPasswordEmail(email);setReset(false);setPurpose('existing');setPasswordMode(true);changed()}}/></>:checking?<p role="status">{t('closedHosted.checking')}</p>:scope?.state==='verified'?
-   leader?<LeaderInvitationClaim initialInvite={initialInvite}/>:<><FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>{!worker&&<button type="button" className="button button--outline" onClick={()=>setReset(true)}>{t('factoryIndependent.passwordSetup')}</button>}</>:
+   leader?(initialInvite?<LeaderInvitationClaim initialInvite={initialInvite}/>:<LeaderCabinetEntry/>):<><FactoryIndependencePanel initialInvite={initialInvite} revision={revision} worker={worker} review={review}/>{!worker&&<button type="button" className="button button--outline" onClick={()=>setReset(true)}>{t('factoryIndependent.passwordSetup')}</button>}</>:
    <>
     {!review&&<div className="form-actions">
      <button className={'button '+(purpose==='enrollment'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='enrollment'} onClick={()=>setPurpose('enrollment')}>{copy.newAccount}</button>
@@ -120,6 +119,30 @@ function FactoryPasswordLogin({initialEmail,onChanged}:{initialEmail:string;onCh
   {failed&&<p role="alert">{t('factoryIndependent.passwordLoginError')}</p>}
   <button className="button button--primary" disabled={busy}>{t('factoryIndependent.passwordLogin')}</button>
  </form>;
+}
+
+function LeaderCabinetEntry(){
+ const {t}=useTranslation(),navigate=useNavigate();
+ const [cabinet,setCabinet]=useState<{name:string;path:string}[]|null>(null),[unavailable,setUnavailable]=useState(false);
+ useEffect(()=>{
+  const controller=new AbortController();
+  void factoryCall('context',undefined,controller.signal).then(parseSetupContext).then(scope=>{
+   if(controller.signal.aborted)return;
+   const destinations=scope.memberships.flatMap(member=>{
+    if(member.kind!=='factory'||member.role!=='team_leader')return [];
+    const site=scope.worksites.find(w=>w.ownerId===member.organizationId&&w.organizationId===member.organizationId&&w.ownerKind==='factory'&&w.role==='team_leader');
+    const path=site&&resolveFactoryClaim({membershipId:member.id,worksiteId:site.id},scope,'team_leader');
+    return path?[{name:member.name,path}]:[];
+   });
+   if(destinations.length===1){navigate(destinations[0].path,{replace:true});return;}
+   setCabinet(destinations);
+  }).catch(()=>{if(!controller.signal.aborted)setUnavailable(true)});
+  return()=>controller.abort();
+ },[navigate]);
+ if(unavailable)return <p role="alert">{t('factoryEnrollment.uncertain')}</p>;
+ if(cabinet===null)return <p role="status">{t('closedHosted.checking')}</p>;
+ if(!cabinet.length)return <LeaderInvitationClaim initialInvite=""/>;
+ return <nav className="form-actions">{cabinet.map(({name,path})=><Link className="button button--primary" key={path} to={path}>{name}</Link>)}</nav>;
 }
 
 function LeaderInvitationClaim({initialInvite}:{initialInvite:string}){
