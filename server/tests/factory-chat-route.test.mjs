@@ -23,6 +23,7 @@ async function setup(role,accepted=false,kind='factory'){
   if(lane==='timeax_workspace_read_login')return {rows:args[2]===org?[{membership_id:member,organization_id:org,organization_kind:kind,role,worksites:[]}]:[]};
   if(lane===WORKER_TERMS_ROLE)return {rows:[{value:{version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256,accepted,acceptedAt:accepted?'2026-11-27T12:00:00Z':null}}]};
   calls.push(args);
+  if(lane===factoryTimecards.role&&args[2]==='revoke-placement')return {rows:[{value:{id:entry,state:'revoked'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-cancel')return {rows:[{value:{id:entry,revision:2,cancelled:true}}]};
   const input=JSON.parse(args[3]);if(Array.isArray(input))return {rows:[{value:{shifts:input.map(item=>({id:item.operationId,revision:1,state:'active'}))}}]};
   return {rows:[{value:{id:entry,revision:1,state:'active'}}]};
@@ -76,4 +77,17 @@ test('an agency worker with current terms can reach the connected cancellation h
  assert.equal((await authorized.req('/api/factory-timecards/'+other+'/worker-cancel',body)).status,401);
  assert.equal((await unaccepted.req(action,body)).status,401);
  assert.equal((await notWorker.req(action,body)).status,401);
+});
+
+test('hosted foreman route reaches only the confirmed exact-site release and not admin approval',async()=>{
+ const leader=await setup('team_leader'),worker=await setup('worker',true,'factory');
+ const action='/api/factory-timecards/'+org+'/revoke-placement',body={id:entry,worksiteId:site,operationId:uuid(20),confirmed:true};
+ const receipt=await leader.req(action,body);
+ assert.equal(receipt.status,200);assert.deepEqual(await receipt.json(),{id:entry,state:'revoked'});
+ assert.deepEqual(JSON.parse(leader.calls[0][3]),{...body,organizationId:org});
+ assert.equal((await leader.req(action,{...body,confirmed:false})).status,400);
+ assert.equal((await leader.req('/api/factory-timecards/'+other+'/revoke-placement',body)).status,401);
+ assert.equal((await leader.req('/api/factory-timecards/'+org+'/approve-placement',body)).status,401);
+ assert.equal((await worker.req(action,body)).status,401);
+ assert.equal(leader.calls.length,1);
 });
