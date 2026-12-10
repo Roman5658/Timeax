@@ -1,3 +1,4 @@
+import {isScopedFactoryReceiptRead} from './factory-receipt-history.server.mjs';
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
 import {createOperationalErrorJournal} from './operational-error-journal.mjs';
 import {createHash,randomBytes} from 'node:crypto';
@@ -179,7 +180,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(stationaryCalendar?.matches(url.pathname))return stationaryCalendar.handle(request);
   if(stationaryAgency?.matches(url.pathname))return stationaryAgency.handle(request);
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
-  if(url.origin!==origin||url.search||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
+  if(url.origin!==origin||url.search&&!isScopedFactoryReceiptRead(request.method,url)||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
    return reply(403,{error:'not-permitted'});
   const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:ops.enabled,workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};
   if(url.pathname===endpoint){

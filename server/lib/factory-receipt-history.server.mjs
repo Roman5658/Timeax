@@ -42,3 +42,11 @@ export function factoryReceiptHistoryResult(result,organizationId,scope,filter){
  const next=v===null?null:{id:v.id,dateTo:v.dateTo,createdAt:v.createdAt};
  return {organizationId,membershipId:result.membershipId,role:result.role,items,next};
 }
+
+// Authorize only the query shape used by these read endpoints. The route
+// handler still validates the session, exact role and membership for every read.
+export function isScopedFactoryReceiptRead(method,url){
+ if(method!=='GET'||!url.search||url.search.length>384)return false;
+ const match=url.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history)$/);
+ return !!match&&uuid(match[1])&&!!(match[2]==='context'?factoryContextQuery(url.searchParams):factoryReceiptHistoryQuery(url.searchParams));
+}

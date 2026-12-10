@@ -1,3 +1,4 @@
+import {createFactoryTimecardsHandler} from '../lib/factory-timecards.server.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createEmailIdentityRuntime} from '../lib/local-identity-runtime.mjs';
@@ -97,4 +98,29 @@ test('login can create a provider identity only for a prepared worker, without s
   const session=verified.headers.getSetCookie()[0].split(';')[0];
   assert.equal((await handler(request('/api/timeax/agency/setup',{cookie:session}))).status,403);
  }
+});
+
+test('hosted agency sessions can access bounded factory reads, with unrelated query parameters still rejected',async()=>{
+ const organizationId='40000000-0000-4000-8000-000000000001',membershipId='40000000-0000-4000-8000-000000000002';
+ const root='/api/factory-timecards/'+organizationId+'/';
+ const {handler}=make({onboardingStore:{get:async()=>null,create:async()=>null},
+  agencyOperationsFactory:resolveSession=>{
+   const invoke=async(_actor,action,input)=>action==='context'
+     ?{organizationId,membershipId,role:'agency_admin',scopeMonth:input.month,archive:[]}:
+       {organizationId,membershipId,role:'agency_admin',items:[],next:null};
+   const route=createFactoryTimecardsHandler({origin,resolveSession,store:{invoke}});
+   return {enabled:['factoryTimecards'],find:p=>p.startsWith(root)?route:undefined};
+  }});
+ const start=await handler(request(api+'start',{body:{email:'agency@example.test',flow:'login'}}));
+ const challenged=start.headers.getSetCookie()[0].split(';')[0];
+ const verified=await handler(request(api+'verify',{cookie:challenged,body:{code:'12345678'}}));
+ const cookie=verified.headers.getSetCookie()[0].split(';')[0];
+ assert.equal((await handler(request(root+'context?month=2026-12',{cookie}))).status,200);
+ assert.equal((await handler(request(root+'receipt-history?dateFrom=2026-12-01&dateTo=2026-12-31',{cookie}))).status,200);
+ assert.equal((await handler(request(root+'context?month=2026-12'))).status,401);
+ assert.equal((await handler(request(root+'receipt-history?limit=999',{cookie}))).status,403);
+ assert.equal((await handler(request(root+'context?month=2026-12&month=2026-11',{cookie}))).status,403);
+ assert.equal((await handler(request(root+'context?month=2026-12',{cookie,body:{}}))).status,403);
+ assert.equal((await handler(request(root+'context?month=2026-12',{cookie,from:'https://elsewhere.test'}))).status,403);
+ assert.equal((await handler(request(context+'?month=2026-12',{cookie}))).status,403);
 });

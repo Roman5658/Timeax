@@ -1,3 +1,4 @@
+import {isScopedFactoryReceiptRead} from './factory-receipt-history.server.mjs';
 import {createTeamHandler} from './team-workflow.server.mjs';
 import {createOwnerQaHandler} from './owner-qa.server.mjs';
 import {createMemberNamesHandler} from './member-names.server.mjs';
@@ -82,7 +83,7 @@ export function createSessionRouter({origin,wire=null,pendingStore=null,approval
    const path=url.pathname;
    // The billing document contract has one read-only download query; other routes remain query-free.
    const documentDownload=request.method==='GET'&&/^\/api\/billing\/documents\/[a-z]+$/.test(path)&&url.search==='?download=1';
-   if(url.hash||url.search&&!documentDownload)return reply(404,{error:'not-found'});
+   if(url.hash||url.search&&!documentDownload&&!isScopedFactoryReceiptRead(request.method,url))return reply(404,{error:'not-found'});
    const existing=path==='/v1/session/existing-context'||path.startsWith('/api/timeax/auth/existing/');
    if(existing&&!existingAuth)return reply(404,{error:'not-found'});
    if(path==='/hooks/before-user-created'){
