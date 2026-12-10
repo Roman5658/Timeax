@@ -8,6 +8,8 @@ import {FactoryBusinessProfile} from './FactoryBusinessProfile';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
 import {foremanHomeLinks} from './foreman-home-navigation';
 import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
+import {ForemanReviewPanel} from './ForemanReviewPanel';
+import {foremanReviewPath,foremanReviewQueue} from './foreman-review-queue';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
@@ -45,6 +47,7 @@ export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;sectio
  const {i18n}=useTranslation(),copy=factoryRoleCopy(i18n.language);
  if(access.organization.kind!=='factory'||!(leader||admin))return null;
  if(section==='schedule')return admin?<FactoryOrganizationPanel access={access} screen="schedule"/>:null;
+ if(leader&&section==='factory-timecards'&&query.get('view')==='review')return <ForemanReviewPanel key={access.membership.id+':'+access.organization.id} access={access}/>;
  if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section+':'+search} organizationId={access.organization.id} initialSiteId={initialSiteId} initialMonth={initialMonth} reviewOnly={query.get('review')==='1'} focusWorkerId={section==='factory-timecards'?focusWorkerId:undefined} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
  if(leader&&['setup','settings'].includes(section)||admin&&['factory-timecards','timesheets'].includes(section))return <p role="status">{copy.closed}</p>;
  return <>
@@ -81,7 +84,8 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   if(admin||!needHours)return;
   const updated=()=>reload(r=>r+1);
   window.addEventListener('timeax-foreman-attendance-updated',updated);
-  return()=>window.removeEventListener('timeax-foreman-attendance-updated',updated);
+  window.addEventListener('timeax-foreman-review-changed',updated);
+  return()=>{window.removeEventListener('timeax-foreman-attendance-updated',updated);window.removeEventListener('timeax-foreman-review-changed',updated)};
  },[admin,needHours]);
  useEffect(()=>{
   const a=new AbortController();
@@ -187,13 +191,14 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     {sites.length>1&&locationSelect}
     <div className="form-actions">
      <ForemanAttendanceLink className="button button--primary" to={foreman.attendance}>{t('nav.attendanceSheet')}</ForemanAttendanceLink>
+     <a className="button button--outline" href="#foreman-reviews">{t('nav.foremanReview')}</a>
      <Link className="button button--outline" to={foreman.timesheets}>{t('nav.monthlyTimesheets')}</Link>
      <Link className="button button--outline" to={foreman.schedule}>{t('nav.schedule')}</Link>
     </div>
    </section>
    <nav className="workflow-stat-grid workflow-stat-grid--four" aria-label={sectionTitle}>
     {stat(UsersRound,'mint',c.workers,readyHours?countPeople(assigned):null,'workers',foreman.workers)}
-    {stat(ClipboardCheck,'blue',v.waiting,readyHours?shownShifts.filter(s=>s.state==='needs-review'||s.state==='needs-confirmation').length:null,'timesheets',foreman.timesheets)}
+    {stat(ClipboardCheck,'blue',t('nav.foremanReview'),readyHours?foremanReviewQueue(hours.value,org,access.membership.id).length:null,'factory-timecards',foremanReviewPath(org))}
     {stat(AlertCircle,'peach',t('workflow.leader.disputes'),readyHours?shownShifts.filter(s=>s.state==='disputed').length:null,'timesheets',foreman.timesheets)}
     {stat(Clock3,'violet',v.entriesToday,readyHours?new Set(shownShifts.filter(s=>s.data.localDate===today).map(s=>s.membership_id)).size:null,'factory-timecards',foreman.attendance,true)}
    </nav>
@@ -273,6 +278,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    </form>}
    {notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   </AgencyBookDrawer>}
+  {section==='home'&&!admin&&<ForemanReviewPanel access={access} initial={hours.value} initialError={hours.error} preview/>}
   {section==='home'&&!admin&&<LeaderTeamPanel key={filterSite} access={access} hours={hours.value} initialSiteId={filterSite} dashboard/>}
  </section>;
 }

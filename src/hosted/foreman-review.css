@@ -1,0 +1,9 @@
+.foreman-review-queue,.foreman-review-dialog__body{display:grid;min-width:0;gap:.7rem;overflow-wrap:anywhere}
+.foreman-review-queue :is(h2,p),.foreman-review-dialog :is(h2,p){margin-block:0}
+.foreman-review-queue{scroll-margin-top:5rem}
+.foreman-review-queue ul{margin:0;padding:0;list-style:none;display:grid;gap:.4rem}
+.foreman-review-queue li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) max-content;gap:.7rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--border,#78889555)}
+.foreman-review-queue li:last-child{border-bottom:0}
+.foreman-review-queue li small{display:block;color:var(--muted-strong)}
+.foreman-review-dialog :is(input,textarea){min-width:0;max-width:100%}
+@media (max-width:520px){.foreman-review-queue li{grid-template-columns:minmax(0,1fr) max-content}.foreman-review-queue li>button{grid-column:1/-1;justify-self:start}}

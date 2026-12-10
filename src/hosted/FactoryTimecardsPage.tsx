@@ -19,6 +19,7 @@ import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
 import {NfcTapDetails} from './NfcTapDetails';
 import {needsForemanReview} from './factory-worker-notice-domain';
+import {foremanReviewPath,reviewRequestOpen,reviewRequestDeclined} from './foreman-review-queue';
 import {nfcScheduleCorrection,nfcScheduleCorrectionCopy} from './nfc-schedule-correction';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
@@ -72,7 +73,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   return()=>window.removeEventListener('timeax-foreman-attendance-updated',reload);
  },[attendanceView,monthPreview]);
  const manualRows=rows.filter(a=>a.nfc!==true),allNfc=rows.length>0&&manualRows.length===0;
- const correctable=(s:FactoryShift)=>!hasForemanObservation(s)&&(s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true)));
+ const correctable=(s:FactoryShift)=>!reviewRequestOpen(s)&&!hasForemanObservation(s)&&(s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true)));
  const currentManualRows=focus?manualRows.filter(a=>a.membershipId===focus.membershipId):manualRows;
  const canCreate=leader&&chosen?.mode==='attendance'&&currentManualRows.length>0&&leaderSection!=='timesheets';
  const pendingPresence=(s:FactoryShift)=>embeddedWorker&&!s.sent&&!hasForemanObservation(s)&&s.data.nfcPresence==='pending';
@@ -273,7 +274,8 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!visibleShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
  {visibleShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate}{!focus&&<> · {context.sites.find(w=>w.id===s.worksite_id)?.name}</>}</h3><strong>{s.data.nfcPresence==='pending'?presencePendingLabel(locale):!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p>{!focus&&<p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p>}{s.data.comment&&<p>{s.data.comment}</p>}<ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/>{s.data.nfcTaps&&<details className="leader-team__person-actions"><summary>{personWords.scans}</summary><NfcTapDetails data={s.data}/></details>}{leader&&s.reviewRequest&&<p><strong>{t('factoryHours.needs-review')}:</strong> {s.reviewRequest}</p>}<ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
  {!s.sent&&<>{leader&&!embeddedWorker&&s.data.nfcPresence==='pending'&&<ForemanAttendanceLink className="button button--outline" to={'/workspace/'+organizationId+'/factory-timecards?view=attendance&site='+s.worksite_id+'&day='+s.data.localDate+'#factory-attendance'}>{copy.presence}</ForemanAttendanceLink>}
- {leader&&needsForemanReview(s)&&<>
+ {leader&&needsForemanReview(s)&&reviewRequestOpen(s)&&!reviewRequestDeclined(s)&&!hasForemanObservation(s)&&<Link className="button button--outline" to={foremanReviewPath(organizationId)+'#factory-review-'+s.id}>{t('nav.foremanReview')}</Link>}
+ {leader&&needsForemanReview(s)&&!reviewRequestOpen(s)&&!reviewRequestDeclined(s)&&<>
   <button className="button button--primary" disabled={busy||!(Date.parse(s.data.endAt)<=now)} onClick={()=>{
    if(!(Date.parse(s.data.endAt)<=Date.now())||s.tentative===true&&!window.confirm(copy.verifyPrompt))return;
    void act('review',{worksiteId:s.worksite_id,id:s.id,revision:s.revision,...(s.tentative===true?{confirmed:true}:{})});

@@ -7,7 +7,8 @@ import {factoryCall} from './factory-enrollment';
 import {useMemberNames} from './MemberNames';
 import type {FactoryHoursContext} from './factory-timecards';
 import type {WorkspaceAccess} from './workspace-access';
-import {leaderReviewCounts,visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
+import {visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
+import {foremanReviewPath,foremanReviewQueue} from './foreman-review-queue';
 import './leader-team.css';
 
 const WorkerHours=lazy(()=>import('./FactoryTimecardsPage').then(m=>({default:m.FactoryTimecardsPanel})));
@@ -114,7 +115,12 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  if(!site)return <p role="status">{t('workspaceRead.empty')}</p>;
  const team=visibleLeaderTeam(value?.folders??[],(value?.workers??[]).slice(0,1000),search,label);
  const scopedHours=hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours:undefined;
- const reviewCounts=leaderReviewCounts(scopedHours?.shifts??[],site);
+ const pendingByWorker=new Map<string,string[]>();
+ for(const row of foremanReviewQueue(scopedHours,org,member)){
+  if(row.shift.worksite_id!==site)continue;
+  const key=row.shift.membership_id,list=pendingByWorker.get(key);
+  if(list)list.push(row.shift.id);else pendingByWorker.set(key,[row.shift.id]);
+ }
  const workerCard=openedWorker?.siteId===site&&value?.workers.find(w=>w.accepted&&w.membershipId===openedWorker?.memberId);
  const siteLabel=access.worksites.find(w=>w.id===site)?.name;
  const sheet='/workspace/'+org+'/timesheets?'+new URLSearchParams({site});
@@ -127,7 +133,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  const manage=({pl:'Zarządzaj',en:'Manage',ru:'Действия',uk:'Дії'} as Record<string,string>)[i18n.language.split('-')[0]]??'Zarządzaj';
  const display=(w:LeaderTeamWorker)=>{
   const folder=chosen[w.membershipId]??w.folderId??'',person=label(w.membershipId),hasFolders=!!value?.folders.length;
-  const changed=folder!==(w.folderId??''),count=reviewCounts.get(w.membershipId)??0;
+  const changed=folder!==(w.folderId??''),review=pendingByWorker.get(w.membershipId)??[],count=review.length;
   const open=()=>setOpenedWorker({siteId:site,memberId:w.membershipId});
   const actions=<div className="form-actions leader-team__worker-actions">
     {hasFolders&&<label className="field-label">{w.accepted?c.moveFolder:c.folder}
@@ -141,7 +147,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
     {w.accepted&&<button type="button" className="button button--outline" disabled={controlsBusy} aria-label={c.remove+' · '+person} onClick={()=>D(w.membershipId)}>{c.remove}</button>}
    </div>;
   return <article className="notice-box timecards-row leader-team__worker" key={w.membershipId}>
-   <div>{w.accepted?<button type="button" className="leader-team__worker-link" aria-haspopup="dialog" disabled={controlsBusy} onClick={open}>{person}</button>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<button type="button" className="button button--outline button--small" aria-haspopup="dialog" disabled={controlsBusy} onClick={open}>{t('factoryHours.needs-review')} · {count}</button>}</div>
+   <div>{w.accepted?<button type="button" className="leader-team__worker-link" aria-haspopup="dialog" disabled={controlsBusy} onClick={open}>{person}</button>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<Link className="button button--outline button--small" to={foremanReviewPath(org)+'#factory-review-'+review[0]}>{t('nav.foremanReview')} · {count}</Link>}</div>
    {removeId===w.membershipId?<div className="leader-team__confirm">
     <p>{c.removeConfirm}</p><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>D(undefined)} disabled={busy}>{t('common.cancel')}</button>
     <button type="button" className="button button--primary" disabled={controlsBusy} onClick={()=>void act('leader-team-remove',{workerId:w.membershipId})}>{c.remove}</button></div>

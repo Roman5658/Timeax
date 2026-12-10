@@ -40,6 +40,7 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   const {HostedCabinetRoute}=await vite.ssrLoadModule('/src/hosted/HostedCabinet.tsx');
   const {foremanCalendarDays,ForemanWorkerCalendar}=await vite.ssrLoadModule('/src/hosted/ForemanWorkerCalendar.tsx');
   const {ThemeProvider}=await vite.ssrLoadModule('/src/app/ThemeContext.tsx');
+  const {ForemanReviewPanel}=await vite.ssrLoadModule('/src/hosted/ForemanReviewPanel.tsx');
   const {LaunchCabinetFeatures}=await vite.ssrLoadModule('/src/hosted/launch-cabinet-features.ts');
   const {default:i18n,hostedTranslationsReady}=await vite.ssrLoadModule('/src/hosted/hosted-i18n.ts');
   await hostedTranslationsReady;
@@ -50,6 +51,8 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   assert.match(home,/href="[^"]+view=attendance[^"]*"/);
   assert.match(home,/aria-haspopup="dialog"/);
   assert.match(home,/Lista obecności/);
+  assert.match(home,/id="foreman-reviews"/);
+  assert.match(home,/Do sprawdzenia/);
   assert.match(home,/workflow-stat-grid--four/);
   assert.ok(home.indexOf('id="leader-team"')>home.indexOf('workflow-stat-grid--four'));
   assert.match(home,/Foldery zespołu/);
@@ -76,6 +79,16 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   const direct=await route('factory-timecards',links.attendance);
   assert.match(direct,/id="factory-attendance"/);
   assert.doesNotMatch(direct,/<dialog/);
+  const review=await route('factory-timecards',base+'/factory-timecards?view=review#factory-review-'+worker);
+  assert.match(review,/id="foreman-reviews"/);
+  assert.doesNotMatch(review,/unexpected-entry-fallback/);
+  const reviewShift={id:worker,worksite_id:site,membership_id:worker,agency_id:organizationId,source:'self',state:'needs-review',revision:2,sent:false,reviewRequestOpen:true,reviewRequest:'Zapis z telefonu',data:{localDate:'2099-12-10',startTime:'06:00',endTime:'14:00',endAt:'2099-12-10T13:00:00Z'}};
+  const verified={organizationId,membershipId,role:'team_leader',sites:[{id:site,factoryId:organizationId,name:'Worksite A'}],assignments:[{worksiteId:site,membershipId:worker,agencyId:organizationId,agencyName:'Fixture agency'}],shifts:[reviewShift]};
+  const linked=await render(h(MemoryRouter,{initialEntries:[base+'/factory-timecards?view=review#factory-review-'+worker]},h(ForemanReviewPanel,{access,initial:verified})));
+  assert.match(linked,/<dialog/);
+  assert.match(linked,/Zapis z telefonu/);
+  assert.match(linked,/Odrzuć prośbę/);
+  assert.doesNotMatch(linked,/Potwierdź faktyczne godziny/);
   assert.match(direct,/aria-current="page"[^>]*href="[^"]+view=attendance[^"]*"/);
  }finally{await vite.close();globalThis.location=originalLocation;globalThis.document=originalDocument;globalThis.window=originalWindow}
 });

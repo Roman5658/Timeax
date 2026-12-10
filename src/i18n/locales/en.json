@@ -124,6 +124,7 @@
     "agencyHome": "Workspace",
     "factoryHome": "Production overview",
     "leaderHome": "Foreman dashboard",
+    "foremanReview": "Needs review",
     "attendanceSheet": "Attendance sheet",
     "attendanceSettings": "Timekeeping settings",
     "attendanceChooseTime": "Choose the time in the timesheet",
