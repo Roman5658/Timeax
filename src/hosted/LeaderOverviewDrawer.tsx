@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
-import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
+import {readLeaderAgencyHours,type AgencyHours} from './read-leader-agency-hours';
 import {ownMonth,ownStaffRequest,parseOwnContext,type OwnContext} from './own-staff';
 import {warsawTeamDay} from './team-communication';
 import {minutesLabel} from './timecards';
@@ -12,13 +12,11 @@ export function LeaderOverviewDrawer({org,member,leader,site,siteName,leaderName
  const {t,i18n}=useTranslation(),l=factoryDirectoryCopy(i18n.language);
  const copy=({ru:['Часы за месяц','В команде пока нет работников.','Не удалось загрузить часть данных.'],pl:['Godziny w miesiącu','W zespole nie ma jeszcze pracowników.','Nie udało się wczytać części danych.'],uk:['Години за місяць','У команді ще немає працівників.','Не вдалося завантажити частину даних.'],en:['Hours this month','There are no workers on this team yet.','Some data could not be loaded.']} as Record<string,string[]>)[i18n.language.split('-')[0]]??['Hours this month','There are no workers on this team yet.','Some data could not be loaded.'];
  const [month,M]=useState(()=>warsawTeamDay().slice(0,7)),[page,P]=useState(0),[tryAgain,R]=useState(0);
- const [loaded,D]=useState<{key:string;agency?:FactoryHoursContext;own?:OwnContext;error:boolean}>();
+ const [loaded,D]=useState<{key:string;agency?:AgencyHours[];own?:OwnContext;error:boolean}>();
  const ownNeeded=direct.some(a=>a.leaderId===leader&&a.worksiteId===site),key=JSON.stringify([org,member,site,leader,ownNeeded,agencyNeeded,month,tryAgain]);
  useEffect(()=>{
   const a=new AbortController();
-  const agency=agencyNeeded?factoryHoursCall(org,'context',undefined,a.signal,{month}).then(v=>{
-   const c=parseFactoryHours(v,org);if(c.role!=='factory_admin'||c.membershipId!==member||c.scopeMonth!==month||c.factoryAdminRead!==true)throw Error();return c;
-  }):Promise.resolve(undefined);
+  const agency=agencyNeeded?readLeaderAgencyHours(org,member,site,leader,month,a.signal):Promise.resolve(undefined);
   const own=ownNeeded?ownStaffRequest(org,'context',{month},a.signal).then(v=>{
    const c=parseOwnContext(v,org,member,'factory_admin',month);if(!c)throw Error();return c;
   }):Promise.resolve(undefined);
@@ -26,8 +24,8 @@ export function LeaderOverviewDrawer({org,member,leader,site,siteName,leaderName
    if(!a.signal.aborted)D({key,agency:a1.status==='fulfilled'?a1.value:undefined,own:a2.status==='fulfilled'?a2.value:undefined,error:a1.status==='rejected'||a2.status==='rejected'});
   });
   return()=>a.abort();
- },[key,org,member,month,agencyNeeded,ownNeeded]);
- const ready=loaded?.key===key,rows=ready?leaderOverviewRows({factoryId:org,leaderId:leader,siteId:site,month,now:Date.now()},loaded.agency,loaded.own,direct,workerName).sort((a,b)=>a.name.localeCompare(b.name,i18n.language)):[];
+ },[key,org,member,site,leader,month,agencyNeeded,ownNeeded]);
+ const ready=loaded?.key===key,rows=ready?leaderOverviewRows({factoryId:org,leaderId:leader,siteId:site,month,now:Date.now()},undefined,loaded.own,direct,workerName).concat((loaded.agency??[]).map(w=>({id:w.id,name:workerName(w.id),source:'agency' as const,company:w.agencyName,minutes:w.minutes}))).sort((a,b)=>a.name.localeCompare(b.name,i18n.language)):[];
  const last=Math.max(0,Math.ceil(rows.length/10)-1),current=Math.min(last,page);
  return <AgencyBookDrawer centered title={leaderName} closeLabel={t('common.close')} onClose={onClose}>
   <p>{siteName}</p>

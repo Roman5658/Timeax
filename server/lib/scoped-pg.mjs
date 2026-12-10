@@ -277,7 +277,7 @@ function rpcFingerprintMatches(expected,definition){
     &&[...factoryHistoryOldFps,'3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda','e42dda16f6ab043fbb3a9ca70c703ed5875a85a52565878465c5fca19dee2e99','a21cbc11d469c6179aab37e64c4398c7a4817e59bbd4cd25dac8170705a62dd3'].includes(expected.sha256))return true;
  // Direct factory staff runs through its independent data and authorization branch.
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
-    &&['0054f9f14a33ae81a57eabb4099f20f59e9cdd6430e90f554fa0c21448189e20','ab71e94e81b21d3f78f514af95185bc070363c761d233c3cb72de35e52fc39bf'].includes(digest)
+    &&['0054f9f14a33ae81a57eabb4099f20f59e9cdd6430e90f554fa0c21448189e20','ab71e94e81b21d3f78f514af95185bc070363c761d233c3cb72de35e52fc39bf','977ff5cea712fc6dfa9cf5d0a74e4a7ffddc86bd8370a3ffd4b359f5823cf225'].includes(digest)
     &&(factoryHistoryOldFps.includes(expected.sha256)||['0054f9f14a33ae81a57eabb4099f20f59e9cdd6430e90f554fa0c21448189e20','3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda','e42dda16f6ab043fbb3a9ca70c703ed5875a85a52565878465c5fca19dee2e99','a21cbc11d469c6179aab37e64c4398c7a4817e59bbd4cd25dac8170705a62dd3','64be99398d235b538af6c90c567c0892e790406fa091b64c92d1eb8ff1801e84'].includes(expected.sha256)))return true;
  // Email-bound named worker invites are additive to legacy factory invites.
  if(expected.signature==='timeax_api.factory_registration(text,text,text,jsonb)'

@@ -1,3 +1,4 @@
+import {parseFactoryTeamQuery,projectFactoryTeamHours} from './factory-team-hours.server.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {ownStaffAction,ownStaffActions,ownStaffReadAction,ownStaffAllowed,ownStaffInput,ownStaffResult} from './factory-own-staff.server.mjs';
 import {agencySiteSheetAction,agencySiteSheetInput,agencySiteSheetResult} from './agency-site-sheets.server.mjs';
@@ -19,7 +20,9 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(u.origin!==origin||u.search.length>384||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,readRecord=['read','agency-site-sheet-read'].includes(action)||ownStaffReadAction(action),write=!readRecord&&!['context','receipt-history'].includes(action);
   if(request.method!==(write?'POST':'GET')||(readRecord?!recordId:!!recordId))return reply(405,{error:'unavailable'});
-  const query=action==='context'?factoryContextQuery(u.searchParams):action==='receipt-history'?factoryReceiptHistoryQuery(u.searchParams):u.search?undefined:{};
+  const isFactoryTeam=action==='context'&&(u.searchParams.has('teamAt')||u.searchParams.has('leader'));
+  const factoryTeam=isFactoryTeam?parseFactoryTeamQuery(u.searchParams):undefined;
+  const query=action==='context'?(isFactoryTeam?(factoryTeam?{month:factoryTeam.month}:undefined):factoryContextQuery(u.searchParams)):action==='receipt-history'?factoryReceiptHistoryQuery(u.searchParams):u.search?undefined:{};
   if(!query)return reply(400,{error:'invalid'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
@@ -33,7 +36,8 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(['review-request-confirm','review-request-correct','review-request-reject'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   if(s.workspaceRole==='factory_admin'&&!['context','approve-placement','revoke-placement'].includes(action)&&!ownStaffAction(action))return reply(403,{error:'denied'});
   if(action==='receipt-history'&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
-  if(action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
+  if(factoryTeam&&(s.workspaceRole!=='factory_admin'||s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  if(!factoryTeam&&action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
     query.archive!==undefined&&s.workspaceRole!=='team_leader'))return reply(403,{error:'denied'});
   if(ownStaffAction(action)&&(s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)||!ownStaffAllowed(s.workspaceRole,action,request.method)))return reply(403,{error:'denied'});
   let value=query;
@@ -115,6 +119,10 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(factoryTeam){
+   const projected=projectFactoryTeamHours(result,organizationId,s.workspaceMembershipId,factoryTeam,now());
+   return projected?reply(200,projected):reply(503,{error:'unavailable'});
+  }
   if(action==='context'&&s.workspaceRole==='factory_admin'){
    if(result?.organizationId!==organizationId||result.role!=='factory_admin'||!id(result.membershipId)||result.membershipId!==s.workspaceMembershipId||!['sites','agencies','workers','assignments','placements'].every(k=>Array.isArray(result[k])))return reply(503,{error:'unavailable'});
    const {sites,agencies,workers,assignments,placements}=result;
