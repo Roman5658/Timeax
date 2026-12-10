@@ -82,7 +82,10 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  return <>
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
 <WorkerMonthlySummary loading={loading} hoursLabel={saveCopy.hours} hours={completeHours?minutesLabel(recorded):undefined}
-  payLabel={estimatedLabel} pay={estimate===undefined?undefined:new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}/>
+  payLabel={estimatedLabel} pay={estimate===undefined?undefined:new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}
+  shiftsLabel={t('dashboard.statShifts')} shifts={completeHours?monthly.length:undefined}
+  pendingLabel={t('workflow.worker.pendingStatus')} pending={completeHours?monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(dateKey(month).slice(0,7))).length:undefined}
+  disputesLabel={t('workflow.dispute.eyebrow')} disputes={completeHours?monthly.filter(s=>s.status==='disputed').length:undefined}/>
  {enableTeam&&<div className="form-actions worker-home-absence"><button className="button button--outline button--small" type="button" onClick={()=>setAbsenceDay(selected)}><MessageCircleWarning size={16} aria-hidden="true"/>{t('workflow.absence.reportButton')}</button></div>}
  <section className="dashboard-panel worker-calendar-panel worker-hosted-calendar" aria-labelledby={heading} aria-busy={loading}>
   <div className="panel-heading">
