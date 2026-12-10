@@ -180,6 +180,22 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
      const workerRequest=op=>invoke(workerA,agency,'worker-request-review',{worksiteId:site,id:shiftId,revision:1,reason:'I stayed until checkout',operationId:uuid(op)});
      const scope={worksiteId:site,id:shiftId,revision:2};
       const expectedCorrection={...scope,membershipId:workerA,reason:'Verified hours',data:forecast};
+      if(process.env.TIMEAX_TEST_RECONCILE_PAYROLL_VIEW){
+       const exactView=await readFile(process.env.TIMEAX_TEST_RECONCILE_PAYROLL_VIEW,'utf8');
+       await db.exec(`DROP TABLE timeax_core.payroll_sources;
+        CREATE ROLE timeax_payroll_owner NOLOGIN;
+        GRANT USAGE,CREATE ON SCHEMA timeax_core TO timeax_payroll_owner;
+        CREATE TABLE timeax_core.internal_timecards(id uuid,organization_id uuid,worksite_id uuid,date_from date,date_to date,snapshot jsonb);
+        GRANT SELECT ON timeax_core.internal_timecards,timeax_core.received_factory_timecards,timeax_core.factory_receipt_agency_approvals,timeax_core.memberships,timeax_core.organizations TO timeax_payroll_owner;
+        CREATE VIEW timeax_core.payroll_sources AS ${exactView}
+        ALTER VIEW timeax_core.payroll_sources OWNER TO timeax_payroll_owner;
+        GRANT SELECT ON timeax_core.payroll_sources TO timeax_factory_timecards_owner;
+        CREATE FUNCTION timeax_api.fixture_payroll(uuid) RETURNS SETOF jsonb LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog,pg_temp AS $fixture$SELECT payload FROM timeax_core.payroll_sources WHERE source_id=$1$fixture$;
+        CREATE FUNCTION timeax_api.fixture_receipt(uuid) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog,pg_temp AS $fixture$SELECT snapshot FROM timeax_core.received_factory_timecards WHERE id=$1$fixture$;`);
+       const migration=await readFile(new URL('../operator/agency-reconciles-before-payroll.sql',import.meta.url),'utf8');
+       await db.exec(migration.replace(/\r\n/g,'\n'));
+      }
+
       await invoke(leaderA,factory,'set-nfc-presence',setting);
       await made();
       await workerRequest(930);
@@ -208,6 +224,24 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
       assert.equal(current.state,'ready');assert.equal(current.tentative,false);
       const sheet=await invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:forecast.localDate,dateTo:forecast.localDate,confirmed:true,operationId:uuid(936)});
       assert.equal(sheet.state,'received');
+
+      if(process.env.TIMEAX_TEST_RECONCILE_PAYROLL_VIEW){
+       const preview=(await invoke(agencyAdmin,agency,'context')).archive.find(a=>a.id===sheet.id);
+       assert.deepEqual(preview.reconcileRows,[current.id]);
+       assert.equal(preview.snapshot.paidMinutes,65);
+       assert.equal((await db.query('SELECT count(*)::int AS count FROM timeax_api.fixture_payroll($1)',[sheet.id])).rows[0].count,0);
+       await assert.rejects(invoke(agencyAdmin,agency,'approve-receipt',{id:sheet.id,confirmed:true}),{code:'P0002'});
+       await assert.rejects(invoke(foreignAdmin,foreign,'approve-receipt',{id:sheet.id,confirmed:true,actualEnds:{[current.id]:seen.endAt}}),{code:'42501'});
+       await assert.rejects(invoke(agencyAdmin,agency,'approve-receipt',{id:sheet.id,confirmed:true,actualEnds:{[current.id]:forecast.endAt}}),{code:'22023'});
+       const approved=await invoke(agencyAdmin,agency,'approve-receipt',{id:sheet.id,confirmed:true,actualEnds:{[current.id]:seen.endAt}});
+       assert.equal(approved.snapshot.paidMinutes,20);
+       assert.equal(approved.snapshot.rows.length,1);
+       assert.equal(approved.snapshot.rows[0].id,current.id);
+       assert.equal(approved.snapshot.rows[0].data.foremanReportedEndAt,forecast.endAt);
+       assert.equal((await db.query('SELECT timeax_api.fixture_payroll($1) AS payload',[sheet.id])).rows[0].payload.paidMinutes,20);
+       assert.equal((await db.query('SELECT timeax_api.fixture_receipt($1) AS snapshot',[sheet.id])).rows[0].snapshot.paidMinutes,65,'original receipt is immutable');
+       assert.deepEqual(await invoke(agencyAdmin,agency,'approve-receipt',{id:sheet.id,confirmed:true,actualEnds:{[current.id]:forecast.endAt}}),approved,'already approved cannot be rewritten');
+      }
       // The confirmed-attendance fixture ends here; the legacy assertions below retain their original dataset.
       return;
      }
