@@ -18,7 +18,7 @@ test('SQL pages both worker sources at exactly ten, keeps month totals, and prev
    GRANT USAGE,CREATE ON SCHEMA timeax_api TO timeax_factory_timecards_owner;
    GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_timecards_login;
    CREATE TABLE timeax_core.organizations(id uuid,kind text,state text);
-   CREATE TABLE timeax_core.memberships(id uuid,organization_id uuid,identity_id uuid,role text,state text);
+   CREATE TABLE timeax_core.memberships(id uuid,organization_id uuid,identity_id uuid,role text,state text,organization_kind text);
    CREATE TABLE timeax_core.identities(id uuid,issuer text,subject text,active boolean);
    CREATE TABLE timeax_core.identity_issuers(issuer text,active boolean);
    CREATE TABLE timeax_core.worksites(id uuid,name text,owner_organization_id uuid,active boolean);
@@ -28,6 +28,7 @@ test('SQL pages both worker sources at exactly ten, keeps month totals, and prev
     local_date date,start_at timestamptz,end_at timestamptz,data jsonb,cancelled_at timestamptz);
    CREATE TABLE timeax_core.factory_timecard_shifts(id uuid primary key,agency_id uuid,membership_id uuid,worksite_id uuid,revision integer,
     local_date date,start_at timestamptz,end_at timestamptz,data jsonb,cancelled_at timestamptz,state text,source text);
+   CREATE TABLE timeax_core.received_factory_timecards(worksite_id uuid,agency_id uuid,date_from date,date_to date,leader_membership_id uuid,snapshot jsonb);
    CREATE TABLE timeax_core.internal_timecards(id uuid,organization_id uuid,worksite_id uuid,date_from date,date_to date);
    CREATE TABLE timeax_core.timecard_revisions(shift_id uuid,revision integer,actor_identity uuid,reason text,input jsonb);
    CREATE TABLE timeax_core.factory_timecard_events(id uuid,shift_id uuid,worksite_id uuid,created_at timestamptz,action text,actor_identity uuid,input jsonb,result jsonb);
@@ -36,18 +37,16 @@ test('SQL pages both worker sources at exactly ten, keeps month totals, and prev
    CREATE FUNCTION timeax_api.my_worksites(text,text,uuid) RETURNS TABLE(worksite_id uuid) LANGUAGE sql AS
      'SELECT id FROM timeax_core.worksites WHERE active AND name IN (''internal'',''factory'')';
    CREATE FUNCTION timeax_core.internal_worker_manual_entry(uuid,uuid,boolean) RETURNS boolean LANGUAGE sql AS 'SELECT true';
-   CREATE FUNCTION timeax_core.factory_shift_worker(uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT true';
    CREATE FUNCTION timeax_core.worker_shift_in_payroll(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';
    CREATE FUNCTION timeax_core.factory_manual_shift_in_payroll(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';
-   CREATE FUNCTION timeax_core.factory_receipt_locks_shift(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';
    INSERT INTO timeax_core.identity_issuers VALUES('fixture',true);
   `);
-  await db.query("INSERT INTO timeax_core.organizations VALUES ($1,'agency','active'),($2,'agency','active')",[org,foreign]);
+  await db.query("INSERT INTO timeax_core.organizations VALUES ($1,'agency','active'),($2,'agency','active'),($3,'factory','active')",[org,foreign,id(15)]);
   await db.query("INSERT INTO timeax_core.identities VALUES($1,'fixture','person',true),($2,'fixture','other',true)",[person,other]);
-  await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active'),($4,$2,$5,'worker','active')",[worker,org,person,id(12),other]);
-  await db.query("INSERT INTO timeax_core.worksites VALUES($1,'internal',$2,true),($3,'factory',$2,true),($4,'not visible',$2,true)",[direct,org,site,blocked]);
+  await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active','agency'),($4,$2,$5,'worker','active','agency')",[worker,org,person,id(12),other]);
+  await db.query("INSERT INTO timeax_core.worksites VALUES($1,'internal',$2,true),($3,'factory',$5,true),($4,'not visible',$5,true)",[direct,org,site,blocked,id(15)]);
   await db.query("INSERT INTO timeax_core.worksite_organization_grants VALUES($1,$2,'active'),($3,$2,'active')",[site,org,blocked]);
-  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active','2026-11-01',NULL),($4,$2,$3,'active','2026-11-01',NULL)",[site,org,worker,direct]);
+  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active','2000-01-01',NULL),($4,$2,$3,'active','2000-01-01',NULL)",[site,org,worker,direct]);
   await db.exec(await readFile(new URL('../operator/worker-shift-history-page.sql',import.meta.url),'utf8'));
   const ready=async i=>{
    const factory=i%2===0, shiftId=id(100+i), worksite=factory?site:direct;
@@ -66,6 +65,11 @@ test('SQL pages both worker sources at exactly ten, keeps month totals, and prev
   for(let i=0;i<21;i++)await ready(i);
   await db.query("INSERT INTO timeax_core.timecard_shifts SELECT $1,organization_id,$2,worksite_id,revision,local_date,start_at,end_at,data,NULL FROM timeax_core.timecard_shifts LIMIT 1",[id(999),id(12)]);
   await db.query("INSERT INTO timeax_core.factory_timecard_shifts SELECT $1,agency_id,membership_id,$2,revision,local_date,start_at,end_at,data,NULL,state,source FROM timeax_core.factory_timecard_shifts LIMIT 1",[id(998),blocked]);
+  // Seed the real predicates while retaining restrictive login privileges. Neither private utility is installed in this fixture.
+  await db.query("INSERT INTO timeax_core.received_factory_timecards VALUES($1,$2,'2026-12-09','2026-12-09',$3,$4),($1,$5,'2026-12-01','2026-12-31',NULL,'{}'),($6,$2,'2026-12-01','2026-12-31',NULL,'{}'),($1,$2,'2026-12-01','2026-12-01',NULL,'{}')",[site,org,id(16),{rows:[{id:id(100)}]},foreign,blocked]);
+  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active','2090-01-01',NULL)",[site,org,id(12)]);
+  await db.query("INSERT INTO timeax_core.factory_timecard_shifts SELECT $1,agency_id,$2,worksite_id,revision,local_date,start_at,end_at,data,NULL,state,source FROM timeax_core.factory_timecard_shifts WHERE id=$3",[id(997),id(12),id(102)]);
+  await db.query("INSERT INTO timeax_core.factory_timecard_events VALUES($1,$2,$3,now(),'create',$4,'{}','{}')",[id(996),id(997),site,other]);
   await db.exec(`CREATE FUNCTION timeax_api.worker_page_fixture(text,text,uuid,uuid,jsonb) RETURNS jsonb
    LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog,pg_temp AS
     'SELECT timeax_core.read_worker_shift_page($1,$2,$3,$4,$5)';
@@ -92,6 +96,14 @@ test('SQL pages both worker sources at exactly ten, keeps month totals, and prev
   assert.equal((await read({page:1,focusShift:id(999)})).page,1);
   assert.equal((await read({page:1,includeFactory:false})).total,10);
   assert.equal((await read({page:1,month:'2026-11'})).total,0);
+  const locked=first, dayLocked=next;
+  assert.equal(locked.shifts.find(s=>s.id===id(100)).status,'sent');
+  assert.equal(locked.shifts.find(s=>s.id===id(100)).canRequestReview,false);
+  assert.equal(locked.shifts.find(s=>s.id===id(102)).status,'ready');
+  assert.equal(dayLocked.shifts.find(s=>s.id===id(112)).status,'sent');
+  const futurePlacement=await read({},id(12),org,'other');
+  assert.equal(futurePlacement.shifts.find(s=>s.id===id(997)).canRequestReview,false);
+  assert.equal(futurePlacement.shifts.find(s=>s.id===id(997)).validFrom,null);
   assert.equal(validWorkerShiftPage(first,org,worker,input.month),true);
   assert.equal(validWorkerShiftPage({...first,membershipId:id(99)},org,worker,input.month),false);
   assert.equal(validWorkerShiftPage({...first,shifts:[...first.shifts,next.shifts[0]]},org,worker,input.month),false);

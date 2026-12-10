@@ -126,11 +126,23 @@ BEGIN
   ) AS body
   FROM visible k JOIN timeax_core.factory_timecard_shifts s ON k.kind='factory' AND s.id=k.id
   JOIN timeax_core.worksites w ON w.id=s.worksite_id
-  CROSS JOIN LATERAL(SELECT timeax_core.factory_receipt_locks_shift(s.worksite_id,p_org,s.local_date,s.id) sent,
+  -- Same receipt lock as factory_receipt_locks_shift; keep the private helper's ACL closed.
+  CROSS JOIN LATERAL(SELECT EXISTS(SELECT 1 FROM timeax_core.received_factory_timecards c
+    WHERE c.worksite_id=s.worksite_id AND c.agency_id=p_org AND s.local_date BETWEEN c.date_from AND c.date_to
+     AND(c.leader_membership_id IS NULL OR c.snapshot->'rows' @> jsonb_build_array(jsonb_build_object('id',s.id)))) sent,
     COALESCE(s.data->>'nfcPresence'='pending',false) presence, timeax_core.factory_manual_shift_in_payroll(p_org,p_member,s.id) payroll) flags
+  -- Match the active factory_shift_worker predicate (no interval arguments on this permission display).
   LEFT JOIN LATERAL(SELECT g.worksite_id,g.valid_from,g.valid_until FROM timeax_core.worksite_membership_grants g
-    WHERE g.organization_id=p_org AND g.membership_id=p_member AND g.worksite_id=s.worksite_id AND g.state='active'
-      AND timeax_core.factory_shift_worker(s.worksite_id,p_member) LIMIT 1) grant_row ON true
+    JOIN timeax_core.memberships m ON m.id=g.membership_id AND m.organization_id=g.organization_id
+    JOIN timeax_core.identities i ON i.id=m.identity_id JOIN timeax_core.identity_issuers ss ON ss.issuer=i.issuer
+    JOIN timeax_core.organizations a ON a.id=m.organization_id
+    JOIN timeax_core.worksite_organization_grants c ON c.worksite_id=g.worksite_id AND c.organization_id=g.organization_id
+    JOIN timeax_core.worksites ws ON ws.id=g.worksite_id JOIN timeax_core.organizations f ON f.id=ws.owner_organization_id
+    WHERE g.organization_id=p_org AND g.membership_id=p_member AND g.worksite_id=s.worksite_id
+      AND m.role='worker' AND m.organization_kind='agency' AND m.state='active' AND i.active AND ss.active AND a.state='active'
+      AND ws.active AND f.state='active' AND f.kind='factory' AND c.state='active' AND g.state='active'
+      AND g.valid_from<=statement_timestamp() AND(g.valid_until IS NULL OR g.valid_until>statement_timestamp())
+    LIMIT 1) grant_row ON true
   LEFT JOIN LATERAL(SELECT e.id,e.input FROM timeax_core.factory_timecard_events e
     WHERE e.shift_id=s.id AND e.worksite_id=s.worksite_id AND e.action='create' AND e.actor_identity=person ORDER BY e.created_at,e.id LIMIT 1) create_event ON true
   LEFT JOIN LATERAL(SELECT e.action,e.input,e.result FROM timeax_core.factory_timecard_events e
