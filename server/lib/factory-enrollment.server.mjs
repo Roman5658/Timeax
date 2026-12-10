@@ -127,8 +127,11 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     return reply(503,{error:'factory-unavailable'});
    return reply(200,value);
   }catch(e){
-   if(new URL(request.url).pathname==='/api/factory-setup/factory-revoke-connection'&&e?.code==='23505'&&e.message==='connection has open NFC shift')
+   const path=new URL(request.url).pathname;
+   if(['/api/factory-setup/factory-revoke-connection','/api/factory-setup/company-connection-decide'].includes(path)&&e?.code==='23505'&&e.message==='connection has open NFC shift')
     return reply(409,{error:'open-nfc-shift'});
+   if(path==='/api/factory-setup/company-connection-decide'&&e?.code==='23505'&&e.message==='new reconnect offer required')
+    return reply(409,{error:'new-reconnect-offer-required'});
    if(e?.code==='23505')return reply(409,{error:'conflict'});return reply(e?.code==='42501'?403:e?.code==='22023'?400:503,{error:e?.code==='42501'?'not-permitted':'factory-unavailable'})}
  };
 }

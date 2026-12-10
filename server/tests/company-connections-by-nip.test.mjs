@@ -9,6 +9,7 @@ import {ISSUER} from '../lib/provider-adapters.mjs';
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const origin='https://timeax.example';
 const nip='1234563218';
+const hash=x=>createHash('sha256').update(x).digest('hex');
 test('exact NIP actions require verified login and explicit confirmation',async()=>{
  const calls=[];
  const handler=createFactorySetupHandler({origin,productionRoles:true,now:()=>1,resolveSession:async r=>r.headers.has('cookie')?{issuer:ISSUER,subject:'a',state:'verified',isActive:async()=>true,emailConfirmed:true,isAnonymous:false,expiresAt:10}:null,
@@ -25,7 +26,7 @@ test('exact NIP actions require verified login and explicit confirmation',async(
 
 test('both directions require actual admins, exact save and consent on the selected site',async()=>{
  const db=new PGlite();
- const sql=await readFile(new URL('../operator/company-connections-by-nip.sql',import.meta.url),'utf8');
+ const sql=(await readFile(new URL('../operator/company-connections-by-nip.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
  // Production patch checksum is tested at release separately; fixture has its own function fingerprint.
  const definitions=sql.slice(sql.indexOf('BEGIN;'),sql.indexOf('DO $guard$'))+'COMMIT;';
  try{
@@ -42,6 +43,15 @@ test('both directions require actual admins, exact save and consent on the selec
    ALTER TABLE timeax_core.self_service_agencies ENABLE ROW LEVEL SECURITY;
    CREATE TABLE timeax_core.agency_verified_nips(agency_id uuid,nip text,active boolean);
    CREATE TABLE timeax_core.factory_worker_placements(id uuid PRIMARY KEY,worksite_id uuid,agency_id uuid,membership_id uuid,state text,created_at timestamptz DEFAULT now());
+   CREATE TABLE timeax_core.worksite_membership_grants(organization_id uuid,worksite_id uuid,membership_id uuid,state text);
+   CREATE TABLE timeax_core.leader_team_assignments(worksite_id uuid,worker_id uuid);
+   CREATE TABLE timeax_core.factory_roster_links(worksite_id uuid,membership_id uuid);
+   CREATE TABLE timeax_core.agency_worksite_preferences(organization_id uuid,worksite_id uuid,planned_time_mode text,alias text,PRIMARY KEY(organization_id,worksite_id));
+   CREATE TABLE timeax_core.nfc_calendar_cards(id uuid PRIMARY KEY,organization_id uuid,worksite_id uuid,active boolean);
+   CREATE TABLE timeax_core.nfc_calendar_open(card_id uuid);
+   CREATE TABLE timeax_core.nfc_stationary_enrollment(card_id uuid,expires_at timestamptz,consumed_at timestamptz);
+   CREATE TABLE timeax_core.factory_timecard_events(worksite_id uuid,actor_identity uuid,operation_id uuid,action text,input jsonb,result jsonb,created_at timestamptz);
+   CREATE TABLE timeax_core.received_factory_timecards(id uuid,snapshot jsonb);
    CREATE TABLE timeax_core.worksites(id uuid PRIMARY KEY,owner_organization_id uuid,name text,active boolean);
    CREATE TABLE timeax_core.factory_connection_requests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),factory_id uuid,worksite_id uuid,agency_id uuid,requested_by uuid,state text DEFAULT 'pending',decided_by uuid,decided_at timestamptz,UNIQUE(worksite_id,agency_id));
    CREATE TABLE timeax_core.worksite_organization_grants(worksite_id uuid,owner_organization_id uuid,organization_id uuid,state text DEFAULT 'active',UNIQUE(worksite_id,organization_id));
@@ -58,10 +68,9 @@ test('both directions require actual admins, exact save and consent on the selec
   `);
   await db.exec(definitions);
   for(const name of ['company-connection-bell-timestamp','factory-placement-bell-projection']){
-   const migration=await readFile(new URL('../operator/'+name+'.sql',import.meta.url),'utf8');
+   const migration=(await readFile(new URL('../operator/'+name+'.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
    const old=(await db.query("SELECT pg_get_functiondef('timeax_core.company_connection_self_service(text,text,text,jsonb)'::regprocedure) d")).rows[0].d;
    const a=migration.split('$a$')[1],b=migration.split('$b$')[1];
-   const hash=x=>createHash('sha256').update(x).digest('hex');
    let index=0;
    await db.exec(migration.replace(/'[0-9a-f]{64}'/g,()=>"'"+[hash(old),hash(old.replace(a,()=>b))][index++]+"'"));
    assert.equal(index,2);
@@ -121,5 +130,77 @@ test('both directions require actual admins, exact save and consent on the selec
   const c=(await call('agency','list',{organizationId:id(1)})).offers[0];
   await assert.rejects(call('agency','decide',{organizationId:id(1),id:c.id,decision:'accept',worksiteId:null,confirmed:true}));
   assert.equal((await db.query("SELECT state FROM timeax_core.worksite_organization_grants WHERE worksite_id=$1",[id(32)])).rows[0].state,'revoked');
+
+  const reconnect=(await readFile(new URL('../operator/reconnect-revoked-factory-agency.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+  const predecessor=(await db.query("SELECT pg_get_functiondef('timeax_core.company_connection_self_service(text,text,text,jsonb)'::regprocedure) d")).rows[0].d;
+  let successor=predecessor;
+  for(let i=0;i<2;i++){
+   const a=reconnect.split('$a'+i+'$')[1],b=reconnect.split('$b'+i+'$')[1];
+   assert.equal(successor.split(a).length,2,'Anchor '+i);
+   successor=successor.replace(a,()=>b);
+  }
+  let fingerprintIndex=0;
+  await db.exec(reconnect.replace(/'[0-9a-f]{64}'/g,()=>"'"+[hash(predecessor),hash(successor)][fingerprintIndex++]+"'"));
+  assert.equal(fingerprintIndex,2);
+  assert.equal((await db.query("SELECT pg_get_functiondef('timeax_core.company_connection_self_service(text,text,text,jsonb)'::regprocedure) d")).rows[0].d,successor);
+  const oldDecision={organizationId:id(1),id:c.id,decision:'accept',worksiteId:null,confirmed:true};
+  await assert.rejects(call('agency','decide',oldDecision),error=>error.message==='new reconnect offer required');
+  assert.equal((await call('agency','decide',{...oldDecision,id:b.id})).state,'accepted');
+  const link=async()=> (await db.query("SELECT state FROM timeax_core.factory_connection_requests WHERE worksite_id=$1",[id(32)])).rows[0].state;
+  assert.equal(await link(),'revoked');
+  await db.exec(`
+   INSERT INTO timeax_core.worksite_membership_grants VALUES
+    ('${id(1)}','${id(32)}','${id(24)}','active'), ('${id(1)}','${id(31)}','${id(24)}','active'), ('${id(2)}','${id(32)}','${id(22)}','active');
+   INSERT INTO timeax_core.factory_roster_links VALUES ('${id(32)}','${id(24)}'), ('${id(31)}','${id(24)}');
+   INSERT INTO timeax_core.leader_team_assignments VALUES ('${id(32)}','${id(24)}'), ('${id(31)}','${id(24)}');
+   INSERT INTO timeax_core.agency_worksite_preferences VALUES ('${id(1)}','${id(32)}','nfc_stationary','Saved label'), ('${id(1)}','${id(31)}','nfc_stationary','Other site');
+   INSERT INTO timeax_core.nfc_calendar_cards VALUES ('${id(51)}','${id(1)}','${id(32)}',true), ('${id(52)}','${id(1)}','${id(31)}',true);
+   INSERT INTO timeax_core.nfc_calendar_open VALUES ('${id(51)}'), ('${id(52)}');
+   INSERT INTO timeax_core.nfc_stationary_enrollment VALUES ('${id(51)}',clock_timestamp()+interval '1 day',NULL), ('${id(52)}',clock_timestamp()+interval '1 day',NULL);
+   INSERT INTO timeax_core.received_factory_timecards VALUES ('${id(53)}','{"rows":["immutable"]}');
+  `);
+  const earlierScope=(await db.query("SELECT last_disconnected_at FROM timeax_core.factory_connection_requests WHERE worksite_id=$1",[id(32)])).rows[0].last_disconnected_at;
+  assert.ok(earlierScope);
+  await call('factory','send',{organizationId:id(2),targetId:id(1),worksiteId:id(32),nip:'8567346215',confirmed:true});
+  const fresh=(await call('agency','list',{organizationId:id(1)})).offers[0];
+  assert.notEqual(fresh.id,c.id);
+  const accept={...oldDecision,id:fresh.id};
+  await assert.rejects(call('factory','decide',{...accept,organizationId:id(2),worksiteId:id(32)}),error=>error.code==='42501');
+  await assert.rejects(call('agency','decide',accept),error=>error.message==='connection has open NFC shift');
+  assert.equal(await link(),'revoked');
+  assert.equal((await db.query("SELECT state FROM timeax_core.factory_worker_placements WHERE id=$1",[id(42)])).rows[0].state,'approved');
+  await db.query("DELETE FROM timeax_core.nfc_calendar_open WHERE card_id=$1",[id(51)]);
+  assert.equal((await call('agency','decide',accept)).state,'accepted');
+  assert.equal((await call('agency','decide',accept)).state,'accepted');
+  assert.equal(await link(),'active');
+  assert.deepEqual((await db.query("SELECT state FROM timeax_core.worksite_organization_grants ORDER BY worksite_id")).rows,[{state:'active'},{state:'active'}]);
+  assert.deepEqual((await db.query("SELECT id,state FROM timeax_core.factory_worker_placements ORDER BY id")).rows,
+   [{id:id(41),state:'approved'},{id:id(42),state:'revoked'},{id:id(43),state:'pending'}]);
+  assert.deepEqual((await db.query("SELECT organization_id,worksite_id,state FROM timeax_core.worksite_membership_grants ORDER BY organization_id,worksite_id")).rows,
+   [{organization_id:id(1),worksite_id:id(31),state:'active'},{organization_id:id(1),worksite_id:id(32),state:'revoked'},{organization_id:id(2),worksite_id:id(32),state:'active'}]);
+  assert.deepEqual((await db.query("SELECT worksite_id FROM timeax_core.leader_team_assignments")).rows,[{worksite_id:id(31)}]);
+  assert.deepEqual((await db.query("SELECT worksite_id FROM timeax_core.factory_roster_links")).rows,[{worksite_id:id(31)}]);
+  assert.deepEqual((await db.query("SELECT result FROM timeax_core.factory_timecard_events WHERE action='revoke-placement'")).rows,[{result:{id:id(42),state:'revoked'}}]);
+  assert.deepEqual((await db.query("SELECT snapshot FROM timeax_core.received_factory_timecards")).rows,[{snapshot:{rows:['immutable']}}]);
+  assert.deepEqual((await db.query("SELECT planned_time_mode,alias FROM timeax_core.agency_worksite_preferences ORDER BY worksite_id")).rows,
+   [{planned_time_mode:'nfc_stationary',alias:'Other site'},{planned_time_mode:'leader',alias:'Saved label'}]);
+  assert.deepEqual((await db.query("SELECT id,active FROM timeax_core.nfc_calendar_cards ORDER BY id")).rows,[{id:id(51),active:false},{id:id(52),active:true}]);
+  assert.deepEqual((await db.query("SELECT card_id,expires_at<=clock_timestamp() AS expired FROM timeax_core.nfc_stationary_enrollment ORDER BY card_id")).rows,
+   [{card_id:id(51),expired:true},{card_id:id(52),expired:false}]);
+  assert.equal((await db.query("SELECT has_function_privilege('timeax_factory_setup_login','timeax_core.reset_factory_access_for_confirmed_reconnect(uuid,uuid,uuid)','EXECUTE') AS direct")).rows[0].direct,false);
+
+  // Later disconnection stamps again and the same old accepted offer cannot reconnect.
+  await db.query("UPDATE timeax_core.factory_connection_requests SET state='revoked' WHERE worksite_id=$1",[id(32)]);
+  await db.query("UPDATE timeax_core.worksite_organization_grants SET state='revoked' WHERE worksite_id=$1",[id(32)]);
+  assert.ok((await db.query("SELECT last_disconnected_at FROM timeax_core.factory_connection_requests WHERE worksite_id=$1",[id(32)])).rows[0].last_disconnected_at>earlierScope);
+  assert.equal((await call('agency','decide',accept)).state,'accepted');
+  assert.equal(await link(),'revoked');
+  await call('agency','send',send);
+  const reverse=(await call('factory','list',{organizationId:id(2)})).offers[0];
+  const choose={...approved,id:reverse.id,worksiteId:id(32)};
+  await assert.rejects(call('factory','decide',{...choose,worksiteId:id(33)}),error=>error.code==='42501');
+  assert.equal((await call('factory','decide',choose)).state,'accepted');
+  assert.equal(await link(),'active');
+  assert.equal((await db.query("SELECT count(*)::int total FROM timeax_core.factory_timecard_events")).rows[0].total,1);
  }finally{await db.close()}
 });
