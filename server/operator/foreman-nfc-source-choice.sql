@@ -44,6 +44,10 @@ DECLARE
  new12 constant text:=$b12$  IF entry.data ? 'nfcForemanProposal' AND p_action NOT IN ('presence-observe','presence-select-nfc','presence-select-foreman')
    THEN RAISE EXCEPTION 'Choose the shift source' USING ERRCODE='P0002'; END IF;
   IF p_action IN ('presence-observe','presence-select-nfc','presence-select-foreman') THEN
+   IF jsonb_typeof(p_input->'operationId') IS DISTINCT FROM 'string' OR jsonb_typeof(p_input->'id') IS DISTINCT FROM 'string'
+    THEN RAISE EXCEPTION 'Exact NFC shift and operation required' USING ERRCODE='22023'; END IF;
+   IF jsonb_typeof(p_input->'revision') IS DISTINCT FROM 'number' OR (p_input->>'revision')::int IS DISTINCT FROM entry.revision
+    THEN RAISE EXCEPTION 'Exact NFC shift revision required' USING ERRCODE='23505'; END IF;
    IF NOT leader OR NOT (entry.data ? 'nfcTaps') OR entry.end_at>clock_timestamp() OR entry.data ? 'nfcSelectedSource'
       OR NOT (COALESCE(entry.data->>'nfcPresence'='pending',false) AND entry.state IN ('ready','needs-review') OR (entry.state='ready' AND NOT (entry.data ? 'nfcPresence')))
       OR (p_action='presence-observe' AND NOT EXISTS(SELECT 1 FROM timeax_core.foreman_nfc_presence p WHERE p.worksite_id=site_id AND p.leader_membership_id=mem.id))
@@ -160,7 +164,7 @@ BEGIN
  def:=replace(def,old19,new19);
  IF cardinality(string_to_array(def,old20))<>2 THEN RAISE EXCEPTION 'Unexpected NFC choice anchor 20'; END IF;
  def:=replace(def,old20,new20);
- IF encode(sha256(convert_to(def,'UTF8')),'hex')<>'49d3c29f992ead7e57d9f4bfe6fd671e37236a312a999471394cd873ee6d79bc' THEN RAISE EXCEPTION 'Unreviewed NFC choice function';END IF;
+ IF encode(sha256(convert_to(def,'UTF8')),'hex')<>'c0425eb248196e698d06d413381a499cc4df625b279e03f597b69114aff80835' THEN RAISE EXCEPTION 'Unreviewed NFC choice function';END IF;
  SELECT a.admin_option,a.inherit_option,a.set_option INTO prior FROM (SELECT 1) k LEFT JOIN pg_auth_members a
   ON a.roleid='timeax_factory_timecards_owner'::regrole AND a.member=current_user::regrole AND a.grantor=current_user::regrole;
  IF NOT pg_has_role(current_user,'timeax_factory_timecards_owner','USAGE') THEN
@@ -168,7 +172,7 @@ BEGIN
   borrowed:=true;
  END IF;
  EXECUTE def;
- IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'49d3c29f992ead7e57d9f4bfe6fd671e37236a312a999471394cd873ee6d79bc' THEN RAISE EXCEPTION 'Persisted NFC choice fingerprint differs';END IF;
+ IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'c0425eb248196e698d06d413381a499cc4df625b279e03f597b69114aff80835' THEN RAISE EXCEPTION 'Persisted NFC choice fingerprint differs';END IF;
  IF NOT borrowed THEN RETURN;END IF;
  IF prior.admin_option IS NULL THEN EXECUTE 'REVOKE timeax_factory_timecards_owner FROM postgres GRANTED BY postgres';
  ELSE EXECUTE format('GRANT timeax_factory_timecards_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option::text,prior.inherit_option::text,prior.set_option::text);END IF;

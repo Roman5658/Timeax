@@ -196,6 +196,9 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
     assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,null);
     const choose={worksiteId:site,id:target,revision:2,operationId:uuid(283)};
     await assert.rejects(invoke(leaderA,factory,'presence-confirm',choose),{code:'P0002',message:'Choose the shift source'});
+    await assert.rejects(invoke(leaderA,factory,'presence-select-foreman',{...choose,revision:undefined}),{code:'23505'});
+    await assert.rejects(invoke(leaderA,factory,'presence-observe',{...observe,operationId:uuid(288),revision:undefined}),{code:'23505'});
+    await assert.rejects(invoke(leaderA,factory,'presence-select-nfc',{...choose,operationId:undefined}),{code:'22023'});
     await assert.rejects(invoke(leaderA,factory,'presence-select-foreman',{...choose,revision:1}),{code:'23505'});
     await assert.rejects(invoke(leaderA,factory,'presence-select-foreman',{...choose,data:manual}),{code:'P0002'});
     await assert.rejects(invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:day,dateTo:day,confirmed:true,operationId:uuid(284)}),{code:'P0002'});
