@@ -134,6 +134,14 @@ async function init(db,full){
      WHEN 'overlap-acl' THEN RETURN jsonb_build_object(
       'ordinary',has_function_privilege('authenticated','timeax_api.nfc_calendar(text,uuid,text,text,jsonb)','EXECUTE'),
       'oldCreate',has_schema_privilege('timeax_nfc_calendar_owner','timeax_api','CREATE'));
+     WHEN 'rewind-legacy' THEN UPDATE timeax_core.nfc_calendar_open SET start_at=clock_timestamp()-interval '4 minutes',scan_observed_at=NULL WHERE membership_id=p_id;
+     WHEN 'raw-open' THEN RETURN (SELECT to_jsonb(o.scan_observed_at) FROM timeax_core.nfc_calendar_open o WHERE o.membership_id=p_id);
+     WHEN 'raw-offer' THEN RETURN (SELECT to_jsonb(o.observed_at) FROM timeax_core.nfc_calendar_offers o WHERE o.digest=aux);
+     WHEN 'seed-review-request' THEN
+      INSERT INTO timeax_core.earlier_shift_requests(worker_id,agency_id,state,input)
+      VALUES(p_id,'${org}','pending',jsonb_build_object('data',jsonb_build_object('localDate',(clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date)));
+     WHEN 'read-review-request' THEN RETURN (SELECT to_jsonb(q) FROM timeax_core.earlier_shift_requests q WHERE q.worker_id=p_id);
+     WHEN 'resolve-review-request' THEN UPDATE timeax_core.earlier_shift_requests SET state='approved' WHERE worker_id=p_id;
      WHEN 'seed-owned' THEN
       INSERT INTO timeax_core.nfc_calendar_cards(id,organization_id,worksite_id,active,direct_calendar,verified_at)
        VALUES (p_id,'${org}','${owned}',true,true,clock_timestamp());
@@ -335,5 +343,72 @@ test('exact deployed NFC calendar explains an overlapping worker shift without c
  assert.equal((await clock(worker,'reserve',fresh)).action,'start');
  assert.deepEqual(await clock(worker,'record',{offerDigest:fresh.offerDigest,action:'start'}),{state:'started'});
  assert.equal(await fixture('open-count'),1);
+ assert.deepEqual(await fixture('overlap-acl'),{ordinary:false,oldCreate:false});
+},true));
+
+test('verified connected NFC completes ready with exact evidence and leaves explicit review untouched',{skip:!snapshot},()=>withDb(async db=>{
+ await db.exec(await local('calendar-shift-overlap-reason.sql'));
+ await db.exec(await local('calendar-verified-shift-ready.sql'));
+ const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body)=>db.transaction(async x=>{
+  await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
+  const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,issuer,
+   actor,sessionFor(actor),scopedOrg,scopedSite,cmd,JSON.stringify(body)])).rows[0].result;
+  await x.exec('RESET SESSION AUTHORIZATION');
+  return value;
+ });
+ const pair=(cmd,body)=>invoke('pair',admin,org,site,cmd,{tokenDigest,...body});
+ const clock=(cmd,body)=>invoke('calendar',worker,null,null,cmd,body);
+ const fixture=(cmd,id=null,aux=null)=>db.query('SELECT timeax_api.fixture_nfc_state($1,$2,$3) val',[cmd,id,aux]).then(r=>r.rows[0].val);
+ const tap=(counter,letter)=>({cardId:card,counter,offerDigest:letter.repeat(64)});
+ const record=(offer,action)=>clock('record',{offerDigest:offer.offerDigest,action});
+ await pair('prepare',{cardId:card,binding,sealed:'v1.'+'a'.repeat(100)});
+ await pair('evidence',{counter:11});
+ assert.equal((await pair('evidence',{counter:12})).state,'verified');
+ assert.equal((await invoke('settings',admin,org,site,'activate',{cardId:card})).mode,'nfc_stationary');
+ const start=tap(13,'a'),end=tap(14,'b');
+ assert.equal((await clock('reserve',start)).action,'start');
+ assert.deepEqual(await record(start,'start'),{state:'started'});
+ await fixture('rewind',wMember);
+ const rawStart=await fixture('raw-open',wMember);
+ await fixture('seed-review-request',wMember);
+ const request=await fixture('read-review-request',wMember);
+ assert.equal(request.state,'pending');
+ assert.equal((await clock('reserve',end)).action,'end');
+ assert.equal(await record(end,'end'),null,'pending worker review is not bypassed by NFC');
+ assert.deepEqual(await fixture('read-review-request',wMember),request);
+ assert.equal(await fixture('open-count'),1);
+ assert.equal(await fixture('factory-count'),0);
+ await fixture('resolve-review-request',wMember);
+ const freshEnd=tap(15,'c');
+ assert.equal((await clock('reserve',freshEnd)).action,'end');
+ const rawEnd=await fixture('raw-offer',null,freshEnd.offerDigest);
+ const stored=await record(freshEnd,'end');
+ assert.equal(stored.state,'ended');
+ const row=await fixture('read-shift',stored.canonicalShiftId);
+ const entry=await fixture('read-event',stored.canonicalShiftId);
+ const raw={startAt:rawStart,endAt:rawEnd};
+ assert.equal(row.state,'ready');
+ assert.deepEqual(row.data.nfcTaps,raw);
+ assert.deepEqual(entry.input.nfcTaps,raw);
+ assert.deepEqual(entry.after_record.data.nfcTaps,raw);
+ assert.deepEqual([entry.result.state,entry.after_record.state],['ready','ready']);
+ assert.equal(entry.input.presenceVerified,false);
+ assert.equal(await fixture('open-count'),0);
+ assert.equal(await fixture('internal-count'),0);
+ assert.equal(await fixture('bridge-pin'),'30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9');
+
+ // A legacy in-flight entry with no original start observation is NOT silently upgraded.
+ // Age the completed fixture to avoid starting a second shift in the same recorded minute.
+ await fixture('age-factory-overlap',stored.canonicalShiftId);
+ const oldStart=tap(16,'d'),oldEnd=tap(17,'e');
+ assert.equal((await clock('reserve',oldStart)).action,'start');
+ assert.deepEqual(await record(oldStart,'start'),{state:'started'});
+ await fixture('rewind-legacy',wMember);
+ assert.equal((await clock('reserve',oldEnd)).action,'end');
+ const legacy=await record(oldEnd,'end');
+ assert.equal(legacy.state,'ended');
+ const oldRow=await fixture('read-shift',legacy.canonicalShiftId);
+ assert.equal(oldRow.state,'needs-review');
+ assert.equal(oldRow.data.nfcTaps,undefined);
  assert.deepEqual(await fixture('overlap-acl'),{ordinary:false,oldCreate:false});
 },true));
