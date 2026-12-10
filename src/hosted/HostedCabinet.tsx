@@ -22,6 +22,7 @@ import {AgencyBackdatedShifts,agencyShiftPreviews,useBackdatedShifts} from './Ag
 import {agencyJoinPreviews,useAgencyJoinCards,useAgencyJoinNotifications} from './AgencyJoinNotifications';
 import type {FactoryRoleSection} from './FactoryRolePanel';
 import {foremanHomeLinks} from './foreman-home-navigation';
+import {ForemanAttendanceLink,ForemanAttendanceProvider} from './ForemanAttendanceDialog';
 import {companyConnectionAnchor,companyConnectionNoticeText,placementRequestAnchor,placementNoticeText,useCompanyConnectionNotices} from './company-connection-notices';
 import {TeamBell,TeamPanel,type TeamSection} from './TeamWorkflow';
 import {TeamContextProvider} from './team-workflow';
@@ -151,7 +152,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?leaderMenu:value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
  if(!menu.some(entry=>entry.section===section)&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
-  prefetch={role==='worker'}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} retryProfile={()=>retry(n=>n+1)}/></MemberNamesProvider>;
+  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
   ?<WorkerTermsGate onSessionExpired={()=>navigate('/login',{replace:true})}>{cabinet}</WorkerTermsGate>:cabinet;
 }
@@ -283,8 +284,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
     {visibleMenu.map(({section:id,label,group,Icon},index)=><Fragment key={id}>
      {group!==visibleMenu[index-1]?.group&&<div className="portal-nav-group-label">{t('nav.groups.'+group)}</div>}
      <Link className={'portal-nav-link'+(id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?' is-active':'')} aria-current={id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?'page':undefined} to={route(id)} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><Icon size={17} aria-hidden="true"/><span>{id==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:t(label)}</span>{publicAgency&&id==='timecards'&&needsReview>0&&<span className="timeax-review-count" aria-label={t('team.notifications',{count:needsReview})}>{needsReview}</span>}{publicAgency&&id==='workers'&&applicationBell.length>0&&<span className="timeax-review-count" aria-label={t('workerEnrollment.queue')}>{applicationBell.length}</span>}{factoryAdmin&&id==='workers'&&placementBell.length>0&&<span className="timeax-review-count" aria-label={placementNoticeText(i18n.resolvedLanguage)}>{placementBell.length}</span>}</Link>
-      {id==='factory-timecards'&&leaderAttendanceLink&&<Link className={'portal-nav-link'+(foremanAttendance?' is-active':'')} aria-current={foremanAttendance?'page':undefined}
-       to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></Link>}
+      {id==='factory-timecards'&&leaderAttendanceLink&&<ForemanAttendanceLink className={'portal-nav-link'+(foremanAttendance?' is-active':'')} aria-current={foremanAttendance?'page':undefined}
+       to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></ForemanAttendanceLink>}
       </Fragment>)}
     {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}</>}
    </nav>

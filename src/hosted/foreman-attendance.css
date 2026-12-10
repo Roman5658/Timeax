@@ -1,0 +1,30 @@
+.foreman-attendance-dialog{box-sizing:border-box;width:min(42rem,calc(100% - 1.5rem));max-height:calc(100dvh - 1.5rem);margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--surface,#fff);border:1px solid var(--border,rgba(127,149,164,.35));border-radius:1.15rem;box-shadow:0 1.5rem 5rem #0007}
+.foreman-attendance-dialog::backdrop{background:#071019ae}
+.foreman-attendance-dialog__header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1rem;background:var(--surface,#fff);border-bottom:1px solid var(--border,#78889555)}
+.foreman-attendance-dialog__header h2{margin:0;font-size:1.2rem}
+.foreman-attendance-dialog__body{padding:1rem}
+.foreman-attendance-sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0;scroll-margin-top:5rem}
+.foreman-attendance-sheet :is(h2,h3,p){margin-block:0;overflow-wrap:anywhere}
+.foreman-attendance-sheet :is(input,select,textarea){box-sizing:border-box;min-width:0;max-width:100%}
+.foreman-attendance-sheet .field-label{min-width:0}
+.foreman-attendance-sheet__filters{display:grid;grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);gap:.8rem;align-items:end}
+.foreman-attendance-sheet__filters:has(> :only-child){grid-template-columns:minmax(0,1fr)}
+.foreman-attendance-sheet__nfc,.foreman-attendance-sheet__entry{display:grid;gap:.7rem;min-width:0}
+.foreman-attendance-sheet__entry{padding:.75rem}
+.foreman-attendance-sheet__rows{display:grid;gap:.45rem;list-style:none;padding:0;margin:0}
+.foreman-attendance-sheet__row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.4rem .7rem;align-items:center;min-width:0;padding:.6rem .75rem;border:1px solid var(--border,#78889555);border-radius:.7rem;overflow-wrap:anywhere}
+.foreman-attendance-sheet__shift-list{display:grid;gap:.35rem}
+.foreman-attendance-sheet__shift-list>div{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.foreman-attendance-sheet__row small{display:block;color:var(--muted)}
+.foreman-attendance-sheet__row .timecards-check{margin:0;justify-self:start}
+.foreman-attendance-sheet__details,.foreman-attendance-sheet__row form{grid-column:1/-1;min-width:0}
+.foreman-attendance-sheet__details summary{cursor:pointer;width:max-content;max-width:100%;margin-block:.15rem}
+.foreman-attendance-sheet :is(.button,.timecards-check) {white-space:normal;max-width:100%}
+.foreman-attendance-sheet__row[data-presence="pending"]{border-inline-start:3px solid var(--accent,#2f9f92)}
+.foreman-attendance-sheet__row[data-presence="cancelled"] small{font-style:italic}
+@media (max-width:480px){
+ .foreman-attendance-sheet__filters{grid-template-columns:minmax(0,1fr)}
+ .foreman-attendance-sheet__row{grid-template-columns:minmax(0,1fr)}
+ .foreman-attendance-sheet__row>*{justify-self:start}
+ .foreman-attendance-dialog__body,.foreman-attendance-dialog__header{padding:.75rem}
+}

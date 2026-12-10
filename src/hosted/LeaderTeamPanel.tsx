@@ -2,6 +2,7 @@ import {lazy,Suspense,useEffect,useId,useRef,useState} from 'react';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
+import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {factoryCall} from './factory-enrollment';
 import {useMemberNames} from './MemberNames';
 import type {FactoryHoursContext} from './factory-timecards';
@@ -151,7 +152,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
   <header className="panel-heading leader-team__header">
    <div><h3>{dashboard?t('nav.teamFolders'):c.team}{value?' · '+team.ownCount:''}</h3>{access.worksites.length===1&&siteLabel&&<p className="muted-copy">{siteLabel}</p>}</div>
    <div className="form-actions">{!dashboard&&<Link className="button button--primary" to={sheet}>{t('monthlyTimesheets.title')}</Link>}
-   {!dashboard&&manual&&<Link className="button button--outline" to={attendance}>{t('nav.attendanceSheet')}</Link>}
+   {!dashboard&&manual&&<ForemanAttendanceLink className="button button--outline" to={attendance}>{t('nav.attendanceSheet')}</ForemanAttendanceLink>}
    {value&&<button className="button button--outline" type="button" disabled={busy} aria-expanded={folderEditor}
      aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}</div>
   </header>

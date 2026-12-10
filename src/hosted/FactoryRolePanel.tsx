@@ -7,6 +7,7 @@ import {useTranslation} from 'react-i18next';
 import {FactoryBusinessProfile} from './FactoryBusinessProfile';
 import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
 import {foremanHomeLinks} from './foreman-home-navigation';
+import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
@@ -77,6 +78,12 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  const needSetup=admin,needHours=listPeople||section==='home',needInvites=admin&&section==='workers';
  const {label}=useMemberNames(org,refresh);
  useEffect(()=>{
+  if(admin||!needHours)return;
+  const updated=()=>reload(r=>r+1);
+  window.addEventListener('timeax-foreman-attendance-updated',updated);
+  return()=>window.removeEventListener('timeax-foreman-attendance-updated',updated);
+ },[admin,needHours]);
+ useEffect(()=>{
   const a=new AbortController();
   function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
   if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
@@ -144,8 +151,11 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  const actionReady=!!setup.value&&!setup.error;
  const locationSelect=!!sites.length&&<label className="field-label">{c.locations}<select value={filterSite} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">{c.allSites}</option>{sites.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>;
  const orgName=setup.value?.memberships.find(m=>m.id===access.membership.id)?.name;
- const stat=(Icon:typeof UsersRound,color:string,title:string,value:string|number|null,section:string,href=base+'/'+section)=><Link className="workflow-stat-card workflow-stat-link" to={href}>
-  <span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{value??'—'}</strong></Link>;
+ const stat=(Icon:typeof UsersRound,color:string,title:string,value:string|number|null,section:string,href=base+'/'+section,attendance=false)=>{
+  const Target=attendance?ForemanAttendanceLink:Link;
+  return <Target className="workflow-stat-card workflow-stat-link" to={href}>
+  <span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{value??'—'}</strong></Target>;
+ };
  const readyHours=!!hours.value&&!hours.error,fullHours=readyHours&&(!admin||hours.value?.factoryAdminRead===true);
  const shownShifts=hours.value?.shifts.filter(s=>scoped(s.worksite_id))??[];
  const countPeople=(rows:{membershipId:string}[])=>new Set(rows.map(m=>m.membershipId)).size;
@@ -176,7 +186,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     <div><h2>{sectionTitle}</h2><p className="muted-copy">{filterSite?siteLabel(filterSite):sites.length>1?c.allSites:sites[0]?.name??c.noSites}</p></div>
     {sites.length>1&&locationSelect}
     <div className="form-actions">
-     <Link className="button button--primary" to={foreman.attendance}>{t('nav.attendanceSheet')}</Link>
+     <ForemanAttendanceLink className="button button--primary" to={foreman.attendance}>{t('nav.attendanceSheet')}</ForemanAttendanceLink>
      <Link className="button button--outline" to={foreman.timekeeping}>{t('nav.timekeeping')}</Link>
      <Link className="button button--outline" to={foreman.timesheets}>{t('nav.monthlyTimesheets')}</Link>
      <Link className="button button--outline" to={foreman.schedule}>{t('nav.schedule')}</Link>
@@ -186,7 +196,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     {stat(UsersRound,'mint',c.workers,readyHours?countPeople(assigned):null,'workers',foreman.workers)}
     {stat(ClipboardCheck,'blue',v.waiting,readyHours?shownShifts.filter(s=>s.state==='needs-review'||s.state==='needs-confirmation').length:null,'factory-timecards',foreman.timekeeping)}
     {stat(AlertCircle,'peach',t('workflow.leader.disputes'),readyHours?shownShifts.filter(s=>s.state==='disputed').length:null,'factory-timecards',foreman.timekeeping)}
-    {stat(Clock3,'violet',v.entriesToday,readyHours?new Set(shownShifts.filter(s=>s.data.localDate===today).map(s=>s.membership_id)).size:null,'factory-timecards',foreman.attendance)}
+    {stat(Clock3,'violet',v.entriesToday,readyHours?new Set(shownShifts.filter(s=>s.data.localDate===today).map(s=>s.membership_id)).size:null,'factory-timecards',foreman.attendance,true)}
    </nav>
    {hours.error&&<p className="muted-copy" role="status">{c.resourceError} <button type="button" className="button button--outline button--small" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}
   </>}

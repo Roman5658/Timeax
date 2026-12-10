@@ -7,6 +7,7 @@ import type {FactoryMonthlyReport} from './timecard-document';
 import {connectedTimeCopy} from './connected-time-copy';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {useNavigate} from 'react-router-dom';
+import {useOpenForemanAttendance} from './ForemanAttendanceDialog';
 import {needsForemanReview} from './factory-worker-notice-domain';
 import {ForemanShiftInlineEditor} from './ForemanShiftInlineEditor';
 import {ForemanScopedTimesheetSend} from './LeaderTimesheetSend';
@@ -32,7 +33,7 @@ const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,label,onClose}:{
  initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;label:(id:string)=>string;onClose:(changed:boolean)=>void;
 }){
- const navigate=useNavigate();
+ const navigate=useNavigate(),openAttendance=useOpenForemanAttendance();
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),tx=(k:string)=>t('factoryHours.'+k);
  const lang=i18n.resolvedLanguage||'pl',c=copies[lang.split('-')[0] as keyof typeof copies]??copies.en;
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
@@ -105,12 +106,17 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   }
   finally{if(refreshAfter)await refresh();pending.current=false;B(false)}
  }
+ useEffect(()=>{
+  const updated=()=>{affected.current=true;void retry()};
+  window.addEventListener('timeax-foreman-attendance-updated',updated);
+  return()=>window.removeEventListener('timeax-foreman-attendance-updated',updated);
+ },[org,member]);
  function actions(id:string){
   const shift=byId.get(id);
   if(!shift)return null;
   if(shift.data.nfcPresence==='pending')return <button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
    const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
-   onClose(affected.current);navigate(url);
+   if(!openAttendance?.(url)){onClose(affected.current);navigate(url);}
   }}>{t('nav.attendanceSheet')}</button>;
   const when=Date.parse(shift.data.endAt),finished=Number.isFinite(when)&&when<=now;
   const review=needsForemanReview(shift);

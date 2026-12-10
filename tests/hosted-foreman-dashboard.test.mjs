@@ -47,6 +47,8 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   const route=(section,url)=>render(h(ThemeProvider,null,h(MemoryRouter,{initialEntries:[url]},h(LaunchCabinetFeatures.Provider,{value:{access,features:{public:false,productions:false,ops:[],logout:false}}},
    h(HostedCabinetRoute,{section,organizationId,fallback:'unexpected-entry-fallback'})))));
   const home=await route('home',base);
+  assert.match(home,/href="[^"]+view=attendance[^"]*"/);
+  assert.match(home,/aria-haspopup="dialog"/);
   assert.match(home,/Lista obecności/);
   assert.match(home,/workflow-stat-grid--four/);
   assert.ok(home.indexOf('id="leader-team"')>home.indexOf('workflow-stat-grid--four'));
@@ -71,6 +73,9 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
    assert.doesNotMatch(html,/unexpected-entry-fallback/);
    assert.match(html,/portal-layout--leader/);
   }
-  assert.match(await route('factory-timecards',links.attendance),/aria-current="page" href="[^"]+view=attendance[^"]*"/);
+  const direct=await route('factory-timecards',links.attendance);
+  assert.match(direct,/id="factory-attendance"/);
+  assert.doesNotMatch(direct,/<dialog/);
+  assert.match(direct,/aria-current="page"[^>]*href="[^"]+view=attendance[^"]*"/);
  }finally{await vite.close();globalThis.location=originalLocation;globalThis.document=originalDocument;globalThis.window=originalWindow}
 });
