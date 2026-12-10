@@ -17,7 +17,7 @@ const unavailable=()=>Error('unavailable');
 
 function selected(v:unknown):v is AgencySiteSelection{
  const s=v as AgencySiteSelection;
- return hasObject(s)&&(s.type==='all'||s.type==='selected'&&Array.isArray(s.workerIds)&&s.workerIds.length>0&&s.workerIds.length<=100&&new Set(s.workerIds).size===s.workerIds.length&&s.workerIds.every(siteSheetUuid));
+ return hasObject(s)&&(s.type==='all'||s.type==='selected'&&Array.isArray(s.workerIds)&&s.workerIds.length>0&&s.workerIds.length<=200&&new Set(s.workerIds).size===s.workerIds.length&&s.workerIds.every(siteSheetUuid));
 }
 function selectionKey(s:AgencySiteSelection){return s.type==='all'?'all':[...s.workerIds].sort().join(',')}
 

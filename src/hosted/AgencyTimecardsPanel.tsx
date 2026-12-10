@@ -611,7 +611,7 @@ if(updated)setSnapshot(updated);
         filterProductions={snapshot.source==='factory-monthly'&&!savedSite}
         renderProductionActions={snapshot.source==='factory-monthly'&&!savedSite&&factory?.agencySiteSheetsEnabled===true?scope=>{
          if(scope.siteIds.length!==1)return <ChooseOneSiteToSave/>;
-         if(scope.workersNarrowed&&(!scope.workerIds.length||scope.workerIds.length>100))return null;
+         if(scope.workersNarrowed&&(!scope.workerIds.length||scope.workerIds.length>200))return null;
          const siteId=scope.siteIds[0],memberKey=[...scope.workerIds].sort().join(',');
          return <SaveAgencySiteSheet key={siteId+':'+period.month+':'+scope.workersNarrowed+':'+memberKey} organizationId={organizationId}
           scope={{worksiteId:siteId,month:period.month,selection:scope.workersNarrowed?{type:'selected',workerIds:[...scope.workerIds]}:{type:'all'}}}
