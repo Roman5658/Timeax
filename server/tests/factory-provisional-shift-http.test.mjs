@@ -60,6 +60,20 @@ test('NFC review requests accept only explicit reasons and exact revision receip
  assert.equal(writes[0].body.reason,body.reason);
  revision=7;assert.equal((await run(req('worker-request-review',body))).status,503);
 });
+test('agency approves an exact received timesheet, independently from reading it',async()=>{
+ const writes=[];
+ let role='agency_admin';
+ const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:role}),store:{async invoke(actor,action,body){
+  writes.push({action,body});return {id:body.id,state:'approved',approvedAt:'2026-12-10T09:00:00Z'};
+ }}});
+ assert.equal((await run(req('approve-receipt',{id:uid(6),confirmed:false}))).status,400);
+ role='team_leader';
+ assert.equal((await run(req('approve-receipt',{id:uid(6),confirmed:true}))).status,403);
+ assert.equal(writes.length,0);
+ role='agency_admin';
+ assert.equal((await run(req('approve-receipt',{id:uid(6),confirmed:true}))).status,200);
+ assert.deepEqual(writes,[{action:'approve-receipt',body:{id:uid(6),confirmed:true,organizationId:org}}]);
+});
 test('exact send validates the bounded multi-worker scope and a verified receipt count',async()=>{
  const writes=[];
  let rowsCount=2;

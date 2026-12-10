@@ -145,6 +145,16 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
     CREATE FUNCTION timeax_api.fixture_presence_pushes() RETURNS uuid[] LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT array_agg(member) FROM timeax_push.presence_fixture_jobs';`);
    const migration=(await readFile(new URL('../operator/foreman-nfc-presence.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
    await db.exec(migration);
+   if(process.env.TIMEAX_TEST_RECEIPT_APPROVAL==='1'){
+    // The full payroll-owner migration has a separate exact-view test. Here
+    // verify the web lane, authority boundary, and receipt immutability.
+    await db.exec(`CREATE TABLE timeax_core.factory_receipt_agency_approvals(receipt_id uuid PRIMARY KEY,agency_id uuid,approved_at timestamptz,approved_by uuid);
+     GRANT SELECT,UPDATE(approved_at,approved_by) ON timeax_core.factory_receipt_agency_approvals TO timeax_factory_timecards_owner;
+     CREATE FUNCTION timeax_core.fixture_pending_approval() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $fixture$
+      BEGIN INSERT INTO timeax_core.factory_receipt_agency_approvals(receipt_id,agency_id) VALUES(NEW.id,NEW.agency_id);RETURN NEW;END $fixture$;
+     CREATE TRIGGER fixture_receipt_pending AFTER INSERT ON timeax_core.received_factory_timecards FOR EACH ROW EXECUTE FUNCTION timeax_core.fixture_pending_approval();`);
+    await db.exec((await readFile(new URL('../operator/agency-confirms-factory-receipt.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+   }
    await db.exec("SET check_function_bodies=true;");
    const at=Math.floor(Date.now()/60_000)*60_000-4*86400_000;
    const local=(when)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(when));
@@ -197,6 +207,18 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   let current=await invoke(agencyAdmin,agency,'context');
   assert.deepEqual(current.liveAgencyShifts.map(x=>x.id),[shiftB]);
   assert.deepEqual(current.archive.flatMap(x=>x.snapshot.rows.map(y=>y.id)),[shiftA]);
+  if(process.env.TIMEAX_TEST_RECEIPT_APPROVAL==='1'){
+   const receipt=current.archive.find(x=>x.id===first.id);
+   assert.equal(receipt.agencyApproval,'pending');
+   await assert.rejects(invoke(leaderA,factory,'approve-receipt',{id:first.id,confirmed:true}),{code:'42501'});
+   await assert.rejects(invoke(foreignAdmin,foreign,'approve-receipt',{id:first.id,confirmed:true}),{code:'42501'});
+   await assert.rejects(invoke(agencyAdmin,agency,'approve-receipt',{id:first.id,confirmed:false}),{code:'42501'});
+   const accepted=await invoke(agencyAdmin,agency,'approve-receipt',{id:first.id,confirmed:true});
+   assert.equal(accepted.state,'approved');
+   assert.deepEqual(await invoke(agencyAdmin,agency,'approve-receipt',{id:first.id,confirmed:true}),accepted);
+   const opened=(await invoke(agencyAdmin,agency,'context')).archive.find(x=>x.id===first.id);
+   assert.equal(opened.agencyApproval,'approved');assert.deepEqual(opened.snapshot,receipt.snapshot);
+  }
   assert.equal(current.liveAgencyShifts[0].tentative,true,'elapsed forecast still needs an actual-end confirmation');
   await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:shiftB,revision:1,operationId:uuid(65)}),{code:'P0002'});
   await invoke(leaderB,factory,'review',{worksiteId:site,id:shiftB,revision:1,operationId:uuid(65),confirmed:true});

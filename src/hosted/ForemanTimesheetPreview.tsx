@@ -5,7 +5,6 @@ import {factoryMonthBounds} from './factory-monthly-report';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import type {FactoryMonthlyReport} from './timecard-document';
 import {connectedTimeCopy} from './connected-time-copy';
-import {workerShiftCopy} from './worker-shift-copy';
 import {useNavigate} from 'react-router-dom';
 import {needsForemanReview} from './factory-worker-notice-domain';
 import {ForemanShiftInlineEditor} from './ForemanShiftInlineEditor';
@@ -20,6 +19,12 @@ const copies={
  pl:{agency:'Agencja',workers:'Wybierz pracowników',allWorkers:'Wszyscy pracownicy',selected:'Wybrano',limit:'Możesz wybrać do 100 pracowników lub wyświetlić wszystkich.',choose:'Aby wysłać ewidencję, wybierz lokalizację i agencję.',hint:'Tu są zmiany Twoich pracowników. Tabela i Excel używają tych samych filtrów. Do agencji trafią tylko gotowe do wysłania zmiany z wybranego okresu i listy pracowników.',sent:'Ewidencja została wysłana. Zmiany',changed:'Ewidencja się zmieniła. Sprawdź odświeżone wpisy przed ponowną próbą.',refresh:'Nie udało się odświeżyć ewidencji. Odśwież dane przed kolejną zmianą.',prompt:'Prośba pracownika'},
  uk:{agency:'Агенція',workers:'Вибрати працівників',allWorkers:'Усі працівники',selected:'Вибрано',limit:'Можна вибрати до 100 працівників або показати всіх.',choose:'Щоб надіслати табель, вибери майданчик і агенцію.',hint:'Тут зміни твоїх працівників. Таблиця та Excel використовують однакові фільтри. До агенції надійдуть лише готові зміни за вибраний період та для вибраних працівників.',sent:'Табель надіслано. Зміни',changed:'Табель змінився. Перевір оновлені записи перед повтором.',refresh:'Не вдалося оновити табель. Онови дані перед наступною правкою.',prompt:'Запит працівника'},
  en:{agency:'Agency',workers:'Choose workers',allWorkers:'All workers',selected:'Selected',limit:'Choose up to 100 workers or show everyone.',choose:'To send a timesheet, choose a worksite and agency.',hint:'These are your workers’ shifts. The table and Excel use the same filters. Only ready-to-send shifts in the selected period and worker list go to the agency.',sent:'Timesheet sent. Shifts',changed:'The timesheet has changed. Check the refreshed rows before trying again.',refresh:'Could not refresh the timesheet. Refresh the data before editing again.',prompt:'Worker request'},
+} as const;
+const assignmentError={
+ ru:'Не удалось сохранить: это время вне периода назначения работника на площадку. Проверь дату и часы.',
+ pl:'Nie zapisano zmiany: te godziny wykraczają poza okres przypisania pracownika do zakładu. Sprawdź datę i godziny.',
+ uk:'Не вдалося зберегти зміну: цей час поза періодом призначення працівника на майданчик. Перевір дату й години.',
+ en:'The shift was not saved: these hours fall outside the worker’s assignment at this worksite. Check the date and times.'
 } as const;
 const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
@@ -94,7 +99,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));
   }catch(e){const kind=(e as Error).message;
-   if(action==='correct'&&kind==='outside-assignment-period'){refreshAfter=false;H({text:workerShiftCopy(lang).outsideAssignment,error:true,correction:true});}
+   if(action==='correct'&&kind==='outside-assignment-period'){refreshAfter=false;H({text:assignmentError[lang.split('-')[0] as keyof typeof assignmentError]??assignmentError.en,error:true,correction:true});}
    else H({text:['conflict','unresolved'].includes(kind)?c.changed:kind==='period-closed'?tt('period-closed'):tt('uncertain'),error:true,...(action==='send'?{send:true}:action==='correct'?{correction:true}:{})});
   }
   finally{if(refreshAfter)await refresh();pending.current=false;B(false)}
@@ -105,7 +110,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   if(shift.data.nfcPresence==='pending')return <button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
    const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
    onClose(affected.current);navigate(url);
-  }}>{t('workflow.factory.sections.attendance')}</button>;
+  }}>{t('nav.attendanceSheet')}</button>;
   const when=Date.parse(shift.data.endAt),finished=Number.isFinite(when)&&when<=now;
   const review=needsForemanReview(shift);
   const edit=shift.leaderCanCorrect===true;

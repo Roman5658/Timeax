@@ -13,7 +13,27 @@ GRANT SELECT,INSERT,DELETE ON timeax_core.foreman_nfc_presence TO timeax_factory
 GRANT SELECT ON timeax_core.foreman_nfc_presence TO timeax_nfc_calendar_owner;
 CREATE POLICY foreman_presence_rpc ON timeax_core.foreman_nfc_presence TO timeax_factory_timecards_owner USING (true) WITH CHECK(true);
 CREATE POLICY foreman_presence_nfc_read ON timeax_core.foreman_nfc_presence FOR SELECT TO timeax_nfc_calendar_owner USING (true);
-GRANT EXECUTE ON FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) TO timeax_nfc_calendar_owner;
+-- The team lookup belongs to its own private role. Lease only that owner
+-- long enough to make this one exact grant; restore the prior membership.
+DO $team_acl$
+DECLARE
+ target constant regprocedure:='timeax_core.leader_team_for_worker(uuid,uuid)'::regprocedure;
+ prior record;
+BEGIN
+ IF has_function_privilege(current_user,target,'EXECUTE WITH GRANT OPTION') THEN
+  EXECUTE 'GRANT EXECUTE ON FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) TO timeax_nfc_calendar_owner';
+ ELSE
+  IF current_user<>'postgres' OR (SELECT proowner FROM pg_proc WHERE oid=target)<>'timeax_factory_setup_owner'::regrole
+   THEN RAISE EXCEPTION 'Unreviewed owner of team look-up'; END IF;
+  SELECT a.admin_option,a.inherit_option,a.set_option INTO prior FROM (SELECT 1) k LEFT JOIN pg_auth_members a
+   ON a.roleid='timeax_factory_setup_owner'::regrole AND a.member=current_user::regrole AND a.grantor=current_user::regrole;
+  EXECUTE 'GRANT timeax_factory_setup_owner TO postgres WITH INHERIT TRUE, SET TRUE GRANTED BY postgres';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) TO timeax_nfc_calendar_owner';
+  IF prior.admin_option IS NULL THEN EXECUTE 'REVOKE timeax_factory_setup_owner FROM postgres GRANTED BY postgres';
+  ELSE EXECUTE format('GRANT timeax_factory_setup_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
+ END IF;
+ IF NOT has_function_privilege('timeax_nfc_calendar_owner',target,'EXECUTE') THEN RAISE EXCEPTION 'NFC team look-up grant unavailable'; END IF;
+END $team_acl$;
 
 CREATE INDEX factory_presence_worker_notices ON timeax_core.factory_timecard_events
  ((after_record->>'membership_id'),(after_record->>'agency_id'),created_at DESC)

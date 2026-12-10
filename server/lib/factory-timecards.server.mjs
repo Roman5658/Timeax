@@ -10,7 +10,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -21,6 +21,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(['worker-cancel','worker-request-review'].includes(action)&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  if(action==='approve-receipt'&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -47,6 +48,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
      const fields={
       'set-mode':['worksiteId','operationId','revision','mode'],
       'set-nfc-presence':['worksiteId','operationId','enabled'],
+      'approve-receipt':['id','confirmed'],
       'presence-confirm':['worksiteId','operationId','id','revision'],
       'presence-cancel':['worksiteId','operationId','id','revision','reason'],
       'presence-restore':['worksiteId','operationId','id','revision','reason'],
@@ -79,6 +81,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    if(!id(result?.id)||result?.state!=='received'||!Number.isSafeInteger(result.rowsCount)||result.rowsCount<1)return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,state:'received',rowsCount:result.rowsCount});
   }
+  if(action==='approve-receipt'&&(result?.id!==value.id||result?.state!=='approved'||typeof result.approvedAt!=='string'||!Number.isFinite(Date.parse(result.approvedAt))))return reply(503,{error:'unavailable'});
   if(action==='set-nfc-presence'&&result?.enabled!==value.enabled)return reply(503,{error:'unavailable'});
   if(action.startsWith('presence-')&&(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!==(action==='presence-cancel'?'needs-review':'ready')))return reply(503,{error:'unavailable'});
   if(action==='worker-request-review'){
