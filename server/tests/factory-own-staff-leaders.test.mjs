@@ -6,6 +6,7 @@ import {createFactorySetupHandler} from '../lib/factory-enrollment.server.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {createLeaderAccess} from '../lib/leader-access.server.mjs';
 import {ISSUER} from '../lib/provider-adapters.mjs';
+import {ownStaffInput} from '../lib/factory-own-staff.server.mjs';
 
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const factory=uid(1),agency=uid(2),foreign=uid(3),site=uid(10),remote=uid(11);
@@ -175,6 +176,53 @@ test('canonical own foreman SQL activates without agency link, isolates teams an
   assert.equal(await canSchedule(leadB,agencyWorker),true);
   assert.equal(await canSchedule(leadB,ownWorker),false);
   assert.equal(await canSchedule(own.membershipId,foreignWorker),false);
+  // Deploy the exact mixed-timesheet migration on the real team functions and the internal ledger.
+  await db.exec("CREATE ROLE timeax_factory_timecards_login NOINHERIT; CREATE ROLE timeax_factory_timecards_owner NOLOGIN; ALTER TABLE timeax_core.worksites ADD COLUMN name text DEFAULT 'Factory'; CREATE TABLE timeax_core.member_display_names(organization_id uuid,membership_id uuid,display_name text);");
+  const ledger=await file('factory-own-staff.sql');
+  await db.exec(ledger.slice(ledger.indexOf('-- These tables serve factory employee'),ledger.indexOf('CREATE TEMP TABLE factory_own_staff_role_lease')));
+  await db.exec(await file('factory-own-staff-dated-rates.sql'));
+  const monthly=(actor,role,action,body)=>db.query('SELECT timeax_core.factory_own_staff_action($1,$2,$3,$2,$4,$5) AS v',
+   [factory,actor,role,action,{organizationId:factory,...body}]).then(r=>r.rows[0].v);
+  const scope={month:'2026-03',worksiteId:site};
+  await db.exec(await file('factory-mixed-foreman-timesheets.sql'));
+  assert.equal((await roster(leadB,'leader-team-roster')).canSendOwnTimesheets,false);
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-delivery-preview',scope),/Direct factory staff only/);
+  assert.equal((await db.query("SELECT has_function_privilege('authenticated','timeax_core.leader_own_sheet_worker(uuid,uuid,uuid)','EXECUTE') AS yes")).rows[0].yes,false);
+  const directTwo=uid(35);
+  await add(directTwo,factory,'factory','worker',site);
+  await assert.rejects(claim(leadB,directTwo),/Worker unavailable/);
+  await assert.rejects(assign(leadB,{workerId:directTwo,leaderId:leadB}),/Factory admin required/);
+  await assign(admin,{workerId:directTwo,leaderId:leadB});
+  assert.equal((await roster(leadB,'leader-team-roster')).canSendOwnTimesheets,true);
+  assert.deepEqual((await roster(leadB,'leader-team-roster')).workers.map(w=>w.membershipId),[agencyWorker]);
+  assert.equal(await canSchedule(leadB,agencyWorker),true);
+  assert.equal(await canSchedule(leadB,directTwo),false); // existing permissions outside the requested timesheet are unchanged
+  const operationId=uid(220);
+  const shift={workerId:directTwo,worksiteId:site,localDate:'2026-03-08',startTime:'06:00',endTime:'14:00',breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:'',operationId};
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-record',shift),/Direct factory staff only/);
+  const original=await monthly(admin,'factory_admin','own-staff-record',ownStaffInput('own-staff-record',shift,'factory_admin'));
+  const context=await monthly(leadB,'team_leader','own-staff-context',{month:scope.month});
+  assert.deepEqual(context.workers.map(w=>w.id),[directTwo]);
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-delivery-preview',{...scope,workerIds:[agencyWorker]}),/Own assigned workers/);
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-delivery-preview',{...scope,workerIds:[ownWorker]}),/Own assigned workers/);
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-delivery-preview',{...scope,worksiteId:remote}),/Own assigned factory site/);
+  const preview=await monthly(leadB,'team_leader','own-staff-delivery-preview',scope);
+  assert.deepEqual(preview.rows.map(row=>row.id),[original.id]);
+  const transmit={...scope,expectedDigest:preview.digest,operationId:uid(221)};
+  const delivery=await monthly(leadB,'team_leader','own-staff-send-sheet',transmit);
+  assert.equal(delivery.state,'pending');
+  assert.deepEqual(await monthly(leadB,'team_leader','own-staff-send-sheet',transmit),delivery);
+  const office=await monthly(admin,'factory_admin','own-staff-context',{month:scope.month});
+  assert.equal(office.deliveries.some(d=>d.id===delivery.id),true);
+  assert.equal((await monthly(admin,'factory_admin','own-staff-approve-delivery',{id:delivery.id,revision:1,operationId:uid(222)})).state,'approved');
+  const finalPreview=await monthly(admin,'factory_admin','own-staff-sheet-preview',{month:scope.month});
+  const sheet=await monthly(admin,'factory_admin','own-staff-save-sheet',{month:scope.month,expectedDigest:finalPreview.digest,operationId:uid(223)});
+  const draft=await monthly(admin,'factory_admin','own-staff-save-payslip',{month:scope.month,workerId:directTwo,sheetId:sheet.id,rateCents:3000,deductions:[],revision:0,operationId:uid(224)});
+  assert.equal(draft.grossCents,24000);
+  assert.equal((await monthly(admin,'factory_admin','own-staff-issue-payslip',{id:draft.id,revision:1,confirmed:true,operationId:uid(225)})).state,'issued');
+  await db.query("UPDATE timeax_core.worksite_membership_grants SET state='revoked' WHERE membership_id=$1",[directTwo]);
+  assert.equal((await roster(leadB,'leader-team-roster')).canSendOwnTimesheets,false);
+  await assert.rejects(monthly(leadB,'team_leader','own-staff-context',{month:scope.month}),/Direct factory staff only/);
   await db.query("UPDATE timeax_core.worksite_membership_grants SET state='revoked' WHERE membership_id=$1",[ownWorker]);
   assert.equal(await canSchedule(own.membershipId,ownWorker),false);
  }finally{await db.close()}

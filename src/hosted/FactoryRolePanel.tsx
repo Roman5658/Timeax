@@ -180,7 +180,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
   uk:{assign:'Призначити керівника',already:'Керівник',choose:'Оберіть керівника'},
   en:{assign:'Assign a foreman',already:'Foreman',choose:'Choose a foreman'}
  } as const)[i18n.language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{assign:'Assign a foreman',already:'Foreman',choose:'Choose a foreman'};
- const ownLeaders=(site:string)=>leaders.filter(l=>l.worksiteId===site&&leaderAdmin.value?.leaderScopes?.[l.membershipId]==='own');
+ const ownLeaders=(site:string)=>leaders.filter(l=>l.worksiteId===site&&(leaderAdmin.value?.canAssignOwnTimesheets===true||leaderAdmin.value?.leaderScopes?.[l.membershipId]==='own'));
  const foremanName=(member:string)=>{const a=leaderAdmin.value?.names.find(n=>n.membershipId===member);return a?a.firstName+' '+a.lastName:tc.nameMissing};
  const readyHours=!!hours.value&&!hours.error;
  const agencyWorkerCount=directory.reduce((sum,g)=>sum+g.people,0);

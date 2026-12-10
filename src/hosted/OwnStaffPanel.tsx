@@ -25,13 +25,13 @@ const shiftDay=(month:string)=>warsawTeamDay().startsWith(month)?warsawTeamDay()
 type Mode='hours'|'sheets'|'pays'|'nfc';
 type Edit={row?:OwnShift;workerId:string;worksiteId:string;localDate:string;startTime:string;endTime:string;breakStatus:'not-reported'|'not-taken'|'taken';breakMinutes:number;breakTreatment:'paid'|'unpaid';comment:string;reason:string};
 type PayEdit={sheet:OwnSheet;workerId:string;rate:string;ranges:DraftRateRange[];deductions:{name:string;cents:string}[];revision:number};
-type Props={organizationId:string;membershipId:string;role:OwnRole;initialMode?:'hours'|'pays'|'nfc'};
+type Props={organizationId:string;membershipId:string;role:OwnRole;initialMode?:Mode};
 
 export function OwnStaffPanel({organizationId:org,membershipId:member,role,initialMode}:Props){
  const {t,i18n}=useTranslation(),lang=i18n.resolvedLanguage??'pl',c=ownStaffCopy(lang);
  const money=new Intl.NumberFormat(lang,{style:'currency',currency:'PLN'});
  const admin=role==='factory_admin',foreman=role==='team_leader',worker=role==='worker';
- const [month,Month]=useState(()=>warsawTeamDay().slice(0,7)),[mode,Mode]=useState<Mode>(role==='factory_admin'?initialMode??'hours':'hours'),[revision,R]=useState(0);
+ const [month,Month]=useState(()=>warsawTeamDay().slice(0,7)),[mode,Mode]=useState<Mode>(initialMode??'hours'),[revision,R]=useState(0);
  const [scope,C]=useState<OwnContext>(),[status,S]=useState<'loading'|'ready'|'unavailable'>('loading');
  const [busy,B]=useState(false),[notice,N]=useState<{error:boolean;text:string}>();
  const [filter,F]=useState(''),[site,X]=useState(''),[edit,E]=useState<Edit>(),[preview,P]=useState<OwnPreview>();
@@ -49,7 +49,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
   void ownStaffRequest(org,'context',{month},abort.signal).then(result=>{
    const value=parseOwnContext(result,org,member,role,month);
    if(!value)throw Error('unavailable');
-   if(!abort.signal.aborted){C(value);S('ready');X(x=>value.sites.some(s=>s.id===x)?x:value.sites[0]?.id??'');}
+   if(!abort.signal.aborted){C(value);S('ready');X(x=>value.sites.some(s=>s.id===x)?x:(foreman?value.sites.find(s=>value.workers.some(w=>w.worksiteIds.includes(s.id)))?.id:undefined)??value.sites[0]?.id??'');F(x=>!x||value.workers.some(w=>w.id===x)?x:'');}
   }).catch(()=>{if(!abort.signal.aborted){C(undefined);S('unavailable');}});
   return()=>abort.abort();
  },[org,member,role,month,revision]);
@@ -69,6 +69,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
  const workerCanRecord=scope?.workers.find(w=>w.id===member)?.worksiteIds.some(canRecordAt)===true;
  const nfcOnly={en:'Record at the NFC tag on site.',pl:'Zapisz zmianę przy znaczniku NFC w zakładzie.',ru:'Запишите смену у метки NFC на площадке.',uk:'Запишіть зміну біля NFC-мітки на майданчику.'}[lang.split('-')[0]];
 
+ const eligibleWorkers=foreman&&mode==='sheets'?scope?.workers.filter(w=>w.worksiteIds.includes(site)):scope?.workers;
  const filters=filter?{workerIds:[filter]}:{};
  function openShift(row?:OwnShift){
   const first=scope?.workers.find(w=>w.id===filter)??scope?.workers[0];
@@ -159,7 +160,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
  const monthlyWords=agencyTimecardsCopy(lang);
  const headingForHours=t('nav.timekeeping');
  function pickWorker(value:string){F(value);Z(0);P(undefined);showWorker(undefined);setDetailPage(0);}
- const workersField=<label className="field-label">{c.name}<select value={filter} disabled={busy} onChange={e=>pickWorker(e.target.value)}><option value="">{c.all}</option>{scope?.workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
+ const workersField=<label className="field-label">{c.name}<select value={filter} disabled={busy} onChange={e=>pickWorker(e.target.value)}><option value="">{c.all}</option>{eligibleWorkers?.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
  const monthField=<label className="field-label">{c.month}<input type="month" value={month} disabled={busy} onChange={e=>clearPeriod(e.target.value)}/></label>;
  const recordButton=<button type="button" className="button button--primary" disabled={busy||!scope?.sites.length||!scope?.workers.length||worker&&!workerCanRecord} onClick={()=>openShift()}>{c.record}</button>;
  const pager=(pageNumber:number,total:number,setPage:(n:number)=>void)=>
@@ -180,14 +181,14 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
     await downloadAgencyTimecardWorkbook(report,{...timecardWorkbookCopy(t,lang),factorySource:c.title});
    })}>{x.exportDocument}</button></div></>;
  };
- const tab=(v:Mode,label:string)=><button type="button" className="button button--outline" aria-pressed={mode===v} onClick={()=>{Mode(v);A(undefined);N(undefined)}} disabled={busy}>{label}</button>;
+ const tab=(v:Mode,label:string)=><button type="button" className="button button--outline" aria-pressed={mode===v} onClick={()=>{Mode(v);pickWorker('');A(undefined);N(undefined)}} disabled={busy}>{label}</button>;
  return <section className="workflow-stack" aria-busy={busy}>
   <p>{c.scope}</p>
-  {(!admin||!initialMode)&&<div className="form-actions" aria-label={c.title}>{tab('hours',c.hours)}{foreman&&tab('sheets',c.sheets)}{!foreman&&tab('pays',c.pays)}{admin&&factoryNfc&&tab('nfc',c.nfc)}</div>}
+  {!initialMode&&<div className="form-actions" aria-label={c.title}>{tab('hours',c.hours)}{foreman&&tab('sheets',c.sheets)}{!foreman&&tab('pays',c.pays)}{admin&&factoryNfc&&tab('nfc',c.nfc)}</div>}
   {status!=='ready'?<p role="status">{status==='loading'?t('timecards.checking'):c.unavailable} <button type="button" className="button button--outline" disabled={status==='loading'} onClick={()=>R(r=>r+1)}>{t('timecards.refresh')}</button></p>:<>
    {mode!=='nfc'&&!factoryHours&&<div className="form-actions">{monthField}
     {!worker&&mode!=='pays'&&workersField}
-    {foreman&&mode==='sheets'&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{X(e.target.value);P(undefined)}}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+    {foreman&&mode==='sheets'&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{X(e.target.value);pickWorker('')}}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
    </div>}
    {factoryHours&&<div className="agency-hours">
     <section className="dashboard-panel agency-hours__monthly" aria-label={c.sheets}>
@@ -213,8 +214,8 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
    {mode==='hours'&&!factoryHours&&<section className="dashboard-panel"><h2>{c.hours}</h2>{recordButton}{worker&&scope?.sites.some(s=>s.nfc)&&!workerCanRecord&&<p>{nfcOnly}</p>}{rowTable(rows.slice(rowPage*10,rowPage*10+10),true)}
     {pager(rowPage,rows.length,Z)}</section>}
    {(foreman&&mode==='sheets'||factoryHours)&&<section className={factoryHours?'dashboard-panel agency-hours__deliveries':'dashboard-panel'}>
-    {foreman&&<><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||!site} onClick={requestPreview}>{c.preview}</button></>}
-    {factoryHours?<h2>{c.inbox}</h2>:<h3>{c.inbox}</h3>}
+    {foreman&&<><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||!site||!eligibleWorkers?.length} onClick={requestPreview}>{c.preview}</button></>}
+    {factoryHours?<h2>{c.inbox}</h2>:<h3>{c.history}</h3>}
     {factoryHours&&!scope?.deliveries.length&&<p>{c.empty}</p>}{(scope?.deliveries??[]).map(d=><div className="notice-box" key={d.id}><span>{[place(d.worksiteId),sender(d.leaderId),d.month,c[d.state]].filter(Boolean).join(' · ')}</span> <button type="button" className="button button--outline" disabled={busy} onClick={()=>exact('deliveries',d.id,d.month)}>{c.file}</button></div>)}
     <div className="form-actions"><button type="button" className="button button--outline" disabled={busy} onClick={()=>page('deliveries')}>{c.history}: {c.inbox}</button></div>
    </section>}
@@ -230,7 +231,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
    <div className="form-actions"><button type="button" className="button button--outline" disabled={busy||!pages.before.length} onClick={()=>page(pages.kind,pages.before.slice(0,-1))}>{c.last}</button>
     <button type="button" className="button button--outline" disabled={busy||!pages.data.next} onClick={()=>pages.data?.next&&page(pages.kind,[...pages.before,pages.data.next])}>{c.next}</button></div></section>}
   {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
-  {preview&&<AgencyBookDrawer centered title={c.sheets} closeLabel={t('common.close')} busy={busy} onClose={()=>P(undefined)}>{reportView(preview,'preview')}<p>{c.paid}: {minutesLabel(preview.paidMinutes)} · {c.pending}: {preview.pendingCount}</p><button className="button button--primary" type="button" disabled={busy||!preview.rows.length||!foreman&&preview.pendingCount>0} onClick={commitSheet}>{foreman?c.send:c.saveSheet}</button>{notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
+  {preview&&<AgencyBookDrawer centered title={c.sheets} closeLabel={t('common.close')} busy={busy} onClose={()=>P(undefined)}>{reportView(preview,'preview')}<p>{c.paid}: {minutesLabel(preview.paidMinutes)} · {c.pending}: {preview.pendingCount}</p><button className="button button--primary" type="button" disabled={busy||!preview.rows.length||preview.pendingCount>0} onClick={commitSheet}>{foreman?c.send:c.saveSheet}</button>{notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {sheet&&<AgencyBookDrawer centered title={c.sheets+' · '+sheet.month} closeLabel={t('common.close')} busy={busy} onClose={()=>H(undefined)}>{reportView(sheet,'archived')}{admin&&sheet.workerIds.map(id=>{
    const draft=scope?.drafts.find(p=>p.workerId===id&&p.month===sheet.month);
    return <div key={id}>{wk(id)} <button type="button" className="button button--outline" disabled={busy||draft?.state==='issued'||sheet.month!==month} onClick={()=>{openPay(id,sheet,draft);H(undefined)}}>{c.saveDraft}</button></div>

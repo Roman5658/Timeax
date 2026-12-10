@@ -25,6 +25,7 @@ import {AgencyBackdatedShifts,agencyShiftPreviews,useBackdatedShifts} from './Ag
 import {agencyJoinPreviews,useAgencyJoinCards,useAgencyJoinNotifications} from './AgencyJoinNotifications';
 import type {FactoryRoleSection} from './FactoryRolePanel';
 import {foremanHomeLinks} from './foreman-home-navigation';
+import {foremanTimesheetCopy,foremanTimesheetDestination} from './foreman-timesheet-destination';
 import {foremanReviewPath} from './foreman-review-queue';
 import {ForemanAttendanceLink,ForemanAttendanceProvider} from './ForemanAttendanceDialog';
 import {companyConnectionAnchor,companyConnectionNoticeText,placementRequestAnchor,placementNoticeText,useCompanyConnectionNotices} from './company-connection-notices';
@@ -104,21 +105,22 @@ const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),it
 const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.workers','people',UsersRound),
  item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
-const ownForemanMenu=[leaderMenu[0],item('workers','nav.workers','people',UsersRound),item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),...communications];
+const ownForemanMenu=[leaderMenu[0],item('workers','nav.workers','people',UsersRound),item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 function useOwnForemanScope(access:WorkspaceAccess|undefined){
- const [resolved,R]=useState<{member:string;isOwn:boolean}>();
+ const [resolved,R]=useState<{org:string;member:string;site:string;isOwn:boolean;canSendOwn:boolean}>();
  const org=access?.organization.id,member=access?.membership.id,site=access?.worksites[0]?.id;
  const foreman=access?.organization.kind==='factory'&&access.membership.role==='team_leader';
  useEffect(()=>{
   if(!foreman||!org||!member||!site)return;
   const abort=new AbortController();
   void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site},abort.signal).then(result=>{
-   const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string};
-   if(!abort.signal.aborted)R({member,isOwn:v.organizationId===org&&v.membershipId===member&&v.worksiteId===site&&v.workerScope==='own'});
-  }).catch(()=>{if(!abort.signal.aborted)R({member,isOwn:false})});
+   const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string;canSendOwnTimesheets?:boolean};
+   const matched=v.organizationId===org&&v.membershipId===member&&v.worksiteId===site;
+   if(!abort.signal.aborted)R({org,member,site,isOwn:matched&&v.workerScope==='own',canSendOwn:matched&&v.canSendOwnTimesheets===true});
+  }).catch(()=>{if(!abort.signal.aborted)R({org,member,site,isOwn:false,canSendOwn:false})});
   return()=>abort.abort();
  },[foreman,org,member,site]);
- return foreman&&site?(resolved&&resolved.member===member?resolved.isOwn:undefined):false;
+ return foreman&&site?(resolved&&resolved.org===org&&resolved.site===site&&resolved.member===member?resolved:undefined):{isOwn:false,canSendOwn:false};
 }
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
@@ -163,25 +165,26 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
    if(status?.state==='login'||status?.state==='denied')writeWorkspaceHint(window.sessionStorage);
   }catch{/* Storage is optional. */}
  },[canonical,section,status,organizationId]);
- const ownForeman=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
- if(!status||ownForeman===undefined)return <HostedLoading/>;
+ const foremanScope=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
+ if(!status||!foremanScope)return <HostedLoading/>;
+ const ownForeman=foremanScope.isOwn;
  if(status.state==='unavailable'&&canonical)return <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={()=>retry(n=>n+1)}>{t('team.refresh')}</button></section>;
  if(status.state!=='ready')return fallback;
  const value=status.value,role=value.membership.role;
  if(!hasProductionRole(value)&&role!=='worker'&&!(value.organization.kind==='agency'&&role==='agency_admin'))return fallback;
  // Keep old worker bookmarks useful without exposing agency reports as worker navigation.
  if(role==='worker'&&value.organization.kind==='agency'&&section==='factory-timecards')return <Navigate replace to={'/workspace/'+organizationId+'/timecards'}/>;
- if(ownForeman&&['factory-timecards','timesheets'].includes(section))return <Navigate replace to={'/workspace/'+organizationId+'/own-workers'}/>;
+ if(ownForeman&&section==='factory-timecards')return <Navigate replace to={'/workspace/'+organizationId+'/own-workers'}/>;
  if(role==='factory_admin'&&['factory-timecards','timecards','schedule','timesheets','payslips'].includes(section))return <Navigate replace to={'/workspace/'+organizationId}/>;
  const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?(ownForeman?ownForemanMenu:leaderMenu):value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
  if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
-  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
+  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
   ?<WorkerTermsGate onSessionExpired={()=>navigate('/login',{replace:true})}>{cabinet}</WorkerTermsGate>:cabinet;
 }
 
-function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;retryProfile:()=>void}){
+function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,canSendOwnTimesheets,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;canSendOwnTimesheets:boolean;retryProfile:()=>void}){
  const {t}=useTranslation();
  const where=useLocation(),navigate=useNavigate();
  const [menuOpen,setMenuOpen]=useState(false);
@@ -293,6 +296,14 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
   if(load)void load().catch(()=>{});
  };
  const [agencySearch]=useSearchParams();
+ const foremanTimesheets=foreman&&section==='timesheets';
+ const timesheetDestination=foremanTimesheetDestination(ownForeman,canSendOwnTimesheets,agencySearch.get('for'));
+ const timesheetWords=foremanTimesheetCopy(i18n.resolvedLanguage);
+ const [,setTimesheetSearch]=useSearchParams();
+ function chooseTimesheetDestination(value:'own'|'agency'){
+  if(value===timesheetDestination)return;
+  setTimesheetSearch(old=>{const next=new URLSearchParams(old);next.set('for',value);return next;});
+ }
  const unifiedHours=publicAgency&&(section==='timecards'||section==='factory-timecards');
  const directory=publicAgency&&section==='workers';
  const visibleMenu=menu.filter(entry=>(entry.section!=='settings'||publicAgency||production)&&(!publicAgency||entry.section!=='factory-timecards'));
@@ -345,8 +356,16 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
      <Link className={'button '+(staffAdminView==='pays'?'button--primary':'button--outline')} aria-current={staffAdminView==='pays'?'page':undefined} to={ownStaffViewLink('pays')}>{ownCopy.pays}</Link>
      <Link className={'button '+(staffAdminView==='nfc'?'button--primary':'button--outline')} aria-current={staffAdminView==='nfc'?'page':undefined} to={ownStaffViewLink('nfc')}>{ownCopy.nfc}</Link>
     </nav>}
-    {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
-    {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home')&&<OwnStaffPanel key={org+access.membership.id+(staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={staffAdminView}/>}
+    {foremanTimesheets&&<section className="dashboard-panel" aria-label={timesheetWords.title}>
+     <div className="form-actions" role="group" aria-label={timesheetWords.title}>
+      <button type="button" className={'button '+(timesheetDestination==='own'?'button--primary':'button--outline')} disabled={!ownForeman&&!canSendOwnTimesheets} aria-pressed={timesheetDestination==='own'} onClick={()=>chooseTimesheetDestination('own')}>{timesheetWords.own}</button>
+      <button type="button" className={'button '+(timesheetDestination==='agency'?'button--primary':'button--outline')} disabled={ownForeman} aria-pressed={timesheetDestination==='agency'} onClick={()=>chooseTimesheetDestination('agency')}>{timesheetWords.agency}</button>
+     </div>
+     <p>{timesheetDestination==='own'?timesheetWords.ownHint:timesheetWords.agencyHint}</p>
+     {(ownForeman||!canSendOwnTimesheets)&&<p className="muted-copy">{timesheetWords.restricted}</p>}
+    </section>}
+    {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(foremanTimesheets&&timesheetDestination==='own')&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
+    {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home'||foremanTimesheets&&timesheetDestination==='own')&&<OwnStaffPanel key={org+access.membership.id+(foremanTimesheets?'timesheets':staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={foremanTimesheets?'sheets':staffAdminView}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
