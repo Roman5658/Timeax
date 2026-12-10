@@ -5,7 +5,7 @@ import {elapsedShiftMinutes} from '../modules/workflows/domain/zoned-time';
 import {minutesLabel,timecardCall} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
 import {factoryHoursCall} from './factory-timecards';
-import {connectedShiftIssue,connectedShiftStillRunning} from './connected-shift-window';
+import {connectedShiftIssue,connectedShiftHasFutureEnd} from './connected-shift-window';
 import {connectedTimeCopy} from './connected-time-copy';
 import {workerShiftCopy} from './worker-shift-copy';
 
@@ -39,8 +39,8 @@ export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:Ca
  const gross=elapsedShiftMinutes(localDate,start,end,'Europe/Warsaw'),paid=gross-(breakTreatment==='unpaid'?breakMinutes:0);
  const previewValid=start!==end&&Number.isInteger(gross)&&gross<=1440&&gross>breakMinutes;
  const draft={localDate,startTime:start,endTime:end};
- const estimate=connected&&row.provisional===true&&connectedShiftStillRunning(draft);
- const dateIssue=connected?connectedShiftIssue(draft,row,Date.now(),row.provisional?'started':'completed'):'';
+ const estimate=connected&&row.provisional===true&&connectedShiftHasFutureEnd(draft);
+ const dateIssue=connected?connectedShiftIssue(draft,row,Date.now(),row.provisional?'worker':'completed'):'';
  const valid=previewValid&&!dateIssue&&(!!row.provisional&&connected&&!estimate||start!==row.data.startTime||end!==row.data.endTime)&&
   (!connected||row.editable===true&&!row.data.nfcTaps&&!!row.worksiteId&&typeof row.revision==='number');
  function change(apply:()=>void){apply();operation.current=crypto.randomUUID();I('')}
@@ -73,7 +73,6 @@ export function WorkerShiftEdit({row,organizationId,onClose,mode='edit'}:{row:Ca
    <label className="field-label">{t('workflow.fields.end')}<input type="time" required value={end} disabled={busy} onChange={e=>change(()=>E(e.target.value))}/></label>
    <p className="field-label--wide">{estimate?connectedCopy.estimatedHours:t('workflow.fields.paid')}: {previewValid?minutesLabel(paid):'−'}</p></>}
    {!confirmCancel&&estimate&&!dateIssue&&<p role="status" className="notice-box field-label--wide">{estimateEditCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof estimateEditCopy]??estimateEditCopy.en}</p>}
-   {!confirmCancel&&dateIssue==='not-started'&&<p role="status" className="notice-box field-label--wide">{connectedCopy.notStarted}</p>}
    {!confirmCancel&&dateIssue==='future-connected'&&<p role="status" className="notice-box field-label--wide">{connectedCopy.future}</p>}
    {dateIssue==='outside-assignment-period'&&<p role="status" className="notice-box field-label--wide">{shiftCopy.outsideAssignment}</p>}
    {issue&&<p role="alert" className="notice-box field-label--wide">{issue}</p>}

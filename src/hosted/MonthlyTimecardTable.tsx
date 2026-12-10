@@ -1,3 +1,4 @@
+import {ShiftEntryTiming} from './ShiftEntryTiming';
 import {shiftDayCopy,shiftDayMarks,type ShiftDayMark} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
 import {Fragment,useId,useMemo,useState} from 'react';
@@ -108,7 +109,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
       <td>{d.startTime}</td><td>{d.endTime}</td><td>{minutesLabel(d.grossMinutes)}</td>
       <td>{d.breakStatus==='taken'&&d.breakMinutes>0?minutesLabel(d.breakMinutes)+' · ':''}{timecardBreakLabel(d,breaks)}</td>
       <td><strong>{minutesLabel(d.paidMinutes)}</strong></td>
-      <td><span className={'monthly-record-tag monthly-record-tag--'+rowTone(row)}>{rowStatus(row)}</span></td><td>{d.comment}</td>
+      <td><span className={'monthly-record-tag monthly-record-tag--'+rowTone(row)}>{rowStatus(row)}</span> <ShiftEntryTiming value={d.entryTiming} language={language}/></td><td>{d.comment}</td>
      </tr>
     })}
     {!sheetRows.length&&<tr><td colSpan={11}>{mt('noRecords')}</td></tr>}
@@ -138,7 +139,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
          const notice=timecardBreakLabel(d,breaks);
          return <article className="monthly-record monthly-record--shift" key={'shift:'+row.id}>
           <div className="monthly-record-head"><strong>{date.format(day)} · {weekday.format(day)}</strong>
-           <span className={'monthly-record-tag monthly-record-tag--'+rowTone(row)}>{rowStatus(row)}</span></div>
+           <span className={'monthly-record-tag monthly-record-tag--'+rowTone(row)}>{rowStatus(row)}</span> <ShiftEntryTiming value={row.data.entryTiming} language={language}/></div>
           <ShiftDayBadge mark={marks.get(row.id)} language={language}/>
           <div className="monthly-record-facts">
            {preview&&row.worksiteName&&<span>{copy.site}: {row.worksiteName}</span>}

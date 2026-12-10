@@ -13,23 +13,23 @@ export function connectedTimeFloor(validFrom:string|undefined|null){
  return {day:dateFormat.format(first),minute:clockFormat.format(first)};
 }
 
-export function connectedShiftIssue({localDate,startTime,endTime}:DraftTime,{validFrom,validUntil}:Bounds,now=Date.now(),entry:'completed'|'started'='completed'){
+export function connectedShiftIssue({localDate,startTime,endTime}:DraftTime,{validFrom,validUntil}:Bounds,now=Date.now(),entry:'completed'|'worker'='completed'){
  const from=zonedDateTime(localDate,startTime,zone).valueOf();
  const until=zonedDateTime(endTime<startTime?nextLocalDate(localDate):localDate,endTime,zone).valueOf();
  if(!Number.isFinite(from)||!Number.isFinite(until)||until<=from)return 'invalid';
  const floor=Date.parse(validFrom??''),ceiling=Date.parse(validUntil??'');
  if(Number.isFinite(floor)&&from<floor||Number.isFinite(ceiling)&&until>ceiling)return 'outside-assignment-period';
- // A worker can record an estimate only for a shift which has really begun.
- // Foreman attendance and correction to actual hours still require a finished shift.
- if(from>now)return entry==='started'?'not-started':'future-connected';
+ // Workers may submit today's and tomorrow's self-entries before its start; it is still an estimate.
+ // Foreman attendance and corrections to actual hours still require a finished shift.
+ if(from>now&&(entry!=='worker'||localDate>nextLocalDate(dateFormat.format(new Date(now)))))return 'future-connected';
  if(entry==='completed'&&until>now)return 'future-connected';
  return '';
 }
 
-export function connectedShiftStillRunning({localDate,startTime,endTime}:DraftTime,now=Date.now()){
+export function connectedShiftHasFutureEnd({localDate,startTime,endTime}:DraftTime,now=Date.now()){
  const from=zonedDateTime(localDate,startTime,zone).valueOf();
  const until=zonedDateTime(endTime<startTime?nextLocalDate(localDate):localDate,endTime,zone).valueOf();
- return Number.isFinite(from)&&Number.isFinite(until)&&from<=now&&now<until;
+ return Number.isFinite(from)&&Number.isFinite(until)&&from<until&&now<until;
 }
 
 export function connectedShiftDefaults(day:string,startTime:string,endTime:string,bounds:Bounds,now=Date.now()){

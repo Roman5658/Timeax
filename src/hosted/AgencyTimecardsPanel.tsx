@@ -1,3 +1,4 @@
+import {ShiftEntryTiming} from './ShiftEntryTiming';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
@@ -366,7 +367,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          {visibleFactory.slice(0,factoryLimit).map(s=><article className="notice-box timecards-row" key={s.id}>
           <strong>{label(s.membership_id)} · {sites.get(s.worksite_id)}</strong>
           <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime}{!s.tentative&&<> · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</>}</p>
-          <p>{s.tentative?factoryCopy.provisionalHint:<>{s.state==='ready'?factoryCopy.checkedUnsent:factoryCopy.pending}</>}</p>
+          <ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><p>{s.tentative?factoryCopy.provisionalHint:<>{s.state==='ready'?factoryCopy.checkedUnsent:factoryCopy.pending}</>}</p>
          </article>)}
          {visibleFactory.length>factoryLimit&&<button type="button" className="button button--outline" onClick={()=>setFactoryLimit(n=>n+30)}>{c.showMoreShifts}</button>}
         </div>}

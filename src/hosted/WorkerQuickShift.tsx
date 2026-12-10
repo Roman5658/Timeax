@@ -13,7 +13,7 @@ import {warsawTeamDay} from './team-communication';
 import {workerShiftCopy} from './worker-shift-copy';
 import {reviewCopy} from './WorkerReviewRequests';
 import type {WorkerShiftSite} from './worker-shift-assignment';
-import {connectedShiftDefaults,connectedShiftIssue,connectedShiftStillRunning,connectedTimeFloor} from './connected-shift-window';
+import {connectedShiftDefaults,connectedShiftIssue,connectedShiftHasFutureEnd,connectedTimeFloor} from './connected-shift-window';
 import {connectedTimeCopy} from './connected-time-copy';
 
 export type QuickTemplate=ShiftTemplate['data'];
@@ -38,8 +38,8 @@ export function WorkerQuickShift({organizationId,sites,day,template,onClose,onSa
  const update=(apply:(current:ReturnType<typeof initialDraft>)=>ReturnType<typeof initialDraft>)=>{setDraft(apply);operation.current=crypto.randomUUID();setNotice('')};
  const gross=elapsedShiftMinutes(draft.localDate,draft.startTime,draft.endTime,'Europe/Warsaw');
  const {shiftBreak}=draft;
- const dateIssue=selectedSite&&source==='factory'?connectedShiftIssue(draft,selectedSite,Date.now(),'started'):'';
- const provisional=source==='factory'&&!dateIssue&&connectedShiftStillRunning(draft);
+ const dateIssue=selectedSite&&source==='factory'?connectedShiftIssue(draft,selectedSite,Date.now(),'worker'):'';
+ const provisional=source==='factory'&&!dateIssue&&connectedShiftHasFutureEnd(draft);
  const timeFloor=connectedTimeFloor(selectedSite?.validFrom);
  const valid=!dateIssue&&draft.startTime!==draft.endTime&&validWorkerBreak(shiftBreak,gross);
  const paid=workerPaidMinutes(shiftBreak,gross);
@@ -78,7 +78,7 @@ export function WorkerQuickShift({organizationId,sites,day,template,onClose,onSa
    </div>
    {timeFloor&&<p className="muted-copy field-label--wide">{modeCopy.assignmentFrom} {timeFloor.day} {timeFloor.minute} (Europe/Warsaw).</p>}
    {dateIssue==='outside-assignment-period'&&<p className="notice-box field-label--wide" role="status">{copy.outsideAssignment}</p>}
-   {dateIssue==='not-started'&&<p className="notice-box field-label--wide" role="status">{modeCopy.notStarted}</p>}
+   {dateIssue==='future-connected'&&<p className="notice-box field-label--wide" role="status">{modeCopy.future}</p>}
    {provisional&&<p className="notice-box field-label--wide" role="status">{workerSaveStatus(i18n.resolvedLanguage||i18n.language).estimate}</p>}
    {source==='internal'&&draft.localDate&&draft.localDate<warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{copy.pastDate}</p>}
    {source==='internal'&&draft.localDate>warsawTeamDay()&&<p className="notice-box field-label--wide" role="status">{reviewCopy(i18n.resolvedLanguage).future}</p>}

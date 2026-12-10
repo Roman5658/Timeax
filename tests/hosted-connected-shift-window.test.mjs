@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {connectedTimeFloor,connectedShiftDefaults,connectedShiftIssue,connectedShiftStillRunning} from '../src/hosted/connected-shift-window.ts';
+import {connectedTimeFloor,connectedShiftDefaults,connectedShiftIssue,connectedShiftHasFutureEnd} from '../src/hosted/connected-shift-window.ts';
 import {personalPayCents} from '../src/hosted/personal-hourly-rate.ts';
 import {leaderScheduleDays,leaderScheduleWeekdays} from '../src/hosted/leader-schedule.ts';
 import {approvedCalendarShifts,workerCalendarRecords,workerCalendarTotals} from '../src/hosted/worker-calendar-data.ts';
@@ -18,13 +18,17 @@ test('connected shift entry starts with the first allowed local minute after a n
 test('worker can record a running shift; actual hours and foreman attendance still require its end',()=>{
  const assigned={validFrom:floor},at=Date.parse('2026-12-09T17:30:00Z');
  const running={localDate:day,startTime:'18:00',endTime:'22:00'};
- assert.equal(connectedShiftIssue(running,assigned,at,'started'),'');
- assert.equal(connectedShiftStillRunning(running,at),true);
+ assert.equal(connectedShiftIssue(running,assigned,at,'worker'),'');
+ assert.equal(connectedShiftHasFutureEnd(running,at),true);
  assert.equal(connectedShiftIssue(running,assigned,at,'completed'),'future-connected');
- assert.equal(connectedShiftIssue({...running,startTime:'19:00'},assigned,at,'started'),'not-started');
- assert.equal(connectedShiftIssue({...running,startTime:'05:00'},assigned,at,'started'),'outside-assignment-period');
- assert.equal(connectedShiftIssue({...running,endTime:'06:00'},{...assigned,validUntil:'2026-12-09T20:00:00Z'},at,'started'),'outside-assignment-period');
- assert.equal(connectedShiftStillRunning(running,Date.parse('2026-12-09T21:00:00Z')),false);
+ assert.equal(connectedShiftIssue({...running,startTime:'19:00'},assigned,at,'worker'),'');
+ assert.equal(connectedShiftHasFutureEnd({...running,startTime:'19:00'},at),true);
+ assert.equal(connectedShiftIssue({...running,startTime:'19:00'},assigned,at),'future-connected');
+ assert.equal(connectedShiftIssue({...running,localDate:'2026-12-10'},assigned,at,'worker'),'');
+ assert.equal(connectedShiftIssue({...running,localDate:'2026-12-11'},assigned,at,'worker'),'future-connected');
+ assert.equal(connectedShiftIssue({...running,startTime:'05:00'},assigned,at,'worker'),'outside-assignment-period');
+ assert.equal(connectedShiftIssue({...running,endTime:'06:00'},{...assigned,validUntil:'2026-12-09T20:00:00Z'},at,'worker'),'outside-assignment-period');
+ assert.equal(connectedShiftHasFutureEnd(running,Date.parse('2026-12-09T21:00:00Z')),false);
 });
 test('worker sees their recorded hours and estimate without changing confirmed hours',()=>{
  const data={localDate:day,startTime:'18:00',endTime:'22:00',paidMinutes:240};

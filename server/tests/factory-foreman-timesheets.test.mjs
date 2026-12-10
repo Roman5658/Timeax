@@ -71,6 +71,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   await db.exec("ALTER FUNCTION timeax_api.factory_timecards(text,text,text,jsonb) OWNER TO timeax_factory_timecards_owner");
   await db.exec(await readFile(new URL('../operator/factory-foreman-timesheets.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../operator/factory-worker-shift-management.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../operator/factory-worker-early-entry.sql',import.meta.url),'utf8'));
   await db.exec(`CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)';
    CREATE FUNCTION timeax_api.fixture_shift_flag(p_org uuid,p_member uuid,p_shift uuid,p_flag text)
    RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $flag$
@@ -157,7 +158,27 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===provisional.id).tentative,false);
   await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:1,operationId:uuid(85)}),{code:'23505'});
   assert.equal((await invoke(leaderB,factory,'review',{worksiteId:site,id:provisional.id,revision:3,operationId:uuid(86)})).state,'ready');
-  await assert.rejects(invoke(workerB,agency,'create',{...draft,operationId:uuid(87),data:shifted(now+10*minute,now+220*minute)}),{code:'22023'});
+  const earlier=local(now+10*minute).split(' ')[0]===local(now).split(' ')[0]?now+10*minute:now+minute;
+  const beforeStart={...draft,operationId:uuid(87),data:shifted(earlier,earlier+50*minute)};
+  if(beforeStart.data.localDate===local(now).split(' ')[0]){
+   const submitted=await invoke(workerB,agency,'create',beforeStart);
+   assert.equal(submitted.state,'needs-review');assert.equal(submitted.tentative,true);
+   const fromAgency=(await invoke(agencyAdmin,agency,'context')).liveAgencyShifts.find(x=>x.id===submitted.id);
+   assert.equal(fromAgency.tentative,true);
+   await assert.rejects(invoke(leaderB,factory,'review',{worksiteId:site,id:submitted.id,revision:1,operationId:uuid(191),confirmed:true}),{code:'P0002'});
+  }
+  const tomorrow={...draft,operationId:uuid(192),data:shifted(now+1440*minute,now+1500*minute)};
+  const advance=await invoke(workerB,agency,'create',tomorrow);
+  assert.equal(advance.state,'needs-review');assert.equal(advance.tentative,true);
+  const aheadForAgency=(await invoke(agencyAdmin,agency,'context')).liveAgencyShifts.find(x=>x.id===advance.id);
+  assert.equal(aheadForAgency.data.entryTiming,'advance');
+  await assert.rejects(invoke(workerB,agency,'create',{...draft,operationId:uuid(193),data:shifted(now+2880*minute,now+2940*minute)}),{code:'22023'});
+  const yesterday={...draft,operationId:uuid(194),data:shifted(now-1440*minute,now-1380*minute)};
+  const late=await invoke(workerB,agency,'create',yesterday);
+  assert.equal(late.state,'needs-review');assert.equal(late.tentative,false);
+  assert.equal((await invoke(agencyAdmin,agency,'context')).liveAgencyShifts.find(x=>x.id===late.id).data.entryTiming,'backdated');
+  const lateForLeader=(await invoke(leaderB,factory,'context')).shifts.find(x=>x.id===late.id);
+  assert.equal(lateForLeader.data.entryTiming,'backdated');
   const newDraft={...draft,data:shifted(now-85*minute,now-31*minute),operationId:uuid(89)};
   const pending=await invoke(workerB,agency,'create',newDraft);
   const cancel={worksiteId:site,operationId:uuid(90),id:pending.id,revision:1,confirmed:true};

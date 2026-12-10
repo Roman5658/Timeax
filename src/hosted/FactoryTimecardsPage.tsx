@@ -1,3 +1,4 @@
+import {ShiftEntryTiming} from './ShiftEntryTiming';
 import {workerShiftCopy} from './worker-shift-copy';
 import {useMemberNames} from './MemberNames';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
@@ -160,7 +161,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   })}</ul>
  </section>}
  <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!monitoredShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
- {monitoredShifts.map(s=><article className="notice-box" key={s.id}><h3>{s.data.localDate} · {context.sites.find(w=>w.id===s.worksite_id)?.name}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p><p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p><p>{s.data.comment}</p><NfcTapDetails data={s.data}/><ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
+ {monitoredShifts.map(s=><article className="notice-box" key={s.id}><h3>{s.data.localDate} · {context.sites.find(w=>w.id===s.worksite_id)?.name}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p><p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p><p>{s.data.comment}</p><ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><NfcTapDetails data={s.data}/><ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
  {!s.sent&&<>{leader&&s.source==='self'&&s.state==='needs-review'&&<>
   <button className="button button--primary" disabled={busy||!(Date.parse(s.data.endAt)<=now)} onClick={()=>{
    if(!(Date.parse(s.data.endAt)<=Date.now())||s.tentative===true&&!window.confirm(copy.verifyPrompt))return;
