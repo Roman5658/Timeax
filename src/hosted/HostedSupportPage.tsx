@@ -10,13 +10,47 @@ const copy={
  en:{lead:"Email us if you can't sign in or something isn't working in Timeax.",cta:"Email technical support",subject:"Timeax: technical support",fields:["Account type:","What happened:","When it happened and which device you used:"],privacy:"Do not send passwords, sign-in codes or worker documents. Hide other people's information in any screenshot you attach."},
 };
 
+const nfcHelp={
+ "pl": [
+  "Jak Timeax używa NFC",
+  "Zbliżenie telefonu do znacznika Timeax nie uruchamia płatności. Telefon odczytuje link z identyfikatorem przypisania znacznika i zmiennym kodem weryfikacyjnym. Timeax rozpoznaje zalogowanego pracownika i jego przypisanie do zakładu. Czas zapisuje po wybraniu rozpoczęcia lub zakończenia zmiany. Przy tym odczycie Timeax nie pobiera danych karty płatniczej, portfela mobilnego ani GPS.",
+  "Brak rejestracji końca zmiany",
+  "Napisz w Timeax do agencji lub brygadzisty. Podaj datę, zakład, rzeczywiste godziny i przyczynę, np. „06:00–14:00, telefon się rozładował”. Nie zatwierdzaj kolejnego przyłożenia telefonu jako końca poprzedniej zmiany, jeśli godzina się nie zgadza."
+ ],
+ "ru": [
+  "Как Timeax использует NFC",
+  "Касание метки Timeax не запускает платёж и не списывает деньги. Телефон читает ссылку с идентификатором привязки метки и меняющимся кодом проверки. Timeax определяет работника по его аккаунту и назначению на площадку. Время записывается после нажатия «Начать смену» или «Завершить смену». При отметке Timeax не читает данные банковской карты, мобильного кошелька или GPS.",
+  "Если пропустил отметку об окончании",
+  "Напиши агентству или бригадиру в Timeax. Укажи дату, площадку, фактическое время и причину: например, «06:00–14:00, телефон разрядился». Не подтверждай новое касание как конец прошлой смены, если время не совпадает."
+ ],
+ "uk": [
+  "Як Timeax використовує NFC",
+  "Дотик до мітки Timeax не запускає платіж. Телефон читає посилання з ідентифікатором прив’язки мітки та змінним кодом перевірки. Timeax визначає працівника за обліковим записом і призначенням на майданчик. Час записується після вибору початку або закінчення зміни. Під час відмітки Timeax не читає дані банківської картки, мобільного гаманця чи GPS.",
+  "Якщо пропущено відмітку про закінчення",
+  "Напиши агенції або бригадиру в Timeax. Вкажи дату, майданчик, фактичний час і причину, наприклад: «06:00–14:00, телефон розрядився». Не підтверджуй новий дотик як кінець попередньої зміни, якщо час не збігається."
+ ],
+ "en": [
+  "How Timeax uses NFC",
+  "Tapping a Timeax tag does not trigger a payment. Your phone reads a link with a tag assignment identifier and a changing verification code. Timeax uses your signed-in account and worksite assignment. It records the time when you select Start shift or End shift. Timeax does not read bank card data, your mobile wallet or GPS when you clock in or out.",
+  "If you missed a clock-out",
+  "Message your agency or foreman in Timeax. Include the date, site, actual hours and reason, such as “06:00–14:00, my phone ran out of power”. Do not confirm another tap as the end of the earlier shift if the time is wrong."
+ ]
+} as const;
+
 export function HostedSupportContent(){
  const {i18n,t}=useTranslation();
  const lang=(i18n.resolvedLanguage??"pl").toLowerCase().split("-")[0];
  const c=lang==="pl"||lang==="ru"||lang==="uk"?copy[lang]:copy.en;
+ const nfc=nfcHelp[lang as keyof typeof nfcHelp]??nfcHelp.en;
  const href="mailto:"+hostedSupportEmail+"?subject="+encodeURIComponent(c.subject)+"&body="+encodeURIComponent(c.fields.join("\r\n\r\n"));
  return <>
   <p>{c.lead}</p>
+  <section id="nfc" aria-labelledby="nfc-help-heading">
+   <h2 id="nfc-help-heading">{nfc[0]}</h2>
+   <p>{nfc[1]}</p>
+   <h3>{nfc[2]}</h3>
+   <p>{nfc[3]}</p>
+  </section>
   <ul>{c.fields.map(field=><li key={field}>{field.replace(/:$/,"")}</li>)}</ul>
   <p>{c.privacy}</p>
   <p><a className="button button--primary" href={href}>{c.cta}</a></p>

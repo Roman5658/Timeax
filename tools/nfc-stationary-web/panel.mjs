@@ -12,6 +12,12 @@ const closeCopy={
  en:['Close tab','You can now close this tab in your browser.'],
 };
 
+const helpCopy={
+ "pl": "Jak działa NFC? Zbliżenie nie uruchamia płatności.",
+ "ru": "Как работает NFC? Касание не списывает деньги.",
+ "uk": "Як працює NFC? Дотик не списує гроші.",
+ "en": "How does NFC work? Tapping does not trigger a payment."
+};
 const languageKey='timeax-language';
 const langNames={pl:'Język',ru:'Язык',uk:'Мова',en:'Language'};
 const normalizeLanguage=value=>{
@@ -51,6 +57,7 @@ export function setupNfcPanel(){
   document.title='Timeax · '+c.heading;
   $('heading').textContent=c.heading;
   login.textContent=c.login;$('cabinet').textContent=c.cabinet;
+  const help=$('nfc-help');if(help)help.textContent=helpCopy[lang];
   [closeButton.textContent,closeHint.textContent]=closeCopy[lang];
   languagePicker.value=lang;languagePicker.setAttribute('aria-label',langNames[lang]);
   button.textContent=offer?c[offer.action]:c.confirm;
