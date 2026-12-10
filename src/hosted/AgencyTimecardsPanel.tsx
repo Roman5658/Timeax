@@ -10,6 +10,8 @@ import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGro
 import {readWithRetry} from './retry-read';
 import {AgencyReceiptReconciliation,receiptReconcileWords} from './AgencyReceiptReconciliation';
 import {FactoryReceiptPayrollRatePanel} from './FactoryReceiptPayrollRatePanel';
+import {AgencySiteSheetsHistory,ChooseOneSiteToSave,SaveAgencySiteSheet,SavedAgencySiteActions} from './AgencyProductionSheets';
+import {agencySiteReport,loadAgencySiteSheet,type SavedAgencySiteSheet} from './agency-site-sheets';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
@@ -139,7 +141,17 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [deliveriesOpen,setDeliveriesOpen]=useState(false),deliveriesId=useId();
   const approvalWords=receiptApprovalCopy(i18n.resolvedLanguage||i18n.language);
   const [snapshotId,setSnapshotId]=useState<string>(),[openFactoryDocument,setOpenFactoryDocument]=useState<DocumentRow>();
-  const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
+  const [savedSite,setSavedSite]=useState<SavedAgencySiteSheet>(),[siteSheetRevision,setSiteSheetRevision]=useState(0);
+  const openPreview=(value:TimecardReport)=>{setSavedSite(undefined);setSnapshotId(undefined);setSnapshot(value)};
+  const openSavedSite=(value:SavedAgencySiteSheet)=>{setSnapshotId(undefined);setSavedSite(value);setSnapshot(agencySiteReport(value))};
+  const savedSiteLoaded=async(id:string)=>{
+   setSiteSheetRevision(n=>n+1);
+   const controller=new AbortController();if(pending.current)return;
+   pending.current=controller;setBusy(true);
+   try{const item=await loadAgencySiteSheet(organizationId,id,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]));if(!controller.signal.aborted)openSavedSite(item)}
+   catch{if(!controller.signal.aborted)setNotice('unavailable')}
+   finally{if(pending.current===controller){pending.current=null;setBusy(false)}}
+  };
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
   const {label,context:names}=useMemberNames(organizationId,revision);
   useEffect(()=>{
@@ -360,7 +372,7 @@ if(updated)setSnapshot(updated);
        closeTarget.worksiteId!==archiveSite||closeTarget.dateFrom!==archiveBounds.from||closeTarget.dateTo!==archiveBounds.to)))return;
     const controller=new AbortController();
     pending.current=controller;
-    setBusy(true);setNotice('');setSnapshot(undefined);
+    setBusy(true);setNotice('');setSnapshot(undefined);setSavedSite(undefined);
     let closed=false;
     try{
       let documentId=id;
@@ -491,6 +503,10 @@ if(updated)setSnapshot(updated);
          onChange={e=>{if(/^20\d\d-(0[1-9]|1[0-2])$/.test(e.target.value)){setPeriod({...period,kind:'month',month:e.target.value});updateFilters()}}}/></label>
        </div>
        <p>{monthHint}</p>
+       {factory?.agencySiteSheetsEnabled===true&&<AgencySiteSheetsHistory organizationId={organizationId} month={period.month}
+        sites={Array.from(new Map([...(factory.sites??[]).map(s=>[s.id,{id:s.id,name:s.name}] as const),
+         ...(monthlyFactoryReport?.rows??[]).flatMap(r=>r.worksiteId&&r.worksiteName?[[r.worksiteId,{id:r.worksiteId,name:r.worksiteName}] as const]:[])]).values())}
+        revision={siteSheetRevision} onOpen={openSavedSite}/>}
        {!monthBounds?<p role="alert">{c.invalidRange}</p>:!monthlyFactoryReport?<p>{emptyMonth}</p>:<>
         <p>{tt('counted')}: <strong>{minutesLabel(monthlyFactoryReport.paidMinutes)}</strong> · {factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong></p>
         {!!monthlyFactoryReport.provisionalRows.length&&<p>{factoryCopy.provisionalTitle}: <strong>{monthlyFactoryReport.provisionalRows.length}</strong>. {factoryCopy.provisionalHint}</p>}
@@ -590,8 +606,17 @@ if(updated)setSnapshot(updated);
         </nav>}
        </>}
       </>}
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving)setSnapshot(undefined)}}
+      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
         pay={snapshot.source==='internal-live'?pay:undefined}
+        filterProductions={snapshot.source==='factory-monthly'&&!savedSite}
+        renderProductionActions={snapshot.source==='factory-monthly'&&!savedSite&&factory?.agencySiteSheetsEnabled===true?scope=>{
+         if(scope.siteIds.length!==1)return <ChooseOneSiteToSave/>;
+         if(scope.workersNarrowed&&(!scope.workerIds.length||scope.workerIds.length>100))return null;
+         const siteId=scope.siteIds[0],memberKey=[...scope.workerIds].sort().join(',');
+         return <SaveAgencySiteSheet key={siteId+':'+period.month+':'+scope.workersNarrowed+':'+memberKey} organizationId={organizationId}
+          scope={{worksiteId:siteId,month:period.month,selection:scope.workersNarrowed?{type:'selected',workerIds:[...scope.workerIds]}:{type:'all'}}}
+          workerIds={scope.workerIds} showRates={payslipsEnabled} busy={busy} onBusyChange={setMonthlyRateSaving} onSaved={id=>void savedSiteLoaded(id)}/>;
+        }:undefined}
         reportAction={snapshot.source==='internal-live'?saveButton??(payslipsEnabled?<small>{tt('saveTimecardScope')}</small>:null):
          snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='pending'?<section className="timecards-row">
           <p>{approvalWords.hint}</p>
@@ -606,7 +631,7 @@ if(updated)setSnapshot(updated);
             <div className="form-actions"><button type="submit" className="button button--outline" disabled={busy||returnReason.trim().length<2}>{returnWords[0]}</button>
             <button type="button" className="button button--outline" disabled={busy} onClick={()=>setReturnReason(undefined)}>{t('common.cancel')}</button></div>
            </form>)}
-         </section>:snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='returned'?<div className="notice-box"><strong>{returnWords[3]}</strong>{openReceipt.returnReason&&<p>{returnWords[5]}: {openReceipt.returnReason}</p>}</div>:snapshot.source==='factory-monthly'?monthlyActions('drawer',snapshot):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
+         </section>:snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='returned'?<div className="notice-box"><strong>{returnWords[3]}</strong>{openReceipt.returnReason&&<p>{returnWords[5]}: {openReceipt.returnReason}</p>}</div>:snapshot.source==='factory-monthly'?(savedSite?payslipsEnabled?<SavedAgencySiteActions sheet={savedSite} workerIds={[...new Set(savedSite.snapshot.rows.map(r=>r.membershipId))]} busy={busy} onSavingChange={setMonthlyRateSaving}/>:null:monthlyActions('drawer',snapshot)):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
         {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
           onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
           <p><strong>{c.site}:</strong> {closeTarget.name}</p>
