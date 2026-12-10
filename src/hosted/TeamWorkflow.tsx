@@ -362,7 +362,8 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
    aria-pressed={noticeFolder===f} onClick={()=>{setNoticeFolder(f);setNoticePage(0)}}>{inboxCopy[f]}</button>)}
  </div>}
  {inboxState?.failure&&<p role="alert">{inboxCopy.failed}</p>}
- {!noticeSlice.rows.length&&<p>{t(inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
+ {inboxLoading&&inboxState.loadFailed&&<button className="button button--outline button--small" type="button" onClick={inboxState.refresh}>{t('team.refresh')}</button>}
+ {!noticeSlice.rows.length&&(!inboxLoading||!inboxState.loadFailed)&&<p>{t(inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
  {noticeSlice.rows.map(p=><article className="notice-box" key={p.anchor} id={p.anchor} tabIndex={-1}>{p.card()}
     {!p.anchor.startsWith('team-notice-')&&<p><time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time></p>}
    <InboxActions inbox={inboxState} anchor={p.storageAnchor??p.anchor}/></article>)}

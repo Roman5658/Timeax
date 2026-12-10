@@ -12,6 +12,7 @@ import {workerHistoryDays,workerHistoryMonth} from './worker-shift-history';
 import {NfcTapDetails} from './NfcTapDetails';
 import {WorkerShiftRows} from './WorkerShiftRows';
 import {WorkerReviewRequests} from './WorkerReviewRequests';
+import {TemporaryReadError} from './retry-read';
 import '../styles/worker-history-hosted.css';
 
 const pageCopy={
@@ -47,7 +48,10 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   const ctl=new AbortController();setLoading(true);setPartial(false);
   void workerShiftPage(organizationId,membershipId,{month,page:requestedPage,includeInternal:enableInternal,includeFactory:enableFactory,
     ...(!explicitPage&&focusDay?{focusDay}:{}),...(!explicitPage&&focusShift?{focusShift}:{})},ctl.signal)
-   .then(data=>{if(!ctl.signal.aborted)setPageData({key:pageKey,totalsKey,value:data})},()=>{if(!ctl.signal.aborted)setPartial(true)})
+   .then(data=>{if(!ctl.signal.aborted)setPageData({key:pageKey,totalsKey,value:data})},error=>{if(!ctl.signal.aborted){
+    if(!(error instanceof TemporaryReadError||error instanceof TypeError))setPageData(undefined);
+    setPartial(true);
+   }})
    .finally(()=>{if(!ctl.signal.aborted)setLoading(false)});
   return()=>ctl.abort();
  },[organizationId,membershipId,revision,enableInternal,enableFactory,month,focusDay,focusShift,explicitPage,requestedPage,pageKey,totalsKey]);
@@ -102,7 +106,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
    <button className="icon-button" type="button" aria-label={t('workflow.calendar.next')} onClick={()=>moveMonth(1)}><ChevronRight size={18} aria-hidden="true"/></button>
   </div>
   {waiting&&<p role="status">{t('timecards.checking')}</p>}
-  {incomplete&&<p role="status">{calendar.partial}</p>}
+  {incomplete&&<p role="status">{ownPage?calendar.stale+' ':''}{calendar.partial}</p>}
   {!waiting&&!incomplete&&!days.length&&!reviews.length&&<p>{shift.monthEmpty}</p>}
   {totals&&<p className="muted-copy">{saveCopy.hours}: {minutesLabel(recorded)}{estimated>0&&(' · '+saveCopy.estimated+': '+minutesLabel(estimated))}{recorded!==confirmed&&(' · '+saveCopy.confirmed+': '+minutesLabel(confirmed))}</p>}
   {days.length>0&&<WorkerShiftRows organizationId={organizationId} focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days} revisionDetails={row=>row.source==='internal'&&<><button className="button button--outline button--small" type="button" aria-expanded={history?.shiftId===row.id} onClick={()=>void showHistory(row.id)}>{t('timecards.history')}</button>

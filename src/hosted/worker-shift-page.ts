@@ -20,5 +20,5 @@ export async function workerShiftPage(org:string,member:string,input:WorkerShift
    ||!Array.isArray(v.reviewRequests)||!v.totals||![v.totals.recorded,v.totals.confirmed,v.totals.estimated].every(nonnegative)
    ||v.shifts.some(s=>!s?.data?.localDate?.startsWith(input.month+'-')||!['internal','factory'].includes(s.source)))throw Error('unavailable');
   return v;
- },signal);
+ },signal,1);
 }

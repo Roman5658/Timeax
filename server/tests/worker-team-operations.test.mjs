@@ -13,21 +13,24 @@ const root='/api/team/'+org+'/';
 const absence={operationId:op,siteId:site,recipients:[id],payload:{dateFrom:'2026-11-27',dateTo:'2026-11-27'}};
 const template={operationId:op,id:null,revision:null,name:'Morning',data:{startTime:'06:00',endTime:'14:00',breakMinutes:15,breakTreatment:'unpaid'}};
 function req(path,body,from=origin){return new Request(origin+path,{method:body?'POST':'GET',headers:{origin:from,cookie:'identity=fixture',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
-async function setup({accepted=true,role='worker',kind='agency',misproject=false,manualEntry=true,worksites=[{id:site,name:'Site'}],enrollmentRoles=[role],termsPreflight,termsQuery}={}){
+async function setup({accepted=true,role='worker',kind='agency',misproject=false,manualEntry=true,worksites=[{id:site,name:'Site'}],enrollmentRoles=[role],termsPreflight,termsQuery,lanePreflight,laneQuery}={}){
  const calls=[];
  const configs=Object.fromEntries(INTEGRATED_LANES.filter(l=>['worker','timecards','factoryTimecards','names','payroll'].includes(l.id)).map((v,i)=>[v.id,{
   password:String(i).repeat(43),hashes:Object.fromEntries(v.functions.map(fn=>[fn.signature,'a'.repeat(64)]))
  }]));
  const config={origin,selfService:true,workspaceReadPassword:'w'.repeat(43),agencyOperations:{...configs,
   team:{password:'t'.repeat(43),hashes:{'timeax_api.team_workflow(text,text,text,jsonb,jsonb)':'a'.repeat(64)},inviteKey:'i'.repeat(43)},
+  inbox:{password:'v'.repeat(43),hashes:{'timeax_api.inbox(text,text,text,jsonb)':'a'.repeat(64)}},
   workerTerms:{password:'z'.repeat(43),sha:'a'.repeat(64)}}};
- const bind=await assembleAgencyOperations(config,({role:dbRole})=>({async preflight(){if(dbRole===WORKER_TERMS_ROLE)await termsPreflight?.()},async query(sql,args){
+ const bind=await assembleAgencyOperations(config,({role:dbRole})=>({async preflight(){if(dbRole===WORKER_TERMS_ROLE)await termsPreflight?.();await lanePreflight?.(dbRole)},async query(sql,args){
+  await laneQuery?.(dbRole,args);
   if(dbRole==='timeax_workspace_read_login')return {rows:args[2]===org?[{membership_id:member,organization_id:org,organization_kind:kind,role,worksites}]:[]};
   if(dbRole===WORKER_TERMS_ROLE){await termsQuery?.(args);return {rows:[{value:{accepted,version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256,acceptedAt:accepted?'2026-11-27T12:00:00Z':null}}]}}
   if(sql.startsWith('SELECT timeax_api.worker_enrollment_context('))
    return {rows:[{value:{memberships:enrollmentRoles.map(role=>({role})),applications:[]}}]};
   const action=args[2],input=JSON.parse(args[3]);calls.push({dbRole,actor:args.slice(0,2),action,input});
-  if(dbRole==='timeax_timecards_login'&&action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,worksites:[{id:site,manualEntry}]}}]};
+  if(dbRole==='timeax_inbox_login')return {rows:[{value:action==='context'?{membershipId:member,states:{},joins:[],requests:[],backdated:[]}:{state:input.state}}]};
+  if(dbRole==='timeax_timecards_login'&&['context','context-live'].includes(action))return {rows:[{value:{organizationId:org,membershipId:member,role,worksites:[{id:site,manualEntry}]}}]};
   if(dbRole==='timeax_timecards_login'&&action==='create')return {rows:[{value:{id,revision:1,saved:true}}]};
   if(dbRole==='timeax_factory_timecards_login'&&action==='create')return {rows:[{value:{id,revision:1,state:'needs-review'}}]};
   if(dbRole==='timeax_member_names_login')return {rows:[{value:{organizationId:org,canEdit:false,workers:[{organizationId:org,membershipId:misproject?foreign:member}]}}]};
@@ -66,6 +69,45 @@ test('worker terms recover in the same process after both startup probes timed o
  const response=await dispatch(terms);
  assert.equal(response.status,200);assert.equal((await response.json()).accepted,true);
  assert.deepEqual(operations,['status','status']);
+});
+const repairLanes={
+ inbox:'timeax_inbox_login',timecards:'timeax_timecards_login',factoryTimecards:'timeax_factory_timecards_login',
+};
+const repairPaths={inbox:'/api/inbox/'+org+'/context',timecards:'/api/timecards/'+org+'/context-live',
+ factoryTimecards:'/api/factory-timecards/'+org+'/context'};
+test('configured inbox and both hours routes recover without a restart after startup contention',async()=>{
+ const probes=new Map(),accessAttempts=[];
+ const transient=()=>Object.assign(Error('Database busy'),{code:'53300'});
+ let available=false;
+ const {dispatch,ops,calls}=await setup({
+  lanePreflight:async role=>{if(Object.values(repairLanes).includes(role)){probes.set(role,(probes.get(role)??0)+1);throw transient()}},
+  laneQuery:async(role,args)=>{if(Object.values(repairLanes).includes(role)){accessAttempts.push([role,args[2]]);if(!available)throw transient()}},
+ });
+ assert.deepEqual(Object.fromEntries(probes),Object.fromEntries(Object.values(repairLanes).map(role=>[role,2])));
+ for(const name of Object.keys(repairLanes)){
+  assert.ok(ops.enabled.includes(name),name);
+  assert.equal((await dispatch(repairPaths[name])).status,503,name);
+ }
+ assert.equal(calls.length,0);
+ available=true;
+ for(const name of Object.keys(repairLanes))assert.equal((await dispatch(repairPaths[name])).status,200,name);
+ const path='/api/inbox/'+org+'/set';
+ for(const state of ['archived','active','deleted']){
+  const response=await dispatch(path,{id,kind:'team-notice',state});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{state});
+ }
+ assert.equal((await dispatch(path.replace(org,foreign),{id,kind:'team-notice',state:'deleted'})).status,401);
+ assert.equal((await dispatch(path,{id,kind:'team-notice',state:'deleted'},'https://example.test')).status,403);
+ assert.deepEqual(accessAttempts.filter(([,a])=>a==='set'),Array.from({length:3},()=>[repairLanes.inbox,'set']));
+});
+test('inbox and hours still stay closed after permanent startup attestation failures',async()=>{
+ const {ops}=await setup({lanePreflight:async role=>{
+  if(Object.values(repairLanes).includes(role))throw Error('RPC fingerprint preflight denied');
+ }});
+ for(const name of Object.keys(repairLanes)){
+  assert.equal(ops.enabled.includes(name),false,name);
+  assert.equal(ops.find(repairPaths[name]),undefined,name);
+ }
 });
 test('a permanent worker terms boot attestation failure still fails closed',async()=>{
  const terms='/api/worker-enrollment/terms';

@@ -104,13 +104,20 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  if(!config.agencyOperations||!config.selfService)return null;
  const common={host:config.host,ca:config.ca,namespace:'timeax_api'};
  const used=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.agencyProductions?.password,config.accountAdmin?.password];
+ // These configured routes can recover after a temporary deployment collision.
+ // Their scoped DB operation repeats the exact TLS, role, grant and RPC
+ // fingerprint checks before each read or write. All permanent denials stay closed.
+ const recoverableLanes=new Set(['inbox','timecards','factoryTimecards']);
  const checkLane=async l=>{
   const entry=config.agencyOperations[l.id];
   if(!key(entry?.password)||used.includes(entry.password)||lanes.some(other=>other.id!==l.id&&config.agencyOperations[other.id]?.password===entry.password)
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
    const db=lane({...common,role:l.role,password:entry.password,...(l.id==='timecards'&&sharedNfcSha?{sharedNfcSha}:{}),functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
-   await preflightAgencyLane(db);
+   try{await preflightAgencyLane(db)}catch(error){
+    if(!recoverableLanes.has(l.id)||!temporaryAgencyLaneError(error))throw error;
+    console.warn('[timeax-agency-ops] '+l.id+' temporarily unavailable at startup; guarded requests can recover');
+   }
    return [l.id,l.create(db),entry.inviteKey,db.sharedNfc];
   }catch{return null}
  };
