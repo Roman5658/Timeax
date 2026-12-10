@@ -49,10 +49,10 @@ export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string
  return [...output.values()];
 }
 
-export function needsForemanReview(row:{state?:unknown;sent?:unknown;reviewRequest?:unknown;data?:{nfcTaps?:unknown;nfcPresence?:unknown}}){
- return row.sent===false&&row.state==='needs-review'&&row.data?.nfcPresence!=='pending'&&(!row.data?.nfcTaps||typeof row.reviewRequest==='string'&&row.reviewRequest.trim().length>=2);
+export function needsForemanReview(row:{state?:unknown;sent?:unknown;reviewRequest?:unknown;reviewRequestDeclined?:unknown;data?:{nfcTaps?:unknown;nfcPresence?:unknown;nfcForemanProposal?:unknown}}){
+ return row.sent===false&&row.state==='needs-review'&&row.reviewRequestDeclined!==true&&!row.data?.nfcForemanProposal&&row.data?.nfcPresence!=='pending'&&(!row.data?.nfcTaps||typeof row.reviewRequest==='string'&&row.reviewRequest.trim().length>=2);
 }
-type ForemanEntry=Entry&{worksite_id?:unknown;source?:unknown;created_at?:unknown;reviewRequest?:unknown;data?:Entry['data']&{startAt?:unknown;nfcTaps?:unknown}};
+type ForemanEntry=Entry&{worksite_id?:unknown;source?:unknown;created_at?:unknown;reviewRequest?:unknown;reviewRequestDeclined?:unknown;data?:Entry['data']&{startAt?:unknown;nfcTaps?:unknown;nfcForemanProposal?:unknown}};
 export function pendingForemanShiftNotices(raw:unknown,org:string,member:string,title:string):BellPreview[]{
  const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;sites?:{id?:unknown;factoryId?:unknown;name?:unknown}[];shifts?:ForemanEntry[]};
  if(!context||context.role!=='team_leader'||!id(org)||!id(member)||context.organizationId!==org||context.membershipId!==member||!Array.isArray(context.shifts)||!Array.isArray(context.sites))return [];

@@ -33,7 +33,7 @@ test('foreman action links the exact pending member, site and month in a verifie
  assert.equal(latestBellPreviews(notices).length,1);
  assert.equal(bellPreviewDestination(notices[0]),'factory-timecards?view=review&site='+site+'&worker='+worker+'&month=2026-12#factory-review-'+shift);
  assert.equal(bellPreviewDestination({...notices[0],factoryReview:{siteId:'//other',workerId:worker}}),'notifications#factory-review-'+shift);
- for(const rowPatch of [{state:'ready'},{sent:true},{source:'attendance'},{worksite_id:uid(99)},{membership_id:'other'}])
+ for(const rowPatch of [{state:'ready'},{sent:true},{reviewRequestDeclined:true},{source:'attendance'},{worksite_id:uid(99)},{membership_id:'other'}])
   assert.deepEqual(pendingForemanShiftNotices({...input,shifts:[{...row,...rowPatch}]},org,leader,'Review'),[]);
  assert.deepEqual(pendingForemanShiftNotices(input,org,uid(14),'Review'),[]);
  assert.deepEqual(pendingForemanShiftNotices({...input,role:'factory_admin'},org,leader,'Review'),[]);
