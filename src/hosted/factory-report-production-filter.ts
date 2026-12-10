@@ -11,16 +11,19 @@ export function factoryReportProductions(report:FactoryMonthlyReport,locale='pl'
  return [...known].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,locale)||a.id.localeCompare(b.id));
 }
 
-export function projectFactoryProductions(report:FactoryMonthlyReport,selection:readonly string[],workerId='',locale='pl',selectionTitle=report.worksiteName):FactoryProductionReadScope{
- const choices=new Set(selection),options=factoryReportProductions(report,locale).filter(s=>choices.has(s.id));
+export function projectFactoryProductions(report:FactoryMonthlyReport,selection:readonly string[]|null,workerSelection:string|readonly string[]|null=null,locale='pl',selectionTitle=report.worksiteName):FactoryProductionReadScope{
+ const choices=selection===null?null:new Set(selection),options=factoryReportProductions(report,locale).filter(s=>!choices||choices.has(s.id));
  const siteIds=options.map(s=>s.id),sites=new Set(siteIds);
- const include=(row:{worksiteId?:string;membershipId:string})=>sites.has(row.worksiteId??report.worksiteId)&&(!workerId||row.membershipId===workerId);
+ const workers=typeof workerSelection==='string'?(workerSelection?new Set([workerSelection]):null):workerSelection===null?null:new Set(workerSelection);
+ const include=(row:{worksiteId?:string;membershipId:string})=>(choices===null||sites.has(row.worksiteId??report.worksiteId))&&(workers===null||workers.has(row.membershipId));
  const rows=report.rows.filter(include),provisionalRows=report.provisionalRows.filter(include),absences=report.absences?.filter(include);
- const workerIds=[...new Set(rows.map(r=>r.membershipId))].sort();
- const roster=new Set([...workerIds,...(absences??[]).map(r=>r.membershipId)]);
+ // Keep pending-only workers in the server save scope, but omit them from the finished export roster.
+ const workerIds=[...new Set([...rows,...provisionalRows].map(r=>r.membershipId))].sort();
+ const roster=new Set([...rows.map(r=>r.membershipId),...(absences??[]).map(r=>r.membershipId)]);
  const {paidMinutes,grossMinutes}=timecardTotals(rows);
- return {siteIds,workerIds,workersNarrowed:!!workerId,report:{...report,
-  worksiteId:options.length===1?options[0].id:'',worksiteName:options.length===1?options[0].name:selectionTitle,
+ return {siteIds,workerIds,workersNarrowed:workers!==null,report:{...report,
+  worksiteId:choices===null?report.worksiteId:options.length===1?options[0].id:'',
+  worksiteName:choices===null?report.worksiteName:options.length===1?options[0].name:selectionTitle,
   rows,provisionalRows,absences,exportRoster:report.exportRoster?.filter(worker=>roster.has(worker.id)),
   paidMinutes,grossMinutes,checkedCount:rows.filter(isFactoryRowChecked).length,
  }};

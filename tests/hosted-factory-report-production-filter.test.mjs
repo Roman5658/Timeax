@@ -41,6 +41,39 @@ test('explicit empty/vanished production or incompatible worker never widens the
  assert.equal(noMatch.report.paidMinutes,0);
  assert.deepEqual(noMatch.workerIds,[]);
 });
+test('multiple workers can be selected across all sites without widening explicit empty or vanished selections',()=>{
+ const selected=projectFactoryProductions(report,null,['w1','w3','w1'],'en');
+ assert.equal(selected.workersNarrowed,true);
+ assert.equal(selected.report.worksiteName,report.worksiteName);
+ assert.deepEqual(selected.report.rows.map(r=>r.id),['a','b']);
+ assert.deepEqual(selected.report.provisionalRows.map(r=>r.id),['p','p2']);
+ assert.deepEqual(selected.workerIds,['w1','w3']); // A pending-only selected worker must not be bypassed by scoped saving.
+ assert.deepEqual(selected.report.exportRoster.map(worker=>worker.id),['w1']);
+ assert.equal(selected.report.paidMinutes,840);
+ const sitePending=projectFactoryProductions(report,['2','4'],['w1','w3'],'en');
+ assert.deepEqual(sitePending.workerIds,['w1','w3']);
+ assert.deepEqual(sitePending.report.rows.map(r=>r.id),['b']);
+ assert.deepEqual(sitePending.report.provisionalRows.map(r=>r.id),['p2']);
+ for(const empty of [[],['vanished']]){
+  const filtered=projectFactoryProductions(report,null,empty);
+  assert.equal(filtered.workersNarrowed,true);
+  assert.deepEqual(filtered.report.rows,[]);assert.deepEqual(filtered.report.provisionalRows,[]);
+ }
+ const intersection=projectFactoryProductions(report,['2','3'],['w1','w2']);
+ assert.deepEqual(intersection.workerIds,['w1','w2']);
+ assert.deepEqual(intersection.report.rows.map(r=>r.id),['b','c']);
+ assert.equal(intersection.report.paidMinutes,600);
+ assert.deepEqual(intersection.report.provisionalRows.map(r=>r.id),['p']);
+});
+test('Excel uses the same multiple-worker and production intersection',async()=>{
+ const selected=projectFactoryProductions(report,['2','3'],['w1','w2'],'en').report;
+ const book=buildAgencyTimecardWorkbook(selected,workbookCopy);
+ const decoded=new ExcelJS.Workbook();await decoded.xlsx.load(await book.xlsx.writeBuffer());
+ const [summary]=decoded.worksheets,values=[];
+ summary.eachRow(r=>r.eachCell(cell=>values.push(cell.value)));
+ for(const value of ['Production B','Production C','Alice','Bob'])assert.ok(values.includes(value));
+ for(const value of ['Production A','Production D','Carol'])assert.ok(!values.includes(value));
+});
 test('the real Excel workbook only contains selected production rows',async()=>{
  const selected=projectFactoryProductions(report,['2','3'],'w1','en').report;
  const book=buildAgencyTimecardWorkbook(selected,workbookCopy,'w1');

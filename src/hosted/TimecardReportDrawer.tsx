@@ -24,6 +24,12 @@ const productionCopy={
  ru:{label:'Производства в табеле',all:'Все производства',selected:'Выбранные производства',clear:'Снять выбор',readOnly:'Фильтр действует для просмотра и Excel. Общий расчёт доступен без фильтра по производству.'},
  uk:{label:'Виробництва в табелі',all:'Усі виробництва',selected:'Вибрані виробництва',clear:'Зняти вибір',readOnly:'Фільтр діє для перегляду й Excel. Загальний розрахунок доступний без фільтра за виробництвом.'},
 } as const;
+const workersCopy={
+ pl:{label:'Pracownicy w ewidencji',all:'Wszyscy pracownicy',selected:'Wybrani pracownicy',clear:'Wyczyść wybór',readOnly:'Filtr pracowników stosuje się do podglądu i Excela. Pełne rozliczenie jest dostępne bez filtrów.'},
+ en:{label:'Workers in the timesheet',all:'All workers',selected:'Selected workers',clear:'Clear selection',readOnly:'The worker filter applies to the preview and Excel. Full payroll is available without filters.'},
+ ru:{label:'Работники в табеле',all:'Все работники',selected:'Выбранные работники',clear:'Снять выбор',readOnly:'Фильтр работников применяется к просмотру и Excel. Полный расчёт доступен без фильтров.'},
+ uk:{label:'Працівники в табелі',all:'Усі працівники',selected:'Вибрані працівники',clear:'Зняти вибір',readOnly:'Фільтр працівників діє для перегляду й Excel. Повний розрахунок доступний без фільтрів.'},
+} as const;
 const workbookReloadCopy={
  pl:['Nie udało się wczytać eksportu Excel. Odśwież stronę, potem otwórz ewidencję ponownie.','Odśwież stronę'],
  ru:['Не удалось загрузить экспорт Excel. Обновите страницу, затем откройте табель снова.','Обновить страницу'],
@@ -38,15 +44,22 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
   const [busy,setBusy]=useState(false),[failure,setFailure]=useState<'load'|'generate'>(),[selectedWorker,setWorker]=useState('');
   const [editing,setEditing]=useState<{workerId:string;name:string;month:string}>();
   const [paySaving,setPaySaving]=useState(false),[productionIds,setProductionIds]=useState<string[]|null>(null);
-  const worker=lockedWorker??selectedWorker;
+  const [workerIds,setWorkerIds]=useState<string[]|null>(null);
+  const legacyWorker=lockedWorker??selectedWorker;
   const locale=i18n.resolvedLanguage||'pl';
   const production=productionCopy[locale.split('-')[0] as keyof typeof productionCopy]??productionCopy.pl;
   const productionSource=filterProductions&&!scopeManaged&&!sent&&baseSnapshot.source==='factory-monthly'?baseSnapshot:undefined;
   const productionOptions=useMemo(()=>productionSource?factoryReportProductions(productionSource,locale):[],[productionSource,locale]);
-  const narrowed=useMemo(()=>productionSource&&productionIds!==null?projectFactoryProductions(productionSource,productionIds,worker,locale,production.selected):undefined,[productionSource,productionIds,worker,locale,production.selected]);
+  const people=workersCopy[locale.split('-')[0] as keyof typeof workersCopy]??workersCopy.pl;
+  const workerMulti=!!productionSource&&!lockedWorker;
+  const worker=workerMulti?'':legacyWorker;
+  const workerSelection=workerMulti?workerIds:worker||null;
+  const productionNarrowed=!!productionSource&&productionIds!==null;
+  const workerNarrowed=workerMulti&&workerIds!==null;
+  const narrowed=useMemo(()=>productionSource&&(productionNarrowed||workerNarrowed)?projectFactoryProductions(productionSource,productionIds,workerSelection,locale,production.selected):undefined,[productionSource,productionIds,workerSelection,productionNarrowed,workerNarrowed,locale,production.selected]);
   const snapshot=narrowed?.report??baseSnapshot;
-  const productionDisabled=busy||actionBusy||exportWaiting||paySaving||!!editing;
-  const productionActions=narrowed?.report.rows.length&&renderProductionActions?renderProductionActions(narrowed):null;
+  const filtersDisabled=busy||actionBusy||exportWaiting||paySaving||!!editing;
+  const productionActions=productionNarrowed&&narrowed?.report.rows.length&&renderProductionActions?renderProductionActions(narrowed):null;
   const c=agencyTimecardsCopy(locale),preview=snapshot.source==='internal-live',factoryMonthly=snapshot.source==='factory-monthly';
   const factoryCopy=factoryMonthlyCopy(locale),canExport=!factoryMonthly||snapshot.rows.some(row=>!worker||row.membershipId===worker);
   const provisional=factoryMonthly?snapshot.provisionalRows.filter(row=>!worker||row.membershipId===worker).map(row=>({
@@ -60,10 +73,10 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
    workbook.current??=loadWorkbook();
    void workbook.current.catch(()=>{});
   },[actionBusy,exportWaiting,canExport]);
-  const workerOptions=timecardWorkerGroups(baseSnapshot.rows,t('memberNames.historicalMissing'),t('memberNames.reference'),locale);
-  if(snapshot.source==='internal-live'){
+  const workerOptions=timecardWorkerGroups(workerMulti&&productionSource?[...productionSource.rows,...productionSource.provisionalRows]:baseSnapshot.rows,t('memberNames.historicalMissing'),t('memberNames.reference'),locale);
+  if(baseSnapshot.source==='internal-live'||(workerMulti&&baseSnapshot.source==='factory-monthly')){
    const existing=new Set(workerOptions.map(w=>w.id));
-   for(const a of snapshot.absences??[])if(!existing.has(a.membershipId)){existing.add(a.membershipId);workerOptions.push({id:a.membershipId,name:a.name,rows:[],totals:{shiftCount:0,paidMinutes:0,grossMinutes:0,breakMinutes:0}})}
+   for(const a of baseSnapshot.absences??[])if(!existing.has(a.membershipId)){existing.add(a.membershipId);workerOptions.push({id:a.membershipId,name:a.name,rows:[],totals:{shiftCount:0,paidMinutes:0,grossMinutes:0,breakMinutes:0}})}
   }
   const labelCounts=new Map<string,number>();
   for(const {name} of workerOptions)labelCounts.set(name,(labelCounts.get(name)??0)+1);
@@ -81,28 +94,42 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
   return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
     {filters}
     {productionOptions.length>0&&<details className="notice-box factory-report-production-filter">
-     <summary>{production.label}: {narrowed?production.selected+' '+narrowed.siteIds.length:production.all}</summary>
+     <summary>{production.label}: {productionNarrowed?production.selected+' '+(narrowed?.siteIds.length??0):production.all}</summary>
      <div className="form-actions">
-      <button type="button" className="button button--outline button--small" disabled={productionDisabled||!narrowed} onClick={()=>{setProductionIds(null);if(failure==='generate')setFailure(undefined)}}>{production.all}</button>
-      <button type="button" className="button button--outline button--small" disabled={productionDisabled||narrowed?.siteIds.length===0} onClick={()=>{setProductionIds([]);if(failure==='generate')setFailure(undefined)}}>{production.clear}</button>
+      <button type="button" className="button button--outline button--small" disabled={filtersDisabled||!productionNarrowed} onClick={()=>{setProductionIds(null);if(failure==='generate')setFailure(undefined)}}>{production.all}</button>
+      <button type="button" className="button button--outline button--small" disabled={filtersDisabled||(productionNarrowed&&narrowed?.siteIds.length===0)} onClick={()=>{setProductionIds([]);if(failure==='generate')setFailure(undefined)}}>{production.clear}</button>
      </div>
-     <fieldset disabled={productionDisabled}><legend className="sr-only">{production.label}</legend>
-      {productionOptions.map(site=><label key={site.id} className="timecards-check"><input type="checkbox" checked={narrowed?.siteIds.includes(site.id)??false} onChange={event=>{
+     <fieldset disabled={filtersDisabled}><legend className="sr-only">{production.label}</legend>
+      {productionOptions.map(site=><label key={site.id} className="timecards-check"><input type="checkbox" checked={productionNarrowed&&(narrowed?.siteIds.includes(site.id)??false)} onChange={event=>{
        const checked=event.target.checked;
        setProductionIds(previous=>checked?[...(previous??[]),site.id]:(previous??[]).filter(id=>id!==site.id));
        if(failure==='generate')setFailure(undefined);
       }}/>{site.name}{productionOptions.filter(o=>o.name===site.name).length>1?' · '+site.id.slice(0,8):''}</label>)}
      </fieldset>
     </details>}
+    {workerMulti&&workerOptions.length>0&&<details className="notice-box factory-report-production-filter">
+     <summary>{people.label}: {workerNarrowed?people.selected+' '+workerOptions.filter(({id})=>workerIds.includes(id)).length:people.all}</summary>
+     <div className="form-actions">
+      <button type="button" className="button button--outline button--small" disabled={filtersDisabled||!workerNarrowed} onClick={()=>{setWorkerIds(null);if(failure==='generate')setFailure(undefined)}}>{people.all}</button>
+      <button type="button" className="button button--outline button--small" disabled={filtersDisabled||workerIds?.length===0} onClick={()=>{setWorkerIds([]);if(failure==='generate')setFailure(undefined)}}>{people.clear}</button>
+     </div>
+     <fieldset disabled={filtersDisabled}><legend className="sr-only">{people.label}</legend>
+      {workerOptions.map(({id,name})=><label key={id} className="timecards-check"><input type="checkbox" checked={workerIds?.includes(id)??false} onChange={event=>{
+       const checked=event.target.checked;
+       setWorkerIds(previous=>checked?[...new Set([...(previous??[]),id])]:(previous??[]).filter(workerId=>workerId!==id));
+       if(failure==='generate')setFailure(undefined);
+      }}/>{name}{(labelCounts.get(name)??0)>1?' · '+id.slice(0,8):''}</label>)}
+     </fieldset>
+    </details>}
     <div className="monthly-toolbar hosted-monthly-timecard__export">
-     {!scopeManaged&&!lockedWorker&&(!factoryMonthly||workerOptions.length>0)&&<label className="field-label">{c.exportScope}<select value={worker} disabled={busy} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
+     {!workerMulti&&!scopeManaged&&!lockedWorker&&(!factoryMonthly||workerOptions.length>0)&&<label className="field-label">{c.exportScope}<select value={worker} disabled={filtersDisabled} onChange={e=>{setWorker(e.target.value);if(failure==='generate')setFailure(undefined)}}>
       <option value="">{preview?c.selectWorker:c.fullDocument}</option>{workerOptions.map(({id,name})=><option key={id} value={id}>{name}{(labelCounts.get(name)??0)>1?' · '+id.slice(0,8):''}</option>)}
      </select></label>}
      <button type="button" className="button button--primary" disabled={busy||actionBusy||exportWaiting||failure==='load'||!canExport} onClick={()=>void download()}>{busy||exportWaiting?c.exporting:c.download}</button>
      {narrowed?productionActions:reportAction}
      {csv&&!worker&&!narrowed&&<a className="button button--outline" href={csv.url} download={csv.filename}>{tt('download')}</a>}
     </div>
-    {narrowed&&!productionActions&&reportAction&&<p className="muted-copy">{production.readOnly}</p>}
+    {narrowed&&!productionActions&&reportAction&&<p className="muted-copy">{productionNarrowed?production.readOnly:people.readOnly}</p>}
     {estimates?.size? <p className="muted-copy">{payrollWorkspaceCopy(locale).privateExport}</p>:null}
     {preview&&<p className="muted-copy">{c.liveNotice}</p>}
     {worker&&<p className="muted-copy">{preview?c.liveExtract:c.extractNotice}</p>}
@@ -112,7 +139,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
     {preview&&pay&&<p className="muted-copy">{tt('workerPayHint')}</p>}
     {provisional.length>0&&<FactoryProvisionalRows rows={provisional} renderActions={renderProvisionalActions}/>}
     {!canExport&&<p role="status">{factoryCopy.noFinished}</p>}
-    {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={narrowed?undefined:shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
+    {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={productionNarrowed?undefined:shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
       scopeManaged={scopeManaged} renderRowActions={renderRowActions} onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,name,month)=>setEditing({workerId,name,month}):undefined} actionBusy={busy||actionBusy||paySaving}/>}
     {!narrowed&&extra}
     {editing&&pay?.settings&&<AgencyBookDrawer centered title={editing.name} closeLabel={tt('close')} busy={paySaving} onClose={()=>setEditing(undefined)}>
