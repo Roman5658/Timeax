@@ -35,7 +35,8 @@ const staffClockCopy={
  en:{chooseSite:'Choose a worksite to enter hours or change the recording method.',nfc:'The team clocks in with NFC at this worksite. There is no need to enter their hours manually.'},
 } as const;
 export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=false,placementOnly=false,placementSiteId,readOnlyWorker=false,expectedRole,expectedMembershipId,leaderSection,initialSiteId,focusWorkerId,initialMonth,reviewOnly=false}:{organizationId:string;revision?:number;archiveOnly?:boolean;placementOnly?:boolean;placementSiteId?:string;readOnlyWorker?:boolean;allowWorkerCreate?:boolean;expectedRole?:FactoryHoursContext['role'];expectedMembershipId?:string;leaderSection?:'hours'|'timesheets';initialSiteId?:string;focusWorkerId?:string;initialMonth?:string;reviewOnly?:boolean}){
- const {hash}=useLocation();
+ const {hash,search}=useLocation();
+ const attendanceView=new URLSearchParams(search).get('view')==='attendance';
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('factoryHours.'+k),tt=(k:string)=>t('timecards.'+k),copy=connectedTimeCopy(i18n.language);
  const [context,setContext]=useState<FactoryHoursContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [confirmRemoval,setConfirmRemoval]=useState(false),[removed,setRemoved]=useState(false);
@@ -187,10 +188,10 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {dateIssue==='future-connected'&&<p role="status">{copy.future}</p>}{dateIssue==='outside-assignment-period'&&<p role="status">{workerShiftCopy(i18n.language).outsideAssignment}</p>}
  <button className="button button--primary button--full" disabled={busy||!site||!worker||!!dateIssue}>{tt(editing?'saveCorrection':'save')}</button>{editing&&<button type="button" className="button button--outline" onClick={()=>{setEditing(undefined);dirty()}}>{tt('cancel')}</button>}
  </form>}
- {leader&&chosen&&canCreate&&manualRows.length>0&&!focus&&<details className="notice-box">
+ {leader&&chosen&&rows.length>0&&!focus&&<details key={site+String(attendanceView)} id="factory-attendance" className="notice-box" open={attendanceView?true:undefined}>
   <summary>{copy.presence}</summary>
   <label className="field-label">{tt('date')}<input type="date" value={attendanceDay} onChange={e=>setAttendanceDay(e.target.value)}/></label>
-  <ul className="factory-summary-list">{manualRows.map(a=>{
+  <ul className="factory-summary-list">{rows.map(a=>{
    const recorded=context.shifts.filter(s=>s.worksite_id===site&&s.membership_id===a.membershipId&&s.data.localDate===attendanceDay);
    return <li className="factory-summary-row" key={a.membershipId}><span><strong>{label(a.membershipId)}</strong><small> · {a.agencyName}{a.nfc===true?' · NFC':''}</small></span>
     <span>{recorded.length?recorded.map(r=>r.data.startTime+'–'+r.data.endTime).join(', '):copy.noHours}</span>
