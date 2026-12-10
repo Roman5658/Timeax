@@ -59,6 +59,24 @@ export const RELATION_AUTHORITY_SQL=String.raw`NOT EXISTS (
             AND NOT pg_catalog.has_table_privilege(role,c.oid,
                   'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION')
             THEN false
+          -- Supabase pg_cron adds ambient relation ACLs even though no application
+          -- login can enter its namespace. Pin only these managed objects; a
+          -- schema grant, an ACL change, or a replacement object fails closed.
+          WHEN n.nspname='cron' AND NOT pg_catalog.has_schema_privilege(role,n.oid,'USAGE,CREATE')
+            AND n.nspacl::text='{supabase_admin=UC/supabase_admin,postgres=U*/supabase_admin}'
+            AND pg_catalog.pg_get_userbyid(n.nspowner)='supabase_admin' AND c.relowner=n.nspowner
+            AND (CASE
+              WHEN c.relkind='S' AND c.relname IN ('jobid_seq','runid_seq') THEN c.relacl::text='{supabase_admin=rwU/supabase_admin,=r/supabase_admin}'
+              WHEN c.relkind='r' AND c.relname='job' THEN c.relacl::text='{supabase_admin=arwdDxtm/supabase_admin,=r/supabase_admin,postgres=r*/supabase_admin}' AND c.relrowsecurity
+              WHEN c.relkind='r' AND c.relname='job_run_details' THEN c.relacl::text='{supabase_admin=arwdDxtm/supabase_admin,=rd/supabase_admin,postgres=a*r*w*d*D*x*m*/supabase_admin}' AND c.relrowsecurity
+              ELSE false END)
+            AND EXISTS (SELECT 1 FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid=d.refobjid
+                WHERE d.classid='pg_catalog.pg_class'::pg_catalog.regclass AND d.objid=c.oid AND d.objsubid=0
+                  AND d.deptype='e' AND e.extname='pg_cron' AND e.extversion='1.6.4'
+                  AND e.extowner=c.relowner AND e.extnamespace='pg_catalog'::pg_catalog.regnamespace)
+            AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute att
+                            WHERE att.attrelid=c.oid AND att.attnum>0 AND NOT att.attisdropped AND att.attacl IS NOT NULL)
+            THEN false
           WHEN c.relkind='S' THEN pg_catalog.has_sequence_privilege(role,c.oid,'USAGE,SELECT,UPDATE')
           WHEN c.relkind IN ('r','p','v','m','f') THEN pg_catalog.has_table_privilege(role,c.oid,
             'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') OR
