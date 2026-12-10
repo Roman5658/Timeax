@@ -148,6 +148,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&[...transitions[expected.signature],'6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d','b0e7acd39fbd31bf737ddc558dfcb03621c98da570f37c7ab0368d2ee969a168'].includes(expected.sha256)
     &&digest==='e609fcbc212532dbbdb6b540fef39f6bde35f05643794f5a617cc02aa394e091')return true;
+ // Scoped absence recipients and the company routing preference.
+ if(expected.signature===TEAM_FUNCTION.signature&&
+    [...transitions[expected.signature],'665e6ec0ad69446b1eec716d056cb3ac578bc161b71632076e8134ec55439de0'].includes(expected.sha256)
+    &&digest==='fb4017d9b033a8043881d34963c5b9bd0d1dc9e6d703228c3d9f38a088e20864')return true;
  // Worker publication paging preserves the exact payroll authorization and write paths.
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&transitions[expected.signature].includes(expected.sha256)

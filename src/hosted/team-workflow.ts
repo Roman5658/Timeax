@@ -4,7 +4,9 @@ import {isWorkerLocal} from './worker-enrollment';
 export type TeamEntry={id:string;kind:'message'|'absence'|'schedule'|'schedule-change';siteId:string|null;payload:Record<string,string|number>;state:string;revision:number;sender:string;outgoing:boolean;read:boolean;canManage?:boolean|null;createdAt:string;recipientCount:number|null;recipients:string[]};
 export type AgencyPlan={id:string;planBatchId?:string;siteId:string;localDate:string;startTime:string;endTime:string;state:string;recipients:string[]};
 export type ShiftTemplate={id:string;name:string;revision:number;data:{startTime:string;endTime:string;breakMinutes:number;breakTreatment:'paid'|'unpaid'}};
-export type TeamContext={organizationId:string;membershipId:string;role:string;unread:number;messageThreads?:boolean;factoryChat?:boolean;absenceComments?:boolean;sites:{id:string;name:string;canPlan:boolean}[];recipients:{id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]}[];entries:TeamEntry[];agencyScheduleWrite?:boolean;factoryScheduleWrite?:boolean;agencySchedule?:AgencyPlan[];templates:ShiftTemplate[];invitations:{id:string;email:string;state:string;expiresAt:string}[]};
+export type AbsenceRouting='leader'|'agency';
+export type AbsenceRecipient={id:string;role:'team_leader'|'agency_admin';name:string|null;organizationName:string};
+export type TeamContext={absenceRouting?:AbsenceRouting|null;absenceRecipients?:Record<string,AbsenceRecipient[]>|null;organizationId:string;membershipId:string;role:string;unread:number;messageThreads?:boolean;factoryChat?:boolean;absenceComments?:boolean;sites:{id:string;name:string;canPlan:boolean}[];recipients:{id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]}[];entries:TeamEntry[];agencyScheduleWrite?:boolean;factoryScheduleWrite?:boolean;agencySchedule?:AgencyPlan[];templates:ShiftTemplate[];invitations:{id:string;email:string;state:string;expiresAt:string}[]};
 const id=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const revision=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1;
 const time=(v:unknown)=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -16,6 +18,7 @@ function validTemplate(v:ShiftTemplate){
 function validReceipt(action:string,v:Record<string,unknown>){
  switch(action){
   case 'context':return true;
+  case 'set-absence-routing':return v.mode==='leader'||v.mode==='agency';
   case 'read':return v.read===true;
   case 'message':case 'absence':case 'schedule':case 'update-plan':return id(v.id)&&revision(v.revision)&&v.state==='active';
   case 'schedule-range':return Array.isArray(v.shifts)&&v.shifts.length>=1&&v.shifts.length<=31&&v.shifts.every(x=>id(x?.id)&&revision(x?.revision)&&x?.state==='active');

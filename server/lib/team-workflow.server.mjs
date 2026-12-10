@@ -45,7 +45,7 @@ const reply=(status,value)=>Response.json(value,{status,headers:{'Cache-Control'
 export function createTeamHandler({origin,resolveSession,store=null,inviteKey,now=Date.now}){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|read|message|absence|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
   if(u.origin!==origin||u.search||u.hash||!m||m[1]&&!id(m[1]))return reply(404,{error:'unavailable'});
   const org=m[1],action=m[2]||m[3],write=action!=='context';
   if(request.method!==(write?'POST':'GET'))return reply(405,{error:'unavailable'});
@@ -65,16 +65,21 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     b=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)));
    }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
    const fields={
-    read:['id'],message:['operationId','siteId','recipients','payload'],absence:['operationId','siteId','payload'],
+    read:['id'],message:['operationId','siteId','recipients','payload'],absence:['operationId','siteId','recipients','payload'],'set-absence-routing':['mode'],
     schedule:['operationId','siteId','recipients','payload'],'schedule-range':['operationId','siteId','recipients','payload'],'update-plan':['operationId','id','revision','payload'],
     cancel:['operationId','id','revision'],'save-template':['operationId','id','revision','name','data'],
     'delete-template':['operationId','id','revision'],'invite-accountant':['operationId','email'],
     'revoke-accountant':['operationId','id'],'accept-accountant':['operationId','code']
    }[action];
-   if(!exact(b,fields)||action!=='read'&&!id(b.operationId)||b.id!==undefined&&b.id!==null&&!id(b.id)
+   if(!exact(b,fields)||!['read','set-absence-routing'].includes(action)&&!id(b.operationId)||b.id!==undefined&&b.id!==null&&!id(b.id)
     ||b.revision!==undefined&&b.revision!==null&&(!Number.isSafeInteger(b.revision)||b.revision<1))return reply(400,{error:'invalid'});
    if(['message','absence','schedule'].includes(action)&&b.siteId!==null&&!id(b.siteId))return reply(400,{error:'invalid'});
    if(b.recipients&&(!Array.isArray(b.recipients)||b.recipients.length<1||b.recipients.length>100||!b.recipients.every(id)))return reply(400,{error:'invalid'});
+   if(action==='set-absence-routing'&&!['leader','agency'].includes(b.mode))return reply(400,{error:'invalid'});
+   if(action==='absence'){
+    if(!Array.isArray(b.recipients)||new Set(b.recipients).size!==b.recipients.length)return reply(400,{error:'invalid'});
+    b.recipients.sort();
+   }
    if(action==='schedule-range'){
     const rows=expandScheduleRange({...b,organizationId:org});if(!rows)return reply(400,{error:'invalid'});
     const role=s.workspaceRole??(await store.invoke(s,'context',{organizationId:org}))?.role;

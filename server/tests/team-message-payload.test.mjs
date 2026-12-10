@@ -18,7 +18,7 @@ test('absence comments are optional, bounded, trimmed and handled on create and 
  const origin='https://timeax.pl',id='12345678-1234-4123-8123-123456789012',sent=[];
  const handler=createTeamHandler({origin,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:id,emailConfirmed:true,isAnonymous:false,expiresAt:Date.now()+100000,isActive:async()=>true}),
   store:{async invoke(s,action,value){sent.push({action,value});return {id,state:'active',revision:1}}}});
- const send=(action,payload)=>handler(new Request(origin+'/api/team/'+id+'/'+action,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({operationId:id,...(action==='absence'?{siteId:id}:{id,revision:1}),payload})}));
+ const send=(action,payload)=>handler(new Request(origin+'/api/team/'+id+'/'+action,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({operationId:id,...(action==='absence'?{siteId:id,recipients:[id]}:{id,revision:1}),payload})}));
  const dates={dateFrom:'2026-11-28',dateTo:'2026-11-29'};
  assert.equal((await send('absence',dates)).status,200);
  assert.equal((await send('absence',{...dates,comment:'  Short note\nNext line  '})).status,200);

@@ -33,9 +33,9 @@ const specs={
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
  registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory|invite-named-worker|list-named-worker-invites|self-named-worker-invites|claim-named-worker|revoke-named-worker-invite)$/},
- team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
+ team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
-const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
+const agencyTeamActions=new Set(['context','read','message','set-absence-routing','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
 const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt','return-receipt','agency-site-sheet-preview','agency-site-sheet-save','agency-site-sheet-list']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);

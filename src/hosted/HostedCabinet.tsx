@@ -11,6 +11,7 @@ import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
 import {ownStaffCopy} from './own-staff-copy';
 import {factoryCall} from './factory-enrollment';
+import {AbsenceRoutingSettings} from './AbsenceRoutingSettings';
 import {AgencyProfile} from './AgencyProfile';
 import {AgencyNipVisibility} from './AgencyWorkerCards';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
@@ -377,6 +378,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>
      <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
     </section>}
+    {section==='settings'&&publicAgency&&uses('team')&&<AbsenceRoutingSettings key={'absence:'+org} organizationId={org}/>}
     {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}

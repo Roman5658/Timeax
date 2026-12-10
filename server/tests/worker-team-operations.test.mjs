@@ -10,7 +10,7 @@ const member='22345678-1234-4123-8123-123456789012',id='32345678-1234-4123-8123-
 const site='42345678-1234-4123-8123-123456789012',op='52345678-1234-4123-8123-123456789012';
 const subject='62345678-1234-4123-8123-123456789012',email='worker@example.test';
 const root='/api/team/'+org+'/';
-const absence={operationId:op,siteId:site,payload:{dateFrom:'2026-11-27',dateTo:'2026-11-27'}};
+const absence={operationId:op,siteId:site,recipients:[id],payload:{dateFrom:'2026-11-27',dateTo:'2026-11-27'}};
 const template={operationId:op,id:null,revision:null,name:'Morning',data:{startTime:'06:00',endTime:'14:00',breakMinutes:15,breakTreatment:'unpaid'}};
 function req(path,body,from=origin){return new Request(origin+path,{method:body?'POST':'GET',headers:{origin:from,cookie:'identity=fixture',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
 async function setup({accepted=true,role='worker',kind='agency',misproject=false,manualEntry=true,worksites=[{id:site,name:'Site'}],enrollmentRoles=[role],termsPreflight,termsQuery}={}){
@@ -37,6 +37,7 @@ async function setup({accepted=true,role='worker',kind='agency',misproject=false
     workers:[],accountants:[],groups:[],rates:[],groupAssignments:[],sources:[],drafts:[],published:[publication],workerPublicationPage:{next:null}}}]};
   }
   if(dbRole==='timeax_team_login'){
+   if(action==='set-absence-routing')return {rows:[{value:{mode:input.mode}}]};
    if(action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,sites:[],recipients:[],entries:[],unread:1,templates:[],invitations:[]}}]};
    if(action==='read'){
     if(input.id!==id)throw Object.assign(Error('not your delivery'),{code:'42501'});
@@ -88,6 +89,9 @@ test('canonical worker team routes read own, persist valid actions, and validate
  assert.equal((await dispatch(root+'read',{id})).status,200);
  assert.equal((await dispatch(root+'read',{id:foreign})).status,403);
  assert.equal((await dispatch(root+'absence',absence)).status,200);
+ assert.equal((await dispatch(root+'absence',{...absence,recipients:[id,id]})).status,400);
+ assert.equal((await dispatch(root+'absence',{...absence,recipients:[]})).status,400);
+ assert.equal((await dispatch(root+'absence',{...absence,recipients:undefined})).status,400);
  assert.equal((await dispatch(root+'absence',{...absence,siteId:foreign})).status,403);
  assert.equal((await dispatch(root+'absence',{...absence,payload:{dateFrom:'2026-02-30',dateTo:'2026-02-30'}})).status,400);
  assert.equal((await dispatch(root+'absence',{...absence,payload:{dateFrom:'2026-11-27',dateTo:'2026-10-27'}})).status,400);
@@ -108,8 +112,11 @@ test('worker terms and role-specific Team routes are required before invoking Te
  const agency=await setup({role:'agency_admin'});
  assert.equal((await agency.dispatch(root+'context')).status,200);
  assert.equal((await agency.dispatch(root+'absence',absence)).status,401);
+ assert.equal((await worker.dispatch(root+'set-absence-routing',{mode:'leader'})).status,401);
+ assert.equal((await agency.dispatch(root+'set-absence-routing',{mode:'all'})).status,400);
+ assert.equal((await agency.dispatch(root+'set-absence-routing',{mode:'agency'})).status,200);
  assert.equal((await agency.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
- assert.deepEqual(agency.calls.map(x=>x.action),['context','cancel']);
+ assert.deepEqual(agency.calls.map(x=>x.action),['context','set-absence-routing','cancel']);
 });
 
 test('the approved worker read paths never disclose a misprojected label, payslip or draft',async()=>{

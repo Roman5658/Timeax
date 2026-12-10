@@ -22,7 +22,7 @@ const scoped=new Map([
  ['factory-timecards',actions('context create correct worker-cancel worker-request-review review-request-confirm review-request-correct review-request-reject presence-create presence-observe presence-select-nfc presence-select-foreman set-mode propose-placement approve-placement revoke-placement review confirm dispute send history read')],
  ['payslips',actions('context settings group group-member rate create assign save issue read')],
  ['member-names',actions('context set')],
- ['team',actions('context read message absence schedule update-plan cancel save-template delete-template invite-accountant revoke-accountant')],
+ ['team',actions('context read message absence set-absence-routing schedule update-plan cancel save-template delete-template invite-accountant revoke-accountant')],
  ['pay-notices',actions('context read state')],
  ['pay-estimates',actions('context set')],
  ['inbox',actions('context set')],
