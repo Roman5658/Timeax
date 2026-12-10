@@ -32,7 +32,7 @@ const specs={
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
- registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory)$/},
+ registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory|invite-named-worker|list-named-worker-invites|self-named-worker-invites|claim-named-worker|revoke-named-worker-invite)$/},
  team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
 const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);

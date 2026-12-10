@@ -1,4 +1,5 @@
 import {ISSUER} from './provider-adapters.mjs';
+import {namedFactoryAction,namedFactoryInput,namedFactoryResult} from './factory-named-worker.server.mjs';
 import {validNip} from './worker-enrollment.server.mjs';
 export const FACTORY_REGISTRATION_SQL='SELECT timeax_api.factory_registration($1::text,$2::text,$3::text,$4::jsonb) AS value';
 export function createFactoryRegistrationStore(lane){if(typeof lane?.query!=='function')throw Error('Factory registration RPC lane missing');return {async invoke(actor,action,input){const r=await lane.query(FACTORY_REGISTRATION_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value||typeof r.rows[0].value!=='object')throw Error('Invalid factory result');return r.rows[0].value}}}
@@ -27,10 +28,11 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryRegistrationHandler({origin,resolveSession,store=null,agencyOnly=false,now=Date.now}){
  const base=new URL(origin);if(base.origin!==origin||base.protocol!=='https:'||typeof resolveSession!=='function')throw Error('Guarded factory dependencies required');
  return async request=>{
+  let requestedAction;
   try{
    const url=new URL(request.url),match=url.pathname.match(/^\/api\/factory-registration\/([a-z-]+)$/);
    if(url.origin!==origin||url.search||url.hash||!match)return reply(404,{error:'not-found'});
-   const action=match[1],write=action!=='context';
+   const action=match[1],write=action!=='context';requestedAction=action;
    if(request.method!==(write?'POST':'GET'))return reply(405,{error:'not-allowed'});
    const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
    if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'not-permitted'});
@@ -45,12 +47,17 @@ export function createFactoryRegistrationHandler({origin,resolveSession,store=nu
     const reader=request.body?.getReader();if(!reader)return reply(400,{error:'invalid-request'});
     let size=0,parts=[],timer;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2500)});
     try{for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;size+=r.value.length;if(size>2048)return reply(400,{error:'invalid-request'});parts.push(r.value)}input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
-    if(!valid(action,input))return reply(400,{error:'invalid-request'});
+    if(namedFactoryAction(action)){
+     if(agencyOnly)return reply(403,{error:'not-permitted'});
+     input=namedFactoryInput(action,input);
+     if(!input)return reply(400,{error:'invalid-request'});
+    }else if(!valid(action,input))return reply(400,{error:'invalid-request'});
    }
    const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,input);
+   if(namedFactoryAction(action)&&!namedFactoryResult(action,result,input))return reply(503,{error:'factory-unavailable'});
    const value=agencyOnly&&action==='context'?{reviewer:false,requests:[],workerInvitations:[],agencyInvitations:result.agencyInvitations}:result;
    if(!await active())return reply(401,{error:'valid-session-required'});
    return reply(200,value);
-  }catch(e){return reply(e?.code==='42501'?403:e?.code==='22023'?400:503,{error:e?.code==='42501'?'not-permitted':'factory-unavailable'})}
+  }catch(e){return reply(e?.code==='42501'?403:namedFactoryAction(requestedAction)&&e?.code==='23505'?409:e?.code==='22023'||namedFactoryAction(requestedAction)&&['22007','22008','22P02'].includes(e?.code)?400:503,{error:e?.code==='42501'?'not-permitted':namedFactoryAction(requestedAction)&&e?.code==='23505'?'conflict':'factory-unavailable'})}
  };
 }

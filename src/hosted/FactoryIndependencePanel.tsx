@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';import {Link,useNavigate} from '
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
 import {resolveFactoryClaim} from './factory-claim';
 import {FactorySelfRegistration} from './FactorySelfRegistration';
+import {FactoryNamedInviteAcceptance} from './FactoryNamedInviteAcceptance';
 import {independenceCall,parseIndependence,parseFactoryPreview,type FactoryIndependenceContext} from './factory-independence';
 export function FactoryIndependencePanel({organizationId,revision=0,review=false,worker=false,agencyOnly=false,initialInvite}:{organizationId?:string;revision?:number;review?:boolean;worker?:boolean;agencyOnly?:boolean;initialInvite?:string}){
  const {t}=useTranslation(),tx=(k:string)=>t('factoryIndependent.'+k),navigate=useNavigate();
@@ -45,7 +46,7 @@ export function FactoryIndependencePanel({organizationId,revision=0,review=false
  return <section className="worker-enrollment" aria-busy={busy}>
  {!context||!setup?<><p className="notice-box" role="status">{tx(status)}</p>{!agencyOnly&&<Link to="/login">{t('common.login')}</Link>}</>:<>
  {review?<><h2>{tx('pendingQueue')}</h2><p>{tx('reviewHint')}</p>{context.reviewer?visibleRequests.length===0&&<p role="status">{tx('pendingQueueEmpty')}</p>:<p role="status">{tx('reviewDenied')}</p>}</>:
- worker?<><h2>{tx('ownWorkerTitle')}</h2><p>{tx('workerCodeHint')}</p><form className="auth-form" onSubmit={e=>{e.preventDefault();void act('claim-worker',{code:code.trim()})}}>
+ worker?<><h2>{tx('ownWorkerTitle')}</h2>{!initialInvite&&<FactoryNamedInviteAcceptance revision={revision+refresh}/>}<p>{tx('workerCodeHint')}</p><form className="auth-form" onSubmit={e=>{e.preventDefault();void act('claim-worker',{code:code.trim()})}}>
  <label className="field-label">{tx('code')}<input value={code} autoComplete="off" maxLength={64} required disabled={busy} onChange={e=>setCode(e.target.value)}/></label><button className="button button--primary button--full" disabled={busy||!/^[0-9a-f]{64}$/.test(code.trim())}>{tx('claimWorker')}</button></form></>:
  !organizationId?<>
  {selfSignup&&(ownFactories.length===0?<FactorySelfRegistration/>:ownFactories.map(m=><Link className="button button--primary" key={m.id} to={'/workspace/'+m.organizationId}>{tx('openPrivate')}: {m.name}</Link>))} {invited&&previewError&&<p role="alert">{fx('invalidInvite')}</p>}
