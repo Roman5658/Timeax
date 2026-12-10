@@ -464,7 +464,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
   assert.ok(at>=0&&end>at);
   return ledger.slice(at,end);
  };
- await db.exec("ALTER TABLE timeax_core.memberships ADD COLUMN organization_kind text; CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT; CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false'; CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';");
+ await db.exec("ALTER TABLE timeax_core.memberships ADD COLUMN organization_kind text; ALTER TABLE timeax_core.worksites ADD COLUMN name text DEFAULT 'Synthetic site'; CREATE TABLE IF NOT EXISTS timeax_core.member_display_names(organization_id uuid,membership_id uuid,display_name text); CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT; CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false'; CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';");
  await db.exec(exactSection('CREATE TABLE timeax_core.factory_own_staff_shifts','CREATE TEMP TABLE factory_own_staff_role_lease'));
  const migration=await local('factory-own-staff-stationary.sql');
  await db.exec(migration);
@@ -472,7 +472,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  await db.exec(`
  CREATE FUNCTION timeax_api.fixture_own_nfc(cmd text,factory uuid,worker uuid) RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- DECLARE month0 date:=date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date; sheet0 uuid; pay0 uuid; admin0 uuid; actor0 uuid;
+ DECLARE month0 date:=date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date; sheet0 uuid; pay0 uuid; admin0 uuid; actor0 uuid; start0 timestamptz; end0 timestamptz;
  BEGIN
  CASE cmd
   WHEN 'issue','draft' THEN
@@ -486,6 +486,19 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
    SELECT p.id INTO pay0 FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=factory AND p.member_id=worker AND p.month=month0;
    RETURN timeax_core.factory_own_staff_action(factory,admin0,'factory_admin',actor0,'own-staff-issue-payslip',
     jsonb_build_object('organizationId',factory,'id',pay0,'revision',1,'confirmed',true,'operationId',gen_random_uuid()));
+  WHEN 'context-worker','manual-record-worker' THEN
+   SELECT m.identity_id INTO actor0 FROM timeax_core.memberships m WHERE m.id=worker AND m.organization_id=factory;
+   IF cmd='context-worker' THEN
+    RETURN timeax_core.factory_own_staff_action(factory,worker,'worker',actor0,'own-staff-context',
+     jsonb_build_object('organizationId',factory,'month',to_char(month0,'YYYY-MM')));
+   END IF;
+   start0:=date_trunc('minute',clock_timestamp()-interval '90 minutes');
+   end0:=start0+interval '30 minutes';
+   RETURN timeax_core.factory_own_staff_action(factory,worker,'worker',actor0,'own-staff-record',
+    jsonb_build_object('organizationId',factory,'worksiteId','${site}','operationId',gen_random_uuid(),'data',
+    jsonb_build_object('localDate',(start0 AT TIME ZONE 'Europe/Warsaw')::date::text,'startAt',start0,'endAt',end0,
+      'startTime',to_char(start0 AT TIME ZONE 'Europe/Warsaw','HH24:MI'),'endTime',to_char(end0 AT TIME ZONE 'Europe/Warsaw','HH24:MI'),
+      'grossMinutes',30,'paidMinutes',30,'breakMinutes',0,'breakStatus','not-taken','breakTreatment','unpaid','comment','','timeZone','Europe/Warsaw')));
   WHEN 'revoke' THEN
    UPDATE timeax_core.worksite_membership_grants g SET state='revoked' WHERE g.organization_id=factory AND g.membership_id=worker;
    RETURN (SELECT to_jsonb(g.state) FROM timeax_core.worksite_membership_grants g WHERE g.organization_id=factory AND g.membership_id=worker);
@@ -545,6 +558,9 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  assert.equal(await clock(worker,'reserve',first),null,'agency placement is not a direct factory membership');
  const ownFixture=cmd=>db.query('SELECT timeax_api.fixture_own_nfc($1,$2,$3) val',[cmd,factory,directMember]).then(r=>r.rows[0].val);
  assert.equal(await ownFixture('manual-off'),true);
+ assert.equal((await ownFixture('context-worker')).sites.find(x=>x.id===site)?.nfc,true,'the owning factory NFC mode reaches its own worker');
+ await assert.rejects(ownFixture('manual-record-worker'),{code:'42501',message:'NFC time entry is enabled'});
+
  await ownFixture('issue');
  assert.equal(await clock(directSubject,'reserve',first),null,'an issued own payroll month is closed');
  await ownFixture('unissue');

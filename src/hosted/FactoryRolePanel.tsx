@@ -248,12 +248,12 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
    {leaderAdmin.error&&<p role="alert">{tc.freshError} <button type="button" className="button button--outline" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}
    {body(setup,()=>leaders.length?leaders.map(x=>{
     const alias=leaderAdmin.value?.names.find(n=>n.membershipId===x.membershipId);
-    return row(alias?alias.firstName+' '+alias.lastName:tc.nameMissing,siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">
+    return row(alias?alias.firstName+' '+alias.lastName:tc.nameMissing,siteLabel(x.worksiteId)+' · '+dateText(x.startsAt)+(leaderAdmin.value?.leaderScopes?.[x.membershipId]==='own'?' \u00b7 '+ownCopy.title:''),x.worksiteId+':'+x.membershipId,<div className="form-actions">
      {revoke(tc.removeSite,()=>factoryCall('revoke-assignment',{worksiteId:x.worksiteId,membershipId:x.membershipId}))}
      {leaderAdmin.value&&<>{button(alias?tc.leaderName:tc.addName,()=>{setNotice({text:'',error:false});setRenameLeader(x.membershipId)})}{leaders.some(z=>z.worksiteId===x.worksiteId&&z.membershipId!==x.membershipId)&&button(tc.moveTeam,()=>{setNotice({text:'',error:false});setTransferLeader({leaderId:x.membershipId,worksiteId:x.worksiteId})})}{button(tc.disable,()=>setConfirm({label:tc.disable,detail:tc.disableHelp,run:()=>factoryCall('leader-team-disable',{organizationId:org,leaderId:x.membershipId,confirmed:true})}))}</>}
     </div>);
    }):<p>{c.noLeaders}</p>)}
-   {leaderAdmin.value?.pending.filter(p=>scoped(p.worksiteId)).map(p=>row(tc.pending,siteLabel(p.worksiteId)+' · '+tc.expiry+' '+new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Warsaw'}).format(Date.parse(p.expiresAt)),p.id,<Link className="button button--outline" to="/leader/access">{t('factoryEnrollment.leaderLogin')}</Link>))}
+   {leaderAdmin.value?.pending.filter(p=>scoped(p.worksiteId)).map(p=>row(tc.pending,siteLabel(p.worksiteId)+' · '+(p.workerScope==='own'?ownCopy.title+' \u00b7 ':'')+tc.expiry+' '+new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Warsaw'}).format(Date.parse(p.expiresAt)),p.id,<Link className="button button--outline" to="/leader/access">{t('factoryEnrollment.leaderLogin')}</Link>))}
    {leaderAdmin.value?.pending.some(p=>scoped(p.worksiteId))&&<p className="muted-copy">{tc.first}</p>}
    {prepared&&<LeaderAccessPrepared/>}
    {leaderEnabled?<>{button(actionLabel('provision'),()=>{setWorkerScope('default');open('provision')},!actionReady||!sites.length)}<details><summary>{f('leaderInvite')}</summary>{button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}</details></>:button(actionLabel('leader'),()=>open('leader'),!actionReady||!sites.length)}

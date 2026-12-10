@@ -314,7 +314,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
        to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></ForemanAttendanceLink>}
       {id==='factory-timecards'&&leaderAttendanceLink&&<Link className={'portal-nav-link'+(foremanReview?' is-active':'')} aria-current={foremanReview?'page':undefined} to={foremanReviewPath(access.organization.id)} onClick={()=>setMenuOpen(false)}><ClipboardList size={17} aria-hidden="true"/><span>{t('nav.foremanReview')}</span></Link>}
       </Fragment>)}
-    {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}</>}
+    {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}<Link className="portal-nav-link" to="/register/worker?target=factory" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{ownCopy.joinFactory}</span></Link></>}
    </nav>
    <div className="sidebar-spacer"/>
    <Link className="portal-nav-link" to="/support" onClick={()=>setMenuOpen(false)}>{t("common.support")}</Link>
@@ -351,6 +351,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
     {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
+     {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link></section>}
      {agencyWorker&&<WorkerCalendar key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} personalRate={payRate}/>}
      <section className="dashboard-panel">
       <div className="panel-heading"><h2>{t('workspaceRead.worksites')}</h2></div>
