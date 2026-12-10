@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {parseFactoryHours,factorySnapshotCsv} from '../src/hosted/factory-timecards.ts';
+import {parseFactoryHours,factorySnapshotCsv,availableFactoryPlacementWorkers} from '../src/hosted/factory-timecards.ts';
 
 const id=n=>'12345678-1234-4123-8123-'+String(n).padStart(12,'0');
 const factory=id(1), site=id(2), agency=id(3), admin=id(4), worker=id(5), shiftId=id(6), sheetId=id(7), unrelated=id(8);
 const day='2026-11-27';
+test('connected factory assignment offers only workers without an active or pending placement at this site',()=>{
+ const ids=Array.from({length:8},(_,n)=>id(20+n));
+ const [approved,pending,otherSite,revoked,assigned,expired,free,foreign]=ids;
+ const ctx={workers:ids.map(membershipId=>({agencyId:membershipId===foreign?unrelated:agency,membershipId})),
+ placements:[[approved,site,'approved'],[pending,site,'pending'],[otherSite,unrelated,'approved'],[revoked,site,'revoked']]
+ .map(([membershipId,worksiteId,state])=>({id:membershipId,agencyId:agency,worksiteId,membershipId,startsAt:day,state})),
+ assignments:[{agencyId:agency,worksiteId:site,membershipId:assigned,agencyName:'Agency'},{agencyId:agency,worksiteId:site,membershipId:expired,agencyName:'Agency',validUntil:'2026-11-26T00:00:00Z'}]};
+ assert.deepEqual(availableFactoryPlacementWorkers(ctx,agency,site,Date.parse(day)).map(w=>w.membershipId),[otherSite,revoked,expired,free]);
+ assert.deepEqual(availableFactoryPlacementWorkers(ctx,agency,''),[]);
+});
 function context(){
  const data={localDate:day,paidMinutes:480},snapshot={version:1,source:'connected-factory',status:'received',timeZone:'Europe/Warsaw',factoryId:factory,worksiteId:site,organizationId:agency,dateFrom:day,dateTo:day,paidMinutes:480,rows:[{id:shiftId,membershipId:worker,data,state:'ready'}]};
  return {factoryAdminRead:true,organizationId:factory,membershipId:admin,role:'factory_admin',sites:[{id:site,factoryId:factory,name:'Owned site',mode:'attendance',modeRevision:1}],agencies:[],workers:[],assignments:[],placements:[],

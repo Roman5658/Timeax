@@ -5,6 +5,14 @@ export type FactoryShift={id:string;worksite_id:string;agency_id:string;membersh
 export type FactorySnapshot=Omit<Snapshot,'source'|'status'>&{source:'connected-factory';status:'received';factoryId:string;factoryName:string;agencyName:string};
 export type ReturnedFactoryReceipt={id:string;worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;returnReason:string;returnedAt:string};
 export type FactoryHoursContext={factoryAdminRead?:boolean;organizationId:string;membershipId:string;role:'worker'|'team_leader'|'agency_admin'|'factory_admin';scopeMonth?:string|null;archiveOmitted?:boolean;agencySiteSheetsEnabled?:boolean;returnedReceipts?:ReturnedFactoryReceipt[];sites:{id:string;name:string;factoryId:string;mode:'self'|'attendance'|null;modeRevision:number;nfcPresenceRequired?:boolean|null}[];agencies:{id:string;name:string;worksiteId:string}[];workers:{membershipId:string;agencyId:string}[];assignments:{worksiteId:string;membershipId:string;agencyId:string;agencyName:string;validFrom?:string|null;validUntil?:string|null;nfc?:boolean}[];placements:{id:string;worksiteId:string;membershipId:string;agencyId:string;startsAt:string;state:string}[];shifts:FactoryShift[];cancelledPresence?:FactoryShift[];liveAgencyShifts?:FactoryShift[];archive:{reconcileRows?:string[];id:string;worksiteId:string;agencyId:string;dateFrom:string;dateTo:string;leaderMembershipId?:string|null;agencyApproval?:'pending'|'approved'|'returned'|null;returnReason?:string;returnedAt?:string;snapshot:FactorySnapshot}[]};
+export function availableFactoryPlacementWorkers(context:Pick<FactoryHoursContext,'workers'|'placements'|'assignments'>,agencyId:string,worksiteId:string,now=Date.now()){
+ if(!worksiteId)return [];
+ const occupied=new Set(context.placements.filter(p=>p.agencyId===agencyId&&p.worksiteId===worksiteId&&(p.state==='pending'||p.state==='approved')).map(p=>p.membershipId));
+ for(const a of context.assignments){
+  if(a.agencyId===agencyId&&a.worksiteId===worksiteId&&(!a.validUntil||Date.parse(a.validUntil)>now))occupied.add(a.membershipId);
+ }
+ return context.workers.filter(w=>w.agencyId===agencyId&&!occupied.has(w.membershipId));
+}
 export type FactoryContextWindow={month:string;archive?:never}|{archive:'none';month?:never};
 export async function factoryHoursCall(org:string,action:string,body?:unknown,signal?:AbortSignal,window?:FactoryContextWindow):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');

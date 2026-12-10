@@ -30,8 +30,14 @@ import {ShiftDayBadge} from './ShiftDayBadge';
 import {warsawTeamDay} from './team-communication';
 import {useEffect,useMemo,useRef,useState} from 'react';import {Link,useLocation} from 'react-router-dom';import {useTranslation} from 'react-i18next';
 import {RegistrationFrame} from '../components/PublicExperience';import {StagingSessionPanel} from '../modules/auth/pages/StagingSessionPanel';import {PrivateAccess} from './PrivateAccess';import {isWorkerLocal} from './worker-enrollment';import {minutesLabel} from './timecards';
-import {factoryHoursCall,parseFactoryHours,parseFactorySnapshot,factorySnapshotCsv,type FactoryHoursContext,type FactoryShift,type FactorySnapshot} from './factory-timecards';
+import {availableFactoryPlacementWorkers,factoryHoursCall,parseFactoryHours,parseFactorySnapshot,factorySnapshotCsv,type FactoryHoursContext,type FactoryShift,type FactorySnapshot} from './factory-timecards';
 import '../styles/timecards.css';import '../styles/worker-enrollment.css';
+const noPlacementWorkers={
+ ru:'Нет работников, которых можно назначить на эту площадку.',
+ pl:'Nie ma pracowników do przydzielenia do tej lokalizacji.',
+ uk:'Немає працівників, яких можна призначити на цей майданчик.',
+ en:'No workers are available for assignment to this worksite.',
+} as const;
 const placementCopy={
  ru:{remove:'Снять с площадки',confirm:'Работник останется в агентстве без назначения на эту площадку. Его смены и табели сохранятся. Снять работника с площадки?',removed:'Работник снят с площадки. Агентство и записанные смены не изменились.',open:'Сначала нужно завершить открытую NFC-смену на этой площадке.'},
  pl:{remove:'Zakończ przydział w lokalizacji',confirm:'Pracownik pozostanie w agencji bez przydziału w tej lokalizacji. Jego zmiany i ewidencje zostaną zachowane. Zakończyć przydział?',removed:'Przydział w lokalizacji zakończony. Agencja i zapisane zmiany pozostały bez zmian.',open:'Najpierw trzeba zakończyć otwartą zmianę NFC w tej lokalizacji.'},
@@ -72,6 +78,9 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void (expectedRole==='team_leader'&&expectedMembershipId?readForemanHoursContext(organizationId,expectedMembershipId,contextMonth,c.signal):factoryHoursCall(organizationId,'context',undefined,c.signal).then(v=>parseFactoryHours(v,organizationId))).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId,contextMonth]);
  useEffect(()=>{setSnapshot(undefined);setHistory(undefined);setEditing(undefined)},[organizationId,revision]);
  const activeSite=placementOnly?placementSiteId??'':site,chosen=context?.sites.find(s=>s.id===activeSite),leader=context?.role==='team_leader',factoryAdmin=context?.role==='factory_admin',own=context?.role==='worker';
+ const placementWorkers=context?.role==='agency_admin'?availableFactoryPlacementWorkers(context,organizationId,activeSite):[];
+ const canPropose=placementWorkers.some(w=>w.membershipId===worker);
+ const emptyPlacement=noPlacementWorkers[i18n.language.split('-')[0] as keyof typeof noPlacementWorkers]??noPlacementWorkers.en;
  useEffect(()=>{if(leaderSection&&(leader||factoryAdmin)&&context?.sites.length===1)setSite(current=>current||context.sites[0].id)},[leaderSection,leader,factoryAdmin,context]);
  const focus=context?.role==='team_leader'&&focusWorkerId?context.assignments.find(a=>a.worksiteId===initialSiteId&&a.membershipId===focusWorkerId):undefined;
  const workerFilter=focus?.membershipId??filterChoice;
@@ -265,11 +274,11 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  if(placementOnly)return <section className="worker-enrollment timecards" aria-busy={busy}>
   <h3>{tx('placement')}</h3>
   {!context?<p role="status">{tt(status)}</p>:context.role!=='agency_admin'?<p role="status">{tt('denied')}</p>:!chosen?<p role="status">{tt('noAssignment')}</p>:<>
-   <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!worker||!assignmentStart)return;void act('propose-placement',{worksiteId:activeSite,membershipId:worker,startsAt:assignmentStart+'T00:00:00.000Z'})}}>
-    <label className="field-label">{tt('workerRef')}<select required value={worker} disabled={busy} onChange={e=>setWorker(e.target.value)}><option value="">{tt('choose')}</option>{context.workers.filter(w=>w.agencyId===organizationId).map(w=><option key={w.membershipId} value={w.membershipId}>{label(w.membershipId)}</option>)}</select></label>
+   {placementWorkers.length?<form className="auth-form" onSubmit={e=>{e.preventDefault();if(!canPropose||!assignmentStart)return;void act('propose-placement',{worksiteId:activeSite,membershipId:worker,startsAt:assignmentStart+'T00:00:00.000Z'})}}>
+    <label className="field-label">{tt('workerRef')}<select required value={canPropose?worker:''} disabled={busy} onChange={e=>setWorker(e.target.value)}><option value="">{tt('choose')}</option>{placementWorkers.map(w=><option key={w.membershipId} value={w.membershipId}>{label(w.membershipId,false)}</option>)}</select></label>
     <label className="field-label">{tx('starts')}<input type="date" required value={assignmentStart} disabled={busy} onChange={e=>setAssignmentStart(e.target.value)}/></label>
-    <button className="button button--primary" disabled={busy||!worker||!assignmentStart}>{tx('propose')}</button>
-   </form>
+    <button className="button button--primary" disabled={busy||!canPropose||!assignmentStart}>{tx('propose')}</button>
+   </form>:<p>{emptyPlacement}</p>}
    {context.placements.filter(p=>p.worksiteId===activeSite&&p.agencyId===organizationId).map(p=><article className="notice-box timecards-row" key={p.id}>
     <strong>{label(p.membershipId)}</strong><p>{tx(p.state)} · {new Date(p.startsAt).toLocaleDateString()}</p>
     {p.state!=='revoked'&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>void act('revoke-placement',{worksiteId:activeSite,id:p.id})}>{tx('revoke')}</button>}
@@ -323,8 +332,8 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {leader&&!focus&&<ForemanAttendanceLink className="button button--primary" to={'/workspace/'+organizationId+'/factory-timecards?'+new URLSearchParams(site?{view:'attendance',site}:{view:'attendance'})+'#factory-attendance'}>{copy.presence}</ForemanAttendanceLink>}
  {leader&&chosen&&!allNfc&&!focus&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void act('set-mode',{worksiteId:site,mode,revision:chosen?.modeRevision})}}>
  <label className="field-label">{tx('mode')}<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value as 'self'|'attendance')}><option value="self">{tx('self')}</option><option value="attendance">{tx('attendance')}</option></select></label><p>{copy.modeHelp}</p><button className="button button--outline button--full" disabled={busy||!site}>{tx('saveMode')}</button></form>}
- {context.role==='agency_admin'&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void act('propose-placement',{worksiteId:site,membershipId:worker,startsAt:assignmentStart+'T00:00:00.000Z'})}}>
- <h3>{tx('placement')}</h3><label className="field-label">{tt('workerRef')}<select value={worker} disabled={busy} onChange={e=>setWorker(e.target.value)}><option value="">{tt('choose')}</option>{context.workers.map(w=><option key={w.membershipId} value={w.membershipId}>{label(w.membershipId)}</option>)}</select></label><label className="field-label">{tx('starts')}<input type="date" required value={assignmentStart} disabled={busy} onInput={e=>setAssignmentStart(e.currentTarget.value)} onChange={e=>setAssignmentStart(e.target.value)}/></label><button className="button button--outline button--full" disabled={busy||!site||!worker}>{tx('propose')}</button></form>}
+ {context.role==='agency_admin'&&chosen&&(placementWorkers.length?<form className="auth-form" onSubmit={e=>{e.preventDefault();if(!canPropose||!assignmentStart)return;void act('propose-placement',{worksiteId:site,membershipId:worker,startsAt:assignmentStart+'T00:00:00.000Z'})}}>
+ <h3>{tx('placement')}</h3><label className="field-label">{tt('workerRef')}<select value={canPropose?worker:''} disabled={busy} onChange={e=>setWorker(e.target.value)}><option value="">{tt('choose')}</option>{placementWorkers.map(w=><option key={w.membershipId} value={w.membershipId}>{label(w.membershipId,false)}</option>)}</select></label><label className="field-label">{tx('starts')}<input type="date" required value={assignmentStart} disabled={busy} onInput={e=>setAssignmentStart(e.currentTarget.value)} onChange={e=>setAssignmentStart(e.target.value)}/></label><button className="button button--outline button--full" disabled={busy||!canPropose||!assignmentStart}>{tx('propose')}</button></form>:<p>{emptyPlacement}</p>)}
  {!own&&!factoryAdmin&&!leader&&context.placements.map(p=><article className="notice-box" key={p.id}><p>{context.sites.find(s=>s.id===p.worksiteId)?.name??p.worksiteId}</p><p>{organizationLabel(p.membershipId)} / {label(p.membershipId)}</p><p>{tx(p.state)} · {new Date(p.startsAt).toLocaleDateString()}</p>{context.role==='factory_admin'&&p.state==='pending'&&<button className="button button--primary button--full" disabled={busy} onClick={()=>void act('approve-placement',{worksiteId:p.worksiteId,id:p.id,confirmed:true})}>{tx('approvePlacement')}</button>}{p.state!=='revoked'&&<button className="button button--outline button--full" disabled={busy} onClick={()=>void act('revoke-placement',{worksiteId:p.worksiteId,id:p.id})}>{tx('revoke')}</button>}</article>)}
  {editor}
  <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!visibleShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
