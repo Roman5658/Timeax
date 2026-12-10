@@ -32,3 +32,12 @@ test('NFC and manual availability remain independent, scoped by flags and unchan
  assert.equal(attendanceOperation(manual,time,'op','foreman attendance',now),undefined);
  assert.equal(attendanceOperation(manual,{...time,startTime:'09:00'},'op','foreman attendance',now).body.breakMinutes,0);
 });
+
+test('manual attendance accepts a separate same-day shift and flags a true overlap',()=>{
+ const record=scan('manual','r',{data:{localDate:day,startAt:'2026-12-10T05:00:00Z',endAt:'2026-12-10T13:00:00Z'}});
+ const entries=draft=>attendanceCandidates(site,day,[person('manual')],[record],now,draft);
+ assert.equal(entries({...time,startTime:'14:00',endTime:'17:00'})[0].reason,undefined);
+ assert.equal(entries({...time,startTime:'13:00',endTime:'17:00'})[0].reason,'already-recorded');
+ const overnight={...record,data:{...record.data,localDate:'2026-12-09',startAt:'2026-12-09T21:00:00Z',endAt:'2026-12-10T06:00:00Z'}};
+ assert.equal(attendanceCandidates(site,day,[person('manual')],[overnight],now,time)[0].reason,'already-recorded');
+});

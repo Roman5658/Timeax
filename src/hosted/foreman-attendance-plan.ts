@@ -1,3 +1,4 @@
+import {nextLocalDate,zonedDateTime} from '../modules/workflows/domain/zoned-time.ts';
 import {connectedShiftIssue} from './connected-shift-window.ts';
 import type {FactoryHoursContext,FactoryShift} from './factory-timecards';
 
@@ -10,10 +11,13 @@ export const hasForemanObservation=(shift:FactoryShift)=>'nfcForemanProposal' in
 export const hasNfcObservationPermission=(shift:FactoryShift)=>'leaderCanObserveNfc' in shift&&shift.leaderCanObserveNfc===true;
 export const canObserveAttendance=(shift:FactoryShift,now=Date.now())=>!shift.sent&&hasNfcObservationPermission(shift)&&
  !!shift.data.nfcTaps&&!hasForemanObservation(shift)&&Number.isFinite(Date.parse(shift.data.endAt))&&Date.parse(shift.data.endAt)<=now;
-export function attendanceCandidates(site:Site,day:string,people:Person[],shifts:FactoryShift[],now=Date.now()):Candidate[]{
+export function attendanceCandidates(site:Site,day:string,people:Person[],shifts:FactoryShift[],now=Date.now(),time?:Time):Candidate[]{
  const grouped=new Map<string,FactoryShift[]>();
+ const zone='Europe/Warsaw';
+ const begin=time?zonedDateTime(day,time.startTime,zone).valueOf():NaN;
+ const end=time?zonedDateTime(time.endTime<time.startTime?nextLocalDate(day):day,time.endTime,zone).valueOf():NaN;
  for(const shift of shifts){
-  if(shift.worksite_id!==site.id||shift.data.localDate!==day)continue;
+  if(shift.worksite_id!==site.id)continue;
   const id=key(shift.agency_id,shift.membership_id),list=grouped.get(id);
   if(list)list.push(shift);else grouped.set(id,[shift]);
  }
@@ -22,11 +26,12 @@ export function attendanceCandidates(site:Site,day:string,people:Person[],shifts
   if(person.nfc===true){
    if(site.nfcPresenceRequired!==true)return [];
    // Do not infer identity when more than one completed pending NFC shift exists for this person/day.
-   const pending=rows.filter(s=>(s.data.nfcPresence==='pending'||hasNfcObservationPermission(s))&&!!s.data.nfcTaps&&!s.sent);
+   const dayRows=rows.filter(s=>s.data.localDate===day);
+   const pending=dayRows.filter(s=>(s.data.nfcPresence==='pending'||hasNfcObservationPermission(s))&&!!s.data.nfcTaps&&!s.sent);
    return [{person,...(pending.length>1?{reason:'ambiguous-nfc' as const}:pending.length===1&&canObserveAttendance(pending[0],now)?
-    {shift:pending[0]}:{reason:(rows.length?'already-recorded':'missing-nfc') as 'already-recorded'|'missing-nfc'})}];
+    {shift:pending[0]}:{reason:(dayRows.length?'already-recorded':'missing-nfc') as 'already-recorded'|'missing-nfc'})}];
   }
-  return site.mode==='attendance'?[{person,...(rows.some(s=>s.data.nfcPresence!=='cancelled')?{reason:'already-recorded' as const}:{})}]:[];
+  return site.mode==='attendance'?[{person,...(rows.some(s=>s.data.nfcPresence!=='cancelled'&&(time?Date.parse(s.data.startAt)<end&&Date.parse(s.data.endAt)>begin:s.data.localDate===day))?{reason:'already-recorded' as const}:{})}]:[];
  });
 }
 export function candidateKey(candidate:Candidate){return key(candidate.person.agencyId,candidate.person.membershipId)}

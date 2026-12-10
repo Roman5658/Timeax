@@ -20,9 +20,9 @@ export function ForemanAttendanceEntry({organizationId,site,day,assignments,shif
  const copy=texts[lang.split('-')[0] as keyof typeof texts]??texts.pl;
  const [open,O]=useState(false),[busy,B]=useState(false),[date,D]=useState(day),[start,S]=useState('06:00'),[end,E]=useState('14:00'),[selection,W]=useState<string[]>([]),formId=useId();
  const pending=useRef(false);
- const candidates=attendanceCandidates(site,date,assignments,shifts);
- const selected=candidates.filter(c=>!c.reason&&selection.includes(candidateKey(c)));
  const time={localDate:date,startTime:start,endTime:end};
+ const candidates=attendanceCandidates(site,date,assignments,shifts,Date.now(),time);
+ const selected=candidates.filter(c=>!c.reason&&selection.includes(candidateKey(c)));
  const dateIssue=connectedShiftIssue(time,{}),candidateIssue=selected.map(c=>connectedShiftIssue(time,c.person)).find(Boolean);
  const issue=dateIssue||candidateIssue;
  const disabled=locked||busy;
@@ -50,8 +50,8 @@ export function ForemanAttendanceEntry({organizationId,site,day,assignments,shif
   <h3>{copy.assign}</h3>
   <div className="foreman-attendance-sheet__entry-hours">
    <label className="field-label">{tt('date')}<input type="date" autoFocus required value={date} disabled={disabled} onChange={e=>{D(e.target.value);W([])}}/></label>
-   <label className="field-label">{tt('start')}<input type="time" required value={start} disabled={disabled} onChange={e=>S(e.target.value)}/></label>
-   <label className="field-label">{tt('end')}<input type="time" required value={end} disabled={disabled} onChange={e=>E(e.target.value)}/></label>
+   <label className="field-label">{tt('start')}<input type="time" required value={start} disabled={disabled} onChange={e=>{S(e.target.value);W([])}}/></label>
+   <label className="field-label">{tt('end')}<input type="time" required value={end} disabled={disabled} onChange={e=>{E(e.target.value);W([])}}/></label>
   </div>
   {site.nfcPresenceRequired&&assignments.some(a=>a.nfc===true)&&<p className="muted-copy">{copy.nfc}</p>}
   <fieldset className="foreman-attendance-sheet__picker" disabled={disabled}>
