@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {agencyOverview,overviewDays,productionOverview} from '../src/hosted/agency-overview.ts';
+import {agencyOverview,overviewDays,productionOverview,productionWorkerShifts} from '../src/hosted/agency-overview.ts';
 
 const now=Date.parse('2026-11-28T12:00:00Z');
 const local=(day,paidMinutes)=>({localDate:day,startTime:'06:00',endTime:'14:00',paidMinutes});
@@ -78,4 +78,19 @@ test('agency home worker button totals and calendar include connected records be
  const handoff=agencyOverview(source).workers.get(worker);
  assert.equal(handoff.shifts.reduce((n,x)=>n+x.minutes,0),295,'authoritative sent snapshot wins, even while the old live read is present');
  assert.equal(overviewDays(month,handoff).days.find(d=>d.day==='2026-12-10').kind,'shift');
+});
+
+test('production drawer splits one 4h record from one expected shift while still showing both rows for that worker',()=>{
+ const rows=[
+  {id:'manual',site:'carrier',worker:'roman',day:'2026-12-09',start:'18:00',end:'22:00',minutes:240},
+  {id:'nfc',site:'carrier',worker:'roman',day:'2026-12-10',start:'06:00',end:'14:00',minutes:0,expectedMinutes:480},
+  {id:'matched-other',site:'carrier',worker:'other',day:'2026-12-10',start:'07:00',end:'09:00',minutes:120},
+  {id:'other-site',site:'other',worker:'roman',day:'2026-12-10',start:'15:00',end:'18:00',minutes:180}
+ ];
+ const production=productionOverview('carrier',new Set(['roman']),rows);
+ assert.equal(production.totalMinutes,360);
+ assert.equal(production.totalExpectedMinutes,480);
+ assert.deepEqual(production.workers.find(row=>row.id==='roman'),{id:'roman',assigned:true,minutes:240,shifts:1,expectedMinutes:480,expectedShifts:1});
+ assert.deepEqual(productionWorkerShifts('carrier','roman',rows).map(r=>[r.start,r.end,r.minutes,r.expectedMinutes]),
+  [['06:00','14:00',0,480],['18:00','22:00',240,undefined]]);
 });

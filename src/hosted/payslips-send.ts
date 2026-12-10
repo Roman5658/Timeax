@@ -59,10 +59,10 @@ const rowFingerprint=(s:PaySource)=>{
  if(minutes!==s.paidMinutes||minutes>527040)return;
  return JSON.stringify(rows.sort(([a],[b])=>String(a).localeCompare(String(b))));
 };
-const groupKey=(s:PaySource)=>JSON.stringify([s.agencyId,s.kind,s.sourceId,s.siteId,s.dateFrom,s.dateTo]);
+const groupKey=(s:PaySource)=>JSON.stringify([s.agencyId,s.kind,s.sourceId,s.factoryMonthly===true?'monthly':s.siteId,s.dateFrom,s.dateTo]);
 const documentScope=(s:PaySource)=>JSON.stringify([groupKey(s),s.workerKey]);
 function sameSource(a:PaySource,b:PaySource){
- if(!a||!b||documentScope(a)!==documentScope(b)||a.paidMinutes!==b.paidMinutes)return false;
+ if(!a||!b||documentScope(a)!==documentScope(b)||a.siteId!==b.siteId||JSON.stringify(a.receiptIds??[])!==JSON.stringify(b.receiptIds??[])||a.paidMinutes!==b.paidMinutes)return false;
  const f=rowFingerprint(a);
  return f!==undefined&&f===rowFingerprint(b);
 }
@@ -100,13 +100,13 @@ function currentRatePreview(context:PayContext,source:PaySource){
  });
  return sourceRates(source,rows);
 }
-export type SimpleTarget={source:PaySource;draft?:PayDraft;rates?:RateLine[]};
+export type SimpleTarget={source:PaySource;draft?:PayDraft;rates?:RateLine[];suggestedCalculation?:PayCalculation};
 export function simpleSavedGrossRate(target:SimpleTarget){
  const rates=target.rates;
  if(!rates?.length||rates[0].cents===null||rates.some(r=>r.cents!==rates[0].cents))return undefined;
  return (rates[0].cents/100).toFixed(2);
 }
-export type SimpleSourceGroup={key:string;sourceId:string;kind:PaySource['kind'];siteName:string;siteId:string;dateFrom:string;dateTo:string;targets:SimpleTarget[]};
+export type SimpleSourceGroup={key:string;sourceId:string;factoryMonthly?:boolean;kind:PaySource['kind'];siteName:string;siteId:string;dateFrom:string;dateTo:string;targets:SimpleTarget[]};
 export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSourceGroup[]{
  if(context.role!=='agency_admin')return [];
  const groups=new Map<string,SimpleSourceGroup>(),duplicates=new Set<string>(),seen=new Set<string>();
@@ -117,18 +117,24 @@ export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSo
   const key=groupKey(source),personal=documentScope(source);
   if(seen.has(personal)){duplicates.add(key);continue}
   seen.add(personal);
-  if(published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&issued.siteId===source.siteId&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo)){
-   if(retainSent&&!groups.has(key))groups.set(key,{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]});
+  if(published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&(source.factoryMonthly===true?issued.kind==='factory':issued.siteId===source.siteId)&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo)){
+   if(retainSent&&!groups.has(key))groups.set(key,{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,factoryMonthly:source.factoryMonthly===true,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]});
    continue;
   }
   const drafts=context.drafts.filter(d=>d.kind===source.kind&&d.source_id===source.sourceId&&d.member_id===source.workerKey);
   if(drafts.length>1)continue;
-  const draft=drafts[0];
-  if(draft&&(draft.assignee_id!==null||!sameSource(draft.source,source)||
-     (draft.calculation!==null&&(!['saved-rates','gross-rate'].includes(draft.calculation.mode)||draft.calculation.note!==SIMPLE_PAY_NOTE))))continue;
-  const group=groups.get(key)??{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]};
+  const latestDraft=drafts[0];
+  const matches=latestDraft&&sameSource(latestDraft.source,source);
+  if(latestDraft&&(latestDraft.assignee_id!==null||!matches&&source.factoryMonthly!==true||
+     (latestDraft.calculation!==null&&(!['saved-rates','gross-rate'].includes(latestDraft.calculation.mode)||latestDraft.calculation.note!==SIMPLE_PAY_NOTE))))continue;
+  const draft=matches?latestDraft:undefined;
+  const legacy=source.factoryMonthly===true?context.drafts.filter(d=>d.kind==='factory'&&d.agency_id===source.agencyId&&d.member_id===source.workerKey&&d.assignee_id===null&&source.receiptIds?.includes(d.source_id))
+    .flatMap(d=>d.calculation?.note===SIMPLE_PAY_NOTE&&['saved-rates','gross-rate'].includes(d.calculation.mode)?[d.calculation]:[]):[];
+  const settingKey=(c:PayCalculation)=>JSON.stringify([c.mode,c.amountCents,c.deductions]);
+  const suggestedCalculation=source.factoryMonthly===true?(latestDraft?.calculation??latestDraft?.prior_monthly_calculation??(legacy[0]&&legacy.every(d=>settingKey(d)===settingKey(legacy[0]))?legacy[0]:undefined)):undefined;
+  const group=groups.get(key)??{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,factoryMonthly:source.factoryMonthly===true,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]};
   const rates=draft?sourceRates(source,draft.rate_snapshot):currentRatePreview(context,source);
-  group.targets.push({source,draft,rates});groups.set(key,group);
+  group.targets.push({source,draft,rates,suggestedCalculation:suggestedCalculation??undefined});groups.set(key,group);
  }
  return [...groups.values()].filter(g=>!duplicates.has(g.key)).sort((a,b)=>b.dateTo.localeCompare(a.dateTo));
 }
@@ -138,8 +144,8 @@ export function scopeSimplePayslipGroups(groups:SimpleSourceGroup[],requestedId:
  const exact=groups.filter(group=>group.sourceId===requestedId);
  return exact.length===1?exact:[];
 }
-export const existingSimpleValues=(draft:PayDraft|undefined):SimplePayInput=>{
- const c=draft?.calculation;
+export const existingSimpleValues=(draft:PayDraft|undefined, fallback?:PayCalculation):SimplePayInput=>{
+ const c=draft?.calculation??fallback;
  return c&&['saved-rates','gross-rate'].includes(c.mode)&&c.note===SIMPLE_PAY_NOTE?
  {...(c.mode==='gross-rate'&&c.amountCents!==null&&{grossRateOverride:(c.amountCents/100).toFixed(2)}),deductions:c.deductions.length?c.deductions.map(d=>({name:d.name,amount:(d.cents/100).toFixed(2)})):[{name:'',amount:''}]}:blankSimplePay();
 };

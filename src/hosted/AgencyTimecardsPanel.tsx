@@ -1,5 +1,5 @@
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
-import {useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
+import {useEffect,useId,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
 import {Link,useLocation} from 'react-router-dom';
 import {factoryReceiptTarget} from './factory-receipt-notice.ts';
@@ -20,7 +20,7 @@ import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
 import {timecardCall,parseTimecards,parseSnapshot,minutesLabel,type TimecardContext,type ShiftData,type TimecardShift} from './timecards';
 import {factoryHoursCall,parseFactoryHours,parseFactorySnapshot,type FactoryHoursContext} from './factory-timecards';
-import {liveTimekeepingReport,type AgencyTimecardSnapshot,type TimecardReport} from './timecard-document';
+import {liveTimekeepingReport,type AgencyTimecardSnapshot,type FactoryMonthlyReport,type TimecardReport} from './timecard-document';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {productionTimecardExport} from './timecard-production-export';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
@@ -33,21 +33,50 @@ import '../styles/timecards.css';
 import '../styles/agency-hours.css';
 
 const factoryAttentionText={"ru":["Что требует внимания","Бригадир ещё не отправил табель","Смены требуют проверки на производстве","Табели ждут подтверждения агентства","Требуется сверка перед расчётом","Нет действий на этот период","Открыть и проверить"],"pl":["Wymaga uwagi","Brygadzista jeszcze nie wysłał ewidencji","Zmiany do sprawdzenia w zakładzie","Ewidencje czekają na zatwierdzenie agencji","Wymagana weryfikacja przed rozliczeniem","Brak działań w tym okresie","Otwórz i sprawdź"],"uk":["Потребує уваги","Бригадир ще не надіслав табель","Зміни потребують перевірки на виробництві","Табелі очікують підтвердження агенції","Потрібна звірка перед розрахунком","Немає дій за цей період","Відкрити й перевірити"],"en":["Needs attention","Foreman hasn’t sent the timesheet yet","Shifts to check at the factory","Timesheets awaiting agency approval","Check actual hours before payroll","Nothing to do for this period","Open and review"]} as const;
+const monthlyAgencyCopy={
+ pl:['Zbiorcza ewidencja miesięczna','Jedno zestawienie ze wszystkich połączonych zakładów w wybranym miesiącu. Przekazania z zakładów są w historii.','Otwórz zbiorczą ewidencję','Przekazania z zakładów i historia','Tutaj sprawdzisz przekazane ewidencje, potwierdzisz godziny i pobierzesz dokumenty źródłowe. Filtry poniżej nie zmieniają zbiorczej ewidencji.','Sprawdź przekazania','Brak zmian w wybranym miesiącu.'],
+ ru:['Общий месячный табель','Все подключённые производства за выбранный месяц в одном табеле. Отдельные документы бригадиров остаются в истории.','Открыть общий табель','Поступления от заводов и история','Здесь можно проверить полученные документы, подтвердить часы и скачать исходные табели. Фильтры ниже не меняют общий табель.','Проверить поступления','За выбранный месяц пока нет смен.'],
+ uk:['Загальний місячний табель','Усі підключені виробництва за вибраний місяць в одному табелі. Окремі документи бригадирів залишаються в історії.','Відкрити загальний табель','Надходження з виробництв та історія','Тут можна перевірити документи, підтвердити години та завантажити вихідні табелі. Фільтри нижче не змінюють загальний табель.','Перевірити надходження','За вибраний місяць змін ще немає.'],
+ en:['Consolidated monthly timesheet','One timesheet for all connected factories in the selected month. Individual foreman submissions remain in the history.','Open consolidated timesheet','Factory submissions and history','Review and approve received hours or download their source documents. Filters below do not change the consolidated timesheet.','Review submissions','No shifts for the selected month yet.']
+} as const;
+export type FactoryMonthlyActionsScope={
+ organizationId:string;month:string;report:FactoryMonthlyReport|undefined;location:'card'|'drawer';
+ pendingReceiptCount:number;needsReconciliationCount:number;unsubmittedShiftCount:number;busy:boolean;
+ refresh:()=>void;showDeliveries:()=>void;
+};
+const payrollMonthWords={"ru":["К расчёту за месяц","Перед расчётом проверь полученные часы.","Открыть поступления","Дождись передач новых смен или проверь часы в истории.","Месяц закрывается для работника при выдаче расчётки. Ставку и вычеты можно сохранить в черновике заранее."],"pl":["Rozlicz miesiąc","Przed rozliczeniem sprawdź dostarczone godziny.","Otwórz dostawy","Poczekaj na przekazanie nowych zmian lub sprawdź godziny w historii.","Miesiąc pracownika zamyka się przy wystawieniu paska. Stawkę i potrącenia możesz wcześniej zapisać w szkicu."],"uk":["До розрахунку за місяць","Перед розрахунком перевір отримані години.","Відкрити надходження","Дочекайся передачі нових змін або перевір години в історії.","Місяць для працівника закривається під час видачі листка. Ставку й утримання можна зберегти в чернетці заздалегідь."],"en":["Open monthly payroll","Check the received hours before payroll.","Open deliveries","Wait for newly recorded shifts to be sent or review hours in the history.","A worker’s month closes when the payslip is issued. You can save the rate and deductions in a draft first."]} as const;
+type RenderFactoryMonthlyActions=(scope:FactoryMonthlyActionsScope)=>ReactNode;
+function FactoryMonthlyActions({scope,language,onSavingChange}:{scope:FactoryMonthlyActionsScope;language:string;onSavingChange:(value:boolean)=>void}){
+ const {organizationId,month,report,location,pendingReceiptCount,unsubmittedShiftCount,busy,showDeliveries}=scope;
+ const [pay,review,history,waiting,closing]=payrollMonthWords[language.split('-')[0] as keyof typeof payrollMonthWords]??payrollMonthWords.en;
+ if(!report?.rows.length&&!pendingReceiptCount&&!unsubmittedShiftCount)return null;
+ if(pendingReceiptCount||unsubmittedShiftCount)return <div className="notice-box">
+  <p>{pendingReceiptCount?review:waiting}</p>
+  {pendingReceiptCount>0&&<button type="button" className="button button--outline" disabled={busy} onClick={showDeliveries}>{history}</button>}
+ </div>;
+ return <div className="timecards-row">
+  {location==='drawer'&&<FactoryReceiptPayrollRatePanel key={organizationId+':'+month} organizationId={organizationId} month={month}
+   language={language} busy={busy} onSavingChange={onSavingChange}/>}
+  <Link className="button button--primary" to={'/workspace/'+organizationId+'/payslips?factoryMonth='+encodeURIComponent(month)}
+   aria-disabled={busy} onClick={e=>{if(busy)e.preventDefault()}}>{pay}</Link>
+  {location==='drawer'&&<small>{closing}</small>}
+ </div>;
+}
 type Source='internal'|'factory';
 type Copy=ReturnType<typeof agencyTimecardsCopy>;
 type CloseTarget={worksiteId:string;name:string;dateFrom:string;dateTo:string};
 function receiptApprovalCopy(language:string){
  return ({
-  pl:{pending:'Oczekuje na zatwierdzenie agencji',approved:'Zatwierdzono w agencji',hint:'Sprawdź otrzymaną ewidencję. Dopiero po zatwierdzeniu można przygotować paski wynagrodzeń z tego dokumentu.',confirm:'Zatwierdź ewidencję',error:'Nie udało się potwierdzić zapisu. Sprawdź stan ewidencji przed ponowną próbą.'},
-  ru:{pending:'Ждёт подтверждения агентства',approved:'Подтверждён агентством',hint:'Проверь полученный табель. По нему можно будет подготовить расчётные листки после подтверждения.',confirm:'Подтвердить табель',error:'Не удалось подтвердить сохранение. Проверь статус табеля перед повторной попыткой.'},
-  uk:{pending:'Очікує підтвердження агенції',approved:'Підтверджено агенцією',hint:'Перевір отриманий табель. Розрахункові листки за ним можна підготувати після підтвердження.',confirm:'Підтвердити табель',error:'Не вдалося підтвердити збереження. Перевір стан табеля перед повторною спробою.'},
-  en:{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Check the received timesheet. Confirm it before preparing payslips from this document.',confirm:'Approve timesheet',error:'Could not confirm the save. Check the timesheet status before trying again.'}
- } as const)[language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Check the received timesheet before preparing payslips.',confirm:'Approve timesheet',error:'Could not confirm the save.'};
+  pl:{pending:'Oczekuje na zatwierdzenie agencji',approved:'Zatwierdzono w agencji',hint:'Sprawdź i zatwierdź otrzymane godziny na potrzeby zbiorczej ewidencji miesięcznej.',confirm:'Zatwierdź ewidencję',error:'Nie udało się potwierdzić zapisu. Sprawdź stan ewidencji przed ponowną próbą.'},
+  ru:{pending:'Ждёт подтверждения агентства',approved:'Подтверждён агентством',hint:'Проверьте и подтвердите полученные часы для общего месячного табеля.',confirm:'Подтвердить табель',error:'Не удалось подтвердить сохранение. Проверь статус табеля перед повторной попыткой.'},
+  uk:{pending:'Очікує підтвердження агенції',approved:'Підтверджено агенцією',hint:'Перевірте й підтвердьте отримані години для загального місячного табеля.',confirm:'Підтвердити табель',error:'Не вдалося підтвердити збереження. Перевір стан табеля перед повторною спробою.'},
+  en:{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save. Check the timesheet status before trying again.'}
+ } as const)[language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save.'};
 }
 type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string;agencyApproval?:'pending'|'approved'|null;reconcileRows?:string[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
-export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false,onFactoryReceiptOpened}:{
-  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;
+export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false,onFactoryReceiptOpened,renderFactoryMonthlyActions}:{
+  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;renderFactoryMonthlyActions?:RenderFactoryMonthlyActions;
 }){
   const {t,i18n}=useTranslation(),c=agencyTimecardsCopy(i18n.language);
   const [selected,setSelected]=useState<Source>(initialSource);
@@ -60,11 +89,11 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
       <button type="button" className={'button '+(source==='internal'?'button--primary':'button--outline')} aria-pressed={source==='internal'} disabled={!internalEnabled} onClick={()=>setSelected('internal')}>{c.internal}</button>
       <button type="button" className={'button '+(source==='factory'?'button--primary':'button--outline')} aria-pressed={source==='factory'} disabled={!factoryEnabled} onClick={()=>setSelected('factory')}>{c.factory}</button>
     </div>
-    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled} onFactoryReceiptOpened={onFactoryReceiptOpened}/>
+    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled} onFactoryReceiptOpened={onFactoryReceiptOpened} renderFactoryMonthlyActions={renderFactoryMonthlyActions}/>
   </section>;
 }
 
-function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled,onFactoryReceiptOpened}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>}){
+function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled,onFactoryReceiptOpened,renderFactoryMonthlyActions}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;renderFactoryMonthlyActions?:RenderFactoryMonthlyActions}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k);
  const {hash,key:routeKey}=useLocation(),openedAt=useRef('');
   const {value:team}=useTeam(organizationId);
@@ -78,7 +107,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteExportError,setSiteExportError]=useState('');
   const pending=useRef<AbortController|null>(null);
   const [approvalError,setApprovalError]=useState(false);
-  const [rateSaving,setRateSaving]=useState(false);
+  const [deliveriesOpen,setDeliveriesOpen]=useState(false),deliveriesId=useId();
   const approvalWords=receiptApprovalCopy(i18n.resolvedLanguage||i18n.language);
   const [snapshotId,setSnapshotId]=useState<string>();
   const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
@@ -146,8 +175,23 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const reportLabel=(id:string)=>{
    const entry=scopedNames.get(id);return entry?{...entry,source:'current' as const}:undefined;
   };
-  const factoryCopy=factoryMonthlyCopy(i18n.resolvedLanguage||i18n.language||'pl');
-  const monthlyFactoryReport=factory&&period.kind==='month'?factoryMonthlyReport(factory,organizationId,period.month,factoryCopy.title,reportLabel):undefined;
+  const locale=i18n.resolvedLanguage||i18n.language||'pl';
+  const factoryCopy=factoryMonthlyCopy(locale);
+  const [monthTitle,monthHint,openMonth,deliveriesTitle,deliveriesHint,checkDeliveries,emptyMonth]=monthlyAgencyCopy[locale.split('-')[0] as keyof typeof monthlyAgencyCopy]??monthlyAgencyCopy.en;
+  const monthBounds=agencyPeriodBounds({...period,kind:'month'});
+  const monthDocuments=source==='factory'&&monthBounds?documents.filter(d=>agencyPeriodOverlaps(d.dateFrom,d.dateTo,monthBounds)):[];
+  const pendingMonthDocuments=monthDocuments.filter(d=>d.agencyApproval==='pending');
+  const unsubmittedShiftCount=(factory?.liveAgencyShifts??[]).filter(s=>!s.sent&&s.data.localDate.startsWith(period.month+'-')).length;
+  const monthlyFactoryReport=factory?factoryMonthlyReport(factory,organizationId,period.month,monthTitle,reportLabel):undefined;
+  const showDeliveries=()=>{
+   setSnapshot(undefined);setSnapshotId(undefined);setSite('');setWorker('');setPeriod(current=>({...current,kind:'month'}));
+   setDeliveriesOpen(true);requestAnimationFrame(()=>document.getElementById(deliveriesId)?.scrollIntoView?.({block:'start'}));
+  };
+  const [monthlyRateSaving,setMonthlyRateSaving]=useState(false);
+  const monthlyActions=(location:'card'|'drawer',report=monthlyFactoryReport)=>payslipsEnabled&&monthBounds?
+   (renderFactoryMonthlyActions??(scope=><FactoryMonthlyActions scope={scope} language={locale} onSavingChange={setMonthlyRateSaving}/>))({organizationId,month:period.month,report,location,pendingReceiptCount:pendingMonthDocuments.length,
+    needsReconciliationCount:pendingMonthDocuments.filter(d=>d.reconcileRows?.length).length,unsubmittedShiftCount,busy:busy||monthlyRateSaving,
+    refresh:()=>setRevision(n=>n+1),showDeliveries}):null;
   useEffect(()=>{
    if(source!=='factory')return;
    const onFocus=()=>{if(!pending.current&&!document.hidden)setRevision(n=>n+1)};
@@ -280,7 +324,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     if(!id||status!=='ready'||busy||!documents.some(row=>row.id===id))return;
     const targetKey=routeKey+'/'+organizationId+'/'+id;
     if(openedAt.current===targetKey)return;
-    openedAt.current=targetKey;void act(id);
+    openedAt.current=targetKey;setDeliveriesOpen(true);void act(id);
   },[source,hash,routeKey,organizationId,status,busy,documents]);
   async function readHistory(id:string){
     if(pending.current||!uuid(id))return;
@@ -308,15 +352,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>void readHistory(row.id)}>{tt('history')}</button>
     {history?.id===row.id&&<section className="notice-box"><h3>{tt('history')}</h3>{history.revisions.map(h=><div key={h.revision}><p>{tt('version')} {h.revision}: {h.data.localDate} {h.data.startTime}-{h.data.endTime} &middot; {h.reason==='created'?tt('created'):h.reason}</p><NfcTapDetails data={h.data}/></div>)}<button type="button" className="button button--outline" onClick={()=>setHistory(undefined)}>{tt('close')}</button></section>}
   </article>}
-  return <section className="agency-hours__source worker-enrollment timecards" aria-busy={busy||status==='checking'}>
-    <p className="notice-box">{source==='internal'?c.internalHint:c.factoryHint}</p>
-    {!data?<><p role="status">{tt(status)}</p>{status==='login'&&<Link to="/login">{t('common.login')}</Link>}{reviewPanel}</>:<>
+  const filterControls=<>
       <div className="agency-hours__filters">
         <label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{setSite(e.target.value);updateFilters()}}><option value="">{c.selectSite}</option>{[...sites].sort((a,b)=>a[1].localeCompare(b[1],i18n.language)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
         <label className="field-label">{t('workflow.timekeeping.period')}<select value={period.kind} disabled={busy} onChange={e=>{setPeriod({...period,kind:e.target.value as AgencyPeriodKind});updateFilters()}}>
          <option value="month">{t('exports.periodMonth')}</option><option value="year">{t('workflow.timekeeping.year')}</option><option value="date">{t('exports.periodDate')}</option><option value="date-range">{t('exports.periodRange')}</option><option value="all">{t('workflow.timekeeping.allPeriods')}</option>
         </select></label>
-        {period.kind==='month'&&<label className="field-label">{t('exports.periodMonth')}<input type="month" value={period.month} disabled={busy} onChange={e=>{setPeriod({...period,month:e.target.value});updateFilters()}}/></label>}
+        {source==='internal'&&period.kind==='month'&&<label className="field-label">{t('exports.periodMonth')}<input type="month" value={period.month} disabled={busy} onChange={e=>{setPeriod({...period,month:e.target.value});updateFilters()}}/></label>}
         {period.kind==='year'&&<label className="field-label">{t('workflow.timekeeping.year')}<input type="number" min="2000" max="2100" value={period.year} disabled={busy} onChange={e=>{setPeriod({...period,year:e.target.value});updateFilters()}}/></label>}
         {period.kind==='date'&&<label className="field-label">{t('exports.periodDate')}<input type="date" value={period.date} disabled={busy} onChange={e=>{setPeriod({...period,date:e.target.value});updateFilters()}}/></label>}
         {period.kind==='date-range'&&<>
@@ -340,9 +382,55 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
         {weekdays.map(day=><label key={day}><input type="checkbox" checked={days.includes(day)} onChange={()=>{setDays(old=>old.includes(day)?old.filter(d=>d!==day):[...old,day]);updateFilters()}}/>{dayName.format(new Date(Date.UTC(2024,0,7+day,12)))}</label>)}
        </div>
       </fieldset>}
-      <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setSite('');setPeriod(agencyPeriodToday());setSearch('');setDays(weekdays);updateFilters()}}>{t('workflow.timekeeping.reset')}</button>
+      <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setSite('');setPeriod(source==='factory'?{...agencyPeriodToday(),month:period.month}:agencyPeriodToday());setSearch('');setDays(weekdays);updateFilters()}}>{t('workflow.timekeeping.reset')}</button>
       {!periodValid&&<p role="alert">{c.invalidRange}</p>}
-      <section className="dashboard-panel agency-hour-exports" aria-label={c.excelGroup}>
+  </>;
+  const factoryAttentionPanel=<section className="notice-box" aria-labelledby={deliveriesId+'-attention'}>
+        <h2 id={deliveriesId+'-attention'}>{factoryAttention[0]}</h2>
+        {!waitingForForeman&&!pendingAtFactory&&!pendingAgencyReceipts&&<p>{factoryAttention[5]}</p>}
+        {waitingForForeman>0&&<p>{factoryAttention[1]}: <strong>{waitingForForeman}</strong></p>}
+        {pendingAtFactory>0&&<p>{factoryAttention[2]}: <strong>{pendingAtFactory}</strong></p>}
+        {pendingAgencyReceipts>0&&<p>{factoryAttention[3]}: <strong>{pendingAgencyReceipts}</strong></p>}
+        {checkBeforePayroll>0&&<p>{factoryAttention[4]}: <strong>{checkBeforePayroll}</strong></p>}
+      </section>;
+  const documentHistory=<>
+      {!filteredDocuments.length&&<p>{documents.length?c.emptyMatch:source==='internal'?tt('noArchive'):c.emptyReceived}</p>}
+      <div className="agency-hours__rows">{filteredDocuments.map(record=><article className="notice-box timecards-row" key={record.id}>
+        <strong>{record.factoryName&&record.factoryName+' · '}{record.name}</strong>
+        {source==='factory'&&<span className="monthly-record-tag monthly-record-tag--ready">{factoryCopy.checked}</span>}
+        {!!record.reconcileRows?.length&&<span className="monthly-record-tag monthly-record-tag--check">{receiptReconcileWords(i18n.language)[6]}</span>}
+        {record.agencyApproval&&<span className={'monthly-record-tag monthly-record-tag--'+(record.agencyApproval==='approved'?'ready':'check')}>{record.agencyApproval==='approved'?approvalWords.approved:approvalWords.pending}</span>}
+        <p>{record.dateFrom} – {record.dateTo} · {tt('counted')}: <strong>{minutesLabel(record.paidMinutes)}</strong></p>
+        <div className="form-actions">
+         <button type="button" className="button button--outline" disabled={busy} onClick={()=>void act(record.id)}>{record.agencyApproval==='pending'?factoryAttention[6]:c.openTimecard}</button>
+         <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
+        </div>
+      </article>)}</div>
+  </>;
+  return <section className="agency-hours__source worker-enrollment timecards" aria-busy={busy||status==='checking'}>
+    <p className="notice-box">{source==='internal'?c.internalHint:c.factoryHint}</p>
+    {!data?<><p role="status">{tt(status)}</p>{status==='login'&&<Link to="/login">{t('common.login')}</Link>}{reviewPanel}</>:<>
+      {source==='factory'&&<section className="dashboard-panel agency-hours__monthly" aria-labelledby={deliveriesId+'-month'}>
+       <div className="agency-hours__heading">
+        <h2 id={deliveriesId+'-month'}>{monthTitle}</h2>
+        <label className="field-label">{t('exports.periodMonth')}<input type="month" value={period.month} disabled={busy}
+         onChange={e=>{setPeriod({...period,kind:'month',month:e.target.value});updateFilters()}}/></label>
+       </div>
+       <p>{monthHint}</p>
+       {!monthBounds?<p role="alert">{c.invalidRange}</p>:!monthlyFactoryReport?<p>{emptyMonth}</p>:<>
+        <p>{tt('counted')}: <strong>{minutesLabel(monthlyFactoryReport.paidMinutes)}</strong> · {factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong></p>
+        {!!monthlyFactoryReport.provisionalRows.length&&<p>{factoryCopy.provisionalTitle}: <strong>{monthlyFactoryReport.provisionalRows.length}</strong>. {factoryCopy.provisionalHint}</p>}
+       </>}
+       <div className="form-actions">
+        <button type="button" className="button button--primary" disabled={busy||!monthlyFactoryReport} onClick={()=>{if(monthlyFactoryReport){openPreview(monthlyFactoryReport);setExcelError(false)}}}><ClipboardList size={17} aria-hidden="true"/>{openMonth}</button>
+        <button type="button" className="button button--outline" disabled={busy||!monthlyFactoryReport?.rows.length} onClick={()=>{if(monthlyFactoryReport?.rows.length)void exportExcel(monthlyFactoryReport)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?c.exporting:c.exportDocument}</button>
+        {pendingMonthDocuments.length>0&&<button type="button" className="button button--outline" disabled={busy} onClick={showDeliveries}>{checkDeliveries} ({pendingMonthDocuments.length})</button>}
+       </div>
+       {monthlyActions('card')}
+       {excelError&&<p role="alert">{c.exportError}</p>}
+      </section>}
+      {source==='internal'&&filterControls}
+      {source==='internal'&&<section className="dashboard-panel agency-hour-exports" aria-label={c.excelGroup}>
        <h2>{c.excelGroup}</h2>
        {source==='internal'&&<>
         <div className="form-actions">
@@ -373,18 +461,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
         {payslipsEnabled&&<p className="muted-copy">{tt('saveTimecardHint')}</p>}
 
        </>}
-       {source==='factory'&&period.kind==='month'&&<section aria-label={factoryCopy.title}>
-        <h3>{factoryCopy.title}</h3><p>{factoryCopy.hint}</p>
-        {monthlyFactoryReport&&<p>{factoryCopy.checked}: <strong>{monthlyFactoryReport.checkedCount}</strong> · {factoryCopy.pending}: <strong>{monthlyFactoryReport.rows.length-monthlyFactoryReport.checkedCount}</strong>{monthlyFactoryReport.rows.some(r=>r.factoryReview==='checked-unsent')&&<> · {factoryCopy.checkedUnsent}: <strong>{monthlyFactoryReport.rows.filter(r=>r.factoryReview==='checked-unsent').length}</strong></>}</p>}
-        {!!monthlyFactoryReport?.provisionalRows.length&&<p>{factoryCopy.provisionalTitle}: <strong>{monthlyFactoryReport.provisionalRows.length}</strong>. {factoryCopy.provisionalHint}</p>}
-        <div className="form-actions">
-         <button type="button" className="button button--primary" disabled={busy||!monthlyFactoryReport} onClick={()=>{if(monthlyFactoryReport)openPreview(monthlyFactoryReport)}}><ClipboardList size={17} aria-hidden="true"/>{c.openTimecard}</button>
-         <button type="button" className="button button--outline" disabled={busy||!monthlyFactoryReport?.rows.length} onClick={()=>{if(monthlyFactoryReport?.rows.length)void exportExcel(monthlyFactoryReport)}}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?c.exporting:c.exportDocument}</button>
-        </div>
-       </section>}
        <p className="muted-copy">{c.shareNotice}</p>
        {excelError&&<p role="alert">{c.exportError}</p>}
-      </section>
+      </section>}
       {reviewPanel}
       {source==='internal'&&<>
         <div className="agency-hours__heading"><h2>{t('workflow.timekeeping.workers')}</h2><strong>{tt('counted')}: {minutesLabel(matchingWorkers.reduce((sum,row)=>sum+row.paidMinutes,0))}</strong></div>
@@ -406,31 +485,21 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
           </details>}/>}
 
       </>}
-      {source==='factory'&&<section className="notice-box" aria-labelledby="agency-factory-attention">
-        <h2 id="agency-factory-attention">{factoryAttention[0]}</h2>
-        {!waitingForForeman&&!pendingAtFactory&&!pendingAgencyReceipts&&<p>{factoryAttention[5]}</p>}
-        {waitingForForeman>0&&<p>{factoryAttention[1]}: <strong>{waitingForForeman}</strong></p>}
-        {pendingAtFactory>0&&<p>{factoryAttention[2]}: <strong>{pendingAtFactory}</strong></p>}
-        {pendingAgencyReceipts>0&&<p>{factoryAttention[3]}: <strong>{pendingAgencyReceipts}</strong></p>}
-        {checkBeforePayroll>0&&<p>{factoryAttention[4]}: <strong>{checkBeforePayroll}</strong></p>}
+      {source==='factory'&&<section id={deliveriesId} className="dashboard-panel agency-hours__deliveries">
+       <h2><button type="button" className="button button--outline" aria-expanded={deliveriesOpen} aria-controls={deliveriesId+'-content'}
+         onClick={()=>setDeliveriesOpen(open=>!open)}>{deliveriesTitle} ({documents.length})</button></h2>
+       <div id={deliveriesId+'-content'} hidden={!deliveriesOpen}>{deliveriesOpen&&<>
+        <p>{deliveriesHint}</p>
+        {filterControls}
+        {factoryAttentionPanel}
+        {documentHistory}
+       </>}</div>
       </section>}
-      <div className="agency-hours__heading"><h2>{source==='internal'?c.archive:c.received}</h2></div>
-      {!filteredDocuments.length&&<p>{documents.length?c.emptyMatch:source==='internal'?tt('noArchive'):c.emptyReceived}</p>}
-      <div className="agency-hours__rows">{filteredDocuments.map(record=><article className="notice-box timecards-row" key={record.id}>
-        <strong>{record.factoryName&&record.factoryName+' · '}{record.name}</strong>
-        {source==='factory'&&<span className="monthly-record-tag monthly-record-tag--ready">{factoryCopy.checked}</span>}
-        {!!record.reconcileRows?.length&&<span className="monthly-record-tag monthly-record-tag--check">{receiptReconcileWords(i18n.language)[6]}</span>}
-        {record.agencyApproval&&<span className={'monthly-record-tag monthly-record-tag--'+(record.agencyApproval==='approved'?'ready':'check')}>{record.agencyApproval==='approved'?approvalWords.approved:approvalWords.pending}</span>}
-        <p>{record.dateFrom} – {record.dateTo} · {tt('counted')}: <strong>{minutesLabel(record.paidMinutes)}</strong></p>
-        <div className="form-actions">
-         <button type="button" className="button button--outline" disabled={busy} onClick={()=>void act(record.id)}>{record.agencyApproval==='pending'?factoryAttention[6]:c.openTimecard}</button>
-         {payslipsEnabled&&record.agencyApproval==='approved'&&<Link className="button button--primary" to={payslipLink(record.id)}>{tt('preparePayslips')}</Link>}
-         <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
-        </div>
-      </article>)}</div>
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||rateSaving} onClose={()=>{if(!rateSaving)setSnapshot(undefined)}}
-        filters={payslipsEnabled&&snapshot.source==='connected-factory'&&openReceipt?<FactoryReceiptPayrollRatePanel key={openReceipt.id} organizationId={organizationId}
-          receiptId={openReceipt.id} snapshot={snapshot} agencyApproval={openReceipt.agencyApproval} language={i18n.language} busy={busy} onSavingChange={setRateSaving}/>:undefined}
+      {source==='internal'&&<>
+       <div className="agency-hours__heading"><h2>{c.archive}</h2></div>
+       {documentHistory}
+      </>}
+      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving)setSnapshot(undefined)}}
         pay={snapshot.source==='internal-live'?pay:undefined}
         reportAction={snapshot.source==='internal-live'?saveButton??(payslipsEnabled?<small>{tt('saveTimecardScope')}</small>:null):
          snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='pending'?<section className="timecards-row">
@@ -439,7 +508,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
            language={i18n.language} label={label} busy={busy} saveLabel={approvalWords.confirm} submit={actual=>void approveReceipt(openReceipt.id,actual)}/>:
            <button type="button" className="button button--primary" disabled={busy} onClick={()=>void approveReceipt(openReceipt.id)}>{approvalWords.confirm}</button>}
           {approvalError&&<p role="alert">{approvalWords.error}</p>}
-         </section>:payslipsEnabled&&snapshotId&&snapshot.source!=='factory-monthly'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
+         </section>:snapshot.source==='factory-monthly'?monthlyActions('drawer',snapshot):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
         {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
           onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
           <p><strong>{c.site}:</strong> {closeTarget.name}</p>

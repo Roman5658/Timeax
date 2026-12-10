@@ -11,7 +11,7 @@ import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {factoryHoursCall,parseFactoryHours} from './factory-timecards';
 import {timecardCall,parseTimecards,minutesLabel} from './timecards';
 import {readWithRetry} from './retry-read';
-import {agencyOverview,overviewDays,productionOverview} from './agency-overview';
+import {agencyOverview,overviewDays,productionOverview,productionWorkerShifts} from './agency-overview';
 import {warsawEstimateMonth} from './worker-pay-estimate-form';
 import './agency-overview.css';
 
@@ -26,6 +26,12 @@ const productionWords={
  ru:{title:'Обзор производства',stats:'Часы за месяц',factory:'Производство-партнёр',history:'Работал здесь в этом месяце',empty:'Нет назначенных работников и записанных часов за этот месяц.',open:'Открыть настройки производства',shifts:'Смены'},
  pl:{title:'Podgląd zakładu',stats:'Godziny w miesiącu',factory:'Zakład partnerski',history:'Praca w tym zakładzie w tym miesiącu',empty:'Brak przypisanych pracowników i zapisanych godzin w tym miesiącu.',open:'Otwórz ustawienia zakładu',shifts:'Zmiany'},
  uk:{title:'Огляд виробництва',stats:'Години за місяць',factory:'Виробництво-партнер',history:'Працював тут цього місяця',empty:'Немає призначених працівників і записаних годин за цей місяць.',open:'Відкрити налаштування виробництва',shifts:'Зміни'},
+};
+const productionCountLabels={
+ en:{planned:'Expected (not counted)',details:'See shifts'},
+ pl:{planned:'Przewidywane (nie wliczone)',details:'Pokaż zmiany'},
+ ru:{planned:'Ожидается (не учтено)',details:'Показать смены'},
+ uk:{planned:'Очікується (не враховано)',details:'Показати зміни'},
 };
 const factoryHoursStatus={
  en:{description:'Hours include internal shifts and connected factory records. Unsent records are marked in the calendar. Expected checkout times do not count as worked hours.',live:'Unsent factory record',awaiting:'Awaiting verification',expected:'Expected checkout'},
@@ -53,6 +59,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const pc=productionWords[lang as keyof typeof productionWords]??productionWords.en;
  const hoursStatus=factoryHoursStatus[lang as keyof typeof factoryHoursStatus]??factoryHoursStatus.en;
  const description=hoursStatus.description;
+ const productionCounts=productionCountLabels[lang as keyof typeof productionCountLabels]??productionCountLabels.en;
  const [month,setMonth]=useState(warsawEstimateMonth),[revision,reload]=useState(0);
  const [siteLimit,moreSites]=useState(8),[workerLimit,moreWorkers]=useState(8);
  const [worker,open]=useState<string>(),[day,select]=useState<string>();
@@ -155,16 +162,32 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
     <dl className="agency-production-overview__stats">
      <div><dt>{c[23]}</dt><dd>{siteHasRoster(site.kind)?site.workers.size:'—'}</dd></div>
      <div><dt>{pc.stats} · {title}</dt><dd>{amount(production.totalMinutes,siteHasHours(site.kind))}</dd></div>
+     {!!production.totalExpectedMinutes&&siteHasHours(site.kind)&&<div><dt>{productionCounts.planned}</dt><dd>{minutesLabel(production.totalExpectedMinutes)}</dd></div>}
     </dl>
     {site.kind==='connected'&&<p className="muted-copy">{description}</p>}
     {loading&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{t('memberNames.checking')}</p>}
     {!loading&&error&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{c[10]}</p>}
     <h3>{c[1]}</h3>
     {!!productionWorkers?.length&&<ul className="agency-production-overview__workers">
-     {productionWorkers.slice(0,productionWorkerLimit).map(row=><li key={row.id}>
-      <div><strong>{row.label}</strong>{!row.assigned&&siteHasRoster(site.kind)&&<small>{pc.history}</small>}</div>
-      <div><strong>{amount(row.minutes,siteHasHours(site.kind))}</strong>{siteHasHours(site.kind)&&<small>{pc.shifts}: {row.shifts}</small>}</div>
-     </li>)}
+     {productionWorkers.slice(0,productionWorkerLimit).map(row=>{
+      const records=productionWorkerShifts(site.id,row.id,summary.shifts);
+      return <li key={row.id}><div>
+       <strong>{row.label}</strong>{!row.assigned&&siteHasRoster(site.kind)&&<small>{pc.history}</small>}
+      </div>
+      <div className="agency-production-overview__worker-hours"><strong>{amount(row.minutes,siteHasHours(site.kind))}</strong>
+       {siteHasHours(site.kind)&&<small>{pc.shifts}: {row.shifts}</small>}
+       {!!row.expectedMinutes&&<small>{productionCounts.planned}: {minutesLabel(row.expectedMinutes)} · {pc.shifts.toLowerCase()}: {row.expectedShifts}</small>}
+      </div>
+      {!!records.length&&<details className="agency-production-overview__entries" open={productionWorkers.length===1&&row.expectedShifts?true:undefined}>
+       <summary>{productionCounts.details}</summary><ul>{records.map(record=><li key={record.id}>
+        <time dateTime={record.day}>{dateText.format(new Date(record.day+'T12:00:00Z'))}</time>
+        <span>{record.start}-{record.end} · {minutesLabel(record.expectedMinutes??record.minutes)}</span>
+        {record.expectedMinutes?<small>{productionCounts.planned}</small>:record.factoryState&&<small>
+         {record.factoryState==='ready'?record.tentative?hoursStatus.awaiting:hoursStatus.live:t('factoryHours.'+record.factoryState)}
+        </small>}
+       </li>)}</ul>
+      </details>}
+     </li>})}
     </ul>}
     {siteHasRoster(site.kind)&&siteHasHours(site.kind)&&!productionWorkers?.length&&<p className="muted-copy">{pc.empty}</p>}
     {(productionWorkers?.length??0)>productionWorkerLimit&&<button className="button button--outline button--small" type="button" onClick={()=>setProductionWorkerLimit(n=>n+12)}>{c[22]}</button>}

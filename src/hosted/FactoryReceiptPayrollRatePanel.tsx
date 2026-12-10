@@ -19,10 +19,10 @@ async function read(organizationId:string,signal:AbortSignal):Promise<ReceiptPay
  return {context:parsePayslips(value,organizationId),defaults};
 }
 
-export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapshot,agencyApproval,busy=false,language,onSavingChange}:ReceiptPayrollScope&{
+export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapshot,month,agencyApproval,busy=false,language,onSavingChange}:ReceiptPayrollScope&{
  agencyApproval?:'pending'|'approved'|null;busy?:boolean;language:string;onSavingChange?:(saving:boolean)=>void;
 }){
- const scope={organizationId,receiptId,snapshot};
+ const scope:ReceiptPayrollScope=month!==undefined?{organizationId,month}:{organizationId,receiptId,snapshot};
  const id=useId(),c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
  const [open,setOpen]=useState(false),[revision,reload]=useState(0),[displayed,setDisplayed]=useState<ReceiptPayrollRead>();
  const [workerId,select]=useState(''),[rate,setRate]=useState(''),[state,setState]=useState<'idle'|'loading'|'saving'|'saved'|'error'>('idle');
@@ -37,7 +37,7 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
    setDisplayed(data);select('');setRate('');setState('idle');
   }).catch(()=>{if(!controller.signal.aborted)setState('error')});
   return()=>controller.abort();
- },[open,revision,organizationId,receiptId,agencyApproval]);
+ },[open,revision,organizationId,receiptId,month,agencyApproval]);
  if(agencyApproval==='pending')return <p className="muted-copy">{c.pending}</p>;
  const group=displayed&&factoryReceiptPayrollGroup(scope,displayed.context);
  const target=group?.targets.find(t=>t.source.workerKey===workerId)??group?.targets[0];

@@ -7,7 +7,7 @@ import type {Request} from './AgencyBackdatedShifts.tsx';
 import {calendarDate} from './worker-calendar-data.ts';
 
 type Site={id:string;name:string};
-type Shift={id:string;worker:string;site:string;day:string;start:string;end:string;minutes:number;revision:number;siteName?:string;factoryState?:ActivityShift['factoryState'];tentative?:boolean};
+type Shift={id:string;worker:string;site:string;day:string;start:string;end:string;minutes:number;revision:number;siteName?:string;factoryState?:ActivityShift['factoryState'];tentative?:boolean;expectedMinutes?:number};
 type Activity={shifts:Shift[];absences:{from:string;to:string;site:string}[];plans:Set<string>;messages:number;reviews:Request[]};
 export function agencyOverview({org,member,month,initialSites,setup,internal,factory,team,requests,messageStates,now}:{
  org:string;member:string;month:string;initialSites:Site[];setup?:SetupContext;internal?:TimecardContext;
@@ -35,8 +35,9 @@ export function agencyOverview({org,member,month,initialSites,setup,internal,fac
    sites.get(p.worksiteId)?.workers.add(p.membershipId);
   for(const row of factoryWorkerActivityRows(factory,org)){
    const d=row.data;
+   const minutes=row.factoryState?recordedActivityMinutes(row,now):d.paidMinutes;
    add('factory:'+row.id,{id:row.id,worker:row.membershipId,site:row.worksiteId,day:d.localDate,start:d.startTime,end:d.endTime,
-    minutes:recordedActivityMinutes(row,now),revision:row.revision,siteName:row.siteName,factoryState:row.factoryState,tentative:row.tentative});
+    minutes,expectedMinutes:row.factoryState&&minutes===0?d.paidMinutes:undefined,revision:row.revision,siteName:row.siteName,factoryState:row.factoryState,tentative:row.tentative});
   }
  }
  const workers=new Map<string,Activity>();
@@ -76,13 +77,25 @@ export function overviewDays(month:string,activity?:Activity){
 }
 
 export function productionOverview(siteId:string,assigned:ReadonlySet<string>,shifts:Shift[]){
- const tallies=new Map<string,{minutes:number;shifts:number}>();
+ const tallies=new Map<string,{minutes:number;shifts:number;expectedMinutes:number;expectedShifts:number}>();
  for(const s of shifts)if(s.site===siteId){
-  const prev=tallies.get(s.worker);
-  tallies.set(s.worker,{minutes:(prev?.minutes??0)+s.minutes,shifts:(prev?.shifts??0)+1});
+  const next=tallies.get(s.worker)??{minutes:0,shifts:0,expectedMinutes:0,expectedShifts:0};
+  if(s.expectedMinutes){next.expectedMinutes+=s.expectedMinutes;next.expectedShifts++;}
+  else{next.minutes+=s.minutes;next.shifts++;}
+  tallies.set(s.worker,next);
  }
+ const totalExpectedMinutes=[...tallies.values()].reduce((sum,x)=>sum+x.expectedMinutes,0);
  return {
   totalMinutes:[...tallies.values()].reduce((sum,x)=>sum+x.minutes,0),
-  workers:[...new Set([...assigned,...tallies.keys()])].map(id=>({id,assigned:assigned.has(id),minutes:tallies.get(id)?.minutes??0,shifts:tallies.get(id)?.shifts??0})),
+  ...(totalExpectedMinutes?{totalExpectedMinutes}:{}),
+  workers:[...new Set([...assigned,...tallies.keys()])].map(id=>{
+   const hours=tallies.get(id);
+   return {id,assigned:assigned.has(id),minutes:hours?.minutes??0,shifts:hours?.shifts??0,
+    ...(hours?.expectedMinutes?{expectedMinutes:hours.expectedMinutes,expectedShifts:hours.expectedShifts}:{})};
+  }),
  };
+}
+export function productionWorkerShifts(siteId:string,workerId:string,shifts:Shift[]){
+ return shifts.filter(row=>row.site===siteId&&row.worker===workerId)
+  .sort((a,b)=>b.day.localeCompare(a.day)||a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
 }

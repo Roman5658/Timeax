@@ -22,3 +22,10 @@
 
 .agency-hour-production-export .form-actions{align-items:end}
 .agency-hour-production-export .field-label{min-width:min(100%,14rem)}
+
+.agency-hours__monthly,.agency-hours__deliveries{display:grid;gap:12px;min-width:0}
+.agency-hours__monthly p,.agency-hours__deliveries h2{margin:0}
+.agency-hours__monthly .agency-hours__heading .field-label{min-width:min(100%,11rem)}
+.agency-hours__deliveries{scroll-margin-block-start:18px}
+.agency-hours__deliveries [id$="-content"]:not([hidden]){display:grid;gap:12px;min-width:0}
+.agency-hours__deliveries h2 .button{max-width:100%;text-align:left;white-space:normal}

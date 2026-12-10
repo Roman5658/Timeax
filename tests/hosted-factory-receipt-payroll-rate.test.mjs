@@ -75,3 +75,23 @@ test('does not overwrite a calculation that appeared between context and create 
  },()=>id(85));
  assert.deepEqual([result,actions],['conflict',['create']]);
 });
+
+test('use the month source, preserving one common deduction from the old deliveries',async()=>{
+ const secondReceipt=id(15),monthly=id(16),row2={...row,id:id(50),data:{...row.data,localDate:'2026-12-11',paidMinutes:240}};
+ const monthlySource={...source,sourceId:monthly,factoryMonthly:true,receiptIds:[receipt,secondReceipt],paidMinutes:720,rows:[row,row2]};
+ const savedValues={mode:'gross-rate',amountCents:3000,knownNetCents:null,deductions:[{name:'One monthly deduction',cents:10000}],note:SIMPLE_PAY_NOTE};
+ const original1={...draft,calculation:calculations(savedValues,10000)};
+ const original2={...original1,id:id(51),source_id:secondReceipt,source:{...source,sourceId:secondReceipt,rows:[row2],paidMinutes:240}};
+ const current={context:{...base,drafts:[original1,original2],sources:[monthlySource]},defaults:[]};
+ const monthlyScope={organizationId:org,month:'2026-12'};
+ const target=factoryReceiptPayrollGroup(monthlyScope,current.context).targets[0];
+ assert.equal(factoryReceiptGrossRate(current,target),'30.00');
+ const canonicalDraft={...draft,id:id(17),source_id:monthly,source:monthlySource};
+ const expected={...savedValues,amountCents:3200};
+ const outcome=await saveFactoryReceiptGrossRate(monthlyScope,current,current,worker,'32',async(action,body)=>{
+  if(action==='create'){assert.equal(body.sourceId,monthly);return canonicalDraft;}
+  assert.equal(action,'save');assert.deepEqual(body.values,expected);
+  return {...canonicalDraft,revision:2,calculation:{...calculations(expected,10000),paidMinutes:720,grossCents:38400,netCents:28400}};
+ },()=>id(83));
+ assert.equal(outcome,'saved');
+});

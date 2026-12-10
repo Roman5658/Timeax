@@ -3,7 +3,7 @@ import type {PayContext,PaySource} from './payslips.ts';
 import type {PayEstimateSetting} from './pay-estimate-settings.ts';
 import {buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,scopeSimplePayslipGroups,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,type SimpleTarget} from './payslips-send.ts';
 
-export type ReceiptPayrollScope={organizationId:string;receiptId:string;snapshot:FactorySnapshot};
+export type ReceiptPayrollScope={organizationId:string}&({receiptId:string;snapshot:FactorySnapshot;month?:never}|{month:string;receiptId?:never;snapshot?:never});
 export type ReceiptPayrollRead={context:PayContext;defaults:PayEstimateSetting[]};
 const uid=(v:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 
@@ -22,7 +22,12 @@ function sameReceiptWorker(source:PaySource,snapshot:FactorySnapshot){
 }
 export function factoryReceiptPayrollGroup(scope:ReceiptPayrollScope,context:PayContext){
  const {organizationId,receiptId,snapshot}=scope;
- if(!uid(organizationId)||!uid(receiptId)||snapshot.organizationId!==organizationId||
+ if(scope.month!==undefined){
+  if(!uid(organizationId)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(scope.month)||context.organizationId!==organizationId||context.role!=='agency_admin')return;
+  const groups=simpleSourceGroups(context).filter(g=>g.factoryMonthly===true&&g.dateFrom===scope.month+'-01');
+  return groups.length===1?groups[0]:undefined;
+ }
+ if(receiptId===undefined||snapshot===undefined||!uid(organizationId)||!uid(receiptId)||snapshot.organizationId!==organizationId||
   snapshot.source!=='connected-factory'||snapshot.status!=='received'||context.organizationId!==organizationId||context.role!=='agency_admin')return;
  const [group]=scopeSimplePayslipGroups(simpleSourceGroups(context),receiptId);
  if(!group||group.kind!=='factory'||group.siteId!==snapshot.worksiteId||
@@ -30,8 +35,8 @@ export function factoryReceiptPayrollGroup(scope:ReceiptPayrollScope,context:Pay
  const targets=group.targets.filter(t=>sameReceiptWorker(t.source,snapshot));
  return targets.length?{...group,targets}:undefined;
 }
-const defaultInput=(read:ReceiptPayrollRead,target:SimpleTarget)=>target.draft?.calculation
- ?existingSimpleValues(target.draft)
+const defaultInput=(read:ReceiptPayrollRead,target:SimpleTarget)=>(target.draft?.calculation||target.suggestedCalculation)
+ ?existingSimpleValues(target.draft,target.suggestedCalculation)
  :simpleTimecardDefaults(target.source,read.defaults,read.context.sources).input;
 export function factoryReceiptGrossRate(read:ReceiptPayrollRead,target:SimpleTarget){
  return defaultInput(read,target).grossRateOverride??simpleSavedGrossRate(target)??'';

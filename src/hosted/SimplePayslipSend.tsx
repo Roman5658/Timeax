@@ -13,11 +13,11 @@ import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
 type Edit={ids:string[];input:SimplePayInput;individual:boolean;deductionsEdited?:boolean;placement?:Placement};
-export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft}:{requestedId:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
+export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null}:{requestedId:string|null;requestedMonth?:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
- const groups=useMemo(()=>scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId),[context,requestedId]);
+ const groups=useMemo(()=>{const list=scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId);return requestedMonth===null?list:list.filter(g=>g.factoryMonthly&&g.dateFrom.slice(0,7)===requestedMonth)},[context,requestedId,requestedMonth]);
  const sites=[...new Map(groups.map(g=>[g.siteId,g.siteName]))].sort((a,b)=>a[1].localeCompare(b[1],i18n.language));
  const [site,Site]=useState(''),[key,Key]=useState(''),[picked,Picked]=useState<string[]>([]),[draftPicked,DraftPicked]=useState<string[]>([]);
  const [edit,E]=useState<Edit>(),[confirmation,Confirm]=useState<string[]>([]);
@@ -49,7 +49,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  },[context.groupAssignments,group]);
  const inGroup=(id:string)=>!payGroup||(workerGroups.get(id)?.group_id??'-')===payGroup;
  const groupName=(id:string)=>context.groups.find(g=>g.id===workerGroups.get(id)?.group_id)?.name??words.ungrouped;
- const sent=context.published.filter(p=>group&&(requestedId===null||p.document.source.sourceId===requestedId)&&p.document.source.siteId===group.siteId&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
+ const sent=context.published.filter(p=>group&&(requestedId===null||p.document.source.sourceId===requestedId)&&(group.factoryMonthly?p.document.source.kind==='factory':p.document.source.siteId===group.siteId)&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
  const baseByWorker=useMemo(()=>{
   const index=new Map<string,PayEstimateSetting[]>();
   for(const b of base){const prior=index.get(b.workerId);if(prior)prior.push(b);else index.set(b.workerId,[b])}
@@ -57,7 +57,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  },[base]);
  const defaults=(target:SimpleTarget)=>simpleTimecardDefaults(target.source,baseByWorker.get(target.source.workerKey)??[],context.sources);
  const baseRate=(target:SimpleTarget)=>defaults(target).rate;
- const defaultInput=(target:SimpleTarget)=>target.draft?.calculation?existingSimpleValues(target.draft):defaults(target).input;
+ const defaultInput=(target:SimpleTarget)=>target.draft?.calculation||target.suggestedCalculation?existingSimpleValues(target.draft,target.suggestedCalculation):defaults(target).input;
  function resetSelection(){FocusSent('');PayGroup('');Query('');Focus('');Picked([]);DraftPicked([]);E(undefined);Confirm([]);Result([]);Notice('')}
  function toggle(items:string[],id:string){return items.includes(id)?items.filter(x=>x!==id):items.length<MAX_SIMPLE_PAYSLIPS?[...items,id]:items}
  function openEdit(ids:string[],individual:boolean,button:HTMLElement){
@@ -70,7 +70,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  }
  const name=(target:SimpleTarget)=>target.source.workerLabel?.name?target.source.workerLabel.name:label(target.source.workerKey);
  function rate(target:SimpleTarget){
-  const calc=target.draft?.calculation;
+  const calc=target.draft?.calculation??target.suggestedCalculation;
   const saved=simpleSavedGrossRate(target),baseTerm=baseRate(target);
   if(!calc&&baseTerm)return payslipMoney(baseTerm.rateCents)+' / h '+k(baseTerm.basis);
   return calc?.mode==='gross-rate'&&calc.amountCents!==null?payslipMoney(calc.amountCents)+' / h':saved?saved+' PLN / h':target.rates?.length?tx('savedShiftRates'):c.noRate;
@@ -147,8 +147,8 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  return <section className="notice-box simple-payslip-send" aria-busy={!!phase}>
   <h3>{c.title}</h3><p>{c.intro}</p>
   {!context.settings?.enabled&&(requestedId===null||groups.length>0)&&<p role="status">{tx('disabled')} <button type="button" className="button button--outline button--small" disabled={busy||!context.settings} onClick={onEnable}>{k('enabled')}</button></p>}
-  {requestedId!==null&&<Link className="button button--outline" to={'/workspace/'+activeOrg+'/payslips'}>{t('timecards.allPayslips')}</Link>}
-  {requestedId!==null&&!groups.length?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
+  {(requestedId!==null||requestedMonth!==null)&&<Link className="button button--outline" to={'/workspace/'+activeOrg+'/payslips'}>{t('timecards.allPayslips')}</Link>}
+  {(requestedId!==null||requestedMonth!==null)&&!groups.length?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
   <div className="payroll-workspace">
    <div ref={leftPanel} className="payroll-workspace__settings">
    <section className="payroll-flow-panel"><h4>{c.sites}</h4>
