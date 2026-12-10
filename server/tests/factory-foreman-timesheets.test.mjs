@@ -158,6 +158,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
    if(process.env.TIMEAX_TEST_NFC_SOURCE_CHOICE==='1'){
     await db.exec("CREATE ROLE timeax_web_push_login NOLOGIN; CREATE FUNCTION timeax_api.fixture_clear_choice_pushes() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog,pg_temp AS 'DELETE FROM timeax_push.presence_fixture_jobs';");
     await db.exec((await readFile(new URL('../operator/foreman-nfc-source-choice.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+    if(process.env.TIMEAX_TEST_WORKER_REVIEW_DECISIONS==='1')await db.exec((await readFile(new URL('../operator/foreman-worker-review-decisions.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
    }
    await db.exec("SET check_function_bodies=true;");
    const at=Math.floor(Date.now()/60_000)*60_000-4*86400_000;
@@ -223,6 +224,73 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
     assert.equal((await invoke(workerA,agency,'context')).shifts.find(s=>s.id===target).data.startTime,draft.startTime);
     assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,[workerA]);
     await clear();await db.query('SELECT timeax_api.fixture_clear_choice_pushes()');
+    if(process.env.TIMEAX_TEST_WORKER_REVIEW_DECISIONS==='1'){
+     const anchor=Math.floor(Date.now()/60_000)*60_000, began=anchor-40*60_000, scanned=anchor-20*60_000, expected=anchor+25*60_000;
+     const span=(from,to)=>({localDate:local(from).split(' ')[0],startTime:local(from).split(' ')[1],endTime:local(to).split(' ')[1],
+      startAt:new Date(from).toISOString(),endAt:new Date(to).toISOString(),grossMinutes:(to-from)/60_000,paidMinutes:(to-from)/60_000,
+      breakMinutes:0,breakTreatment:'unpaid',breakStatus:'not-reported',comment:''});
+     const seen=span(began,scanned),forecast=span(began,expected),shiftId=uuid(910),reviewRaw={startAt:seen.startAt,endAt:seen.endAt};
+     const made=async()=>db.query("SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)",[site,agency,workerA,principal(workerA),shiftId,{...seen,nfcTaps:reviewRaw}]);
+     const clearReview=async()=>db.query("SELECT timeax_api.fixture_presence($1,'clear')",[shiftId]);
+     const workerRequest=op=>invoke(workerA,agency,'worker-request-review',{worksiteId:site,id:shiftId,revision:1,reason:'I stayed until checkout',operationId:uuid(op)});
+     const scope={worksiteId:site,id:shiftId,revision:2};
+     await made();await workerRequest(911);
+     const queue=(await invoke(leaderA,factory,'context')).shifts.find(s=>s.id===shiftId);
+     assert.equal(queue.reviewRequestOpen,true);assert.equal(queue.reviewRequest,'I stayed until checkout');
+     assert.equal((await invoke(leaderB,factory,'context')).shifts.some(s=>s.id===shiftId),false);
+     const expectedCorrection={...scope,operationId:uuid(912),membershipId:workerA,reason:'Verified expected checkout',data:forecast,allowProvisional:true};
+     await assert.rejects(invoke(leaderB,factory,'review-request-correct',expectedCorrection),{code:'42501'});
+     await assert.rejects(invoke(workerA,agency,'review-request-correct',expectedCorrection),{code:'42501'});
+     await assert.rejects(invoke(leaderA,factory,'review-request-correct',{...expectedCorrection,allowProvisional:undefined}),{code:'22023'});
+     await assert.rejects(invoke(leaderA,factory,'review-request-correct',{...expectedCorrection,revision:undefined}),{code:'23505'});
+     await assert.rejects(invoke(leaderA,factory,'review-request-correct',{...expectedCorrection,data:span(anchor+60_000,expected)}),{code:'22023'});
+     const saved=await invoke(leaderA,factory,'review-request-correct',expectedCorrection);
+     assert.deepEqual({id:saved.id,revision:saved.revision,state:saved.state,tentative:saved.tentative},{id:shiftId,revision:3,state:'needs-review',tentative:true});
+     assert.deepEqual(await invoke(leaderA,factory,'review-request-correct',expectedCorrection),saved);
+     const provisional=(await invoke(workerA,agency,'context'));
+     assert.equal(provisional.shifts.filter(s=>s.id===shiftId).length,1);
+     const updated=provisional.shifts.find(s=>s.id===shiftId);
+     assert.equal(updated.data.endTime,forecast.endTime);assert.equal(updated.tentative,true);
+     assert.equal(updated.reviewRequestOpen,true);assert.equal(updated.reviewRequest,'I stayed until checkout');
+     assert.deepEqual(updated.data.nfcTaps,reviewRaw);
+     assert.ok(provisional.presenceNotices.some(n=>n.action==='review-request-correct'&&n.tentative));
+     const finish={...scope,revision:3,confirmed:true,operationId:uuid(913)};
+     await assert.rejects(invoke(leaderA,factory,'review-request-confirm',finish),{code:'P0002'});
+     await assert.rejects(invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:seen.localDate,dateTo:seen.localDate,confirmed:true,operationId:uuid(914)}),{code:'P0002'});
+     const actual=await invoke(leaderA,factory,'review-request-correct',{...expectedCorrection,revision:3,operationId:uuid(915),data:seen,allowProvisional:undefined});
+     assert.equal(actual.state,'needs-confirmation');assert.equal(actual.tentative,false);
+     assert.equal((await invoke(workerA,agency,'context')).shifts.find(s=>s.id===shiftId).reviewRequestOpen,false);
+     await clearReview();
+     await made();await workerRequest(916);
+     const reject={...scope,operationId:uuid(917),reason:'Original scan confirmed by supervisor'};
+     assert.deepEqual(await invoke(leaderA,factory,'review-request-reject',reject),{id:shiftId,revision:3,state:'ready',reviewRequestDeclined:true});
+     const declined=(await invoke(workerA,agency,'context'));
+     const kept=declined.shifts.find(s=>s.id===shiftId);
+     assert.equal(kept.reviewRequestDeclined,true);assert.equal(kept.reviewRequestOpen,false);
+     assert.equal(kept.data.endAt,seen.endAt);assert.deepEqual(kept.data.nfcTaps,reviewRaw);
+     assert.ok(declined.presenceNotices.some(n=>n.action==='review-request-reject'&&n.reason===reject.reason));
+     assert.equal((await invoke(workerB,agency,'context')).presenceNotices.some(n=>n.action.startsWith('review-request-')),false);
+     await assert.rejects(invoke(leaderA,factory,'review-request-reject',{...reject,revision:3,operationId:uuid(918)}),{code:'42501'});
+     await clearReview();
+     await made();await workerRequest(919);
+     const confirmed=await invoke(leaderA,factory,'review-request-confirm',{...scope,operationId:uuid(920),confirmed:true});
+     assert.equal(confirmed.state,'ready');assert.equal(confirmed.revision,3);
+     assert.equal((await invoke(workerA,agency,'context')).shifts.find(s=>s.id===shiftId).reviewRequestOpen,false);
+     assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,[workerA,workerA,workerA,workerA]);
+     await clearReview();await db.query('SELECT timeax_api.fixture_clear_choice_pushes()');
+     const manualId=(await invoke(workerA,agency,'create',{worksiteId:site,membershipId:workerA,operationId:uuid(923),data:seen})).id;
+     const manualNeedsReview=(await invoke(leaderA,factory,'context')).shifts.find(s=>s.id===manualId);
+     assert.equal(manualNeedsReview.reviewRequestOpen,true);
+     assert.equal((await invoke(leaderA,factory,'review-request-confirm',{worksiteId:site,id:manualId,revision:1,operationId:uuid(924),confirmed:true})).state,'ready');
+     assert.equal((await invoke(workerA,agency,'context')).shifts.find(s=>s.id===manualId).workerCanRequestReview,true);
+     await assert.rejects(invoke(workerB,agency,'worker-request-review',{worksiteId:site,id:manualId,revision:2,operationId:uuid(925),reason:'Stranger'}),{code:'42501'});
+     const note={worksiteId:site,id:manualId,revision:2,operationId:uuid(926),reason:'Correct the manual report'};
+     assert.equal((await invoke(workerA,agency,'worker-request-review',note)).state,'needs-review');
+     assert.equal((await invoke(leaderA,factory,'context')).shifts.find(s=>s.id===manualId).reviewRequest,note.reason);
+     await db.query("SELECT timeax_api.fixture_presence($1,'clear')",[manualId]);await db.query('SELECT timeax_api.fixture_clear_choice_pushes()');
+
+    }
+
    }
    await db.query("SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)",[site,agency,workerA,principal(workerA),presenceId,draft]);
    await db.query("SELECT timeax_api.fixture_presence($1,'pending')",[presenceId]);
@@ -380,7 +448,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===nfcShift).workerCanRequestReview,true);
   await assert.rejects(invoke(workerA,agency,'worker-request-review',reviewRequest),{code:'42501'});
   await assert.rejects(invoke(leaderB,factory,'worker-request-review',reviewRequest),{code:'42501'});
-  await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,id:recreated.id}),{code:'42501'});
+  if(process.env.TIMEAX_TEST_WORKER_REVIEW_DECISIONS!=='1')await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,id:recreated.id}),{code:'42501'});
   await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,reason:' '}),{code:'22023'});
   await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,revision:2}),{code:'23505'});
   await db.query('SELECT timeax_api.fixture_shift_flag($1,$2,$3,$4)',[agency,workerB,nfcShift,'payroll']);
