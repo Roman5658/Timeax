@@ -141,8 +141,40 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
   const draft=await result('own-staff-save-payslip',{month,workerId:worker,sheetId:sheet.id,rateCents:3100,deductions:[{name:'Monthly deduction',cents:1000}],revision:0,operationId:id(32)});
   assert.equal(draft.grossCents,43400);assert.equal(draft.netCents,42400);assert.equal(draft.state,'draft');
   assert.equal((await route('own-staff-payslip-read/'+draft.id,undefined,'worker')).status,403);
-  const sent=await result('own-staff-issue-payslip',{id:draft.id,revision:1,operationId:id(33),confirmed:true});
+ const datedMigration=readFileSync(new URL('../operator/factory-own-staff-dated-rates.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ const rpcDefinition=async()=>(await db.query("SELECT pg_get_functiondef('timeax_api.factory_timecards(text,text,text,jsonb)'::regprocedure) AS d")).rows[0].d;
+ const predecessor=await rpcDefinition();
+ await db.exec(datedMigration);
+ assert.equal(await rpcDefinition(),predecessor);
+ assert.equal((await result('own-staff-context',{month})).datedRatesEnabled,true);
+ assert.deepEqual((await result('own-staff-context',{month})).drafts,[draft]);
+ assert.equal((await result('own-staff-context',{month},'worker')).datedRatesEnabled,undefined);
+ const rateOverrides=[{from:'2025-11-05',to:'2025-11-05',rateCents:3703},{from:'2025-11-06',to:'2025-11-06',rateCents:4200}];
+ const editDraft={month,workerId:worker,sheetId:sheet.id,rateCents:3101,deductions:[{name:'Monthly deduction',cents:1000}],revision:1,operationId:id(37)};
+ const saveWithRates={...editDraft,rateOverrides};
+ const invalidRanges=[
+  [{from:'2025-11-03',to:'2025-11-05',rateCents:3200},rateOverrides[0]],
+  [{from:'2025-11-31',to:'2025-11-31',rateCents:3200}],
+  [{from:'2025-10-31',to:'2025-11-05',rateCents:3200}],
+  [{...rateOverrides[0],paidMinutes:12}]
+ ];
+ for(const ranges of invalidRanges){
+  assert.equal((await route('own-staff-save-payslip',{...editDraft,rateOverrides:ranges})).status,400);
+  await assert.rejects(db.query("SELECT timeax_core.factory_own_staff_rate_periods('[]','2025-11-01',$1::jsonb)",[JSON.stringify(ranges)]));
+ }
+ assert.equal((await route('own-staff-save-payslip',saveWithRates,'leader')).status,401);
+ const dated=await result('own-staff-save-payslip',saveWithRates);
+ assert.equal(dated.grossCents,47026);assert.equal(dated.netCents,46026);
+ assert.deepEqual(dated.rateOverrides,rateOverrides.map((r,i)=>({...r,paidMinutes:i===0?360:0})));
+ assert.deepEqual(await result('own-staff-save-payslip',saveWithRates),dated);
+ assert.equal((await route('own-staff-save-payslip',{...editDraft,operationId:id(38),revision:2})).status,409);
+ const reset=await result('own-staff-save-payslip',{...editDraft,operationId:id(39),revision:2,rateOverrides:[]});
+ assert.equal(reset.grossCents,43414);assert.equal(reset.rateOverrides,undefined);
+ const latest=await result('own-staff-save-payslip',{...saveWithRates,operationId:id(40),revision:3});
+ assert.deepEqual((await result('own-staff-context',{month})).drafts,[latest]);
+ const sent=await result('own-staff-issue-payslip',{id:latest.id,revision:4,operationId:id(33),confirmed:true});
   assert.equal(sent.state,'issued');
+ assert.deepEqual(sent.rateOverrides,dated.rateOverrides);
   assert.deepEqual(await result('own-staff-payslip-read/'+sent.id,undefined,'worker'),sent);
   assert.equal((await route('own-staff-payslip-read/'+sent.id,undefined,'coworker')).status,403);
   assert.equal((await route('own-staff-payslip-read/'+sent.id,undefined,'external',external)).status,403);

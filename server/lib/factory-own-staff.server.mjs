@@ -26,6 +26,18 @@ export function ownStaffAllowed(role,action,method){
 const cursor=v=>exact(v,['createdAt','id'])&&timestamp(v.createdAt)&&uuid(v.id);
 const workers=a=>Array.isArray(a)&&a.length<=200&&a.length>0&&a.every(uuid)&&new Set(a).size===a.length;
 const deduction=d=>exact(d,['name','cents'])&&clean(d.name,2,80)&&number(d.cents,1);
+const withinMonth=(d,m)=>typeof d==='string'&&d.startsWith(m+'-')&&/^20\d{2}-\d{2}-\d{2}$/.test(d)&&
+ Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const datedRates=(rows,m,snapshot=false)=>Array.isArray(rows)&&rows.length<=31&&rows.every((r,i)=>
+ exact(r,['from','to','rateCents',...(snapshot?['paidMinutes']:[])])&&withinMonth(r.from,m)&&withinMonth(r.to,m)&&
+ r.from<=r.to&&(!i||rows[i-1].to<r.from)&&number(r.rateCents,1,1e6)&&(!snapshot||number(r.paidMinutes,0,527040)));
+const weightedGrossMatches=r=>{
+ if(!has(r,'rateOverrides'))return Math.floor((r.paidMinutes*r.rateCents+30)/60)===r.grossCents;
+ if(!datedRates(r.rateOverrides,r.month,true)||!r.rateOverrides.length)return false;
+ const covered=r.rateOverrides.reduce((m,p)=>m+p.paidMinutes,0);
+ const weighted=r.rateOverrides.reduce((v,p)=>v+p.rateCents*p.paidMinutes,(r.paidMinutes-covered)*r.rateCents);
+ return covered<=r.paidMinutes&&Math.floor((weighted+30)/60)===r.grossCents;
+};
 const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export function ownStaffInput(action,b,role){
  const shiftCreate=action==='own-staff-record',shiftCorrect=action==='own-staff-correct';
@@ -50,9 +62,9 @@ export function ownStaffInput(action,b,role){
   return b;
  }
  if(action==='own-staff-save-payslip'){
-  if(!exact(b,['operationId','revision','month','workerId','sheetId','rateCents','deductions'])||!uuid(b.operationId)||!number(b.revision)||
+  if(!exact(b,['operationId','revision','month','workerId','sheetId','rateCents','deductions',...(has(b,'rateOverrides')?['rateOverrides']:[])])||!uuid(b.operationId)||!number(b.revision)||
    !month(b.month)||!uuid(b.workerId)||!uuid(b.sheetId)||!number(b.rateCents,1,1e6)||!Array.isArray(b.deductions)||b.deductions.length>20||
-   !b.deductions.every(deduction))return;
+   !b.deductions.every(deduction)||has(b,'rateOverrides')&&!datedRates(b.rateOverrides,b.month))return;
   return b;
  }
  const wantsReason=action==='own-staff-cancel'||action==='own-staff-return-delivery';
@@ -67,7 +79,7 @@ const isShift=(r,o,m)=>r?.organizationId===o&&uuid(r.id)&&uuid(r.worksiteId)&&uu
  number(r.data.paidMinutes,1,1440)&&number(r.data.grossMinutes,r.data.paidMinutes,1440);
 const isPay=(r,o,w)=>r?.organizationId===o&&uuid(r.id)&&uuid(r.workerId)&&(!w||w===r.workerId)&&uuid(r.sheetId)&&month(r.month)&&number(r.revision,1)&&
  number(r.rateCents,1,1e6)&&number(r.paidMinutes,1,527040)&&number(r.grossCents,1)&&number(r.netCents)&&number(r.deductionCents)&&
- r.grossCents-r.netCents===r.deductionCents&&Math.floor((r.paidMinutes*r.rateCents+30)/60)===r.grossCents&&
+ r.grossCents-r.netCents===r.deductionCents&&weightedGrossMatches(r)&&
  Array.isArray(r.deductions)&&r.deductions.every(deduction)&&r.deductions.reduce((sum,d)=>sum+d.cents,0)===r.deductionCents&&
  (r.state==='draft'?r.issuedAt===null:r.state==='issued'&&timestamp(r.issuedAt));
 const isDelivery=r=>uuid(r?.id)&&uuid(r.worksiteId)&&uuid(r.leaderId)&&month(r.month)&&timestamp(r.createdAt)&&
@@ -82,6 +94,7 @@ const totals=(r,o,input)=>r?.organizationId===o&&month(r.month)&&(!input.month||
 export function ownStaffResult(action,r,org,input,role,membershipId,recordId){
  const w=role==='worker'?membershipId:undefined;
  if(action==='own-staff-context')return r?.organizationId===org&&r.membershipId===membershipId&&r.role===role&&r.month===input.month&&r.ownStaffEnabled===true&&
+  (!has(r,'datedRatesEnabled')||role==='factory_admin'&&r.datedRatesEnabled===true)&&
   Array.isArray(r.sites)&&r.sites.every(x=>uuid(x?.id)&&clean(x.name,1,250)&&(!has(x,'nfc')||typeof x.nfc==='boolean'))&&
   Array.isArray(r.workers)&&r.workers.every(x=>uuid(x?.id)&&(!w||x.id===w)&&typeof x.name==='string'&&Array.isArray(x.worksiteIds)&&x.worksiteIds.every(uuid))&&
   Array.isArray(r.shifts)&&r.shifts.every(x=>isShift(x,org,w)&&x.data.localDate.startsWith(input.month+'-'))&&
@@ -90,6 +103,9 @@ export function ownStaffResult(action,r,org,input,role,membershipId,recordId){
  if(shift.includes(action))return isShift(r,org,w)&&(!input.id||r.id===input.id)&&(!input.workerId||r.membershipId===input.workerId);
  if(pay.includes(action)||action==='own-staff-payslip-read')
   return isPay(r,org,w)&&(!recordId||r.id===recordId)&&(!input.id||r.id===input.id)&&(!input.workerId||r.workerId===input.workerId)&&
+   (action!=='own-staff-save-payslip'||r.rateCents===input.rateCents&&r.sheetId===input.sheetId&&r.month===input.month&&
+    (!has(input,'rateOverrides')||input.rateOverrides.length===(r.rateOverrides?.length??0)&&
+     input.rateOverrides.every((p,i)=>['from','to','rateCents'].every(k=>p[k]===r.rateOverrides[i][k]))))&&
    (role!=='worker'||r.state==='issued');
  if(action==='own-staff-history')return r?.organizationId===org&&r.kind===input.kind&&Array.isArray(r.items)&&r.items.length<=10&&
   r.items.every(x=>uuid(x?.id)&&month(x.month)&&(!input.month||input.month===x.month)&&timestamp(x.createdAt)&&number(x.paidMinutes)&&
