@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {attendanceCandidates,attendanceOperation,attendanceReceiptMatches,candidateKey} from '../src/hosted/foreman-attendance-plan.ts';
+
+const site={id:'site',mode:'attendance',nfcPresenceRequired:true};
+const day='2026-12-10',time={localDate:day,startTime:'06:00',endTime:'14:00'},now=Date.parse('2026-12-10T18:00:00Z');
+const person=(membershipId,nfc=false,...args)=>({membershipId,agencyId:args[0]??'agency',worksiteId:args[1]??site.id,nfc});
+const scan=(member,id=member,extra={})=>({id,revision:3,membership_id:member,agency_id:'agency',worksite_id:site.id,sent:false,state:'ready',
+ leaderCanObserveNfc:true,data:{localDate:day,endAt:'2026-12-10T13:02:00Z',nfcTaps:{},breakMinutes:15,breakStatus:'taken',breakTreatment:'paid',comment:'note'},...extra});
+const rows=(people,records,configuration=site)=>attendanceCandidates(configuration,day,people,records,now);
+test('bulk candidates bind exact eligible existing NFC shift, never insert a duplicate or infer from two shifts',()=>{
+ const values=rows([person('a',true),person('b',true),person('c',true),person('d',false),person('offsite',false,'agency','other')],
+  [scan('a'),scan('b','b1'),scan('b','b2'),scan('c','c1',{agency_id:'otherAgency'})]);
+ assert.deepEqual(values.map(v=>[candidateKey(v),v.shift?.id,v.reason]),[
+  ['agency:a','a',undefined],['agency:b',undefined,'ambiguous-nfc'],['agency:c',undefined,'missing-nfc'],['agency:d',undefined,undefined]]);
+ const proposal=attendanceOperation(values[0],time,'op','foreman attendance',now);
+ assert.deepEqual(proposal,{action:'presence-observe',expectedState:'ready',body:{...time,worksiteId:'site',membershipId:'a',operationId:'op',id:'a',revision:3,
+  reason:'foreman attendance',breakStatus:'taken',breakMinutes:15,breakTreatment:'paid',comment:'note'}});
+ assert.equal(attendanceReceiptMatches(proposal,{id:'a',revision:4,state:'ready',proposalPending:true}),true);
+ assert.equal(attendanceReceiptMatches(proposal,{id:'a',revision:3,state:'ready',proposalPending:true}),false);
+ assert.equal(attendanceOperation(values[1],time,'op','foreman attendance',now),undefined);
+ assert.equal(attendanceOperation(values[2],time,'op','foreman attendance',now),undefined);
+ assert.equal(attendanceOperation(values[3],time,'op','foreman attendance',now).action,'create');
+});
+test('NFC and manual availability remain independent, scoped by flags and unchanged historical data',()=>{
+ const checked=scan('nfc','x',{leaderCanObserveNfc:false});
+ assert.equal(rows([person('nfc',true)], [checked])[0].reason,'already-recorded');
+ const stored=scan('nfc');stored.data.nfcForemanProposal={};assert.equal(rows([person('nfc',true)],[stored])[0].reason,'already-recorded');
+ assert.equal(rows([person('nfc',true),person('manual')],[scan('nfc')],{...site,nfcPresenceRequired:false}).length,1);
+ assert.equal(rows([person('nfc',true),person('manual')],[scan('nfc')],{...site,mode:'self'})[0].person.membershipId,'nfc');
+ const [manual]=rows([{...person('manual'),validFrom:'2026-12-10T07:00:00Z'}],[]);
+ assert.equal(attendanceOperation(manual,time,'op','foreman attendance',now),undefined);
+ assert.equal(attendanceOperation(manual,{...time,startTime:'09:00'},'op','foreman attendance',now).body.breakMinutes,0);
+});

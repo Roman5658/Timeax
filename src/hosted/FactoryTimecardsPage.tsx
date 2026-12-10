@@ -11,7 +11,9 @@ import {factoryMonthlyCopy,presencePendingLabel} from './factory-monthly-copy';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
 import {ForemanWorkerCalendar} from './ForemanWorkerCalendar';
-import {ForemanNfcAttendance} from './ForemanNfcAttendance';
+import {ForemanNfcAttendance,foremanNfcAttendanceHint} from './ForemanNfcAttendance';
+import {ForemanAttendanceEntry} from './ForemanAttendanceEntry';
+import {hasForemanObservation,hasNfcObservationPermission} from './foreman-attendance-plan';
 import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
@@ -43,7 +45,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('factoryHours.'+k),tt=(k:string)=>t('timecards.'+k),copy=connectedTimeCopy(i18n.language);
  const [context,setContext]=useState<FactoryHoursContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [focusedDay,setFocusedDay]=useState('');
- const [presenceBusy,setPresenceBusy]=useState(false);
+ const [presenceBusy,setPresenceBusy]=useState(false),[bulkAttendanceOpen,setBulkAttendanceOpen]=useState(false);
  const presenceLock=(locked:boolean)=>{setPresenceBusy(locked);onAttendanceBusy?.(locked)};
  const [presenceFeedback,setPresenceFeedback]=useState<{message:string;error?:boolean}>();
  const [confirmRemoval,setConfirmRemoval]=useState(false),[removed,setRemoved]=useState(false);
@@ -70,10 +72,10 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   return()=>window.removeEventListener('timeax-foreman-attendance-updated',reload);
  },[attendanceView,monthPreview]);
  const manualRows=rows.filter(a=>a.nfc!==true),allNfc=rows.length>0&&manualRows.length===0;
- const correctable=(s:FactoryShift)=>s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true));
+ const correctable=(s:FactoryShift)=>!hasForemanObservation(s)&&(s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true)));
  const currentManualRows=focus?manualRows.filter(a=>a.membershipId===focus.membershipId):manualRows;
  const canCreate=leader&&chosen?.mode==='attendance'&&currentManualRows.length>0&&leaderSection!=='timesheets';
- const pendingPresence=(s:FactoryShift)=>embeddedWorker&&!s.sent&&s.data.nfcPresence==='pending';
+ const pendingPresence=(s:FactoryShift)=>embeddedWorker&&!s.sent&&!hasForemanObservation(s)&&s.data.nfcPresence==='pending';
  const canWrite=leader&&(editing?(correctable(editing)||pendingPresence(editing)):canCreate&&attendanceOpen);
  const entryRows=editing?rows:currentManualRows;
  const dateIssue=canWrite?connectedShiftIssue({localDate:date,startTime:start,endTime:end},entryRows.find(a=>a.membershipId===worker)??{}):'';
@@ -141,7 +143,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   setEditing(undefined);setAttendanceOpen(true);setWorker(member??'');setDate(attendanceDay);setStart(preferred.startTime);setEnd(preferred.endTime);setPause(0);setPaid(false);setComment('');setNote('');dirty();
   requestAnimationFrame(()=>{attendanceForm.current?.focus({preventScroll:true});attendanceForm.current?.scrollIntoView({block:'nearest'});});
  }
- const chooseSite=<label className="field-label">{tt('site')}<select value={site} disabled={busy||presenceBusy||!!editing} onChange={e=>{setSite(e.target.value);setWorker('');setWorkerFilter('');setAttendanceOpen(false);setPresenceFeedback(undefined);setSnapshot(undefined);setMonthPreview(false);setExportError(false);dirty()}}><option value="">{isStaffHours&&!attendanceView?t('common.all'):tt('choose')}</option>{context?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
+ const chooseSite=<label className="field-label">{tt('site')}<select value={site} disabled={busy||presenceBusy||bulkAttendanceOpen||!!editing} onChange={e=>{setSite(e.target.value);setWorker('');setWorkerFilter('');setAttendanceOpen(false);setBulkAttendanceOpen(false);setPresenceFeedback(undefined);setSnapshot(undefined);setMonthPreview(false);setExportError(false);dirty()}}><option value="">{isStaffHours&&!attendanceView?t('common.all'):tt('choose')}</option>{context?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
  const [applyScheduleLabel,scheduleCorrectionReason]=nfcScheduleCorrectionCopy(i18n.resolvedLanguage);
  function edit(s:FactoryShift,schedule?:{startTime:string;endTime:string}){setEditing(s);setSite(s.worksite_id);setWorker(s.membership_id);setDate(s.data.localDate);setStart(schedule?.startTime??s.data.startTime);setEnd(schedule?.endTime??s.data.endTime);setPause(s.data.breakMinutes);setPaid(s.data.breakTreatment==='paid');setComment(s.data.comment);setNote(schedule?scheduleCorrectionReason:'');dirty();requestAnimationFrame(()=>{attendanceForm.current?.focus({preventScroll:true});attendanceForm.current?.scrollIntoView({block:'nearest'});})}
  const editor=canWrite&&<form ref={attendanceForm} tabIndex={-1} className={"auth-form"+(attendanceView?" notice-box foreman-attendance-sheet__entry":"")} onSubmit={e=>{e.preventDefault();if(!canWrite||dateIssue)return;void act(editing?(pendingPresence(editing)?'presence-correct':'correct'):'create',{worksiteId:site,membershipId:worker,operationId:op.current,localDate:date,startTime:start,endTime:end,breakStatus:editing&&pause===editing.data.breakMinutes?editing.data.breakStatus:pause?'taken':'not-taken',breakMinutes:pause,breakTreatment:paid?'paid':'unpaid',comment,...(editing?{id:editing.id,revision:editing.revision,reason:note}:{})})}}>
@@ -156,6 +158,10 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  <button className="button button--primary button--full" disabled={busy||!site||!worker||!!dateIssue}>{tt(editing?'saveCorrection':'save')}</button>{(editing||attendanceView)&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setEditing(undefined);setAttendanceOpen(false);dirty()}}>{tt('cancel')}</button>}
  </form>;
  if(attendanceView){
+  const nfcTeam=rows.some(a=>a.nfc===true)||!!chosen?.nfcPresenceRequired;
+  const wantsPresence=nfcTeam?chosen?.nfcPresenceRequired===true:chosen?.mode==='attendance';
+  const showBulk=!!chosen&&(chosen.mode==='attendance'&&rows.some(a=>a.nfc!==true)||chosen.nfcPresenceRequired===true&&rows.some(a=>a.nfc===true));
+  const attendanceFeedback=(message:string,error?:boolean)=>{setPresenceFeedback({message,error});setRefresh(n=>n+1);window.dispatchEvent(new Event('timeax-foreman-attendance-updated'))};
   const allShifts=context?[...context.shifts,...(context.cancelledPresence??[])]:[];
   const byPerson=new Map<string,FactoryShift[]>();
   for(const shift of allShifts){
@@ -169,29 +175,38 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
     <div className="foreman-attendance-sheet__filters">
      {context.sites.length>1&&chooseSite}
      {context.sites.length===1&&chosen&&<p><strong>{chosen.name}</strong></p>}
-     <label className="field-label">{tt('date')}<input type="date" required value={attendanceDay} disabled={!chosen||busy||presenceBusy||!!editing} onChange={e=>{setAttendanceDay(e.target.value);setAttendanceOpen(false);setPresenceFeedback(undefined);dirty()}}/></label>
+     <label className="field-label">{tt('date')}<input type="date" required value={attendanceDay} disabled={!chosen||busy||presenceBusy||bulkAttendanceOpen||!!editing} onChange={e=>{setAttendanceDay(e.target.value);setAttendanceOpen(false);setPresenceFeedback(undefined);dirty()}}/></label>
     </div>
     {notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}</p>}
     {presenceFeedback&&<p role={presenceFeedback.error?'alert':'status'}>{presenceFeedback.message}</p>}
     {!chosen?<p>{context.sites.length?staffCopy.chooseSite:tt('noAssignment')}</p>:<>
-     {canCreate&&!attendanceOpen&&!editing&&<button type="button" className="button button--primary" disabled={!attendanceDay||presenceBusy||busy} onClick={()=>openAttendance(currentManualRows.length===1?currentManualRows[0].membershipId:undefined)}>{copy.record}</button>}
+     <label className="foreman-attendance-sheet__switch">
+      <span><strong>{copy.presence}</strong><small>{nfcTeam?foremanNfcAttendanceHint(locale,wantsPresence):wantsPresence?copy.attendanceHelp:copy.selfHelp}</small></span>
+      <input type="checkbox" role="switch" aria-label={copy.presence} checked={wantsPresence}
+       disabled={busy||presenceBusy||bulkAttendanceOpen||!!editing||nfcTeam&&typeof chosen.nfcPresenceRequired!=='boolean'}
+       onChange={event=>{const enabled=event.target.checked;
+        void (nfcTeam?act('set-nfc-presence',{worksiteId:site,enabled}):act('set-mode',{worksiteId:site,mode:enabled?'attendance':'self',revision:chosen.modeRevision}));
+       }}/>
+     </label>
+     {showBulk&&!editing&&<ForemanAttendanceEntry key={site+':'+attendanceDay} organizationId={organizationId} site={chosen} day={attendanceDay}
+      assignments={rows} shifts={allShifts} label={label} locked={presenceBusy||busy||attendanceOpen} onVisible={setBulkAttendanceOpen} onBusy={presenceLock} onRefresh={attendanceFeedback}/>}
      {editor}
      {attendanceDay&&<ForemanNfcAttendance key={site+':'+attendanceDay} organizationId={organizationId} site={chosen} day={attendanceDay} assignments={rows} shifts={allShifts} label={label}
-      locked={busy||attendanceOpen||!!editing} onBusy={presenceLock} onRefresh={(message,error)=>{setPresenceFeedback({message,error});setRefresh(n=>n+1);window.dispatchEvent(new Event('timeax-foreman-attendance-updated'))}}/>}
+      locked={busy||attendanceOpen||bulkAttendanceOpen||!!editing} onBusy={presenceLock} onRefresh={attendanceFeedback}/>}
+     {nfcTeam&&rows.some(a=>a.nfc!==true)&&!embeddedAttendance&&<Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/factory-timecards?'+new URLSearchParams({site})}>{t('nav.attendanceSettings')}</Link>}
      {!rows.length&&<p>{copy.emptyTeam}</p>}
      {attendanceDay&&<ul className="foreman-attendance-sheet__rows">
       {rows.map(a=>{
        const personShifts=(byPerson.get(a.membershipId)??[]).filter(s=>s.agency_id===a.agencyId);
-       const special=(s:FactoryShift)=>!!s.data.nfcTaps&&!!s.data.nfcPresence&&typeof chosen.nfcPresenceRequired==='boolean';
+       const special=(s:FactoryShift)=>!!s.data.nfcTaps&&(!!s.data.nfcPresence||hasForemanObservation(s)||hasNfcObservationPermission(s))&&typeof chosen.nfcPresenceRequired==='boolean';
        const recorded=personShifts.filter(s=>s.data.nfcPresence!=='cancelled'&&!special(s));
        if(!recorded.length&&personShifts.some(special))return null;
        return <li className="foreman-attendance-sheet__row" key={a.membershipId+':'+a.agencyId}>
         <span><strong>{label(a.membershipId)}</strong><small>{a.agencyName}{a.nfc===true?' · NFC':''}</small></span>
         {recorded.length?<div className="foreman-attendance-sheet__shift-list">{recorded.map(s=><div key={s.id}>
          <strong>{s.data.startTime}–{s.data.endTime}</strong>
-         {!s.sent&&correctable(s)&&<button type="button" className="button button--outline button--small" disabled={busy||presenceBusy||attendanceOpen||!!editing} onClick={()=>edit(s)}>{tt('edit')}</button>}
+         {!s.sent&&correctable(s)&&<button type="button" className="button button--outline button--small" disabled={busy||presenceBusy||attendanceOpen||bulkAttendanceOpen||!!editing} onClick={()=>edit(s)}>{tt('edit')}</button>}
         </div>)}</div>:<span>{copy.noHours}</span>}
-        {!recorded.length&&canCreate&&!attendanceOpen&&!editing&&a.nfc!==true&&<button type="button" className="button button--outline button--small" disabled={busy||presenceBusy} onClick={()=>openAttendance(a.membershipId)}>{copy.record}</button>}
        </li>;
       })}
      </ul>}

@@ -187,17 +187,17 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
     {sites.length>1&&locationSelect}
     <div className="form-actions">
      <ForemanAttendanceLink className="button button--primary" to={foreman.attendance}>{t('nav.attendanceSheet')}</ForemanAttendanceLink>
-     <Link className="button button--outline" to={foreman.timekeeping}>{t('nav.timekeeping')}</Link>
      <Link className="button button--outline" to={foreman.timesheets}>{t('nav.monthlyTimesheets')}</Link>
      <Link className="button button--outline" to={foreman.schedule}>{t('nav.schedule')}</Link>
     </div>
    </section>
    <nav className="workflow-stat-grid workflow-stat-grid--four" aria-label={sectionTitle}>
     {stat(UsersRound,'mint',c.workers,readyHours?countPeople(assigned):null,'workers',foreman.workers)}
-    {stat(ClipboardCheck,'blue',v.waiting,readyHours?shownShifts.filter(s=>s.state==='needs-review'||s.state==='needs-confirmation').length:null,'factory-timecards',foreman.timekeeping)}
-    {stat(AlertCircle,'peach',t('workflow.leader.disputes'),readyHours?shownShifts.filter(s=>s.state==='disputed').length:null,'factory-timecards',foreman.timekeeping)}
+    {stat(ClipboardCheck,'blue',v.waiting,readyHours?shownShifts.filter(s=>s.state==='needs-review'||s.state==='needs-confirmation').length:null,'timesheets',foreman.timesheets)}
+    {stat(AlertCircle,'peach',t('workflow.leader.disputes'),readyHours?shownShifts.filter(s=>s.state==='disputed').length:null,'timesheets',foreman.timesheets)}
     {stat(Clock3,'violet',v.entriesToday,readyHours?new Set(shownShifts.filter(s=>s.data.localDate===today).map(s=>s.membership_id)).size:null,'factory-timecards',foreman.attendance,true)}
    </nav>
+   <details className="leader-team__person-actions"><summary>{t('nav.attendanceSettings')}</summary><Link to={foreman.timekeeping}>{t('nav.timekeeping')}</Link></details>
    {hours.error&&<p className="muted-copy" role="status">{c.resourceError} <button type="button" className="button button--outline button--small" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}
   </>}
   {section==='settings'&&<>{admin&&<FactoryBusinessProfile key={org} organizationId={org}/>}<h3>{c.locations}</h3>{body(setup,()=>sites.length?sites.map(s=>row(s.name,'',s.id)):<p>{c.noSites}</p>)}{button(actionLabel('create'),()=>open('create'),!actionReady)}</>}
