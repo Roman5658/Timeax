@@ -2,7 +2,8 @@ import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
 
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;pendingNfcPresence?:boolean;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;canRequestNfcReview?:boolean;nfcReviewRequest?:string;pendingCorrection?:boolean;selfRecorded?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
+export type ShiftReviewUnavailable='requested'|'closed'|'unfinished'|'attendance'|'confirmation'|'unavailable';
+export type CalendarShift={id:string;site:string;data:ShiftData;status:string;pendingNfcPresence?:boolean;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;canRequestReview?:boolean;reviewRequest?:string;reviewUnavailable?:ShiftReviewUnavailable;pendingCorrection?:boolean;selfRecorded?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{
@@ -35,10 +36,13 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
    const ownPendingManual=ownPending&&!s.data.nfcTaps;
    const editable=ownPendingManual&&s.workerCanCorrect===true&&!!assignment;
    const cancellable=ownPendingManual&&s.workerCanCancel===true;
-   const canRequestNfcReview=!!assignment&&!s.sent&&!provisional&&s.workerCanRequestReview===true&&!!s.data.nfcTaps;
-   const nfcReviewRequest=typeof s.reviewRequest==='string'&&s.state==='needs-review'&&!s.sent?s.reviewRequest:undefined;
+   const reviewRequest=typeof s.reviewRequest==='string'&&s.state==='needs-review'&&!s.sent?s.reviewRequest:undefined;
+   const canRequestReview=!!assignment&&!s.sent&&!provisional&&!reviewRequest&&!pendingNfcPresence&&s.workerCanRequestReview===true;
+   const reviewUnavailable:ShiftReviewUnavailable|undefined=s.source!=='self'||canRequestReview?undefined:
+    reviewRequest?'requested':s.sent?'closed':pendingNfcPresence?'attendance':provisional?'unfinished':
+    s.state==='needs-confirmation'?'confirmation':'unavailable';
    shifts.push({id:s.id,site:names.get(s.worksite_id)??'',data:s.data,status:s.sent?'sent':s.state,source:'factory',revision:s.revision,worksiteId:s.worksite_id,
-    ...(pendingNfcPresence?{pendingNfcPresence:true}:{}),...(canRequestNfcReview?{canRequestNfcReview:true}:{}),...(nfcReviewRequest?{nfcReviewRequest}:{}),...(ownPending?{selfRecorded:true}:{}),...(provisional?{provisional:true}:{}),...(cancellable?{cancellable:true}:{}),
+    ...(pendingNfcPresence?{pendingNfcPresence:true}:{}),...(canRequestReview?{canRequestReview:true}:{}),...(reviewRequest?{reviewRequest}:{}),...(reviewUnavailable?{reviewUnavailable}:{}),...(ownPending?{selfRecorded:true}:{}),...(provisional?{provisional:true}:{}),...(cancellable?{cancellable:true}:{}),
     ...(editable?{editable:true,validFrom:assignment.validFrom,validUntil:assignment.validUntil}:{})});
   }
  }

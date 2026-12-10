@@ -4,7 +4,7 @@ import {ChevronDown,ChevronUp,CircleAlert} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {WorkerNfcReviewRequest,workerNfcReviewCopy} from './WorkerNfcReviewRequest';
 import {minutesLabel} from './timecards';
-import type {CalendarShift} from './worker-calendar-data';
+import type {CalendarShift,ShiftReviewUnavailable} from './worker-calendar-data';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
@@ -21,6 +21,12 @@ const copy={
  uk:{day:'День',time:'Початок – кінець',duration:'Відпрацьовано',details:'Деталі зміни',nextDay:'Наступного дня',remove:'Видалити',removeLabel:'Видалити зміну',removeBlocked:'Можна видалити власну зміну, записану вручну або карткою, якщо її ще не виправлено, не закрито й не враховано в розрахунку.'},
 } as const;
 
+const reviewAvailability:Record<string,Record<ShiftReviewUnavailable,string>>={
+ pl:{requested:'Prośba jest już u brygadzisty',closed:'Zmiana jest w zamkniętej ewidencji',unfinished:'Poproś o sprawdzenie po zakończeniu zmiany',attendance:'Najpierw brygadzista potwierdzi obecność',confirmation:'Najpierw odpowiedz na zmianę godzin',unavailable:'Dla tej zmiany nie można teraz wysłać prośby'},
+ ru:{requested:'Запрос уже у бригадира',closed:'Смена уже в закрытом табеле',unfinished:'Проверку можно запросить после окончания смены',attendance:'Сначала бригадир подтвердит присутствие',confirmation:'Сначала ответь на исправление часов',unavailable:'По этой смене сейчас нельзя отправить запрос'},
+ uk:{requested:'Запит уже в бригадира',closed:'Зміна вже в закритому табелі',unfinished:'Перевірку можна запросити після завершення зміни',attendance:'Спочатку бригадир підтвердить присутність',confirmation:'Спочатку дай відповідь щодо виправлення годин',unavailable:'Для цієї зміни зараз не можна надіслати запит'},
+ en:{requested:'The foreman already has your request',closed:'This shift is in a closed timesheet',unfinished:'Request a review after the shift ends',attendance:'The foreman needs to confirm attendance first',confirmation:'Respond to the hours correction first',unavailable:'A review cannot be requested for this shift right now'},
+};
 type DayGroup={day:string;shifts:CalendarShift[];notes?:ReactNode};
 export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisionDetails}:{
  groups:DayGroup[];organizationId?:string;focusDay?:string;focusRef?:(element:HTMLTableSectionElement|null)=>void;revisionDetails?:(row:CalendarShift)=>ReactNode;
@@ -62,12 +68,13 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      </tr>
     } controls={<tr className="worker-shift-rows__controls"><td colSpan={3}>
      <div className="worker-shift-rows__badges">
+      {row.reviewUnavailable==='requested'&&<span className="status-pill">{(reviewAvailability[language.split('-')[0]]??reviewAvailability.en).requested}</span>}
       <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
       {(needsAttention||row.selfRecorded||row.pendingCorrection)&&<span className="status-pill">{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{status}{row.pendingCorrection&&status!==editCopy.pending&&(' · '+editCopy.pending)}</span>}
      </div>
      <div className="worker-shift-rows__actions">
       {canEdit&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={editCopy.edit+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
-      {row.canRequestNfcReview&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={requestCopy.action+', '+shiftLabel} onClick={()=>{setExpanded(key);setRequestFor(key)}}>{requestCopy.action}</button>}
+      {row.canRequestReview&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={requestCopy.action+', '+shiftLabel} onClick={()=>{setExpanded(key);setRequestFor(key)}}>{requestCopy.action}</button>}
       {canDelete&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={c.removeLabel+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}
       <button type="button" className="worker-shift-rows__action" aria-label={c.details+', '+shiftLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
        <span>{c.details}</span>{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
@@ -80,8 +87,9 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      {comment&&<p>{comment}</p>}
      {row.provisional&&<p>{saveCopy.estimate}</p>}
      {<NfcTapDetails data={row.data}/>}
-     {row.nfcReviewRequest&&<p>{requestCopy.sent} {row.nfcReviewRequest}</p>}
-     {isOpen&&requestFor===key&&row.canRequestNfcReview&&organizationId&&row.worksiteId&&row.revision!==undefined&&<WorkerNfcReviewRequest key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} shiftId={row.id} revision={row.revision} onClose={()=>setRequestFor(undefined)}/> }
+     {row.reviewRequest&&<p>{requestCopy.sent} {row.reviewRequest}</p>}
+     {row.reviewUnavailable&&row.reviewUnavailable!=='requested'&&<p>{(reviewAvailability[language.split('-')[0]]??reviewAvailability.en)[row.reviewUnavailable]}</p>}
+     {isOpen&&requestFor===key&&row.canRequestReview&&organizationId&&row.worksiteId&&row.revision!==undefined&&<WorkerNfcReviewRequest key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} shiftId={row.id} revision={row.revision} onClose={()=>setRequestFor(undefined)}/> }
      {isOpen&&confirmation&&organizationId&&row.worksiteId&&row.revision!==undefined&&<ConnectedShiftConfirmation key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} id={row.id} revision={row.revision}/>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
      {isOpen&&organizationId&&row.source==='internal'&&row.editable&&!row.pendingCorrection&&row.cancellable!==true&&<p>{c.removeBlocked}</p>}
