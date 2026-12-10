@@ -101,7 +101,7 @@ test('notification destination verifies an exact own receipt before opening; sim
  const page=src('hosted/PayslipsPage.tsx');
  assert.match(page,/loadedWorkerPayslip\(scope,organizationId,readId\)/);
  assert.match(src('hosted/worker-payslip-open.ts'),/p\.id===id&&p\.document\.source\.agencyId===org&&p\.document\.source\.workerKey===context\.membershipId/);
- assert.match(page,/!c\.published\.some\(p=>p\.id===target\)/);
+ assert.match(page,/receipt\.id!==readId\|\|scope\.role==='worker'&&receipt\.document\.source\.workerKey!==scope\.membershipId/);
  assert.match(page,/onPublicationOpened\(receipt\.id\)/);
  assert.match(page,/id=\{'payslip-'\+document\.id\}/);
  for(const lang of ['en','pl','ru','uk']){

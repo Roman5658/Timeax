@@ -2,6 +2,7 @@ import {ISSUER} from './provider-adapters.mjs';
 export const PAYSLIPS_SQL='SELECT timeax_api.payslips($1::text,$2::text,$3::text,$4::jsonb) AS value';
 export function createPayslipsStore(lane){if(typeof lane?.query!=='function')throw Error('Payslip lane required');return {async invoke(actor,action,input){const r=await lane.query(PAYSLIPS_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value)throw Error('Invalid result');return r.rows[0].value}}}
 const id=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
+const publicationCursor=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z~[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(x);
 
@@ -36,9 +37,12 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{let requestedAction;try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read)(?:\/([0-9a-f-]+))?$/);
-  if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
+  if(u.origin!==origin||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
+  const search=[...u.searchParams.entries()];
+  if(u.search&&(action!=='context'||search.length!==1||search[0][0]!=='workerPublicationPage'
+    ||!publicationCursor.test(search[0][1])))return reply(404,{error:'unavailable'});
   requestedAction=action;
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
@@ -47,7 +51,8 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(action==='delete-draft'&&(s.workspaceRole==='worker'||s.workspaceRole==='accountant'))return reply(403,{error:'denied'});
-  let value={};
+  if(search.length&&s.workspaceRole!=='worker')return reply(403,{error:'denied'});
+  let value=action==='context'&&s.workspaceRole==='worker'?{workerPublicationPage:search[0]?.[1]??'first'}:{};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer;
@@ -66,6 +71,9 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
    if(action==='read'?(result?.id!==recordId||!own(result)):
     action!=='context'||result?.organizationId!==organizationId||result?.membershipId!==s.workspaceMembershipId||
     result?.role!=='worker'||result?.settings!==null||!Array.isArray(result.published)||!result.published.every(own)||
+    result.published.length>10||new Set(result.published.map(p=>p.id)).size!==result.published.length||
+    !exact(result.workerPublicationPage,['next'])||result.workerPublicationPage.next!==null&&
+      (typeof result.workerPublicationPage.next!=='string'||!publicationCursor.test(result.workerPublicationPage.next)||result.published.length!==10)||
     ['workers','accountants','groups','rates','groupAssignments','sources','drafts'].some(k=>!Array.isArray(result[k])||result[k].length!==0))
     return reply(503,{error:'unavailable'});
   }

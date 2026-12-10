@@ -13,6 +13,7 @@ import {PayslipAmounts} from './PayslipAmounts';
 import {SimplePayslipSend} from './SimplePayslipSend';
 import {readWithRetry} from './retry-read';
 import {loadedWorkerPayslip} from './worker-payslip-open';
+import {useInboxCopy} from './InboxControls';
 import '../styles/timecards.css';import '../styles/worker-enrollment.css';import '../styles/payslips.css';
 const money=(c:number)=>(c/100).toFixed(2)+' PLN';
 function Source({s}:{s:PaySource}){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),[showRows,setShowRows]=useState(false);return <div className="pay-source"><strong>{s.agencyName} / {s.siteName}</strong><p>{tx(s.kind)}  /  {s.dateFrom}  -  {s.dateTo}</p><p>{tx('worker')}: {workerLabelText(s.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))}</p><strong>{tx('hours')}: {minutesLabel(s.paidMinutes)}</strong><details onToggle={e=>setShowRows(e.currentTarget.open)}><summary>{tx('sourceRows')}</summary>{showRows&&<>{s.rows.map(r=><p key={r.id}>{r.data.localDate}: {r.data.startTime}-{r.data.endTime}, {minutesLabel(r.data.paidMinutes)}</p>)}<p>Europe/Warsaw</p></>}</details></div>}
@@ -20,12 +21,14 @@ function Preliminary(){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPay
 return <details className="notice-box"><summary>{tx('preliminary')}</summary><p>{tx('preliminaryHint')}</p><label className="field-label">{tx('estimatedHours')}<input inputMode="decimal" value={hours} onChange={e=>H(e.target.value)}/></label><label className="field-label">{tx('rate')}<input inputMode="decimal" value={rate} onChange={e=>R(e.target.value)}/></label><label className="field-label">{tx('basis')}<select value={basis} onChange={e=>B(e.target.value)}><option value="gross">{tx('gross')}</option><option value="net">{tx('net')}</option></select></label><label className="field-label">{tx('additions')}<input inputMode="decimal" value={add} onChange={e=>A(e.target.value)}/></label>{v&&<p role="status">{tx('estimate')}: {money(Math.round(v.gross*100))} {tx(basis)}</p>}</details>}
 export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublicationOpened}:{organizationId:string;revision?:number;showTitle?:boolean;onPublicationOpened?:(id:string)=>void}){
  const {t,i18n}=useTranslation(),words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en'),tx=(k:string)=>t('canonicalPayslips.'+k),tt=(k:string)=>t('timecards.'+k);const [c,C]=useState<PayContext>(),[status,S]=useState('checking'),[refresh,R]=useState(0),[busy,B]=useState(false),[notice,N]=useState(''),[document,D]=useState<PayPublication>();const pending=useRef(false);
+ const paging=useInboxCopy(), [workerPage,W]=useState<{organizationId:string;cursors:string[]}>({organizationId,cursors:[]});
+ const cursors=workerPage.organizationId===organizationId?workerPage.cursors:[], currentCursor=cursors.at(-1);
  const where=useLocation(),{hash}=where,navigate=useNavigate(),opened=useRef(new Set<string>()),deepLink=useRef('');
  function closeDocument(){
   D(undefined);
   if(hash.startsWith('#payslip-'))navigate(where.pathname+where.search,{replace:true,preventScrollReset:true,state:where.state});
  }
- useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void readWithRetry(signal=>payslipsCall(organizationId,'context',undefined,signal),abort.signal,0,12000).then(v=>parsePayslips(v,organizationId)).then(v=>{if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh]);
+ useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void readWithRetry(signal=>payslipsCall(organizationId,currentCursor?'context?workerPublicationPage='+encodeURIComponent(currentCursor):'context',undefined,signal),abort.signal,0,12000).then(v=>parsePayslips(v,organizationId)).then(v=>{if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh,currentCursor]);
  const {context:names,label:memberLabel}=useMemberNames(!onPublicationOpened&&c&&c.role!=='worker'?organizationId:undefined,revision+refresh);
  const label=(id:string)=>names?.workers.some(w=>w.membershipId===id)?memberLabel(id):id.slice(0,8);
  function deleteDraft(id:string,revision:number){
@@ -33,26 +36,28 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   if(!busy&&!pending.current&&c?.organizationId===organizationId&&c.role==='agency_admin'&&draft&&
     window.confirm(payslipTimecardCopy(i18n.resolvedLanguage??'en').deleteDraftConfirm))void act('delete-draft',{id,revision});
  }
+ function openPublication(scope:PayContext,receipt:PayPublication){
+  D(receipt);
+  const key=scope.organizationId+':'+scope.membershipId+':'+receipt.id;
+  if(scope.role==='worker'&&onPublicationOpened&&!opened.current.has(key)){opened.current.add(key);onPublicationOpened(receipt.id)}
+ }
  async function act(action:string,body?:Record<string,unknown>){
   if(pending.current)return;
   const readId=action.startsWith('read/')?action.slice(5):undefined;
   const scope=c?.organizationId===organizationId?c:undefined;
-  if(readId&&(!scope||!scope.published.some(p=>p.id===readId)))return;
+  if(readId&&(!scope||scope.role!=='worker'&&!scope.published.some(p=>p.id===readId)))return;
   if(readId&&scope?.role==='worker'){
    const receipt=loadedWorkerPayslip(scope,organizationId,readId);
-   if(!receipt)return;
-   N('');D(receipt);
-   const key=scope.organizationId+':'+scope.membershipId+':'+receipt.id;
-   if(onPublicationOpened&&!opened.current.has(key)){opened.current.add(key);onPublicationOpened(receipt.id)}
-   return;
+   if(receipt){N('');openPublication(scope,receipt);return;}
+   // An exact push-link may point to a document outside the currently loaded page.
   }
   pending.current=true;B(true);N('');
   try{
    const v=await payslipsCall(organizationId,action,body?{...body,operationId:crypto.randomUUID()}:undefined);
    if(readId){
     const receipt=parsePublication(v,organizationId);
-    if(receipt.id!==readId)throw Error('unavailable');
-    D(receipt);
+    if(!scope||receipt.id!==readId||scope.role==='worker'&&receipt.document.source.workerKey!==scope.membershipId)throw Error('unavailable');
+    openPublication(scope,receipt);
    }else{N('saved');R(n=>n+1)}
   }catch(e){N(['login','denied','conflict','invalid'].includes((e as Error).message)?(e as Error).message:'uncertain');if(!readId)R(n=>n+1)}
   finally{pending.current=false;B(false)}
@@ -60,7 +65,7 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  useEffect(()=>{
   if(!hash){deepLink.current='';return}
   const target=hash.match(/^#payslip-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)?.[1];
-  if(!target||busy||!c||c.organizationId!==organizationId||c.role!=='worker'||!c.published.some(p=>p.id===target))return;
+  if(!target||busy||!c||c.organizationId!==organizationId||c.role!=='worker')return;
   const key=organizationId+':'+c.membershipId+':'+target;
   if(deepLink.current===key)return;
   deepLink.current=key;void act('read/'+target);
@@ -78,8 +83,15 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  {!configuringBase&&<>
  {c.role==='agency_admin'&&<SimplePayslipSend key={c.organizationId+':'+c.membershipId+':'+(requestedMonth??requestedId??'all')} requestedId={requestedId} requestedMonth={requestedMonth} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
  {(c.role==='accountant'||c.role==='agency_admin'&&requestedId===null&&requestedMonth===null&&remainingDrafts.length>0)&&<details className="notice-box" open={c.role==='accountant'?true:undefined}><summary>{tx('drafts')} ({remainingDrafts.length})</summary>{!remainingDrafts.length&&<p>{tx('noDrafts')}</p>}{remainingDrafts.map(d=><PayslipDraftEditor key={d.id+':'+d.revision} draft={d} context={c} busy={busy} act={act} onDeleteDraft={deleteDraft} label={id=>c.accountants.findIndex(a=>a.id===id)>=0?t('canonicalPayslips.accountantNumber',{number:c.accountants.findIndex(a=>a.id===id)+1}):label(id)}><Source s={d.source}/></PayslipDraftEditor>)}</details>}
- {requestedId===null&&requestedMonth===null&&<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')} ({c.published.length})</summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}</details>}
+ {requestedId===null&&requestedMonth===null&&<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')}{c.role==='worker'?'':` (${c.published.length})`} </summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}{c.role==='worker'&&c.workerPublicationPage&&(cursors.length>0||c.workerPublicationPage.next)&&
+  <div className="form-actions inbox-pagination" role="group" aria-label={paging.page}>
+   <button type="button" className="button button--outline button--small" disabled={busy||!cursors.length}
+    onClick={()=>W({organizationId,cursors:cursors.slice(0,-1)})}>{paging.previous}</button>
+   <span aria-live="polite">{paging.page} {cursors.length+1}</span>
+   <button type="button" className="button button--outline button--small" disabled={busy||!c.workerPublicationPage.next}
+    onClick={()=>{const next=c.workerPublicationPage?.next;if(next)W({organizationId,cursors:[...cursors,next]})}}>{paging.next}</button>
+  </div>}</details>}
  {document&&document.document.source.agencyId===organizationId&&<AgencyBookDrawer id={'payslip-'+document.id} centered title={tx('document')} closeLabel={tt('close')} busy={busy} onClose={closeDocument} className="payslip-receipt"><Source s={document.document.source}/><PayslipAmounts value={document.document.calculation}/><p>{tx('immutable')}</p><PayslipPdfButton key={document.id} publication={document} disabled={busy}/></AgencyBookDrawer>}
- {c.role==='worker'&&<Preliminary/>}</>}</>}{notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):tt(notice)}</p>}<button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={()=>R(n=>n+1)}>{tx('refresh')}</button></section>
+ {c.role==='worker'&&<Preliminary/>}</>}</>}{notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):tt(notice)}</p>}<button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={()=>{deepLink.current='';W({organizationId,cursors:[]});R(n=>n+1)}}>{tx('refresh')}</button></section>
 }
 export function PayslipsPage(){const {t}=useTranslation(),loc=useLocation(),org=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/payslips$/)?.[1];const [revision,R]=useState(0),[access,A]=useState(0);return <RegistrationFrame title={t('canonicalPayslips.title')} lead={t('canonicalPayslips.lead')}>{!isWorkerLocal()&&<><PrivateAccess onOpened={()=>{A(n=>n+1);R(n=>n+1)}}/><StagingSessionPanel key={access} guided purpose="existing" audience="workspace" onChanged={()=>R(n=>n+1)}/></>}{org&&<><PayslipsPanel organizationId={org} revision={revision} showTitle={false}/><Link to={'/workspace/'+org}>{t('timecards.back')}</Link></>}</RegistrationFrame>}

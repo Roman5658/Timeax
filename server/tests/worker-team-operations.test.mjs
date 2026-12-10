@@ -34,7 +34,7 @@ async function setup({accepted=true,role='worker',kind='agency',misproject=false
   if(dbRole==='timeax_payroll_login'){
    const publication={id,document:{source:{agencyId:org,workerKey:misproject?foreign:member}}};
    return {rows:[{value:action==='read'?publication:{organizationId:org,membershipId:member,role,settings:null,
-    workers:[],accountants:[],groups:[],rates:[],groupAssignments:[],sources:[],drafts:[],published:[publication]}}]};
+    workers:[],accountants:[],groups:[],rates:[],groupAssignments:[],sources:[],drafts:[],published:[publication],workerPublicationPage:{next:null}}}]};
   }
   if(dbRole==='timeax_team_login'){
    if(action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,sites:[],recipients:[],entries:[],unread:1,templates:[],invitations:[]}}]};
