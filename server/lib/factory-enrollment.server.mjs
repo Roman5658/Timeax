@@ -53,7 +53,7 @@ const fields={
  'create-site':['organizationId','name','operationId'],'assign-internal':['worksiteId','membershipId','startsAt'],
  'rename-site':['worksiteId','name'],'transfer-internal':['worksiteId','fromWorksiteId','membershipId','startsAt'],
  'request-connection':['worksiteId','agencyNip'],'approve-connection':['id','confirmed'],'decline-connection':['id'],
- 'revoke-connection':['id'],'invite-leader':['worksiteId','startsAt'],'revoke-invitation':['id'],
+ 'revoke-connection':['id'],'factory-revoke-connection':['id','organizationId','worksiteId','confirmed'],'invite-leader':['worksiteId','startsAt'],'revoke-invitation':['id'],
  'claim-leader':['code'],'revoke-assignment':['worksiteId','membershipId']
 };
 const valid=(action,b)=>{
@@ -77,7 +77,7 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
    if(url.origin!==origin||url.search||url.hash||!match)return reply(404,{error:'not-found'});
    const action=match[1],write=action!=='context';
    const rosterAction=Object.hasOwn(rosterFields,action), companyAction=Object.hasOwn(companyFields,action), leaderTeamAction=Object.hasOwn(leaderTeamFields,action);
-   if(companyAction&&!productionRoles)return reply(404,{error:'not-found'});
+   if((companyAction||action==='factory-revoke-connection')&&!productionRoles)return reply(404,{error:'not-found'});
    if((rosterAction||leaderTeamAction)&&!productionRoles)return reply(404,{error:'not-found'});
    if(agencyOnly&&!productionRoles&&!['context','create-site','approve-connection','decline-connection','revoke-connection','assign-internal','revoke-assignment','transfer-internal','rename-site'].includes(action))return reply(404,{error:'not-found'});
    if(productionRoles&&action!=='context'&&!rosterAction&&!companyAction&&!leaderTeamAction&&!Object.hasOwn(fields,action))return reply(404,{error:'not-found'});
@@ -123,6 +123,8 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     }
    }else value=await store.invoke(actor,action,input);
    if(!await active())return reply(401,{error:'valid-session-required'});
+   if(action==='factory-revoke-connection'&&(value?.id!==input.id||value.state!=='revoked'))
+    return reply(503,{error:'factory-unavailable'});
    return reply(200,value);
   }catch(e){if(e?.code==='23505')return reply(409,{error:'conflict'});return reply(e?.code==='42501'?403:e?.code==='22023'?400:503,{error:e?.code==='42501'?'not-permitted':'factory-unavailable'})}
  };
