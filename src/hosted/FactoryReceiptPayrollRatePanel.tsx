@@ -3,7 +3,7 @@ import {getSiteSheetPayrollCopy} from './site-sheet-payroll-scope';
 import {payslipsCall,parsePayslips} from './payslips';
 import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {payslipCents} from './payroll-simple';
-import {factoryReceiptGrossRate,factoryReceiptPayrollGroup,saveFactoryReceiptGrossRate,type ReceiptPayrollRead,type ReceiptPayrollScope} from './factory-receipt-payroll-rate';
+import {factoryDraftHasDatedRates,factoryReceiptGrossRate,factoryReceiptPayrollGroup,saveFactoryReceiptGrossRate,type ReceiptPayrollRead,type ReceiptPayrollScope} from './factory-receipt-payroll-rate';
 
 const copy={
  pl:{title:'Stawka do paska wynagrodzenia',pending:'Najpierw zatwierdź otrzymaną ewidencję. Potem możesz wpisać stawkę pracownika bez wychodzenia z ewidencji.',scope:'Stawka dotyczy tylko rozliczenia wybranego pracownika w tej ewidencji. Nie zmienia stawek na inne okresy i nie wysyła paska.',worker:'Pracownik',rate:'Stawka brutto (PLN/h)',save:'Zapisz w szkicu',saved:'Zapisano stawkę w szkicu. Pasek nie został wysłany.',loading:'Wczytywanie danych do rozliczenia…',off:'Najpierw włącz przygotowanie pasków wynagrodzeń.',empty:'Tu nie ma szkiców dostępnych do edycji. Przypisane księgowemu i wystawione dokumenty pozostają bez zmian.',error:'Nie udało się potwierdzić zapisu. Sprawdź najnowszy stan przed ponowną próbą.',reload:'Odśwież dane rozliczenia',close:'Zwiń stawkę',work:'Pracownik'},
@@ -45,13 +45,14 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
  const target=group?.targets.find(t=>t.source.workerKey===workerId)??group?.targets[0];
  const selected=target?.source.workerKey??'';
  const shown=target&&displayed?(workerId===selected?rate:factoryReceiptGrossRate(displayed,target)):'';
- const parsed=payslipCents(shown);
+ const parsed=payslipCents(shown),dated=factoryDraftHasDatedRates(target);
+ const datedHint=({ru:'В черновике уже есть ставки по датам. Изменить их можно в самом черновике.',pl:'Szkic ma już stawki według dat. Zmień je w szkicu.',uk:'У чернетці вже є ставки за датами. Змінити їх можна в самій чернетці.',en:'The draft already has rates by date. Edit them in the draft.'} as const)[language.split('-')[0] as 'ru'|'pl'|'uk'|'en']??'Edit dated rates in the draft.';
  const inProgress=state==='saving';
  const disabled=busy||inProgress||state==='error'||displayed?.context.settings?.enabled!==true;
 
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(disabled||writer.current||!displayed||!target||parsed===undefined||parsed<=0||parsed>1000000)return;
+  if(disabled||dated||writer.current||!displayed||!target||parsed===undefined||parsed<=0||parsed>1000000)return;
   const controller=new AbortController();writer.current=controller;setState('saving');onSavingChange?.(true);
   try{
    const fresh=await read(organizationId,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]));
@@ -81,9 +82,9 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
      onChange={event=>{const chosen=group?.targets.find(t=>t.source.workerKey===event.target.value);if(chosen&&displayed){select(chosen.source.workerKey);setRate(factoryReceiptGrossRate(displayed,chosen));setState('idle')}}}>
      {group?.targets.map(t=><option key={t.source.workerKey} value={t.source.workerKey}>{t.source.workerLabel?.name||t.source.workerName||c.work} · {t.source.workerLabel?.reference||t.source.workerKey.slice(-8)}</option>)}
     </select></label>
-    <label className="field-label">{c.rate}<input inputMode="decimal" maxLength={10} required value={shown} disabled={disabled}
+    {dated?<p role="status">{datedHint}</p>:<><label className="field-label">{c.rate}<input inputMode="decimal" maxLength={10} required value={shown} disabled={disabled}
      onChange={event=>{select(selected);setRate(event.target.value);setState('idle')}}/></label>
-    <button className="button button--primary" disabled={disabled||parsed===undefined||parsed<=0||parsed>1000000}>{c.save}</button>
+    <button className="button button--primary" disabled={disabled||parsed===undefined||parsed<=0||parsed>1000000}>{c.save}</button></>}
    </form>}
    {state==='saved'&&<p role="status">{c.saved}</p>}
    {state==='error'&&<><p role="alert">{c.error}</p><button className="button button--outline" type="button" disabled={busy}

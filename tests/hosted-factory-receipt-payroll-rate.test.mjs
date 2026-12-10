@@ -95,3 +95,14 @@ test('use the month source, preserving one common deduction from the old deliver
  },()=>id(83));
  assert.equal(outcome,'saved');
 });
+
+test('quick single-rate edits cannot replace an existing dated monthly draft',async()=>{
+ const monthlySource={...source,sourceId:id(16),factoryMonthly:true,receiptIds:[receipt]};
+ const dated={...draft,source_id:monthlySource.sourceId,source:monthlySource,
+  calculation:{...calculations({mode:'gross-periods',amountCents:3000,knownNetCents:null,deductions:[],note:SIMPLE_PAY_NOTE}),
+   amountCents:null,ratePeriods:[{effectiveOn:dateFrom,cents:3000},{effectiveOn:'2026-12-12',cents:3500}]}};
+ const current={...initial,context:{...base,drafts:[dated],sources:[monthlySource]}};
+ const monthlyScope={organizationId:org,month:'2026-12'};
+ const never=()=>assert.fail('dated monthly draft must not be overwritten by quick rate');
+ assert.equal(await saveFactoryReceiptGrossRate(monthlyScope,current,current,worker,'32',never),'conflict');
+});

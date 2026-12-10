@@ -40,7 +40,11 @@ export function factoryReceiptPayrollGroup(scope:ReceiptPayrollScope,context:Pay
 const defaultInput=(read:ReceiptPayrollRead,target:SimpleTarget)=>(target.draft?.calculation||target.suggestedCalculation)
  ?existingSimpleValues(target.draft,target.suggestedCalculation)
  :simpleTimecardDefaults(target.source,read.defaults,read.context.sources).input;
+export function factoryDraftHasDatedRates(target:SimpleTarget|undefined){
+ return String((target?.draft?.calculation??target?.suggestedCalculation)?.mode)==='gross-periods';
+}
 export function factoryReceiptGrossRate(read:ReceiptPayrollRead,target:SimpleTarget){
+ if(factoryDraftHasDatedRates(target))return '';
  return defaultInput(read,target).grossRateOverride??simpleSavedGrossRate(target)??'';
 }
 
@@ -53,7 +57,7 @@ export async function saveFactoryReceiptGrossRate(scope:ReceiptPayrollScope,disp
  const earlier=group?.targets.find(t=>t.source.workerKey===workerId);
  const current=latest?.targets.find(t=>t.source.workerKey===workerId);
  if(!group||!latest||!earlier||!current||displayed.context.membershipId!==fresh.context.membershipId||
-  !displayed.context.settings?.enabled||!fresh.context.settings?.enabled)return 'conflict';
+  !displayed.context.settings?.enabled||!fresh.context.settings?.enabled||factoryDraftHasDatedRates(earlier)||factoryDraftHasDatedRates(current))return 'conflict';
  const oldDefaults=defaultInput(displayed,earlier),newDefaults=defaultInput(fresh,current);
  if(JSON.stringify(oldDefaults)!==JSON.stringify(newDefaults))return 'conflict';
  const batch=buildSimpleIssuePlan(group,fresh.context,new Map([[workerId,{...oldDefaults,grossRateOverride:grossRate}]]));
