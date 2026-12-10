@@ -122,6 +122,18 @@ async function init(db,full){
       INSERT INTO timeax_core.received_fixture VALUES('${site}','${org}',(clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date,p_id);
      WHEN 'clear-receipt' THEN
       DELETE FROM timeax_core.received_fixture WHERE worksite_id='${site}' AND agency_id='${org}' AND shift_id IS NULL;
+     WHEN 'seed-factory-overlap' THEN
+      INSERT INTO timeax_core.factory_timecard_shifts(id,worksite_id,agency_id,membership_id,local_date,start_at,end_at,data,source,state,revision,created_at)
+      VALUES(p_id,'${site}','${org}','${wMember}',current_date,clock_timestamp()-interval '10 minutes',
+       clock_timestamp()+interval '20 minutes','{}','self','needs-review',1,clock_timestamp());
+     WHEN 'age-factory-overlap' THEN
+      UPDATE timeax_core.factory_timecard_shifts s SET start_at=clock_timestamp()-interval '20 minutes',
+       end_at=clock_timestamp()-interval '10 minutes' WHERE s.id=p_id;
+     WHEN 'open-count' THEN RETURN (SELECT to_jsonb(count(*)::int) FROM timeax_core.nfc_calendar_open);
+     WHEN 'factory-count' THEN RETURN (SELECT to_jsonb(count(*)::int) FROM timeax_core.factory_timecard_shifts);
+     WHEN 'overlap-acl' THEN RETURN jsonb_build_object(
+      'ordinary',has_function_privilege('authenticated','timeax_api.nfc_calendar(text,uuid,text,text,jsonb)','EXECUTE'),
+      'oldCreate',has_schema_privilege('timeax_nfc_calendar_owner','timeax_api','CREATE'));
      WHEN 'seed-owned' THEN
       INSERT INTO timeax_core.nfc_calendar_cards(id,organization_id,worksite_id,active,direct_calendar,verified_at)
        VALUES (p_id,'${org}','${owned}',true,true,clock_timestamp());
@@ -283,4 +295,45 @@ test('resume has access to the pairing timestamp without disclosing keys or chan
  assert.equal(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest:nextToken,counter:11}),null);
  assert.deepEqual(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest:nextToken,counter:12}),{state:'verified',cardId:card});
  assert.equal(await invoke(admin,org,site,sessionFor(admin),'pending',resume),null);
+},true));
+
+const calendarSource=process.env.TIMEAX_NFC_CALENDAR_LIVE_SQL;
+test('exact deployed NFC calendar explains an overlapping worker shift without changing it or opening another',{skip:!snapshot||!calendarSource},()=>withDb(async db=>{
+ await db.exec(await readFile(calendarSource,'utf8'));
+ await db.exec(await local('calendar-shift-overlap-reason.sql'));
+ const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body,session=sessionFor(actor))=>db.transaction(async x=>{
+  await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
+  const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,issuer,
+   actor,session,scopedOrg,scopedSite,cmd,JSON.stringify(body)])).rows[0].result;
+  await x.exec('RESET SESSION AUTHORIZATION');
+  return value;
+ });
+ const pair=(cmd,body)=>invoke('pair',admin,org,site,cmd,{tokenDigest,...body});
+ const clock=(actor,cmd,body,session)=>invoke('calendar',actor,null,null,cmd,body,session);
+ await pair('prepare',{cardId:card,binding,sealed:'v1.'+'a'.repeat(100)});
+ await pair('evidence',{counter:11});
+ assert.equal((await pair('evidence',{counter:12})).state,'verified');
+ assert.equal((await invoke('settings',admin,org,site,'activate',{cardId:card})).mode,'nfc_stationary');
+
+ const fixture=(cmd,id=null)=>db.query('SELECT timeax_api.fixture_nfc_state($1,$2,NULL) val',[cmd,id]).then(r=>r.rows[0].val);
+ const shift=item(88);
+ await fixture('seed-factory-overlap',shift);
+ const shiftRead=()=>fixture('read-shift',shift);
+ const before=await shiftRead();
+ const action={offerDigest:digest,action:'start'};
+ assert.equal((await clock(worker,'reserve',{cardId:card,counter:13,offerDigest:digest})).action,'start');
+ assert.equal(await clock(otherWorker,'record',action),null,'other worker gets no overlap information');
+ assert.equal(await clock(worker,'record',action,sessionFor(otherWorker)),null,'other session gets no overlap information');
+ assert.equal(await clock(worker,'record',{...action,offerDigest:'d'.repeat(64)}),null,'wrong offer gets no overlap information');
+ assert.deepEqual(await clock(worker,'record',action),{state:'shift-already-recorded'});
+ assert.deepEqual(await shiftRead(),before);
+ assert.equal(await fixture('open-count'),0);
+ assert.equal(await fixture('factory-count'),1);
+
+ await fixture('age-factory-overlap',shift);
+ const fresh={cardId:card,counter:14,offerDigest:'e'.repeat(64)};
+ assert.equal((await clock(worker,'reserve',fresh)).action,'start');
+ assert.deepEqual(await clock(worker,'record',{offerDigest:fresh.offerDigest,action:'start'}),{state:'started'});
+ assert.equal(await fixture('open-count'),1);
+ assert.deepEqual(await fixture('overlap-acl'),{ordinary:false,oldCreate:false});
 },true));

@@ -5,6 +5,14 @@ const copy={
  en:{heading:'Clock in or out',locked:'Tap the factory card with your phone to unlock the button.',check:'Checking the card and your access…',start:'Start shift',end:'End shift',ready:'Confirm this action.',saving:'Saving…',started:'Start saved. Tap the card again at the end of the shift.',ended:'End saved. The completed shift is in your timesheet.',retap:'The card could not be verified. Tap it again.',login:'Sign in to Timeax',signin:'Sign in as a worker and tap the card again.',cabinet:'Back to Timeax',off:'Clocking in by card is not enabled.',unknown:'The result is uncertain. Check your status in Timeax before trying again.',confirm:'Confirm shift'},
 };
 
+const overlapCopy={
+ pl:'Na ten czas masz już zapisaną zmianę. Nie utworzono nowej. Sprawdź godziny w Timeax.',
+ ru:'На это время уже записана смена. Новая смена не создана. Проверь часы в Timeax.',
+ uk:'На цей час уже записано зміну. Нову зміну не створено. Перевір години в Timeax.',
+ en:'A shift is already recorded for this time. No new shift was created. Check your hours in Timeax.',
+};
+for(const [lang,message] of Object.entries(overlapCopy))copy[lang].overlap=message;
+
 const closeCopy={
  pl:['Zamknij kartę','Możesz zamknąć tę kartę w przeglądarce.'],
  ru:['Закрыть вкладку','Эту вкладку уже можно закрыть в браузере.'],
@@ -117,7 +125,8 @@ export function setupNfcPanel(){
    if(r.status===200&&r.value?.state===expected){
     note(expected);saved=true;closeButton.hidden=false;
     closeTimer=setTimeout(closeScanTab,950);
-   }else note('unknown');
+   }else if(item.action==='start'&&r.status===409&&r.value?.error==='shift-already-recorded')note('overlap');
+   else note('unknown');
   }catch{note('unknown')}
   finally{pending=false;busy=false;}
  });

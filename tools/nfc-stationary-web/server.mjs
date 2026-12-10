@@ -117,6 +117,8 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
    // authoritative calendar/timecards as the normal worker cabin. On end,
    // insert one complete row in that store; no shadow completed tabulation.
    const result=await store.record({actor,offerDigest:hash(body.offer),action:body.action});
+   if(direct&&body.action==='start'&&exact(result,['state'])&&result.state==='shift-already-recorded')
+    return issue(409,'shift-already-recorded');
    if(body.action==='start'&&result?.state==='started')return json(200,{state:'started'});
    if(body.action==='end'&&result?.state==='ended'&&id(result.canonicalShiftId))return json(200,{state:'ended'});
    return issue(409,'check-status');
