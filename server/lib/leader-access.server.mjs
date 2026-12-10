@@ -73,15 +73,19 @@ export function createLeaderAccess({origin,lane,pepper,now=Date.now}){
    }
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return reply(400,{error:'invalid'});
    let body;try{body=JSON.parse(await readBody(request,2048))}catch{return reply(400,{error:'invalid'})}
-   const target=action==='prepare'?normalizePublicEmail(body?.email):email;
-   if(!target||!exact(body,action==='prepare'?['organizationId','worksiteId','startsOn','email','initialPassword']:['initialPassword'])
-      ||!validNewPassword(body.initialPassword)||action==='prepare'&&(!uuid(body.organizationId)||!uuid(body.worksiteId)||!day(body.startsOn)))return reply(400,{error:'invalid'});
+   const preparing=action==='prepare',scoped=preparing&&Object.hasOwn(body??{},'workerScope');
+   const ownStaff=scoped&&body.workerScope==='own';
+   const target=preparing?normalizePublicEmail(body?.email):email;
+   if(!target||!exact(body,preparing?['organizationId','worksiteId','startsOn','email','initialPassword',...(scoped?['workerScope']:[])]:['initialPassword'])
+      ||scoped&&!['own','agency'].includes(body.workerScope)
+      ||!validNewPassword(body.initialPassword)||preparing&&(!uuid(body.organizationId)||!uuid(body.worksiteId)||!day(body.startsOn)))return reply(400,{error:'invalid'});
    if(action==='activate'&&session.leaderPasswordFresh!==true)return reply(428,{error:'fresh-password-required'});
    if(action==='activate'&&!reserveAttempt(session.subject))return reply(429,{error:'try-later'});
    if(!await verified())return reply(401,{error:'login'});
    const scopes=action==='prepare'?{organizationId:body.organizationId,worksiteId:body.worksiteId,startsAt:body.startsOn+'T00:00:00.000Z'}:{};
-   const out=await execute(session,action,{...scopes,emailTag:tag('email',target),accessTag:tag('password',target,body.initialPassword)});
-   if(action==='prepare'&&out.state==='prepared')return reply(200,{state:'prepared'});
+   // A pre-migration DB must reject this action, never prepare an agency invitation by mistake.
+   const out=await execute(session,ownStaff?'prepare-own':action,{...scopes,emailTag:tag('email',target),accessTag:tag('password',target,body.initialPassword)});
+   if(action==='prepare'&&out.state==='prepared'&&(!ownStaff||out.workerScope==='own'))return reply(200,{state:'prepared',...(ownStaff?{workerScope:'own'}:{})});
    if(action==='activate'&&uuid(out.membershipId)&&uuid(out.worksiteId))return reply(200,{membershipId:out.membershipId,worksiteId:out.worksiteId});
    return reply(503,{error:'unavailable'});
   }catch(error){
