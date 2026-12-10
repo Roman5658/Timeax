@@ -9,7 +9,7 @@ export async function factoryHoursCall(org:string,action:string,body?:unknown,si
  const r=await fetch('/api/factory-timecards/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const contextRead=action==='context'&&body===undefined;
  if(contextRead&&retryableStatus(r.status))throw new TemporaryReadError();
- if(!r.ok){const v=await r.json().catch(()=>({}));throw Error(r.status===401?'login':r.status===403?'denied':['invalid','conflict','period-closed','unresolved','assignment-required','outside-assignment-period','entry-mode','active-shift'].includes(v.error)?v.error:'uncertain')}
+ if(!r.ok){const v=await r.json().catch(()=>({}));throw Error(r.status===401?'login':r.status===403?(v.error==='outside-assignment-period'?'outside-assignment-period':'denied'):['invalid','conflict','period-closed','unresolved','assignment-required','outside-assignment-period','entry-mode','active-shift'].includes(v.error)?v.error:'uncertain')}
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(contextRead)throw new TemporaryReadError();throw Error('unavailable')}return r.json();
 }
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);

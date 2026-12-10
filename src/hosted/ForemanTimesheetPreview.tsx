@@ -5,6 +5,8 @@ import {factoryMonthBounds} from './factory-monthly-report';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import type {FactoryMonthlyReport} from './timecard-document';
 import {connectedTimeCopy} from './connected-time-copy';
+import {workerShiftCopy} from './worker-shift-copy';
+import {useNavigate} from 'react-router-dom';
 import {needsForemanReview} from './factory-worker-notice-domain';
 import {ForemanShiftInlineEditor} from './ForemanShiftInlineEditor';
 import {ForemanScopedTimesheetSend} from './LeaderTimesheetSend';
@@ -24,12 +26,13 @@ const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,label,onClose}:{
  initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;label:(id:string)=>string;onClose:(changed:boolean)=>void;
 }){
+ const navigate=useNavigate();
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),tx=(k:string)=>t('factoryHours.'+k);
  const lang=i18n.resolvedLanguage||'pl',c=copies[lang.split('-')[0] as keyof typeof copies]??copies.en;
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
  const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState('');
  const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(''),[to,T]=useState('');
- const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[denied,X]=useState(false),[message,H]=useState<{text:string;error?:true;send?:true}>(),[now,N]=useState(Date.now);
+ const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[denied,X]=useState(false),[message,H]=useState<{text:string;error?:true;send?:true;correction?:true}>(),[now,N]=useState(Date.now);
  const editorArea=useId(),nowDay=warsawTeamDay(),monthValue=factoryMonthBounds(month)?month:nowDay.slice(0,7);
  const bounds=factoryMonthBounds(monthValue)!;
  const range={from:from&&from>=bounds.from&&from<=bounds.to?from:bounds.from,to:to&&to>=bounds.from&&to<=bounds.to?to:bounds.to};
@@ -77,6 +80,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  async function write(action:'send'|'correct'|'review',body:Record<string,unknown>,rowsCount?:number){
   if(pending.current||stale)throw Error('unavailable');
   pending.current=true;B(true);H(undefined);affected.current=true;
+  let refreshAfter=true;
   try{
    const response=await factoryHoursCall(org,action,{...body,operationId:body.operationId??crypto.randomUUID()}) as {id?:string;state?:string;revision?:number;rowsCount?:number};
    if(action==='send'){
@@ -89,12 +93,19 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    }
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));
-  }catch(e){const kind=(e as Error).message;H({text:['conflict','unresolved'].includes(kind)?c.changed:tt('uncertain'),error:true,...(action==='send'?{send:true}:{})});}
-  finally{await refresh();pending.current=false;B(false)}
+  }catch(e){const kind=(e as Error).message;
+   if(action==='correct'&&kind==='outside-assignment-period'){refreshAfter=false;H({text:workerShiftCopy(lang).outsideAssignment,error:true,correction:true});}
+   else H({text:['conflict','unresolved'].includes(kind)?c.changed:kind==='period-closed'?tt('period-closed'):tt('uncertain'),error:true,...(action==='send'?{send:true}:action==='correct'?{correction:true}:{})});
+  }
+  finally{if(refreshAfter)await refresh();pending.current=false;B(false)}
  }
  function actions(id:string){
   const shift=byId.get(id);
   if(!shift)return null;
+  if(shift.data.nfcPresence==='pending')return <button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
+   const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
+   onClose(affected.current);navigate(url);
+  }}>{t('workflow.factory.sections.attendance')}</button>;
   const when=Date.parse(shift.data.endAt),finished=Number.isFinite(when)&&when<=now;
   const review=needsForemanReview(shift);
   const edit=shift.leaderCanCorrect===true;
@@ -137,9 +148,10 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
     </label>)}</fieldset>
     {chosen.length>=100&&<p>{c.limit}</p>}
    </details>
-   {message&&!message.send&&<p role={message.error?'alert':'status'}>{message.text}</p>}
+   {message&&!message.send&&(!message.correction||!editingActive)&&<p role={message.error?'alert':'status'}>{message.text}</p>}
    {stale&&<p role="alert">{c.refresh} <button type="button" className="button button--outline" disabled={busy} onClick={()=>void retry()}>{tt('refresh')}</button></p>}
-   <div id={editorArea}>{editShift&&editAssignment&&<ForemanShiftInlineEditor key={editShift.id+':'+editShift.revision} shift={editShift} name={label(editShift.membership_id)} assignment={editAssignment} busy={busy} blocked={stale} onCancel={()=>E(undefined)} onSave={input=>void write('correct',input)}/>}</div>
+   <div id={editorArea}>{editShift&&editAssignment&&<ForemanShiftInlineEditor key={editShift.id+':'+editShift.revision} shift={editShift} name={label(editShift.membership_id)} assignment={editAssignment} busy={busy} blocked={stale} onCancel={()=>{E(undefined);H(undefined)}} onSave={input=>void write('correct',input)}/>}
+   {message?.correction&&editingActive&&<p role="alert">{message.text}</p>}</div>
   </section>}
   extra={<>{message?.send&&<p role={message.error?'alert':'status'}>{message.text}</p>}{scope?<ForemanScopedTimesheetSend key={scopeKey} context={context} scope={scope} recipient={agencyNames.get(validAgency)??''} pending={busy||stale||editingActive} now={now} workerName={label}
    onSend={(input,count)=>scopeRef.current===scopeKey?write('send',input,count):Promise.reject(Error('stale scope'))}/>:<p>{c.choose}</p>}</>}/>;
