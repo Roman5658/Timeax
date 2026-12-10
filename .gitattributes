@@ -7,3 +7,4 @@
 /tools/nfc-stationary-web/connected-factory-recording.sql text eol=lf
 /server/operator/foreman-confirmed-attendance.sql text eol=lf
 /server/operator/agency-reconciles-before-payroll.sql text eol=lf
+/server/operator/worker-factory-notice-dispositions.sql text eol=lf

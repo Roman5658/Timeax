@@ -5,7 +5,8 @@ SET LOCAL lock_timeout='5s';
 DO $worker_inbox$
 DECLARE
  fn constant regprocedure:='timeax_api.inbox(text,text,text,jsonb)'::regprocedure;
- def text:=pg_get_functiondef(fn);
+ original text:=pg_get_functiondef(fn);
+ def text:=replace(original,chr(13)||chr(10),chr(10));
  old_context constant text:=$a$  RETURN jsonb_build_object('membershipId',m.id,
    'states'$a$;
  new_context constant text:=$b$  RETURN jsonb_build_object('membershipId',m.id,
@@ -21,6 +22,10 @@ DECLARE
   WHEN k IN ('team-message','team-notice') THEN EXISTS($b$;
 BEGIN
  IF current_user<>'postgres' OR (SELECT proowner FROM pg_proc WHERE oid=fn)<>'postgres'::regrole
+  -- The installed requests block has mixed CRLF; accept only the two exact reviewed forms.
+  OR encode(sha256(convert_to(original,'UTF8')),'hex') NOT IN (
+     '9e69b5a6d99a7feec166205950b28ea70a1f2063bcfd0cc55529fde14a36db50',
+     '22dece66b9ca28a0afcc34761ff171114ec0e3ee261cf0211392df0adf7ee650')
   OR encode(sha256(convert_to(def,'UTF8')),'hex')<>'22dece66b9ca28a0afcc34761ff171114ec0e3ee261cf0211392df0adf7ee650'
   OR cardinality(string_to_array(def,old_context))<>2 OR cardinality(string_to_array(def,old_allowed))<>2
  THEN RAISE EXCEPTION 'Unexpected inbox definition; no worker notification change'; END IF;

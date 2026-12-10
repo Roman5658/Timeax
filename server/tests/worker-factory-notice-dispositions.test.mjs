@@ -40,7 +40,11 @@ test('real inbox migration archives and dismisses only a worker’s own delivere
   const base=current.replace('r.reader_id=m.identity_id','r.reader_id=m.id')
    .replace(get('old_states'),get('new_states')).replace(get('old_set'),get('new_set'));
   assert.equal(sha(base),'22dece66b9ca28a0afcc34761ff171114ec0e3ee261cf0211392df0adf7ee650');
-  await db.exec(base);
+  // The actual deployed definition has nine CRLF terminators in the request query.
+  const deployed=base.replace(/(^   'requests',[\s\S]*?^     \),'\[\]'\) ELSE '\[\]' END,\n)/m,block=>block.replaceAll('\n','\r\n'));
+  assert.equal(sha(deployed),'9e69b5a6d99a7feec166205950b28ea70a1f2063bcfd0cc55529fde14a36db50');
+  await db.exec(deployed);
+  assert.equal(sha((await db.query(defSql)).rows[0].definition),sha(deployed));
   await db.exec(receipts.slice(receipts.indexOf('ALTER TABLE timeax_core.inbox_dispositions'),receipts.indexOf('-- A generic notification tap')));
   await db.exec(await read('worker-factory-notice-dispositions.sql'));
   assert.equal(sha((await db.query(defSql)).rows[0].definition),'fc9b452130e42612e9dc5d5434db9fa534dcb62e5f99f66cf742283940659a3c');
