@@ -252,6 +252,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&((digest==='3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda'&&factoryHistoryOldFps.includes(expected.sha256))
       ||(digest==='e42dda16f6ab043fbb3a9ca70c703ed5875a85a52565878465c5fca19dee2e99'&&[...factoryHistoryOldFps,'3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda'].includes(expected.sha256))))return true;
+ // Pending factory timecard return follows the reviewed paged factory workspace RPC.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
+    &&digest==='a21cbc11d469c6179aab37e64c4398c7a4817e59bbd4cd25dac8170705a62dd3'
+    &&[...factoryHistoryOldFps,'3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda','e42dda16f6ab043fbb3a9ca70c703ed5875a85a52565878465c5fca19dee2e99'].includes(expected.sha256))return true;
  // Grouped scheduling adds metadata to owned plans and their existing role-scoped reads.
  if(expected.signature===TEAM_FUNCTION.signature
     &&(transitions[expected.signature].includes(expected.sha256)||['2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc','3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc','4be7389f767d3f50e1ccc362461f25d3b4d142fe90041212408c66cef3908f32'].includes(expected.sha256))

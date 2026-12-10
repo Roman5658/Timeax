@@ -2,6 +2,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const timestamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.test(v)&&date(v.slice(0,10))&&Number.isFinite(Date.parse(v));
 const label=v=>typeof v==='string'&&v.length>0&&v.length<=250&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v);
+const returnReason=v=>typeof v==='string'&&v.trim()===v&&v.length>=1&&Array.from(v).length<=500&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v);
 const object=(v)=>v&&typeof v==='object'&&!Array.isArray(v);
 const allowed=(params,keys)=>[...params.keys()].every(k=>keys.includes(k)&&params.getAll(k).length===1);
 
@@ -28,14 +29,16 @@ export function factoryReceiptHistoryResult(result,organizationId,scope,filter){
  for(const r of result.items){
   if(!object(r)||!uuid(r.id)||!uuid(r.worksiteId)||!uuid(r.agencyId)||!uuid(r.factoryId)||!date(r.dateFrom)||!date(r.dateTo)||
    r.dateFrom>r.dateTo||!timestamp(r.createdAt)||!label(r.agencyName)||!label(r.factoryName)||!label(r.worksiteName)||
-   !Number.isSafeInteger(r.paidMinutes)||r.paidMinutes<1||![null,'pending','approved'].includes(r.agencyApproval)||
+   !Number.isSafeInteger(r.paidMinutes)||r.paidMinutes<1||![null,'pending','approved','returned'].includes(r.agencyApproval)||
+   (r.agencyApproval==='returned'?(!returnReason(r.returnReason)||!timestamp(r.returnedAt)):(r.returnReason!=null||r.returnedAt!=null))||
    typeof r.needsReconciliation!=='boolean'||r.needsReconciliation&&r.agencyApproval!=='pending'||seen.has(r.id)||
-   result.role==='agency_admin'&&r.agencyId!==organizationId||result.role==='team_leader'&&(r.factoryId!==organizationId||r.agencyApproval!==null)||
+   result.role==='agency_admin'&&r.agencyId!==organizationId||result.role==='team_leader'&&(r.factoryId!==organizationId||![null,'returned'].includes(r.agencyApproval))||
    filter.worksiteId!==undefined&&r.worksiteId!==filter.worksiteId||
    filter.dateFrom!==undefined&&(r.dateFrom>filter.dateTo||r.dateTo<filter.dateFrom))return;
   seen.add(r.id);
   const {id,worksiteId,agencyId,factoryId,dateFrom,dateTo,createdAt,agencyName,factoryName,worksiteName,paidMinutes,agencyApproval,needsReconciliation}=r;
-  items.push({id,worksiteId,agencyId,factoryId,dateFrom,dateTo,createdAt,agencyName,factoryName,worksiteName,paidMinutes,agencyApproval,needsReconciliation});
+  items.push({id,worksiteId,agencyId,factoryId,dateFrom,dateTo,createdAt,agencyName,factoryName,worksiteName,paidMinutes,agencyApproval,needsReconciliation,
+   ...(agencyApproval==='returned'?{returnReason:r.returnReason,returnedAt:r.returnedAt}:{})});
  }
  const tail=items.at(-1),v=result.next;
  if(v!==null&&(items.length!==10||!object(v)||v.id!==tail.id||v.dateTo!==tail.dateTo||v.createdAt!==tail.createdAt))return;
