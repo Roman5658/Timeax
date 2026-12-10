@@ -11,7 +11,9 @@ const exact=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).len
 const reply=(status,data)=>Response.json(data,{status,headers:{
  'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',Vary:'Cookie'}});
 const match=/^\/api\/agency-profile\/([a-f0-9-]{36})\/worksite\/([a-f0-9-]{36})\/stationary-card$/;
+const factoryMatch=/^\/api\/factory-profile\/([a-f0-9-]{36})\/worksite\/([a-f0-9-]{36})\/stationary-card$/;
 export const matchesStationaryAgencyPath=path=>match.test(path);
+export const matchesStationaryFactoryPath=path=>factoryMatch.test(path);
 
 async function smallBody(request){
  if(request.headers.get('content-type')?.split(';')[0]!=='application/json'||
@@ -51,18 +53,18 @@ function settings(value,scope){
 // Site authority, expiry, replay and record activation are decided in the
 // persistent store, which independently validates the actual cookie digest.
 // The browser never supplies its claimed role/scope or marks its own proof valid.
-export function createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store,vault,now=Date.now,recovery=null}){
+export function createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store,vault,now=Date.now,recovery=null,factoryOwn=false}){
  if(origin!=='https://timeax.pl'||typeof issuer!=='string'||!issuer||typeof resolveManagedSession!=='function'||
    ['settings','begin','readPending','verifyCounter'].some(k=>typeof store?.[k]!=='function')||
    typeof vault?.seal!=='function'||typeof vault?.open!=='function')throw Error('Stationary provisioning is not configured');
  return async request=>{
-  const u=new URL(request.url),m=match.exec(u.pathname);
+  const u=new URL(request.url),m=(factoryOwn?factoryMatch:match).exec(u.pathname);
   if(!m||u.origin!==origin||u.search||u.hash||!uuid(m[1])||!uuid(m[2]))return reply(404,{error:'unavailable'});
   const method=request.method,site=request.headers.get('sec-fetch-site'),from=request.headers.get('origin');
   if(site!==null&&site!=='same-origin'||method==='POST'&&from!==origin||from!==null&&from!==origin)
    return reply(403,{error:'denied'});
   if(!['GET','POST'].includes(method))return reply(405,{error:'method'});
-  const scope={organizationId:m[1],worksiteId:m[2]};
+  const scope={organizationId:m[1],worksiteId:m[2],...(factoryOwn?{factoryOwn:true}:{})};
   try{
    const s=await resolveManagedSession(request);
    if(s?.state!=='verified'||s.issuer!==issuer||s.emailConfirmed!==true||s.isAnonymous!==false||
@@ -71,12 +73,12 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
    if(method==='GET'){
     const result=settings(await store.settings(actor,scope,'status',{}),scope);
     if(!result)return reply(403,{error:'denied'});
-    const recoveryHint=recovery?.offer(s,scope);
+    const recoveryHint=factoryOwn?null:recovery?.offer(s,scope);
     return reply(200,recoveryHint&&result.cards.some(c=>c.id===recoveryHint.cardId)?{...result,recovery:recoveryHint}:result);
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
-   if(p?.action==='recover-own-card'&&exact(p,['action','cardId','tagEntry'])&&uuid(p.cardId)&&scan(p.tagEntry)){
+   if(!factoryOwn&&p?.action==='recover-own-card'&&exact(p,['action','cardId','tagEntry'])&&uuid(p.cardId)&&scan(p.tagEntry)){
     const result=await recovery?.redeem(s,actor,scope,p,request.signal);
     return result?.keys?reply(200,result.keys):reply(result?.freshRequired?428:409,{error:result?.freshRequired?'fresh-email-required':'recovery-unavailable'});
    }
@@ -90,7 +92,7 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
     return reply(200,{setup,expiresAt:card.expiresAt,firstRead:card.firstRead,
      cardUrl:origin+'/nfc/stationary-clock#tap='+card.binding+'.'+'0'.repeat(32)+'.'+'0'.repeat(16)});
    }
-   if(p?.action==='save-plan-window'&&exact(p,['action','planWindow'])&&validPlanWindow(p.planWindow)){
+   if(!factoryOwn&&p?.action==='save-plan-window'&&exact(p,['action','planWindow'])&&validPlanWindow(p.planWindow)){
     const result=settings(await store.settings(actor,scope,'status',{savePlanWindow:p.planWindow}),scope);
     return result?.planWindow?reply(200,result):reply(403,{error:'denied'});
    }

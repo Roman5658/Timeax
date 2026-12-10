@@ -454,3 +454,112 @@ for(const gate of [false,true])test('verified NFC completion respects optional a
  assert.equal(oldRow.data.nfcTaps,undefined);
  assert.deepEqual(await fixture('overlap-acl'),{ordinary:false,oldCreate:false});
 },true));
+
+const ownSource=process.env.TIMEAX_NFC_OWN_LIVE_SQL;
+test('own factory tag pairs in owner cabinet, accepts only direct staff, and writes exact taps only to its own ledger',{skip:!snapshot||!ownSource},()=>withDb(async db=>{
+ await db.exec(await readFile(ownSource,'utf8'));
+ await db.exec(String.raw`
+ CREATE TABLE timeax_core.factory_own_staff_shifts(
+  id uuid primary key,factory_id uuid,worksite_id uuid,member_id uuid,work_day date,
+  started_at timestamptz,ended_at timestamptz,data jsonb,status text,revision int,source text CHECK(source IN ('manual','nfc')));
+ CREATE TABLE timeax_core.factory_own_staff_payslips(factory_id uuid,member_id uuid,month date,issued_at timestamptz);
+ CREATE FUNCTION timeax_core.factory_own_staff_assigned(p_factory uuid,p_member uuid,p_site uuid,p_start timestamptz,p_end timestamptz)
+ RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM timeax_core.memberships m
+  JOIN timeax_core.worksites s ON s.id=p_site AND s.owner_organization_id=p_factory AND s.active
+  JOIN timeax_core.worksite_membership_grants g ON g.organization_id=p_factory AND g.worksite_id=p_site AND g.membership_id=m.id
+  WHERE m.id=p_member AND m.organization_id=p_factory AND m.role='worker' AND m.state='active' AND g.state='active'
+   AND g.valid_from<=p_start AND (g.valid_until IS NULL OR p_end<g.valid_until))
+ $$;
+ `);
+ const migration=await local('factory-own-staff-stationary.sql');
+ await db.exec(migration);
+ assert.equal((await db.query("SELECT has_function_privilege('authenticated','timeax_core.factory_own_staff_nfc_finish(uuid,uuid,uuid,uuid,text,timestamptz)','EXECUTE') AS ordinary")).rows[0].ordinary,false);
+ await db.exec(`
+ CREATE FUNCTION timeax_api.fixture_own_nfc(cmd text,factory uuid,worker uuid) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+ DECLARE month0 date:=date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date;
+ BEGIN
+ CASE cmd
+  WHEN 'issue' THEN INSERT INTO timeax_core.factory_own_staff_payslips VALUES (factory,worker,month0,clock_timestamp());
+  WHEN 'unissue' THEN DELETE FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=factory AND p.member_id=worker;
+  WHEN 'read' THEN RETURN (SELECT COALESCE(jsonb_agg(to_jsonb(s)),'[]') FROM timeax_core.factory_own_staff_shifts s);
+  WHEN 'open' THEN RETURN to_jsonb(timeax_core.factory_own_staff_nfc_has_open(factory,worker,month0));
+  ELSE RAISE EXCEPTION 'Unknown test fixture operation';
+ END CASE;
+ RETURN NULL;
+ END $$;
+ REVOKE ALL ON FUNCTION timeax_api.fixture_own_nfc(text,uuid,uuid) FROM PUBLIC;
+ GRANT EXECUTE ON FUNCTION timeax_api.fixture_own_nfc(text,uuid,uuid) TO timeax_timecards_login;
+ `);
+ const adminMember=item(61),directIdentity=item(62),directSubject=item(63),directMember=item(64),directCard=item(65),secondFactory=item(66);
+ const session='9'.repeat(64),shown='6'.repeat(32),fixtureToken='7'.repeat(64);
+ await db.query("INSERT INTO timeax_core.organizations VALUES($1,'factory','active')",[secondFactory]);
+ await db.query("INSERT INTO timeax_core.memberships(id,organization_id,identity_id,role,state) VALUES($1,$2,$3,'factory_admin','active')",[adminMember,factory,oIdent]);
+ await db.query('INSERT INTO timeax_core.identities(id,issuer,subject,active) VALUES($1,$2,$3,true)',[directIdentity,issuer,directSubject]);
+ await db.query("INSERT INTO timeax_core.web_sessions VALUES($1,$2,clock_timestamp()+interval '1 hour')",[session,directSubject]);
+ await db.query("INSERT INTO timeax_core.worker_terms_receipts VALUES($1,'2026-11-27','fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e')",[directSubject]);
+ await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active')",[directMember,factory,directIdentity]);
+ await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active',clock_timestamp()-interval '2 hours',NULL)",[factory,site,directMember]);
+
+ const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body)=>db.transaction(async x=>{
+  await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
+  const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,actor?issuer:null,
+   actor,actor?(actor===directSubject?session:sessionFor(actor)):null,scopedOrg,scopedSite,cmd,JSON.stringify(body)])).rows[0].result;
+  await x.exec('RESET SESSION AUTHORIZATION');
+  return value;
+ });
+ const settings=(action,body={})=>invoke('settings',outsider,factory,site,action,{...body,factoryOwn:true});
+ const pair=(cmd,body)=>invoke('pair',outsider,factory,site,cmd,{tokenDigest:fixtureToken,...body,factoryOwn:true});
+ const clock=(actor,cmd,body)=>invoke('calendar',actor,null,null,cmd,body);
+ const lookup=x=>invoke('lookup',null,null,null,'binding',{binding:x});
+ const prepared={cardId:directCard,binding:shown,sealed:'v1.'+'a'.repeat(100)};
+ assert.equal(await invoke('pair',outsider,factory,site,'prepare',{...prepared,tokenDigest:fixtureToken}),null,'legacy URL scope cannot configure factory tags');
+ assert.equal(await invoke('pair',admin,factory,site,'prepare',{...prepared,tokenDigest:fixtureToken,factoryOwn:true}),null,'agency admin cannot configure it');
+ assert.equal(await invoke('settings',outsider,factory,owned,'status',{factoryOwn:true}),null,'a different organization owns the site');
+ assert.equal(await invoke('settings',outsider,secondFactory,site,'status',{factoryOwn:true}),null,'admin of one factory is not admin of another');
+ assert.deepEqual((await settings('status')).cards,[]);
+ assert.equal((await pair('prepare',prepared)).cardId,directCard);
+ assert.equal(await lookup(shown),null);
+ assert.deepEqual(await pair('evidence',{counter:11}),{state:'first-read'});
+ assert.equal(await pair('evidence',{counter:11}),null,'same provisioning read is not accepted twice');
+ assert.deepEqual(await pair('evidence',{counter:12}),{state:'verified',cardId:directCard});
+ assert.equal((await lookup(shown)).cardId,directCard);
+ const first={cardId:directCard,counter:13,offerDigest:'a'.repeat(64)};
+ assert.equal(await clock(directSubject,'reserve',first),null,'binding has not enabled recording');
+ assert.equal((await settings('activate',{cardId:directCard})).mode,'nfc_stationary');
+ assert.equal(await clock(worker,'reserve',first),null,'agency placement is not a direct factory membership');
+ const ownFixture=cmd=>db.query('SELECT timeax_api.fixture_own_nfc($1,$2,$3) val',[cmd,factory,directMember]).then(r=>r.rows[0].val);
+ await ownFixture('issue');
+ assert.equal(await clock(directSubject,'reserve',first),null,'an issued own payroll month is closed');
+ await ownFixture('unissue');
+ assert.equal((await clock(directSubject,'reserve',first)).action,'start');
+ assert.deepEqual(await clock(directSubject,'record',{offerDigest:first.offerDigest,action:'start'}),{state:'started'});
+ assert.equal(await clock(directSubject,'reserve',first),null,'card replay counter did not weaken');
+ const open=()=>ownFixture('open');
+ assert.equal(await open(),true);
+ assert.deepEqual(await settings('disable',{cardId:directCard,fallback:'manual'}),{error:'shift-open'});
+ const fixture=(cmd,id=null,aux=null)=>db.query('SELECT timeax_api.fixture_nfc_state($1,$2,$3) val',[cmd,id,aux]).then(r=>r.rows[0].val);
+ await fixture('rewind',directMember);
+ const rawStart=await fixture('raw-open',directMember);
+ const next={cardId:directCard,counter:14,offerDigest:'e'.repeat(64)};
+ assert.equal((await clock(directSubject,'reserve',next)).action,'end');
+ const rawEnd=await fixture('raw-offer',null,next.offerDigest);
+ assert.equal(await clock(worker,'record',{offerDigest:next.offerDigest,action:'end'}),null);
+ const ended=await clock(directSubject,'record',{offerDigest:next.offerDigest,action:'end'});
+ assert.equal(ended.state,'ended');
+ assert.equal(await clock(directSubject,'record',{offerDigest:next.offerDigest,action:'end'}),null);
+ const rows=await ownFixture('read');
+ assert.equal(rows.length,1);
+ const saved=rows[0];
+ assert.deepEqual([saved.id,saved.factory_id,saved.worksite_id,saved.member_id,saved.status,saved.revision,saved.source],
+  [ended.canonicalShiftId,factory,site,directMember,'pending',1,'nfc']);
+ assert.deepEqual(saved.data.nfcTaps,{startAt:rawStart,endAt:rawEnd});
+ assert.equal(await fixture('factory-count'),0);
+ assert.equal(await fixture('internal-count'),0);
+ assert.equal(await open(),false);
+ assert.equal((await settings('disable',{cardId:directCard,fallback:'manual'})).mode,'manual');
+ assert.equal(await lookup(shown),null);
+ assert.equal((await ownFixture('read')).length,1);
+ assert.equal(await fixture('bridge-pin'),'30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9');
+},true));

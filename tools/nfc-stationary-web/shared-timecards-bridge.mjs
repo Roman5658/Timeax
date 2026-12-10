@@ -21,7 +21,7 @@ export function createSharedStationaryStore(lane){
    !/^[a-f0-9]{64}$/.test(actor.sessionDigest??actor.dbSessionDigest??'')||
    kind!=='calendar'&&(!id(scope?.organizationId)||!id(scope?.worksiteId)))return null;
   const r=await lane.query(SHARED_NFC_SQL,[kind,actor?.issuer??null,actor?.subject??null,
-   actor?.sessionDigest??actor?.dbSessionDigest??null,scope?.organizationId??null,scope?.worksiteId??null,cmd,JSON.stringify(body)]);
+   actor?.sessionDigest??actor?.dbSessionDigest??null,scope?.organizationId??null,scope?.worksiteId??null,cmd,JSON.stringify(scope?.factoryOwn===true?{...body,factoryOwn:true}:body)]);
   if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],'result'))throw Error('Invalid NFC bridge response');
   return r.rows[0].result;
  }
