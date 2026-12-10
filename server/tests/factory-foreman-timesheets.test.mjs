@@ -155,6 +155,10 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
      CREATE TRIGGER fixture_receipt_pending AFTER INSERT ON timeax_core.received_factory_timecards FOR EACH ROW EXECUTE FUNCTION timeax_core.fixture_pending_approval();`);
     await db.exec((await readFile(new URL('../operator/agency-confirms-factory-receipt.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
    }
+   if(process.env.TIMEAX_TEST_NFC_SOURCE_CHOICE==='1'){
+    await db.exec("CREATE ROLE timeax_web_push_login NOLOGIN; CREATE FUNCTION timeax_api.fixture_clear_choice_pushes() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog,pg_temp AS 'DELETE FROM timeax_push.presence_fixture_jobs';");
+    await db.exec((await readFile(new URL('../operator/foreman-nfc-source-choice.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+   }
    await db.exec("SET check_function_bodies=true;");
    const at=Math.floor(Date.now()/60_000)*60_000-4*86400_000;
    const local=(when)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(when));
@@ -166,6 +170,57 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
    await assert.rejects(invoke(workerA,agency,'set-nfc-presence',setting),{code:'42501'});
    assert.equal((await invoke(leaderA,factory,'set-nfc-presence',setting)).enabled,true);
    assert.equal((await invoke(leaderB,factory,'context')).sites[0].nfcPresenceRequired,false);
+   if(process.env.TIMEAX_TEST_NFC_SOURCE_CHOICE==='1'){
+    const target=uuid(281),atObserved=at+60_000,observedEnd=at+120_000;
+    const manual={...workerData(),localDate:day,startAt:new Date(atObserved).toISOString(),endAt:new Date(observedEnd).toISOString(),
+     startTime:local(atObserved).split(' ')[1],endTime:local(observedEnd).split(' ')[1],grossMinutes:1,paidMinutes:1};
+    const make=async data=>db.query("SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)",[site,agency,workerA,principal(workerA),target,data]);
+    const clear=async()=>db.query("SELECT timeax_api.fixture_presence($1,'clear')",[target]);
+    await make(draft);await db.query("SELECT timeax_api.fixture_presence($1,'pending')",[target]);
+    const observe={worksiteId:site,id:target,revision:1,membershipId:workerA,reason:'Observed actual start',data:manual,operationId:uuid(282)};
+    await assert.rejects(invoke(leaderB,factory,'presence-observe',observe),{code:'42501'});
+    await assert.rejects(invoke(workerA,agency,'presence-observe',observe),{code:'42501'});
+    await db.query("SELECT timeax_api.fixture_shift_flag($1,$2,$3,'payroll')",[agency,workerA,target]);
+    await assert.rejects(invoke(leaderA,factory,'presence-observe',observe),{code:'P0001'});
+    await db.query("SELECT timeax_api.fixture_shift_flag($1,$2,$3,'no-payroll')",[agency,workerA,target]);
+    const staged=await invoke(leaderA,factory,'presence-observe',observe);
+    assert.deepEqual(staged,{id:target,revision:2,state:'needs-review',proposalPending:true});
+    const waiting=(await invoke(leaderA,factory,'context')).shifts.find(s=>s.id===target);
+    assert.equal(waiting.leaderCanObserveNfc,true);
+    assert.equal(waiting.data.nfcForemanProposal.data.startTime,manual.startTime);
+    assert.equal(waiting.data.nfcForemanProposal.nfc.startTime,draft.startTime);
+    const workerWaiting=(await invoke(workerA,agency,'context')).shifts.find(s=>s.id===target);
+    assert.equal(workerWaiting.data.startTime,draft.startTime);
+    assert.equal(workerWaiting.data.nfcForemanProposal,undefined);
+    assert.equal((await invoke(workerA,agency,'history',{worksiteId:site,id:target})).events.some(e=>e.action==='presence-observe'),false);
+    assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,null);
+    const choose={worksiteId:site,id:target,revision:2,operationId:uuid(283)};
+    await assert.rejects(invoke(leaderA,factory,'presence-confirm',choose),{code:'P0002',message:'Choose the shift source'});
+    await assert.rejects(invoke(leaderA,factory,'presence-select-foreman',{...choose,revision:1}),{code:'23505'});
+    await assert.rejects(invoke(leaderA,factory,'presence-select-foreman',{...choose,data:manual}),{code:'P0002'});
+    await assert.rejects(invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:day,dateTo:day,confirmed:true,operationId:uuid(284)}),{code:'P0002'});
+    const chosen=await invoke(leaderA,factory,'presence-select-foreman',choose);
+    assert.deepEqual(chosen,{id:target,revision:3,state:'ready',selectedSource:'foreman',hoursChanged:true});
+    assert.deepEqual(await invoke(leaderA,factory,'presence-select-foreman',choose),chosen);
+    const selected=(await invoke(workerA,agency,'context'));
+    assert.equal(selected.shifts.filter(s=>s.id===target).length,1);
+    assert.equal(selected.shifts.find(s=>s.id===target).data.startTime,manual.startTime);
+    assert.deepEqual(selected.shifts.find(s=>s.id===target).data.nfcTaps,draft.nfcTaps);
+    assert.equal(selected.shifts.find(s=>s.id===target).data.nfcForemanProposal,undefined);
+    assert.equal(selected.presenceNotices.some(n=>n.action==='presence-correct'),true);
+    assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,[workerA]);
+    await clear();
+    const legacy={...draft};delete legacy.nfcPresence;
+    await make(legacy);
+    const observedReady=await invoke(leaderA,factory,'presence-observe',{...observe,operationId:uuid(285)});
+    assert.equal(observedReady.state,'ready');
+    await assert.rejects(invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:day,dateTo:day,confirmed:true,operationId:uuid(286)}),{code:'P0002'});
+    const raw=await invoke(leaderA,factory,'presence-select-nfc',{...choose,operationId:uuid(287)});
+    assert.deepEqual(raw,{id:target,revision:3,state:'ready',selectedSource:'nfc',hoursChanged:false});
+    assert.equal((await invoke(workerA,agency,'context')).shifts.find(s=>s.id===target).data.startTime,draft.startTime);
+    assert.deepEqual((await db.query('SELECT timeax_api.fixture_presence_pushes() AS ids')).rows[0].ids,[workerA]);
+    await clear();await db.query('SELECT timeax_api.fixture_clear_choice_pushes()');
+   }
    await db.query("SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)",[site,agency,workerA,principal(workerA),presenceId,draft]);
    await db.query("SELECT timeax_api.fixture_presence($1,'pending')",[presenceId]);
    const p={worksiteId:site,id:presenceId,revision:1,operationId:uuid(251)};

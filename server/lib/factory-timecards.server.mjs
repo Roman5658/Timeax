@@ -10,7 +10,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -22,6 +22,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(['worker-cancel','worker-request-review'].includes(action)&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
   if(action==='approve-receipt'&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
+  if(['presence-observe','presence-select-nfc','presence-select-foreman'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -29,7 +30,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    try{let bytes=0,chunks=[];const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),2500)});
     for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>8192)return reply(400,{error:'invalid'});chunks.push(r.value)}
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-    if(['create','correct','presence-correct'].includes(action)){
+    if(['create','correct','presence-correct','presence-observe'].includes(action)){
      if(action==='presence-correct'&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
      if(s.workspaceRole==='worker'){
       if(!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
@@ -50,6 +51,8 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       'set-nfc-presence':['worksiteId','operationId','enabled'],
       'approve-receipt':['id','confirmed'],
       'presence-confirm':['worksiteId','operationId','id','revision'],
+      'presence-select-nfc':['worksiteId','operationId','id','revision'],
+      'presence-select-foreman':['worksiteId','operationId','id','revision'],
       'presence-cancel':['worksiteId','operationId','id','revision','reason'],
       'presence-restore':['worksiteId','operationId','id','revision','reason'],
       'worker-cancel':['worksiteId','operationId','id','revision','confirmed'],
@@ -83,6 +86,11 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   if(action==='approve-receipt'&&(result?.id!==value.id||result?.state!=='approved'||typeof result.approvedAt!=='string'||!Number.isFinite(Date.parse(result.approvedAt))))return reply(503,{error:'unavailable'});
   if(action==='set-nfc-presence'&&result?.enabled!==value.enabled)return reply(503,{error:'unavailable'});
+  if(action==='presence-observe'){
+   if(result?.id!==value.id||result?.revision!==value.revision+1||!['needs-review','ready'].includes(result?.state)||result?.proposalPending!==true)return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,revision:result.revision,state:result.state,proposalPending:true});
+  }
+  if(['presence-select-nfc','presence-select-foreman'].includes(action)&&(result?.selectedSource!==(action==='presence-select-nfc'?'nfc':'foreman')||typeof result?.hoursChanged!=='boolean'))return reply(503,{error:'unavailable'});
   if(action.startsWith('presence-')&&(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!==(action==='presence-cancel'?'needs-review':'ready')))return reply(503,{error:'unavailable'});
   if(action==='worker-request-review'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
@@ -99,5 +107,5 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    return reply(200,{id:result.id,revision:result.revision,saved:true,...(value.allowProvisional===true?{tentative:result.tentative}:{})});
   }
   return reply(200,result);
- }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'&&e.message==='Open NFC shift at this site'?'active-shift':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'&&e.message==='Choose the shift source'?'choose-source':code==='P0002'&&e.message==='Open NFC shift at this site'?'active-shift':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }
