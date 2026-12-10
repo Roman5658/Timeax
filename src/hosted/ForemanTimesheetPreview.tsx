@@ -5,6 +5,7 @@ import {factoryMonthBounds} from './factory-monthly-report';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import type {FactoryMonthlyReport} from './timecard-document';
 import {connectedTimeCopy} from './connected-time-copy';
+import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {useNavigate} from 'react-router-dom';
 import {needsForemanReview} from './factory-worker-notice-domain';
 import {ForemanShiftInlineEditor} from './ForemanShiftInlineEditor';
@@ -94,7 +95,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    }else{
     if(response?.id!==body.id||typeof body.revision!=='number'||response.revision!==body.revision+1||
      response.state!==(action==='review'?'ready':'needs-confirmation'))throw Error('uncertain');
-    E(undefined);H({text:tx('saved')});
+    E(undefined);H({text:action==='correct'?factoryMonthlyCopy(lang).workerCorrection:tx('saved')});
    }
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));

@@ -1,5 +1,5 @@
 import type {FactoryHoursContext} from './factory-timecards.ts';
-import {isFactoryRowChecked,timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
+import {factoryShiftReview,isFactoryRowChecked,timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
 import type {WorkerLabel} from './member-label.ts';
 
 export function factoryMonthBounds(month:string){
@@ -33,7 +33,7 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
   const worksiteName=sites.get(row.worksite_id);
   if(row.agency_id!==organizationId||row.sent||worksiteName===undefined||!inMonth(row.data.localDate))continue;
   remember({id:row.id,membershipId:row.membership_id,revision:row.revision,data:row.data,workerLabel:label(row.membership_id),
-   worksiteId:row.worksite_id,worksiteName,presencePending:row.data.nfcPresence==='pending',factoryReview:row.state==='ready'&&row.tentative!==true?'checked-unsent':'pending'},row.tentative===true);
+   worksiteId:row.worksite_id,worksiteName,presencePending:row.data.nfcPresence==='pending',factoryReview:factoryShiftReview(row)},row.tentative===true);
  }
  const entries=[...byId.values()];
  const rows=entries.filter(item=>!item.provisional).map(item=>item.row).sort(timecardRowOrder);

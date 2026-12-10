@@ -6,4 +6,13 @@ const localized={
 };
 const presence={pl:'Obecność jeszcze niepotwierdzona',ru:'Присутствие ещё не подтверждено',uk:'Присутність ще не підтверджено',en:'Attendance not yet confirmed'} as const;
 export function presencePendingLabel(language:string){return presence[language.split('-')[0] as keyof typeof presence]??presence.pl;}
-export function factoryMonthlyCopy(language:string){return localized[language.split('-')[0] as keyof typeof localized]??localized.pl;}
+const reviewSteps={
+ pl:{workerConfirmation:'Wpisane przez brygadzistę · czeka na potwierdzenie pracownika',workerCorrection:'Poprawione przez brygadzistę · czeka na potwierdzenie pracownika',disputed:'Pracownik zakwestionował godziny',mixedReview:'Niektóre zmiany wymagają sprawdzenia lub odpowiedzi'},
+ ru:{workerConfirmation:'Записано бригадиром · ждёт подтверждения работника',workerCorrection:'Исправлено бригадиром · ждёт подтверждения работника',disputed:'Работник оспорил часы',mixedReview:'Некоторые смены требуют проверки или ответа'},
+ uk:{workerConfirmation:'Записано бригадиром · очікує підтвердження працівника',workerCorrection:'Виправлено бригадиром · очікує підтвердження працівника',disputed:'Працівник оскаржив години',mixedReview:'Деякі зміни потребують перевірки або відповіді'},
+ en:{workerConfirmation:'Entered by the foreman · awaiting worker confirmation',workerCorrection:'Corrected by the foreman · awaiting worker confirmation',disputed:'Worker disputed the hours',mixedReview:'Some shifts need review or a response'},
+} as const;
+export function factoryMonthlyCopy(language:string){
+ const key=language.split('-')[0] as keyof typeof localized;
+ return {...(localized[key]??localized.pl),...(reviewSteps[key]??reviewSteps.pl)};
+}

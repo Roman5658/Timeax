@@ -2,13 +2,31 @@ import type {Snapshot,ShiftData,TimecardContext,TimecardShift} from './timecards
 import type {AgencyBounds} from './agency-hours-scope.ts';
 import type {WorkerLabel} from './member-label.ts';
 import type {VisibleAbsence} from './live-timecard-absences.ts';
-import type {FactorySnapshot} from './factory-timecards.ts';
+import type {FactoryShift,FactorySnapshot} from './factory-timecards.ts';
 import {workerLabelText} from './member-label.ts';
 
 export type AgencyTimecardSnapshot=Snapshot|FactorySnapshot;
-export const isFactoryRowChecked=(row:ReportRow)=>row.factoryReview==='checked'||row.factoryReview==='checked-unsent';
-export const factoryReviewLabel=(rows:readonly ReportRow[],labels:{checked:string;checkedUnsent:string;pending:string})=>!rows.length||rows.some(row=>!isFactoryRowChecked(row))?labels.pending:rows.some(row=>row.factoryReview==='checked-unsent')?labels.checkedUnsent:labels.checked;
-export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state'];presencePending?:boolean;factoryReview?:'checked'|'checked-unsent'|'pending'};
+type FactoryReview='checked'|'checked-unsent'|'pending'|'worker-confirmation'|'worker-correction'|'disputed';
+type FactoryReviewLabels={checked:string;checkedUnsent:string;pending:string;workerConfirmation:string;workerCorrection:string;disputed:string;mixedReview:string};
+export const isFactoryRowChecked=(row:Pick<ReportRow,'factoryReview'>)=>row.factoryReview==='checked'||row.factoryReview==='checked-unsent';
+export function factoryShiftReview(shift:Pick<FactoryShift,'sent'|'state'|'tentative'|'revision'>,provisional=false):FactoryReview{
+ if(shift.sent)return 'checked';
+ if(provisional||shift.tentative===true)return 'pending';
+ if(shift.state==='ready')return 'checked-unsent';
+ if(shift.state==='needs-confirmation')return shift.revision>1?'worker-correction':'worker-confirmation';
+ return shift.state==='disputed'?'disputed':'pending';
+}
+export function factoryReviewLabel(rows:readonly Pick<ReportRow,'factoryReview'>[],labels:FactoryReviewLabels){
+ if(!rows.length)return labels.pending;
+ const open=new Set(rows.filter(row=>!isFactoryRowChecked(row)).map(row=>row.factoryReview??'pending'));
+ if(open.size>1)return labels.mixedReview;
+ if(open.has('worker-correction'))return labels.workerCorrection;
+ if(open.has('worker-confirmation'))return labels.workerConfirmation;
+ if(open.has('disputed'))return labels.disputed;
+ if(open.size)return labels.pending;
+ return rows.some(row=>row.factoryReview==='checked-unsent')?labels.checkedUnsent:labels.checked;
+}
+export type ReportRow=Snapshot['rows'][number]&{worksiteId?:string;worksiteName?:string;liveState?:TimecardShift['state'];presencePending?:boolean;factoryReview?:FactoryReview};
 export type LiveTimekeepingReport={
  source:'internal-live';status:'preview';organizationId:string;worksiteId:string;worksiteName:string;
  dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:ReportRow[];

@@ -43,6 +43,13 @@ test('foreman merges own receipt and live rows, retaining historical workers and
  assert.equal(buildFactoryStaffMonthlyReport(c,options()).rows[0].factoryReview,'pending');
 });
 
+test('a saved foreman correction still waits for the worker rather than the foreman',()=>{
+ const corrected=live(row(59,worker,'2028-02-02',2),{state:'needs-confirmation'});
+ const report=buildFactoryStaffMonthlyReport(context({shifts:[corrected]}),options());
+ assert.equal(report.rows[0].factoryReview,'worker-correction');
+ assert.equal(report.checkedCount,0);
+ assert.equal(buildFactoryStaffMonthlyReport(context({shifts:[{...corrected,state:'ready',revision:3}]}),options()).rows[0].factoryReview,'checked-unsent');
+});
 test('foreman cannot mix sessions, organization role, mismatched snapshots, or leave exact site/agency scope',()=>{
  const c=context({archive:[
   archive(110,[row(61,otherWorker)],{agencyId:anotherAgency}),

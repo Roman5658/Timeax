@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
 import {factoryMonthBounds,factoryMonthlyReport} from '../src/hosted/factory-monthly-report.ts';
+import {factoryMonthlyCopy} from '../src/hosted/factory-monthly-copy.ts';
+import {factoryReviewLabel} from '../src/hosted/timecard-document.ts';
 import {buildAgencyTimecardWorkbook,timecardFileName} from '../src/hosted/timecard-xlsx.ts';
 
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -30,6 +32,24 @@ test('one agency month merges several leaders and sites, dedupes immutable shift
  assert.equal(factoryMonthlyReport(context,foreign,'2026-12','Factory timesheets',label),undefined);
  context.liveAgencyShifts.push(live({...first,revision:2},org,site));
  assert.equal(factoryMonthlyReport(context,org,'2026-12','Factory timesheets',label).rows[0].factoryReview,'checked-unsent');
+});
+test('corrections say who changed the hours and who still needs to confirm',async()=>{
+ const {context}=fixture();
+ const agency={...context,archive:[],liveAgencyShifts:[
+  {...live(row(70,a,'2026-12-03',2)),state:'needs-confirmation'},
+  {...live(row(71,b,'2026-12-03')),state:'needs-confirmation'},
+  {...live(row(72,c,'2026-12-03',3)),state:'disputed'},
+  {...live(row(73,c,'2026-12-04')),state:'needs-review'}
+ ]};
+ const report=factoryMonthlyReport(agency,org,'2026-12','Factory timesheets',label);
+ const labels=factoryMonthlyCopy('en');
+ assert.deepEqual(report.rows.map(s=>s.factoryReview),['worker-correction','worker-confirmation','disputed','pending']);
+ assert.equal(factoryReviewLabel(report.rows,labels),labels.mixedReview);
+ assert.equal(factoryReviewLabel([report.rows[0]],labels),labels.workerCorrection);
+ assert.equal(report.checkedCount,0,'a correction does not silently count as worker acceptance');
+ const workbook=new ExcelJS.Workbook();
+ await workbook.xlsx.load(await buildAgencyTimecardWorkbook(report,copy).xlsx.writeBuffer());
+ assert.equal(workbook.worksheets[0].getCell('H6').value,labels.workerCorrection);
 });
 test('a provisional-only month opens as a preview but cannot export or accumulate forecast hours',()=>{
  const {context}=fixture();

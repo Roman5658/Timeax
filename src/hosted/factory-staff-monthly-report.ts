@@ -1,6 +1,6 @@
 import {factoryMonthBounds} from './factory-monthly-report.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
-import {isFactoryRowChecked,timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
+import {factoryShiftReview,isFactoryRowChecked,timecardRowOrder,timecardTotals,type FactoryMonthlyReport,type ReportRow} from './timecard-document.ts';
 import type {WorkerLabel} from './member-label.ts';
 
 type FactoryStaffReportOptions={
@@ -70,7 +70,7 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
   const provisional=shift.tentative===true||shift.data.nfcPresence==='pending';
   remember({id:shift.id,membershipId:shift.membership_id,revision:shift.revision,data:shift.data,
    workerLabel:getLabel(shift.membership_id),worksiteId:shift.worksite_id,worksiteName:sites.get(shift.worksite_id),
-   presencePending:shift.data.nfcPresence==='pending',factoryReview:provisional?'pending':shift.sent?'checked':shift.state==='ready'?'checked-unsent':'pending'},provisional,false);
+   presencePending:shift.data.nfcPresence==='pending',factoryReview:factoryShiftReview(shift,provisional)},provisional,false);
  }
 
  const entries=[...byId.values()];
