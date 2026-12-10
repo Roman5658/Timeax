@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {visibleLeaderTeam} from '../src/hosted/leader-team-view.ts';
+import {leaderReviewCounts,visibleLeaderTeam} from '../src/hosted/leader-team-view.ts';
+
+test('review counts contain only unsent reviews at the active site',()=>{
+ const row=(membership_id,state,worksite_id='site',sent=false)=>({membership_id,state,worksite_id,sent});
+ const counts=leaderReviewCounts([row('a','needs-review'),row('a','needs-review'),row('b','needs-review'),row('a','needs-review','other'),row('a','needs-review','site',true),row('a','needs-confirmation'),row('a','ready')],'site');
+ assert.deepEqual([...counts],[['a',2],['b',1]]);
+});
 
 const folders=[{id:'early',name:'Morning'},{id:'empty',name:'Empty folder'}];
 const workers=[

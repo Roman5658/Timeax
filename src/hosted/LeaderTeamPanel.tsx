@@ -3,8 +3,9 @@ import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {factoryCall} from './factory-enrollment';
 import {useMemberNames} from './MemberNames';
+import type {FactoryHoursContext} from './factory-timecards';
 import type {WorkspaceAccess} from './workspace-access';
-import {visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
+import {leaderReviewCounts,visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
 import './leader-team.css';
 
 const labels={
@@ -73,7 +74,7 @@ export function LeaderTransferForm({choices,busy,onSave}:{choices:{id:string;nam
   <button className="button button--primary" disabled={busy||!valid}>{c.moveTeam}</button>
  </form>;
 }
-export function LeaderTeamPanel({access}:{access:WorkspaceAccess}){
+export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:FactoryHoursContext}){
  const {t,i18n}=useTranslation(),c=leaderTeamCopy(i18n.language),org=access.organization.id,member=access.membership.id;
  const [requested,R]=useState(''),site=access.worksites.find(w=>w.id===requested)?.id??access.worksites[0]?.id??'';
  const [revision,Q]=useState(0),[result,V]=useState<{scope:string;revision:number;value?:LeaderRoster;error?:true}>({scope:'',revision:-1});
@@ -108,11 +109,13 @@ export function LeaderTeamPanel({access}:{access:WorkspaceAccess}){
  }
  if(!site)return <p role="status">{t('workspaceRead.empty')}</p>;
  const team=visibleLeaderTeam(value?.folders??[],(value?.workers??[]).slice(0,1000),search,label);
+ const reviewCounts=leaderReviewCounts(hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours.shifts:[],site);
  const display=(w:LeaderTeamWorker)=>{
   const folder=chosen[w.membershipId]??w.folderId??'',person=label(w.membershipId),hasFolders=!!value?.folders.length;
-  const changed=folder!==(w.folderId??'');
+  const changed=folder!==(w.folderId??''),count=reviewCounts.get(w.membershipId)??0;
+  const profile='/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site,worker:w.membershipId});
   return <article className="notice-box timecards-row leader-team__worker" key={w.membershipId}>
-   <div><strong>{person}</strong><p>{w.organizationName}</p></div>
+   <div>{w.accepted?<Link className="leader-team__worker-link" to={profile}>{person}<span aria-hidden="true"> ↗</span></Link>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<Link className="button button--outline button--small" to={profile+'&review=1'}>{t('factoryHours.needs-review')} · {count}</Link>}</div>
    {removeId===w.membershipId?<div className="leader-team__confirm">
     <p>{c.removeConfirm}</p><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>D(undefined)} disabled={busy}>{t('common.cancel')}</button>
     <button type="button" className="button button--primary" disabled={controlsBusy} onClick={()=>void act('leader-team-remove',{workerId:w.membershipId})}>{c.remove}</button></div>
@@ -146,13 +149,14 @@ export function LeaderTeamPanel({access}:{access:WorkspaceAccess}){
     <button type="button" className="button button--outline" disabled={controlsBusy} onClick={()=>Q(n=>n+1)}>{!fresh?c.refreshing:t('timecards.refresh')}</button>
    </div>
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
+   <nav className="form-actions"><Link className="button button--primary" to={'/workspace/'+org+'/timesheets?'+new URLSearchParams({site})}>{t('monthlyTimesheets.title')}</Link><Link className="button button--outline" to={'/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site})}>{t('factoryHours.title')}</Link><Link className="button button--outline" to={'/workspace/'+org+'/schedule'}>{t('workflow.schedule.title')}</Link></nav>
    <div className="leader-team__section-links form-actions">
     <a className="button button--outline" href={'#'+sectionId+'-own'}>{c.team} · {team.ownCount}</a>
     <a className="button button--outline" href={'#'+sectionId+'-available'}>{c.waiting} · {team.availableCount}</a>
    </div>
    <section id={sectionId+'-own'} className="leader-team__group workflow-stack" aria-labelledby={sectionId+'-own-label'}>
     <h3 id={sectionId+'-own-label'}>{c.team} · {team.ownCount}</h3>
-    {team.withoutFolder.map(display)}
+    {team.withoutFolder.length>0&&<section className="leader-team__group workflow-stack"><h4>{c.unfiled} · {team.withoutFolder.length}</h4>{team.withoutFolder.map(display)}</section>}
     {team.groups.map(f=><details open className="leader-team__folder" key={f.id}><summary><strong>{f.name}</strong> · {f.workers.length}</summary>
      <div className="workflow-stack">{f.workers.length?f.workers.map(display):<p>{c.empty}</p>}</div>
     </details>)}
@@ -163,7 +167,6 @@ export function LeaderTeamPanel({access}:{access:WorkspaceAccess}){
     {team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}
    </section>
    {value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
-   <nav className="form-actions"><Link className="button button--outline" to={'/workspace/'+org+'/factory-timecards'}>{t('factoryHours.title')}</Link><Link className="button button--outline" to={'/workspace/'+org+'/schedule'}>{t('workflow.schedule.title')}</Link></nav>
   </>}
  </section>;
 }

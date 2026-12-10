@@ -5,6 +5,9 @@
 .leader-team__group{scroll-margin-top:6rem}
 .leader-team__group h3{margin:0}
 .leader-team__worker>*{min-width:0}
+.leader-team__worker-link{display:inline-block;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
+.leader-team__worker-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.leader-team__group h4{margin:0}
 .leader-team__worker-actions .field-label{margin:0}
 .leader-team__folder{border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .leader-team__folder summary{cursor:pointer}

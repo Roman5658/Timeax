@@ -33,12 +33,17 @@ const overviewCopy={
 };
 const warsawDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;section:FactoryRoleSection}){
+ const {search}=useLocation();
+ const query=new URLSearchParams(search),siteParam=query.get('site'),workerParam=query.get('worker'),monthParam=query.get('month');
+ const initialMonth=monthParam&&/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)?monthParam:undefined;
+ const initialSiteId=siteParam&&uuid(siteParam)&&access.worksites.some(s=>s.id===siteParam)?siteParam:undefined;
+ const focusWorkerId=initialSiteId&&workerParam&&uuid(workerParam)?workerParam:undefined;
  const leader=access.membership.role==='team_leader';
  const admin=access.membership.role==='factory_admin';
  const {i18n}=useTranslation(),copy=factoryRoleCopy(i18n.language);
  if(access.organization.kind!=='factory'||!(leader||admin))return null;
  if(section==='schedule')return admin?<FactoryOrganizationPanel access={access} screen="schedule"/>:null;
- if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section} organizationId={access.organization.id} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
+ if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section+':'+search} organizationId={access.organization.id} initialSiteId={initialSiteId} initialMonth={initialMonth} reviewOnly={query.get('review')==='1'} focusWorkerId={section==='factory-timecards'?focusWorkerId:undefined} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
  if(leader&&['setup','settings'].includes(section)||admin&&['factory-timecards','timesheets'].includes(section))return <p role="status">{copy.closed}</p>;
  return <>
   <FactoryManagement key={access.organization.id+':'+access.membership.id+':'+section} access={access} section={section}/>
@@ -184,7 +189,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <details className="dashboard-panel"><summary>{c.previousInvitation}</summary><p className="muted-copy">{c.previousInvitationHint}</p>{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</details>
    {!sites.length&&<Link to={base+'/settings'}>{c.goSettings}</Link>}
   </>}
-  {listPeople&&!admin&&<LeaderTeamPanel access={access}/>}
+  {listPeople&&!admin&&<LeaderTeamPanel access={access} hours={hours.value}/>}
   {section==='teams'&&admin&&<>
    {leaders.length>0&&<p className="muted-copy">{tc.chooseReplacement}</p>}
    {leaderAdmin.error&&<p role="alert">{tc.freshError} <button type="button" className="button button--outline" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}
