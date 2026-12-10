@@ -25,7 +25,10 @@ export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string
  return [...output.values()];
 }
 
-type ForemanEntry=Entry&{worksite_id?:unknown;source?:unknown;created_at?:unknown;data?:Entry['data']&{startAt?:unknown}};
+export function needsForemanReview(row:{state?:unknown;sent?:unknown;reviewRequest?:unknown;data?:{nfcTaps?:unknown}}){
+ return row.sent===false&&row.state==='needs-review'&&(!row.data?.nfcTaps||typeof row.reviewRequest==='string'&&row.reviewRequest.trim().length>=2);
+}
+type ForemanEntry=Entry&{worksite_id?:unknown;source?:unknown;created_at?:unknown;reviewRequest?:unknown;data?:Entry['data']&{startAt?:unknown;nfcTaps?:unknown}};
 export function pendingForemanShiftNotices(raw:unknown,org:string,member:string,title:string):BellPreview[]{
  const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;sites?:{id?:unknown;factoryId?:unknown;name?:unknown}[];shifts?:ForemanEntry[]};
  if(!context||context.role!=='team_leader'||!id(org)||!id(member)||context.organizationId!==org||context.membershipId!==member||!Array.isArray(context.shifts)||!Array.isArray(context.sites))return [];
@@ -35,8 +38,8 @@ export function pendingForemanShiftNotices(raw:unknown,org:string,member:string,
  for(const row of context.shifts){
   const day=row?.data?.localDate,start=row?.data?.startTime,end=row?.data?.endTime,site=sites.get(row?.worksite_id);
   const at=[row?.created_at,row?.data?.startAt].find((s):s is string=>typeof s==='string'&&Number.isFinite(Date.parse(s)));
-  if(!id(row?.id)||!id(row.membership_id)||!id(row.worksite_id)||!id(row.agency_id)||site===undefined||row.sent!==false||
-    row.source!=='self'||row.state!=='needs-review'||!factoryShiftDay(day)||!time(start)||!time(end)||!at)continue;
+  if(!id(row?.id)||!id(row.membership_id)||!id(row.worksite_id)||!id(row.agency_id)||site===undefined||
+    row.source!=='self'||!needsForemanReview(row)||!factoryShiftDay(day)||!time(start)||!time(end)||!at)continue;
   const anchor='factory-review-'+row.id;
   entries.set(anchor,{anchor,title,summary:[site,day,start+'–'+end].filter(Boolean).join(' · '),day,at,unread:true,
    factoryReview:{siteId:row.worksite_id,workerId:row.membership_id}});

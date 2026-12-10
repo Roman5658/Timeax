@@ -10,7 +10,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -20,7 +20,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
-  if(action==='worker-cancel'&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  if(['worker-cancel','worker-request-review'].includes(action)&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
   let value={};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -46,6 +46,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
      const fields={
       'set-mode':['worksiteId','operationId','revision','mode'],
       'worker-cancel':['worksiteId','operationId','id','revision','confirmed'],
+      'worker-request-review':['worksiteId','operationId','id','revision','reason'],
       'propose-placement':['worksiteId','operationId','membershipId','startsAt'],
       'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],
       'review':['worksiteId','operationId','id','revision',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],'confirm':['worksiteId','operationId','id','revision'],
@@ -56,7 +57,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
      if(!fields||!exact(body,fields))return reply(400,{error:'invalid'});
      for(const key of fields){const v=body[key];if((key==='id'||key.endsWith('Id'))&&!id(v))return reply(400,{error:'invalid'});
       if(key==='revision'&&(!Number.isSafeInteger(v)||v<(action==='set-mode'?0:1)||v>999_999_999))return reply(400,{error:'invalid'});
-      if(key==='mode'&&!['self','attendance'].includes(v)||key==='confirmed'&&v!==true||key==='note'&&!clean(v))return reply(400,{error:'invalid'});
+      if(key==='mode'&&!['self','attendance'].includes(v)||key==='confirmed'&&v!==true||(key==='note'||key==='reason')&&(typeof v!=='string'||!clean(v.trim())))return reply(400,{error:'invalid'});
       if(['dateFrom','dateTo'].includes(key)&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)))return reply(400,{error:'invalid'});
       if(key==='startsAt'&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)||!Number.isFinite(Date.parse(v))))return reply(400,{error:'invalid'});
      }value=body;
@@ -66,6 +67,10 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
   if(action==='revoke-placement'&&value.confirmed===true&&(result?.id!==value.id||result?.state!=='revoked'))return reply(503,{error:'unavailable'});
+  if(action==='worker-request-review'){
+   if(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,revision:result.revision,state:'needs-review'});
+  }
   if(action==='worker-cancel'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.cancelled!==true)return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,cancelled:true});

@@ -1,9 +1,10 @@
+import {needsForemanReview} from './factory-worker-notice-domain.ts';
 export type LeaderTeamWorker={membershipId:string;organizationName:string;accepted:boolean;folderId:string|null};
 export type LeaderTeamFolder={id:string;name:string};
 
-export function leaderReviewCounts(rows:{worksite_id:string;membership_id:string;state:string;sent:boolean}[],siteId:string){
+export function leaderReviewCounts(rows:{worksite_id:string;membership_id:string;state:string;sent:boolean;reviewRequest?:unknown;data?:{nfcTaps?:unknown}}[],siteId:string){
  const counts=new Map<string,number>();
- for(const row of rows)if(row.worksite_id===siteId&&!row.sent&&row.state==='needs-review')counts.set(row.membership_id,(counts.get(row.membership_id)??0)+1);
+ for(const row of rows)if(row.worksite_id===siteId&&needsForemanReview(row))counts.set(row.membership_id,(counts.get(row.membership_id)??0)+1);
  return counts;
 }
 

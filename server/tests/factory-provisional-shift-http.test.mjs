@@ -42,3 +42,21 @@ test('confirmed placement release propagates only a verified receipt and gives a
  state='unknown';
  assert.equal((await run(req('revoke-placement',confirmed))).status,503);
 });
+test('NFC review requests accept only explicit reasons and exact revision receipts from a worker session',async()=>{
+ const writes=[];
+ let role='worker',revision=2;
+ const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:role,workspaceMembershipId:member,workspaceWorksites:[site]}),store:{async invoke(actor,action,body){
+  writes.push({action,body});return {id:body.id,revision,state:'needs-review'};
+ }}});
+ const body={worksiteId:site,operationId:uid(5),id:uid(6),revision:1,reason:'Check the end'};
+ assert.equal((await run(req('worker-request-review',{...body,reason:'  '}))).status,400);
+ assert.equal((await run(req('worker-request-review',{...body,paidMinutes:0}))).status,400);
+ role='team_leader';
+ assert.equal((await run(req('worker-request-review',body))).status,403);
+ assert.equal(writes.length,0);
+ role='worker';
+ const saved=await run(req('worker-request-review',body));
+ assert.equal(saved.status,200);assert.deepEqual(await saved.json(),{id:body.id,revision:2,state:'needs-review'});
+ assert.equal(writes[0].body.reason,body.reason);
+ revision=7;assert.equal((await run(req('worker-request-review',body))).status,503);
+});

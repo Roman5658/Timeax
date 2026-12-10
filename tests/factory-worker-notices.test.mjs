@@ -38,3 +38,13 @@ test('foreman action links the exact pending member, site and month in a verifie
  assert.deepEqual(pendingForemanShiftNotices(input,org,uid(14),'Review'),[]);
  assert.deepEqual(pendingForemanShiftNotices({...input,role:'factory_admin'},org,leader,'Review'),[]);
 });
+
+test('ordinary NFC shifts do not enter the review queue; an explicit note does',()=>{
+ const leader=uid(7),site=uid(8),agency=uid(9);
+ const row={...event,source:'self',state:'needs-review',worksite_id:site,agency_id:agency,created_at:'2026-12-10T09:10:00Z',data:{...event.data,nfcTaps:{}}};
+ const request={...row,reviewRequest:'Actual end time'};
+ const input={organizationId:org,membershipId:leader,role:'team_leader',sites:[{id:site,factoryId:org,name:'Carrier'}],shifts:[row]};
+ assert.deepEqual(pendingForemanShiftNotices(input,org,leader,'Review'),[]);
+ assert.equal(pendingForemanShiftNotices({...input,shifts:[request]},org,leader,'Review').length,1);
+ assert.deepEqual(pendingForemanShiftNotices({...input,shifts:[{...request,state:'ready'}]},org,leader,'Review'),[]);
+});

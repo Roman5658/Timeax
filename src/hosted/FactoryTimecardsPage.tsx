@@ -13,6 +13,7 @@ import {LeaderTimesheetSend} from './LeaderTimesheetSend';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
 import {NfcTapDetails} from './NfcTapDetails';
+import {needsForemanReview} from './factory-worker-notice-domain';
 import {nfcScheduleCorrection,nfcScheduleCorrectionCopy} from './nfc-schedule-correction';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
@@ -51,7 +52,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const workerFilter=focus?.membershipId??filterChoice;
  const activePlacement=focus&&context?.placements.find(p=>p.worksiteId===focus.worksiteId&&p.membershipId===focus.membershipId&&p.agencyId===focus.agencyId&&p.state==='approved');
  const reportMonth=month||warsawTeamDay().slice(0,7);
- const administrationRows=context?.shifts.filter(s=>(!site||s.worksite_id===site)&&(!month||s.data.localDate.startsWith(month+'-'))&&(!reviewOnly||!s.sent&&s.state==='needs-review'))??[];
+ const administrationRows=context?.shifts.filter(s=>(!site||s.worksite_id===site)&&(!month||s.data.localDate.startsWith(month+'-'))&&(!reviewOnly||needsForemanReview(s)))??[];
  useEffect(()=>{if(chosen)setMode(chosen.mode??'self')},[chosen?.id,chosen?.mode,chosen?.modeRevision]);
  const rows=context?.assignments.filter(a=>a.worksiteId===site)??[];
  const manualRows=rows.filter(a=>a.nfc!==true),allNfc=rows.length>0&&manualRows.length===0;
@@ -194,7 +195,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   })}</ul>
  </section>}
  <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!monitoredShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
- {monitoredShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate} · {context.sites.find(w=>w.id===s.worksite_id)?.name}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p><p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p><p>{s.data.comment}</p><ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><NfcTapDetails data={s.data}/><ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
+ {monitoredShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate} · {context.sites.find(w=>w.id===s.worksite_id)?.name}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p><p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p><p>{s.data.comment}</p><ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><NfcTapDetails data={s.data}/>{leader&&s.reviewRequest&&<p><strong>{t('factoryHours.needs-review')}:</strong> {s.reviewRequest}</p>}<ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
  {!s.sent&&<>{leader&&s.source==='self'&&s.state==='needs-review'&&<>
   <button className="button button--primary" disabled={busy||!(Date.parse(s.data.endAt)<=now)} onClick={()=>{
    if(!(Date.parse(s.data.endAt)<=Date.now())||s.tentative===true&&!window.confirm(copy.verifyPrompt))return;

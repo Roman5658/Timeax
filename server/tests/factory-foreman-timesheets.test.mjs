@@ -79,6 +79,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   await db.exec(await readFile(new URL('../operator/factory-worker-shift-management.sql',import.meta.url),'utf8'));
   await db.exec((await readFile(new URL('../operator/factory-worker-early-entry.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
   await db.exec((await readFile(new URL('../operator/foreman-worker-placement.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+  await db.exec((await readFile(new URL('../operator/factory-worker-nfc-review.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
   await db.exec(`CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)';
    CREATE FUNCTION timeax_api.fixture_shift_flag(p_org uuid,p_member uuid,p_shift uuid,p_flag text)
    RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $flag$
@@ -97,6 +98,14 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
      INSERT INTO timeax_core.nfc_calendar_open VALUES(p_worker,p_card);
     ELSE DELETE FROM timeax_core.nfc_calendar_open WHERE membership_id=p_worker;END IF;
    END $open$;
+   CREATE FUNCTION timeax_api.fixture_completed_nfc(p_site uuid,p_org uuid,p_member uuid,p_identity uuid,p_shift uuid,p_data jsonb)
+   RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $nfc$
+   BEGIN
+    INSERT INTO timeax_core.factory_timecard_shifts(id,worksite_id,agency_id,membership_id,local_date,start_at,end_at,data,source,state,revision)
+    VALUES(p_shift,p_site,p_org,p_member,(p_data->>'localDate')::date,(p_data->>'startAt')::timestamptz,(p_data->>'endAt')::timestamptz,p_data,'self','ready',1);
+    INSERT INTO timeax_core.factory_timecard_events(worksite_id,shift_id,actor_identity,action,input)
+     VALUES(p_site,p_shift,p_identity,'create','{"source":"nfc-stationary-web"}');
+   END $nfc$;
    CREATE FUNCTION timeax_api.fixture_grant_start(uuid,uuid) RETURNS timestamptz LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
     AS 'SELECT valid_from FROM timeax_core.worksite_membership_grants WHERE membership_id=$1 AND worksite_id=$2';`);
   await db.query("INSERT INTO timeax_core.received_factory_timecards(worksite_id,agency_id,date_from,date_to,created_by,snapshot) VALUES($1,$2,$3,$3,$4,'{}')",[site,foreign,historical,principal(leaderA)]);
@@ -228,6 +237,34 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   });
   const recreated=await invoke(workerB,agency,'create',{...newDraft,operationId:uuid(91)});
   assert.notEqual(recreated.id,pending.id);
+
+  const nfcShift=uuid(230);
+  const oldNfc=shifted(now-270*minute,now-220*minute);
+  const taps={startAt:new Date(now-270*minute+20_000).toISOString(),endAt:new Date(now-220*minute+11_000).toISOString()};
+  await db.query('SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)',[site,agency,workerB,principal(workerB),nfcShift,{...oldNfc,nfcTaps:taps}]);
+  const reviewRequest={worksiteId:site,id:nfcShift,revision:1,reason:'Check the scanned end time',operationId:uuid(231)};
+  assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===nfcShift).workerCanRequestReview,true);
+  await assert.rejects(invoke(workerA,agency,'worker-request-review',reviewRequest),{code:'42501'});
+  await assert.rejects(invoke(leaderB,factory,'worker-request-review',reviewRequest),{code:'42501'});
+  await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,id:recreated.id}),{code:'42501'});
+  await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,reason:' '}),{code:'22023'});
+  await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,revision:2}),{code:'23505'});
+  await db.query('SELECT timeax_api.fixture_shift_flag($1,$2,$3,$4)',[agency,workerB,nfcShift,'payroll']);
+  await assert.rejects(invoke(workerB,agency,'worker-request-review',reviewRequest),{code:'P0001'});
+  await db.query('SELECT timeax_api.fixture_shift_flag($1,$2,$3,$4)',[agency,workerB,nfcShift,'no-payroll']);
+  const requested=await invoke(workerB,agency,'worker-request-review',reviewRequest);
+  assert.deepEqual(requested,{id:nfcShift,revision:2,state:'needs-review',tentative:false});
+  assert.deepEqual(await invoke(workerB,agency,'worker-request-review',reviewRequest),requested);
+  await assert.rejects(invoke(workerB,agency,'worker-request-review',{...reviewRequest,revision:2,operationId:uuid(233)}),{code:'23505'});
+  const requestView=(await invoke(leaderB,factory,'context')).shifts.find(s=>s.id===nfcShift);
+  assert.deepEqual(requestView.data,{...oldNfc,nfcTaps:taps});
+  assert.equal(requestView.reviewRequest,reviewRequest.reason);
+  assert.ok(!(await invoke(leaderA,factory,'context')).shifts.some(s=>s.id===nfcShift));
+  assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===nfcShift).workerCanRequestReview,false);
+  await invoke(leaderB,factory,'review',{worksiteId:site,id:nfcShift,revision:2,operationId:uuid(232)});
+  const nfcHistory=(await invoke(workerB,agency,'history',{worksiteId:site,id:nfcShift})).events;
+  assert.equal(nfcHistory.find(e=>e.action==='worker-request-review').note,reviewRequest.reason);
+  assert.equal((await invoke(leaderB,factory,'context')).shifts.find(s=>s.id===nfcShift).reviewRequest,null);
 
   const leadContext=await invoke(leaderB,factory,'context');
   assert.deepEqual(leadContext.placements.map(p=>p.id),[placementB]);

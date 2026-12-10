@@ -24,6 +24,7 @@ async function setup(role,accepted=false,kind='factory'){
   if(lane===WORKER_TERMS_ROLE)return {rows:[{value:{version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256,accepted,acceptedAt:accepted?'2026-11-27T12:00:00Z':null}}]};
   calls.push(args);
   if(lane===factoryTimecards.role&&args[2]==='revoke-placement')return {rows:[{value:{id:entry,state:'revoked'}}]};
+  if(lane===factoryTimecards.role&&args[2]==='worker-request-review')return {rows:[{value:{id:entry,revision:2,state:'needs-review'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-cancel')return {rows:[{value:{id:entry,revision:2,cancelled:true}}]};
   const input=JSON.parse(args[3]);if(Array.isArray(input))return {rows:[{value:{shifts:input.map(item=>({id:item.operationId,revision:1,state:'active'}))}}]};
   return {rows:[{value:{id:entry,revision:1,state:'active'}}]};
@@ -90,4 +91,15 @@ test('hosted foreman route reaches only the confirmed exact-site release and not
  assert.equal((await leader.req('/api/factory-timecards/'+org+'/approve-placement',body)).status,401);
  assert.equal((await worker.req(action,body)).status,401);
  assert.equal(leader.calls.length,1);
+});
+
+test('only the verified agency worker may request review of a completed NFC shift',async()=>{
+ const authorized=await setup('worker',true,'agency'),unaccepted=await setup('worker',false,'agency'),notWorker=await setup('agency_admin',false,'agency');
+ const action='/api/factory-timecards/'+org+'/worker-request-review',body={id:entry,revision:1,worksiteId:site,operationId:uuid(21),reason:'Actual end time'};
+ const response=await authorized.req(action,body);
+ assert.equal(response.status,200);assert.equal((await response.json()).state,'needs-review');
+ assert.deepEqual(JSON.parse(authorized.calls[0][3]),{...body,organizationId:org});
+ assert.equal((await unaccepted.req(action,body)).status,401);
+ assert.equal((await notWorker.req(action,body)).status,401);
+ assert.equal((await authorized.req('/api/factory-timecards/'+other+'/worker-request-review',body)).status,401);
 });

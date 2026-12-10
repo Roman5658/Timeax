@@ -2,6 +2,7 @@ import {useEffect,useId,useState,type ReactNode} from 'react';
 import {useLocation} from 'react-router-dom';
 import {ChevronDown,ChevronUp,CircleAlert} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
+import {WorkerNfcReviewRequest,workerNfcReviewCopy} from './WorkerNfcReviewRequest';
 import {minutesLabel} from './timecards';
 import type {CalendarShift} from './worker-calendar-data';
 import {shiftDayMarks} from './shift-day-marks';
@@ -26,7 +27,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
 }){
  const {t,i18n}=useTranslation(),language=i18n.resolvedLanguage||'pl';
  const c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
- const [expanded,setExpanded]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift;mode:'edit'|'delete'}>(),prefix=useId();
+ const [expanded,setExpanded]=useState<string>(),[requestFor,setRequestFor]=useState<string>(),[edit,setEdit]=useState<{organizationId:string;row:CalendarShift;mode:'edit'|'delete'}>(),prefix=useId();
  const location=useLocation();
  const target=location.hash.match(/^#factory-shift-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)?.[1];
  const focused=target&&groups.some(g=>g.shifts.some(s=>s.id===target&&s.source==='factory'))?target:undefined;
@@ -38,6 +39,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
  },[focused,location.key]);
  const marks=shiftDayMarks(groups.flatMap(g=>g.shifts),()=>'',row=>row.source+'-'+row.id);
  const editCopy=workerEditCopy(language),connectedCopy=connectedTimeCopy(language),saveCopy=workerSaveStatus(language);
+ const requestCopy=workerNfcReviewCopy(language);
  const day=new Intl.DateTimeFormat(language,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  const dayCell=(value:string)=><th scope="row"><time dateTime={value}>{day.format(new Date(value+'T12:00:00Z'))}</time></th>;
  if(!groups.length)return null;
@@ -64,6 +66,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      </div>
      <div className="worker-shift-rows__actions">
       {canEdit&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={editCopy.edit+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'edit'})}>{editCopy.edit}</button>}
+      {row.canRequestNfcReview&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={requestCopy.action+', '+shiftLabel} onClick={()=>{setExpanded(key);setRequestFor(key)}}>{requestCopy.action}</button>}
       {canDelete&&organizationId&&<button type="button" className="worker-shift-rows__action" aria-label={c.removeLabel+', '+shiftLabel} onClick={()=>setEdit({organizationId,row,mode:'delete'})}>{c.remove}</button>}
       <button type="button" className="worker-shift-rows__action" aria-label={c.details+', '+shiftLabel} aria-expanded={isOpen} aria-controls={prefix+key} onClick={()=>setExpanded(isOpen?undefined:key)}>
        <span>{c.details}</span>{isOpen?<ChevronUp size={15} aria-hidden="true"/>:<ChevronDown size={15} aria-hidden="true"/>}
@@ -76,6 +79,8 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
      {comment&&<p>{comment}</p>}
      {row.provisional&&<p>{saveCopy.estimate}</p>}
      {<NfcTapDetails data={row.data}/>}
+     {row.nfcReviewRequest&&<p>{requestCopy.sent} {row.nfcReviewRequest}</p>}
+     {isOpen&&requestFor===key&&row.canRequestNfcReview&&organizationId&&row.worksiteId&&row.revision!==undefined&&<WorkerNfcReviewRequest key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} shiftId={row.id} revision={row.revision} onClose={()=>setRequestFor(undefined)}/> }
      {isOpen&&confirmation&&organizationId&&row.worksiteId&&row.revision!==undefined&&<ConnectedShiftConfirmation key={key+':'+row.revision} organizationId={organizationId} worksiteId={row.worksiteId} id={row.id} revision={row.revision}/>}
      {isOpen&&organizationId&&row.source==='internal'&&row.status==='archived'&&row.revision!==undefined&&<p>{editCopy.closed}</p>}
      {isOpen&&organizationId&&row.source==='internal'&&row.editable&&!row.pendingCorrection&&row.cancellable!==true&&<p>{c.removeBlocked}</p>}
