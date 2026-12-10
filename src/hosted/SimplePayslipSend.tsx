@@ -10,15 +10,18 @@ import {payslipsCall,parsePayslips,parsePublication,type PayContext} from './pay
 import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 import {payslipIssueMessage} from './payslip-issue-copy';
+import {getSiteSheetPayrollCopy,scopeCanonicalMonthPayroll,scopedPayrollWorkerIds,type SiteSheetPayrollWorkers} from './site-sheet-payroll-scope';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
 type Edit={ids:string[];input:SimplePayInput;individual:boolean;deductionsEdited?:boolean;placement?:Placement};
-export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null}:{requestedId:string|null;requestedMonth?:string|null;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
+export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null,siteSheet}:{requestedId:string|null;requestedMonth?:string|null;siteSheet?:SiteSheetPayrollWorkers;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
- const groups=useMemo(()=>{const list=scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId);return requestedMonth===null?list:list.filter(g=>g.factoryMonthly&&g.dateFrom.slice(0,7)===requestedMonth)},[context,requestedId,requestedMonth]);
+ const siteCopy=getSiteSheetPayrollCopy(i18n.resolvedLanguage??'en');
+ const scopedWorkers=useMemo(()=>siteSheet?scopedPayrollWorkerIds(siteSheet.workerIds):undefined,[siteSheet]);
+ const groups=useMemo(()=>scopeCanonicalMonthPayroll(scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId),requestedMonth,siteSheet?.workerIds),[context,requestedId,requestedMonth,siteSheet]);
  const sites=[...new Map(groups.map(g=>[g.siteId,g.siteName]))].sort((a,b)=>a[1].localeCompare(b[1],i18n.language));
  const [site,Site]=useState(''),[key,Key]=useState(''),[picked,Picked]=useState<string[]>([]),[draftPicked,DraftPicked]=useState<string[]>([]);
  const [edit,E]=useState<Edit>(),[confirmation,Confirm]=useState<string[]>([]);
@@ -50,7 +53,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  },[context.groupAssignments,group]);
  const inGroup=(id:string)=>!payGroup||(workerGroups.get(id)?.group_id??'-')===payGroup;
  const groupName=(id:string)=>context.groups.find(g=>g.id===workerGroups.get(id)?.group_id)?.name??words.ungrouped;
- const sent=context.published.filter(p=>group&&(requestedId===null||p.document.source.sourceId===requestedId)&&(group.factoryMonthly?p.document.source.kind==='factory':p.document.source.siteId===group.siteId)&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
+ const sent=context.published.filter(p=>group&&(!scopedWorkers||scopedWorkers.has(p.document.source.workerKey))&&(requestedId===null||p.document.source.sourceId===requestedId)&&(group.factoryMonthly?p.document.source.kind==='factory':p.document.source.siteId===group.siteId)&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
  const baseByWorker=useMemo(()=>{
   const index=new Map<string,PayEstimateSetting[]>();
   for(const b of base){const prior=index.get(b.workerId);if(prior)prior.push(b);else index.set(b.workerId,[b])}
@@ -146,20 +149,20 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  }
  const draftSelection=readyShown.map(x=>x.source.workerKey).filter(id=>draftPicked.includes(id));
  return <section className="notice-box simple-payslip-send" aria-busy={!!phase}>
-  <h3>{c.title}</h3><p>{c.intro}</p>
+  <h3>{c.title}</h3>{siteSheet?<><p><strong>{siteCopy.heading}: {siteSheet.name}, {siteSheet.month}</strong></p><p>{siteCopy.note}</p></>:<p>{c.intro}</p>}
   {!context.settings?.enabled&&(requestedId===null||groups.length>0)&&<p role="status">{tx('disabled')} <button type="button" className="button button--outline button--small" disabled={busy||!context.settings} onClick={onEnable}>{k('enabled')}</button></p>}
   {(requestedId!==null||requestedMonth!==null)&&<Link className="button button--outline" to={'/workspace/'+activeOrg+'/payslips'}>{t('timecards.allPayslips')}</Link>}
   {(requestedId!==null||requestedMonth!==null)&&!groups.length?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
   <div className="payroll-workspace">
    <div ref={leftPanel} className="payroll-workspace__settings">
-   <section className="payroll-flow-panel"><h4>{c.sites}</h4>
+   {!siteSheet&&<section className="payroll-flow-panel"><h4>{c.sites}</h4>
     <label className="field-label">{c.site}<select value={activeSite} disabled={locked||!!edit||!!confirmation.length} onChange={e=>{Site(e.target.value);Key('');resetSelection()}}>
       <option value="">{k('choose')}</option>{sites.map(([id,title])=><option key={id} value={id}>{title}</option>)}
     </select></label>
     {group&&<label className="field-label">{c.period}<select value={group.key} disabled={locked||!!edit||!!confirmation.length} onChange={e=>{Key(e.target.value);resetSelection()}}>
      {periods.map(g=><option key={g.key} value={g.key}>{g.dateFrom} – {g.dateTo} · {k(g.kind)}</option>)}
     </select></label>}
-   </section>
+   </section>}
     {group&&<section className="payroll-flow-panel">
       <h4>{c.setSelected}</h4><p>{c.rateHint}</p>
       <button type="button" className="button button--primary" disabled={locked||!!edit||!!confirmation.length||!picked.length||!baseLoaded} onClick={e=>openEdit(picked,false,e.currentTarget)} aria-haspopup="dialog">{c.setSelected} ({picked.length})</button>

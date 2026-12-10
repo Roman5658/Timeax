@@ -14,6 +14,8 @@ import {SimplePayslipSend} from './SimplePayslipSend';
 import {readWithRetry} from './retry-read';
 import {loadedWorkerPayslip} from './worker-payslip-open';
 import {useInboxCopy} from './InboxControls';
+import {loadAgencySiteSheet} from './agency-site-sheets';
+import {getSiteSheetPayrollCopy,siteSheetPayrollRequest,siteSheetPayrollWorkers,type SiteSheetPayrollWorkers} from './site-sheet-payroll-scope';
 import '../styles/timecards.css';import '../styles/worker-enrollment.css';import '../styles/payslips.css';
 const money=(c:number)=>(c/100).toFixed(2)+' PLN';
 function Source({s}:{s:PaySource}){const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),[showRows,setShowRows]=useState(false);return <div className="pay-source"><strong>{s.agencyName} / {s.siteName}</strong><p>{tx(s.kind)}  /  {s.dateFrom}  -  {s.dateTo}</p><p>{tx('worker')}: {workerLabelText(s.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))}</p><strong>{tx('hours')}: {minutesLabel(s.paidMinutes)}</strong><details onToggle={e=>setShowRows(e.currentTarget.open)}><summary>{tx('sourceRows')}</summary>{showRows&&<>{s.rows.map(r=><p key={r.id}>{r.data.localDate}: {r.data.startTime}-{r.data.endTime}, {minutesLabel(r.data.paidMinutes)}</p>)}<p>Europe/Warsaw</p></>}</details></div>}
@@ -74,16 +76,35 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  },[hash,c,organizationId,busy]);
  const requestedId=c?.role==='agency_admin'?new URLSearchParams(where.search).get('timecard'):null;
  const requestedMonth=c?.role==='agency_admin'?new URLSearchParams(where.search).get('factoryMonth'):null;
- const configuringBase=c?.role==='agency_admin'&&requestedId===null&&requestedMonth===null&&hash==='#base-payroll';
+ const sitePayroll=c?.role==='agency_admin'?siteSheetPayrollRequest(where.search):undefined;
+ const siteId=sitePayroll?.id,siteMonth=sitePayroll?.month;
+ const siteKey=siteId&&siteMonth&&c?.organizationId===organizationId?organizationId+':'+c.membershipId+':'+siteId+':'+siteMonth:undefined;
+ const [scopedSite,setScopedSite]=useState<{key:string;value:SiteSheetPayrollWorkers|null}>();
+ const savedPayroll=scopedSite?.key===siteKey?scopedSite?.value:undefined;
+ const siteWords=getSiteSheetPayrollCopy(i18n.resolvedLanguage??'en');
+ useEffect(()=>{
+  if(!siteKey||!siteId||!siteMonth)return;
+  const controller=new AbortController();
+  setScopedSite(undefined);
+  void readWithRetry(signal=>loadAgencySiteSheet(organizationId,siteId,signal),controller.signal,0,12000)
+   .then(saved=>siteSheetPayrollWorkers(saved,organizationId,{id:siteId,month:siteMonth}))
+   .then(value=>{if(!controller.signal.aborted)setScopedSite({key:siteKey,value})})
+   .catch(()=>{if(!controller.signal.aborted)setScopedSite({key:siteKey,value:null})});
+  return()=>controller.abort();
+ },[organizationId,siteKey,siteId,siteMonth,revision,refresh]);
+ const configuringBase=sitePayroll===undefined&&c?.role==='agency_admin'&&requestedId===null&&requestedMonth===null&&hash==='#base-payroll';
  const simpleDrafts=new Set(c?.role==='agency_admin'?simpleSourceGroups(c).flatMap(g=>g.targets.flatMap(x=>x.draft?[x.draft.id]:[])):[]);
  const monthlyActive=c?.sources.some(s=>s.kind==='factory'&&s.factoryMonthly===true);
  const remainingDrafts=c?.drafts.filter(d=>!simpleDrafts.has(d.id)&&(!monthlyActive||d.kind!=='factory'||d.source.factoryMonthly===true||d.assignee_id!==null))??[];
  return <section className="worker-enrollment timecards payslips" aria-busy={busy}>{showTitle&&<h2>{tx('title')}</h2>}{!c||c.organizationId!==organizationId?<p role="status">{tt(status)}</p>:<>
  {configuringBase&&c.settings&&<section className="notice-box" id="base-payroll"><h3>{words.base}</h3><Link to={where.pathname+where.search} className="button button--outline">{tx('title')}</Link><PayrollRatesPanel key={c.organizationId+':'+c.membershipId} context={c} busy={busy} label={label} onRatesChanged={C}/></section>}
  {!configuringBase&&<>
- {c.role==='agency_admin'&&<SimplePayslipSend key={c.organizationId+':'+c.membershipId+':'+(requestedMonth??requestedId??'all')} requestedId={requestedId} requestedMonth={requestedMonth} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
- {(c.role==='accountant'||c.role==='agency_admin'&&requestedId===null&&requestedMonth===null&&remainingDrafts.length>0)&&<details className="notice-box" open={c.role==='accountant'?true:undefined}><summary>{tx('drafts')} ({remainingDrafts.length})</summary>{!remainingDrafts.length&&<p>{tx('noDrafts')}</p>}{remainingDrafts.map(d=><PayslipDraftEditor key={d.id+':'+d.revision} draft={d} context={c} busy={busy} act={act} onDeleteDraft={deleteDraft} label={id=>c.accountants.findIndex(a=>a.id===id)>=0?t('canonicalPayslips.accountantNumber',{number:c.accountants.findIndex(a=>a.id===id)+1}):label(id)}><Source s={d.source}/></PayslipDraftEditor>)}</details>}
- {requestedId===null&&requestedMonth===null&&<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')}{c.role==='worker'?'':` (${c.published.length})`} </summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}{c.role==='worker'&&c.workerPublicationPage&&(cursors.length>0||c.workerPublicationPage.next)&&
+ {c.role==='agency_admin'&&sitePayroll!==undefined&&!savedPayroll&&(sitePayroll===null||savedPayroll===null?<>
+  <p role="alert">{siteWords.missing}</p><Link className="button button--outline" to={'/workspace/'+organizationId+'/payslips'}>{tt('allPayslips')}</Link></>:<p role="status">{siteWords.loading}</p>)}
+ {c.role==='agency_admin'&&(sitePayroll===undefined||savedPayroll)&&<SimplePayslipSend key={c.organizationId+':'+c.membershipId+':'+(requestedMonth??requestedId??'all')+':'+(siteKey??'')}
+  requestedId={requestedId} requestedMonth={requestedMonth} siteSheet={savedPayroll??undefined} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
+ {(c.role==='accountant'||c.role==='agency_admin'&&sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&remainingDrafts.length>0)&&<details className="notice-box" open={c.role==='accountant'?true:undefined}><summary>{tx('drafts')} ({remainingDrafts.length})</summary>{!remainingDrafts.length&&<p>{tx('noDrafts')}</p>}{remainingDrafts.map(d=><PayslipDraftEditor key={d.id+':'+d.revision} draft={d} context={c} busy={busy} act={act} onDeleteDraft={deleteDraft} label={id=>c.accountants.findIndex(a=>a.id===id)>=0?t('canonicalPayslips.accountantNumber',{number:c.accountants.findIndex(a=>a.id===id)+1}):label(id)}><Source s={d.source}/></PayslipDraftEditor>)}</details>}
+ {sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')}{c.role==='worker'?'':` (${c.published.length})`} </summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}{c.role==='worker'&&c.workerPublicationPage&&(cursors.length>0||c.workerPublicationPage.next)&&
   <div className="form-actions inbox-pagination" role="group" aria-label={paging.page}>
    <button type="button" className="button button--outline button--small" disabled={busy||!cursors.length}
     onClick={()=>W({organizationId,cursors:cursors.slice(0,-1)})}>{paging.previous}</button>

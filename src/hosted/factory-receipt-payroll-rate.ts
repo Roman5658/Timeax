@@ -1,9 +1,10 @@
+import {scopeCanonicalMonthPayroll} from './site-sheet-payroll-scope.ts';
 import type {FactorySnapshot} from './factory-timecards.ts';
 import type {PayContext,PaySource} from './payslips.ts';
 import type {PayEstimateSetting} from './pay-estimate-settings.ts';
 import {buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,scopeSimplePayslipGroups,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,type SimpleTarget} from './payslips-send.ts';
 
-export type ReceiptPayrollScope={organizationId:string}&({receiptId:string;snapshot:FactorySnapshot;month?:never}|{month:string;receiptId?:never;snapshot?:never});
+export type ReceiptPayrollScope={organizationId:string}&({receiptId:string;snapshot:FactorySnapshot;month?:never;workerIds?:never}|{month:string;receiptId?:never;snapshot?:never;workerIds?:readonly string[]});
 export type ReceiptPayrollRead={context:PayContext;defaults:PayEstimateSetting[]};
 const uid=(v:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 
@@ -24,7 +25,8 @@ export function factoryReceiptPayrollGroup(scope:ReceiptPayrollScope,context:Pay
  const {organizationId,receiptId,snapshot}=scope;
  if(scope.month!==undefined){
   if(!uid(organizationId)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(scope.month)||context.organizationId!==organizationId||context.role!=='agency_admin')return;
-  const groups=simpleSourceGroups(context).filter(g=>g.factoryMonthly===true&&g.dateFrom===scope.month+'-01');
+  const groups=scopeCanonicalMonthPayroll(simpleSourceGroups(context),scope.month,scope.workerIds).filter(group=>group.dateFrom===scope.month+'-01');
+  if(scope.workerIds!==undefined&&!groups[0]?.targets.length)return;
   return groups.length===1?groups[0]:undefined;
  }
  if(receiptId===undefined||snapshot===undefined||!uid(organizationId)||!uid(receiptId)||snapshot.organizationId!==organizationId||
@@ -43,7 +45,7 @@ export function factoryReceiptGrossRate(read:ReceiptPayrollRead,target:SimpleTar
 }
 
 type Write=(action:'create'|'save',body:Record<string,unknown>)=>Promise<unknown>;
-/** Prepare an unassigned draft for this receipt only. Never publish or update recurring rates. */
+/** Prepare the exact unassigned draft selected by this receipt or canonical month. Never publish or update recurring rates. */
 export async function saveFactoryReceiptGrossRate(scope:ReceiptPayrollScope,displayed:ReceiptPayrollRead,fresh:ReceiptPayrollRead,
  workerId:string,grossRate:string,write:Write,newId=()=>crypto.randomUUID()){
  const group=factoryReceiptPayrollGroup(scope,displayed.context);

@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {getSiteSheetPayrollCopy} from './site-sheet-payroll-scope';
 import {payslipsCall,parsePayslips} from './payslips';
 import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {payslipCents} from './payroll-simple';
@@ -19,15 +20,16 @@ async function read(organizationId:string,signal:AbortSignal):Promise<ReceiptPay
  return {context:parsePayslips(value,organizationId),defaults};
 }
 
-export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapshot,month,agencyApproval,busy=false,language,onSavingChange}:ReceiptPayrollScope&{
+export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapshot,month,workerIds,agencyApproval,busy=false,language,onSavingChange}:ReceiptPayrollScope&{
  agencyApproval?:'pending'|'approved'|null;busy?:boolean;language:string;onSavingChange?:(saving:boolean)=>void;
 }){
- const scope:ReceiptPayrollScope=month!==undefined?{organizationId,month}:{organizationId,receiptId,snapshot};
+ const scope:ReceiptPayrollScope=month!==undefined?{organizationId,month,workerIds}:{organizationId,receiptId,snapshot};
  const id=useId(),c=copy[language.split('-')[0] as keyof typeof copy]??copy.en;
+ const scopedCopy=getSiteSheetPayrollCopy(language),workerKey=workerIds?.join(',');
  const [open,setOpen]=useState(false),[revision,reload]=useState(0),[displayed,setDisplayed]=useState<ReceiptPayrollRead>();
  const [workerId,select]=useState(''),[rate,setRate]=useState(''),[state,setState]=useState<'idle'|'loading'|'saving'|'saved'|'error'>('idle');
  const writer=useRef<AbortController|null>(null);
- useEffect(()=>()=>writer.current?.abort(),[]);
+ useEffect(()=>()=>writer.current?.abort(),[organizationId,month,receiptId,workerKey]);
  useEffect(()=>{
   if(!open||agencyApproval==='pending')return;
   const controller=new AbortController();
@@ -37,7 +39,7 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
    setDisplayed(data);select('');setRate('');setState('idle');
   }).catch(()=>{if(!controller.signal.aborted)setState('error')});
   return()=>controller.abort();
- },[open,revision,organizationId,receiptId,month,agencyApproval]);
+ },[open,revision,organizationId,receiptId,month,workerKey,agencyApproval]);
  if(agencyApproval==='pending')return <p className="muted-copy">{c.pending}</p>;
  const group=displayed&&factoryReceiptPayrollGroup(scope,displayed.context);
  const target=group?.targets.find(t=>t.source.workerKey===workerId)??group?.targets[0];
@@ -68,9 +70,9 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
  }
  return <section className="notice-box timecards-row" aria-busy={state==='loading'||inProgress}>
   <button type="button" className="button button--outline" aria-expanded={open} aria-controls={id} disabled={busy||inProgress}
-   onClick={()=>setOpen(!open)}>{open?c.close:c.title}</button>
+   onClick={()=>setOpen(!open)}>{open?c.close:month===undefined?c.title:scopedCopy.monthRate}</button>
   <div id={id} hidden={!open}>
-   <p>{c.scope}</p>
+   <p>{month===undefined?c.scope:scopedCopy.rateScope}</p>
    {state==='loading'&&<p role="status">{c.loading}</p>}
    {displayed&&displayed.context.settings?.enabled!==true&&<p role="status">{c.off}</p>}
    {displayed?.context.settings?.enabled===true&&!target&&state!=='error'&&<p role="status">{c.empty}</p>}
