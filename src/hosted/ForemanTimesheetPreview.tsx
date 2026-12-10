@@ -43,8 +43,8 @@ const hoursChoiceCopy={
 } as const;
 const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,label,onClose}:{
- initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;label:(id:string)=>string;onClose:(changed:boolean,sentMessage?:string)=>void;
+export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,initialReturn,label,onClose}:{
+ initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;initialReturn?:import('./factory-timecards').ReturnedFactoryReceipt;label:(id:string)=>string;onClose:(changed:boolean,sentMessage?:string)=>void;
 }){
  const navigate=useNavigate(),openAttendance=useOpenForemanAttendance();
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),tx=(k:string)=>t('factoryHours.'+k);
@@ -52,8 +52,8 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const recipientCopy=recipientSelectionCopy[lang.split('-')[0] as keyof typeof recipientSelectionCopy]??recipientSelectionCopy.en;
  const choiceCopy=hoursChoiceCopy[lang.split('-')[0] as keyof typeof hoursChoiceCopy]??hoursChoiceCopy.en;
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
- const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState('');
- const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(''),[to,T]=useState('');
+ const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState(initialReturn?.agencyId??'');
+ const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(initialReturn?.dateFrom??''),[to,T]=useState(initialReturn?.dateTo.startsWith(initialMonth+'-')?initialReturn.dateTo:'');
  const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[denied,X]=useState(false),[message,H]=useState<{text:string;error?:true;send?:true;correction?:true}>(),[now,N]=useState(Date.now);
  const editorArea=useId(),recipientNotice=useId(),nowDay=warsawTeamDay(),monthValue=factoryMonthBounds(month)?month:nowDay.slice(0,7);
  const bounds=factoryMonthBounds(monthValue)!;

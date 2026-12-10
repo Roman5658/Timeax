@@ -1,6 +1,7 @@
 import {useEffect,useId,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {loadFactoryReceiptPage,type FactoryReceiptCursor} from './factory-receipt-history.ts';
+import {returnedTimesheetCopy} from './returned-timesheet-copy';
 import {minutesLabel} from './timecards';
 
 type Page=Awaited<ReturnType<typeof loadFactoryReceiptPage>>;
@@ -39,7 +40,7 @@ export function ForemanReceiptHistory({organizationId,membershipId,worksiteId,bu
   {ready?.items.map(receipt=><article className="notice-box timecards-row" key={receipt.id}>
    <div><h4>{receipt.worksiteName} · {receipt.agencyName}</h4>
     <p>{receipt.dateFrom} – {receipt.dateTo} · {minutesLabel(receipt.paidMinutes)}</p>
-    <p>{ft('sent')}</p>
+    <p>{receipt.agencyApproval==='returned'?returnedTimesheetCopy(i18n.language).returned:ft('sent')}</p>{receipt.returnReason&&<p>{receipt.returnReason}</p>}
    </div>
    <button type="button" className="button button--outline" disabled={busy} onClick={()=>onOpen(receipt.id)}>{tt('open')}</button>
   </article>)}
