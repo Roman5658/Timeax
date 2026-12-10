@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryHoursCall} from './factory-timecards.ts';
+import {readForemanHoursContext} from './foreman-hours-context.ts';
 import {pendingFactoryWorkerNotices,pendingForemanShiftNotices} from './factory-worker-notice-domain.ts';
 import type {BellPreview} from './notification-navigation.ts';
 const empty:BellPreview[]=[];
@@ -23,7 +24,7 @@ function useFactoryShiftNotices(org:string|undefined,member:string|undefined,rol
    if(active){again=true;return;}
    active=true;
    try{
-    const raw=await factoryHoursCall(org!,'context',undefined,controller.signal);
+    const raw=role==='team_leader'?await readForemanHoursContext(org!,member!,undefined,controller.signal):await factoryHoursCall(org!,'context',undefined,controller.signal);
     if(!controller.signal.aborted)setState({org:org!,member:member!,rows:role==='team_leader'?pendingForemanShiftNotices(raw,org!,member!,first):pendingFactoryWorkerNotices(raw,org!,member!,{new:first,corrected,language})});
    }catch(error){
     if(!controller.signal.aborted&&error instanceof Error&&['login','denied'].includes(error.message))setState(undefined);

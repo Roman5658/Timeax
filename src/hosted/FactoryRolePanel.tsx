@@ -10,6 +10,7 @@ import {foremanHomeLinks} from './foreman-home-navigation';
 import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {ForemanReviewPanel} from './ForemanReviewPanel';
 import {foremanReviewPath,foremanReviewQueue} from './foreman-review-queue';
+import {readForemanHoursContext} from './foreman-hours-context';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
@@ -48,7 +49,7 @@ export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;sectio
  if(access.organization.kind!=='factory'||!(leader||admin))return null;
  if(section==='schedule')return admin?<FactoryOrganizationPanel access={access} screen="schedule"/>:null;
  if(leader&&section==='factory-timecards'&&query.get('view')==='review')return <ForemanReviewPanel key={access.membership.id+':'+access.organization.id} access={access}/>;
- if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section+':'+search} organizationId={access.organization.id} initialSiteId={initialSiteId} initialMonth={initialMonth} reviewOnly={query.get('review')==='1'} focusWorkerId={section==='factory-timecards'?focusWorkerId:undefined} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
+ if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section+':'+search} organizationId={access.organization.id} initialSiteId={initialSiteId??(section==='timesheets'&&access.worksites.length===1?access.worksites[0].id:undefined)} initialMonth={initialMonth} reviewOnly={query.get('review')==='1'} focusWorkerId={section==='factory-timecards'?focusWorkerId:undefined} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
  if(leader&&['setup','settings'].includes(section)||admin&&['factory-timecards','timesheets'].includes(section))return <p role="status">{copy.closed}</p>;
  return <>
   <FactoryManagement key={access.organization.id+':'+access.membership.id+':'+section} access={access} section={section}/>
@@ -91,7 +92,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
   const a=new AbortController();
   function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
   if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
-  if(needHours)load(factoryHoursCall(org,'context',undefined,a.signal).then(v=>parseFactoryHours(v,org)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
+  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal).then(v=>parseFactoryHours(v,org)):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
   if(admin&&section==='teams')void leaderAccessStatus(a.signal).then(result=>{if(!a.signal.aborted)setLeaderEnabled(result?.enabled===true)});
   if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
   return()=>a.abort();

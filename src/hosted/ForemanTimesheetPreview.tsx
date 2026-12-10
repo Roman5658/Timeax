@@ -1,6 +1,7 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
+import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
+import {readForemanHoursContext} from './foreman-hours-context';
 import {factoryMonthBounds} from './factory-monthly-report';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import type {FactoryMonthlyReport} from './timecard-document';
@@ -67,12 +68,13 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const recipientMissing=!activeRecipient;
  const title=t('monthlyTimesheets.title');
  const options={role:'team_leader' as const,organizationId:org,membershipId:member,month:monthValue,title,siteId:validSite||undefined,agencyId:validAgency||undefined,range,resolveWorkerName:label};
- const unfiltered=dateRangeValid?buildFactoryStaffMonthlyReport(context,options):undefined;
+ const contextMatchesMonth=context.scopeMonth===monthValue;
+ const unfiltered=dateRangeValid&&contextMatchesMonth?buildFactoryStaffMonthlyReport(context,options):undefined;
  const people=new Map<string,string>();
  for(const a of context.assignments)if((!validSite||a.worksiteId===validSite)&&(!validAgency||a.agencyId===validAgency))people.set(a.membershipId,label(a.membershipId));
  for(const row of [...(unfiltered?.rows??[]),...(unfiltered?.provisionalRows??[])])if(!people.has(row.membershipId))people.set(row.membershipId,row.workerLabel?.name||label(row.membershipId));
  const chosen=selection?.filter(id=>people.has(id))??[];
- const finalReport=dateRangeValid?(selection!==null?buildFactoryStaffMonthlyReport(context,{...options,workerMembershipIds:chosen}):unfiltered):undefined;
+ const finalReport=dateRangeValid&&contextMatchesMonth?(selection!==null?buildFactoryStaffMonthlyReport(context,{...options,workerMembershipIds:chosen}):unfiltered):undefined;
  const empty:FactoryMonthlyReport={source:'factory-monthly',status:'preview',organizationId:org,worksiteId:validSite,worksiteName:title,
   dateFrom:dateRangeValid?range.from:bounds.from,dateTo:dateRangeValid?range.to:bounds.to,timeZone:'Europe/Warsaw',paidMinutes:0,grossMinutes:0,rows:[],provisionalRows:[],checkedCount:0};
  const report=finalReport??empty,visible=new Map([...report.rows,...report.provisionalRows].map(row=>[row.id,row]));
@@ -80,7 +82,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const editShift=editing?byId.get(editing):undefined,editAssignment=editShift&&context.assignments.find(a=>a.worksiteId===editShift.worksite_id&&a.membershipId===editShift.membership_id&&a.agencyId===editShift.agency_id);
  const editingActive=!!editShift&&!!editAssignment;
  const sendTo=range.to>nowDay?nowDay:range.to;
- const scope=dateRangeValid&&validSite&&validAgency&&range.from<=sendTo&&activeRecipient&&(selection===null||chosen.length>0)
+ const scope=contextMatchesMonth&&dateRangeValid&&validSite&&validAgency&&range.from<=sendTo&&activeRecipient&&(selection===null||chosen.length>0)
   ?{worksiteId:validSite,agencyId:validAgency,dateFrom:range.from,dateTo:sendTo,...(chosen.length?{workerIds:[...chosen].sort()}:{})}:undefined;
  const scopeKey=scope?JSON.stringify(scope)+'/'+foremanSendManifest(selectForemanSendRows(context,scope,now).rows):'';
  const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
@@ -88,17 +90,16 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  function changedScope(){
   E(undefined);H(undefined);Q('');
  }
- async function refresh(){
+ async function refresh(targetMonth=monthValue){
   try{
-   const next=parseFactoryHours(await factoryHoursCall(org,'context'),org);
-   if(next.role!=='team_leader'||next.membershipId!==member)throw Error('denied');
+   const next=await readForemanHoursContext(org,member,targetMonth);
    load(next);N(Date.now());U(false);
   }catch(e){if(['denied','login'].includes((e as Error).message))X(true);U(true);}
  }
- async function retry(){
+ async function retry(targetMonth=monthValue){
   if(pending.current)return;
   pending.current=true;B(true);
-  try{await refresh()}finally{pending.current=false;B(false)}
+  try{await refresh(targetMonth)}finally{pending.current=false;B(false)}
  }
  async function write(action:'send'|'correct'|'review'|'presence-select-nfc'|'presence-select-foreman',body:Record<string,unknown>,rowsCount?:number){
   if(pending.current||stale)throw Error('unavailable');
@@ -128,7 +129,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   const updated=()=>{affected.current=true;void retry()};
   window.addEventListener('timeax-foreman-attendance-updated',updated);
   return()=>window.removeEventListener('timeax-foreman-attendance-updated',updated);
- },[org,member]);
+ },[org,member,monthValue]);
  function actions(id:string){
   const shift=byId.get(id);
   if(!shift)return null;
@@ -173,7 +174,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const filteredPeople=[...people].filter(([,name])=>name.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang))).sort((a,b)=>a[1].localeCompare(b[1],lang));
  if(denied)return <TimecardReportDrawer scopeManaged title={title} snapshot={empty} onClose={()=>onClose(true)} filters={<p role="alert">{tt('denied')}</p>}/>;
  return <TimecardReportDrawer scopeManaged title={title} snapshot={report} onClose={()=>onClose(affected.current)}
-  actionBusy={busy} exportWaiting={stale||editingActive}
+  actionBusy={busy} exportWaiting={stale||editingActive||!contextMatchesMonth}
   renderRowActions={row=>actions(row.id)} renderProvisionalActions={actions}
   filters={<section className="foreman-timesheet-controls">
    {recipientMissing&&<p id={recipientNotice} className="foreman-recipient-notice" role="status">
@@ -183,7 +184,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    <div className="timecards-pair">
     <label className="field-label">{tt('site')}<select value={validSite} aria-describedby={!validSite?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{S(e.target.value);A('');changedScope()}}><option value="">{t('common.all')}</option>{context.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     <label className="field-label">{c.agency}<select value={validAgency} aria-describedby={recipientMissing?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{A(e.target.value);changedScope()}}><option value="">{recipientCopy.preview}</option>{[...agencyNames].sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-    <label className="field-label">{t('exports.periodMonth')}<input type="month" value={monthValue} disabled={controlsDisabled} onChange={e=>{if(factoryMonthBounds(e.target.value)){M(e.target.value);F('');T('');changedScope()}}}/></label>
+    <label className="field-label">{t('exports.periodMonth')}<input type="month" value={monthValue} disabled={controlsDisabled} onChange={e=>{const target=e.target.value;if(target!==monthValue&&factoryMonthBounds(target)){M(target);F('');T('');changedScope();void retry(target)}}}/></label>
    </div>
    <div className="timecards-pair">
     <label className="field-label">{tt('from')}<input type="date" min={bounds.from} max={range.to} value={range.from} disabled={controlsDisabled} onChange={e=>{F(e.target.value);changedScope()}}/></label>

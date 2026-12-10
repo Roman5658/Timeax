@@ -10,6 +10,8 @@ import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {factoryMonthlyCopy,presencePendingLabel} from './factory-monthly-copy';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
+import {ForemanReceiptHistory} from './ForemanReceiptHistory';
+import {readForemanHoursContext} from './foreman-hours-context';
 import {ForemanWorkerCalendar} from './ForemanWorkerCalendar';
 import {ForemanNfcAttendance,foremanNfcAttendanceHint} from './ForemanNfcAttendance';
 import {ForemanAttendanceEntry} from './ForemanAttendanceEntry';
@@ -54,16 +56,18 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const reportHeading=useId(),[monthPreview,setMonthPreview]=useState(false),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false);
  const [foremanSentMessage,setForemanSentMessage]=useState<string>();
  const [site,setSite]=useState(placementSiteId??initialSiteId??''),[worker,setWorker]=useState(''),[mode,setMode]=useState<'self'|'attendance'>('self'),[date,setDate]=useState(warsawTeamDay),[start,setStart]=useState('08:00'),[end,setEnd]=useState('16:00'),[pause,setPause]=useState(0),[paid,setPaid]=useState(false),[comment,setComment]=useState(''),[note,setNote]=useState(''),[editing,setEditing]=useState<FactoryShift>(),[assignmentStart,setAssignmentStart]=useState(new Date().toISOString().slice(0,10)),[snapshot,setSnapshot]=useState<FactorySnapshot>(),[history,setHistory]=useState<{action:string;note:string;after:FactoryShift}[]>();
+ const [month,setMonth]=useState(()=>initialMonth??(reviewOnly?'':warsawTeamDay().slice(0,7))),[filterChoice,setWorkerFilter]=useState(''),[attendanceOpen,setAttendanceOpen]=useState(false),[attendanceDay,setAttendanceDay]=useState(()=>{const day=embeddedAttendance?initialAttendanceDay:new URLSearchParams(search).get('day');return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:warsawTeamDay()});
+ const reportMonth=month||warsawTeamDay().slice(0,7);
+ const foremanTimesheets=expectedRole==='team_leader'&&leaderSection==='timesheets';
+ const contextMonth=foremanTimesheets?reportMonth:undefined;
  const attendanceForm=useRef<HTMLFormElement>(null),op=useRef(crypto.randomUUID()),pending=useRef(false),dirty=()=>{op.current=crypto.randomUUID();setNotice('')};
- useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void factoryHoursCall(organizationId,'context',undefined,c.signal).then(v=>parseFactoryHours(v,organizationId)).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId]);
+ useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void (expectedRole==='team_leader'&&expectedMembershipId?readForemanHoursContext(organizationId,expectedMembershipId,contextMonth,c.signal):factoryHoursCall(organizationId,'context',undefined,c.signal).then(v=>parseFactoryHours(v,organizationId))).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId,contextMonth]);
  useEffect(()=>{setSnapshot(undefined);setHistory(undefined);setEditing(undefined)},[organizationId,revision]);
  const activeSite=placementOnly?placementSiteId??'':site,chosen=context?.sites.find(s=>s.id===activeSite),leader=context?.role==='team_leader',factoryAdmin=context?.role==='factory_admin',own=context?.role==='worker';
  useEffect(()=>{if(leaderSection&&(leader||factoryAdmin)&&context?.sites.length===1)setSite(current=>current||context.sites[0].id)},[leaderSection,leader,factoryAdmin,context]);
- const [month,setMonth]=useState(()=>initialMonth??(reviewOnly?'':warsawTeamDay().slice(0,7))),[filterChoice,setWorkerFilter]=useState(''),[attendanceOpen,setAttendanceOpen]=useState(false),[attendanceDay,setAttendanceDay]=useState(()=>{const day=embeddedAttendance?initialAttendanceDay:new URLSearchParams(search).get('day');return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:warsawTeamDay()});
  const focus=context?.role==='team_leader'&&focusWorkerId?context.assignments.find(a=>a.worksiteId===initialSiteId&&a.membershipId===focusWorkerId):undefined;
  const workerFilter=focus?.membershipId??filterChoice;
  const activePlacement=focus&&context?.placements.find(p=>p.worksiteId===focus.worksiteId&&p.membershipId===focus.membershipId&&p.agencyId===focus.agencyId&&p.state==='approved');
- const reportMonth=month||warsawTeamDay().slice(0,7);
  const administrationRows=context?.shifts.filter(s=>(!site||s.worksite_id===site)&&(!month||s.data.localDate.startsWith(month+'-'))&&(!reviewOnly||needsForemanReview(s)))??[];
  useEffect(()=>{if(chosen)setMode(chosen.mode??'self')},[chosen?.id,chosen?.mode,chosen?.modeRevision]);
  const rows=context?.assignments.filter(a=>a.worksiteId===site)??[];
@@ -291,12 +295,14 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {proposal&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>edit(s,proposal)}>{applyScheduleLabel}</button>}</>}
  {!(own&&readOnlyWorker)&&<button className="button button--outline" disabled={busy} onClick={()=>void act('history',{worksiteId:s.worksite_id,id:s.id})}>{tt('history')}</button>}</article>})}
  </>}
- {leaderSection!=='hours'&&['agency_admin','team_leader','factory_admin'].includes(context.role)&&<>{!archiveOnly&&<h3>{tx(leader||factoryAdmin?'sent':'received')}</h3>}{!context.archive.some(a=>!site||a.worksiteId===site)&&<p>{tt('noArchive')}</p>}{context.archive.filter(a=>!site||a.worksiteId===site).map(a=><article className="notice-box" key={a.id}><h3>{a.snapshot.factoryName} · {a.snapshot.worksiteName}</h3><p>{a.dateFrom} - {a.dateTo} · {tx(leader||factoryAdmin?'sent':'received')}</p><p>{a.snapshot.agencyName} · {minutesLabel(a.snapshot.paidMinutes)}</p><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+a.id)}>{tt('open')}</button></article>)}
- {snapshot&&<TimecardReportDrawer snapshot={snapshot} sent={leader||factoryAdmin} onClose={()=>setSnapshot(undefined)}
-  csv={blob?{url:blob,filename:'Timeax-factory-'+snapshot.dateFrom+'-'+snapshot.dateTo+'.csv'}:undefined}/>}
+ {leaderSection!=='hours'&&!foremanTimesheets&&['agency_admin','team_leader','factory_admin'].includes(context.role)&&<>{!archiveOnly&&<h3>{tx(leader||factoryAdmin?'sent':'received')}</h3>}{!context.archive.some(a=>!site||a.worksiteId===site)&&<p>{tt('noArchive')}</p>}{context.archive.filter(a=>!site||a.worksiteId===site).map(a=><article className="notice-box" key={a.id}><h3>{a.snapshot.factoryName} · {a.snapshot.worksiteName}</h3><p>{a.dateFrom} - {a.dateTo} · {tx(leader||factoryAdmin?'sent':'received')}</p><p>{a.snapshot.agencyName} · {minutesLabel(a.snapshot.paidMinutes)}</p><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+a.id)}>{tt('open')}</button></article>)}
  </>}
+ {leaderSection!=='hours'&&snapshot&&<TimecardReportDrawer snapshot={snapshot} sent={leader||factoryAdmin} onClose={()=>setSnapshot(undefined)}
+  csv={blob?{url:blob,filename:'Timeax-factory-'+snapshot.dateFrom+'-'+snapshot.dateTo+'.csv'}:undefined}/>}
  {history&&<section className="notice-box"><h3>{tt('history')}</h3>{history.map((e,i)=><p key={i}>{tx(e.action)}: {e.after?.data?.startTime}–{e.after?.data?.endTime} · {e.note}</p>)}</section>}
  </>}
+ {foremanTimesheets&&expectedMembershipId&&!['login','denied'].includes(status)&&<ForemanReceiptHistory key={organizationId+':'+expectedMembershipId+':'+site+':'+revision+':'+refresh}
+  organizationId={organizationId} membershipId={expectedMembershipId} worksiteId={site} busy={busy||status!=='ready'} onOpen={id=>void act('read/'+id)}/>}
  {notice&&(!embeddedWorker||notice!=='saved')&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:notice==='active-shift'?removalCopy.open:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}{notice==='unresolved'&&' '+tx('unresolved')}</p>}
  <button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={()=>setRefresh(n=>n+1)}>{tt('refresh')}</button>
  </section>;

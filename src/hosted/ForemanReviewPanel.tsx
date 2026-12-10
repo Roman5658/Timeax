@@ -2,7 +2,8 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {X} from 'lucide-react';
-import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
+import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
+import {readForemanHoursContext} from './foreman-hours-context';
 import {useMemberNames} from './MemberNames';
 import type {WorkspaceAccess} from './workspace-access';
 import {foremanMayConfirmReview,foremanReviewPath,foremanReviewQueue,reviewRequestOpen,reviewTarget,type ForemanReviewRow} from './foreman-review-queue';
@@ -29,9 +30,7 @@ export function ForemanReviewPanel({access,preview=false,initial,initialError=fa
  const rows=foremanReviewQueue(context,org,member);
  const chosen=rows.find(row=>row.shift.id===(opened??(closedHash===locationKey?undefined:target)));
  async function read(signal?:AbortSignal){
-  const next=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal),org);
-  if(next.role!=='team_leader'||next.membershipId!==member)throw Error('denied');
-  return next;
+  return readForemanHoursContext(org,member,undefined,signal);
  }
  useEffect(()=>{
   if(preview&&retry===0)return;
