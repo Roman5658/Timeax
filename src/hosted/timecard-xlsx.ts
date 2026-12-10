@@ -1,3 +1,4 @@
+import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import {factoryReviewLabel,isFactoryRowChecked} from './timecard-document.ts';
 import ExcelJS from 'exceljs';
 import {estimatesForRows,type PayEstimate,type PayEstimates} from './agency-pay-estimate.ts';
@@ -113,7 +114,10 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  banner(summary,c.worksheet,7,'title');
  banner(summary,period,7,'sub');
  summary.addRow([c.source,from,c.status,status]);
- if(received)summary.addRow([c.factory,snapshot.factoryName,c.agency,snapshot.agencyName]);
+ if(received){
+  summary.addRow([c.factory,snapshot.factoryName,c.agency,snapshot.agencyName]);
+  const sender=timesheetSenderName(snapshot.senderName);if(sender)summary.addRow([timesheetSenderLabel(c.locale),sender]);
+ }
  if(membershipId)summary.addRow([c.scope,c.workerExtract,group[0]?.name??absences?.find(a=>a.membershipId===membershipId)?.name]);
  banner(summary,monthly?review.hint:preview&&!own?c.preview!.notice:c.notInSnapshot,7,'sub');
  if(preview&&!own&&absences===undefined&&c.preview!.absenceUnavailable)banner(summary,c.preview!.absenceUnavailable,7,'sub');

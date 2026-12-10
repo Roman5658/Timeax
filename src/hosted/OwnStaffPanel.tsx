@@ -1,3 +1,4 @@
+import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
@@ -236,7 +237,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
    const draft=scope?.drafts.find(p=>p.workerId===id&&p.month===sheet.month);
    return <div key={id}>{wk(id)} <button type="button" className="button button--outline" disabled={busy||draft?.state==='issued'||sheet.month!==month} onClick={()=>{openPay(id,sheet,draft);H(undefined)}}>{c.saveDraft}</button></div>
   })}</AgencyBookDrawer>}
-  {delivery&&<AgencyBookDrawer centered title={c.inbox+' · '+delivery.month} closeLabel={t('common.close')} busy={busy} onClose={()=>D(undefined)}><p>{[place(delivery.worksiteId),sender(delivery.leaderId),c[delivery.state]].filter(Boolean).join(' · ')}</p>{rowTable(delivery.rows)}{delivery.reason&&<p>{delivery.reason}</p>}
+  {delivery&&<AgencyBookDrawer centered title={c.inbox+' · '+delivery.month} closeLabel={t('common.close')} busy={busy} onClose={()=>D(undefined)}><p>{[place(delivery.worksiteId),c[delivery.state]].filter(Boolean).join(' · ')}</p>{timesheetSenderName(delivery.senderName)&&<p>{timesheetSenderLabel(lang)}: {delivery.senderName}</p>}{rowTable(delivery.rows)}{delivery.reason&&<p>{delivery.reason}</p>}
    {admin&&delivery.state==='pending'&&(returnReason===undefined?<div className="form-actions"><button type="button" className="button button--primary" disabled={busy} onClick={()=>decide(false)}>{c.approve}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>Y('')}>{c.return}</button></div>:<form className="auth-form" onSubmit={e=>{e.preventDefault();if(returnReason.trim())decide(true)}}><label className="field-label">{c.reason}<textarea required maxLength={500} value={returnReason} onChange={e=>Y(e.target.value)}/></label><button className="button button--primary" disabled={busy||!returnReason.trim()}>{c.return}</button></form>)}
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {pay&&<AgencyBookDrawer centered className="payroll-book" title={wk(pay.workerId)} closeLabel={t('common.close')} busy={busy} onClose={()=>Q(undefined)}>

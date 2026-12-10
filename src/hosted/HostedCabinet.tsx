@@ -1,3 +1,4 @@
+import {timesheetSenderName} from './timesheet-sender.ts';
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
 import {HostedLoading,WorkspaceBootReady} from "./HostedLoading";
@@ -107,16 +108,16 @@ const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 const ownForemanMenu=[leaderMenu[0],item('workers','nav.workers','people',UsersRound),item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 function useOwnForemanScope(access:WorkspaceAccess|undefined){
- const [resolved,R]=useState<{org:string;member:string;site:string;isOwn:boolean;canSendOwn:boolean}>();
+ const [resolved,R]=useState<{org:string;member:string;site:string;isOwn:boolean;canSendOwn:boolean;name?:string}>();
  const org=access?.organization.id,member=access?.membership.id,site=access?.worksites[0]?.id;
  const foreman=access?.organization.kind==='factory'&&access.membership.role==='team_leader';
  useEffect(()=>{
   if(!foreman||!org||!member||!site)return;
   const abort=new AbortController();
   void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site},abort.signal).then(result=>{
-   const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string;canSendOwnTimesheets?:boolean};
+   const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string;canSendOwnTimesheets?:boolean;name?:unknown};
    const matched=v.organizationId===org&&v.membershipId===member&&v.worksiteId===site;
-   if(!abort.signal.aborted)R({org,member,site,isOwn:matched&&v.workerScope==='own',canSendOwn:matched&&v.canSendOwnTimesheets===true});
+   if(!abort.signal.aborted)R({org,member,site,isOwn:matched&&v.workerScope==='own',canSendOwn:matched&&v.canSendOwnTimesheets===true,name:matched?timesheetSenderName(v.name):undefined});
   }).catch(()=>{if(!abort.signal.aborted)R({org,member,site,isOwn:false,canSendOwn:false})});
   return()=>abort.abort();
  },[foreman,org,member,site]);
@@ -179,12 +180,12 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?(ownForeman?ownForemanMenu:leaderMenu):value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
  if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
-  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
+  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} foremanName={'name' in foremanScope?foremanScope.name:undefined} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
   ?<WorkerTermsGate onSessionExpired={()=>navigate('/login',{replace:true})}>{cabinet}</WorkerTermsGate>:cabinet;
 }
 
-function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,canSendOwnTimesheets,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;canSendOwnTimesheets:boolean;retryProfile:()=>void}){
+function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,foremanName,canSendOwnTimesheets,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;foremanName?:string;canSendOwnTimesheets:boolean;retryProfile:()=>void}){
  const {t}=useTranslation();
  const where=useLocation(),navigate=useNavigate();
  const [menuOpen,setMenuOpen]=useState(false);
@@ -339,7 +340,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,c
    <header className="portal-topline">
     <div className="portal-topline-left">
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
-     <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{agencyName||home}</div>
+     <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{foremanName||agencyName||home}</div>
     </div>
     <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>

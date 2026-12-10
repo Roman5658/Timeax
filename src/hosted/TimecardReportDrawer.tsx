@@ -1,3 +1,4 @@
+import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import type {ShiftDayMark} from './shift-day-marks';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -92,6 +93,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
     }catch{setFailure('generate')}finally{saving.current=false;setBusy(false)}
   }
   return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
+    {snapshot.source==='connected-factory'&&timesheetSenderName(snapshot.senderName)&&<p>{timesheetSenderLabel(locale)}: <strong>{snapshot.senderName}</strong></p>}
     {filters}
     {productionOptions.length>0&&<details className="notice-box factory-report-production-filter">
      <summary>{production.label}: {productionNarrowed?production.selected+' '+(narrowed?.siteIds.length??0):production.all}</summary>
