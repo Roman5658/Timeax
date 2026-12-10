@@ -35,10 +35,10 @@ const overviewCopy={
  uk:{linked:'Активні зв’язки',pending:'Очікують на рішення агентства',past:'Завершені зв’язки',entriesToday:'Працівники із записом за сьогодні',hours:'Підтверджений час роботи',sent:'Передані табелі',waiting:'Зміни на перевірці або підтвердженні'},
 };
 const disconnectCopy={
- pl:{action:'Odłącz agencję',confirm:'Agencja straci dostęp do tej lokalizacji. Zapisane dokumenty i zmiany pozostaną w historii.'},
- en:{action:'Disconnect agency',confirm:'The agency will lose access to this worksite. Recorded shifts and documents will stay in history.'},
- ru:{action:'Отключить агентство',confirm:'Агентство потеряет доступ к этой площадке. Записанные смены и документы останутся в истории.'},
- uk:{action:'Відключити агенцію',confirm:'Агенція втратить доступ до цього майданчика. Записані зміни й документи залишаться в історії.'},
+ pl:{action:'Odłącz agencję',confirm:'Agencja straci dostęp do tej lokalizacji. Zapisane dokumenty i zmiany pozostaną w historii.',openNfc:'Na tej lokalizacji są otwarte zmiany NFC pracowników tej agencji. Poczekaj na ich zakończenie i spróbuj ponownie.'},
+ en:{action:'Disconnect agency',confirm:'The agency will lose access to this worksite. Recorded shifts and documents will stay in history.',openNfc:'This agency has an open NFC shift at this worksite. Wait for it to end, then try again.'},
+ ru:{action:'Отключить агентство',confirm:'Агентство потеряет доступ к этой площадке. Записанные смены и документы останутся в истории.',openNfc:'На этой площадке у работника агентства ещё открыта NFC-смена. Дождись её завершения и повтори отключение.'},
+ uk:{action:'Відключити агенцію',confirm:'Агенція втратить доступ до цього майданчика. Записані зміни й документи залишаться в історії.',openNfc:'На цьому майданчику ще відкрита NFC-зміна працівника агенції. Дочекайся її завершення і спробуй ще раз.'},
 } as const;
 const warsawDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;section:FactoryRoleSection}){
@@ -134,7 +134,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    if(kind==='provision'){setPrepared(true);setInitial('');setValue('');}
    else setNotice({text:c.created,error:false});
    reload(r=>r+1);
-  }catch(error){issue(kind==='provision'?(error instanceof Error&&error.message==='conflict'?lc.duplicate:lc.createError):error instanceof Error&&['login','denied','invalid','conflict'].includes(error.message)?t('timecards.'+error.message):c.resourceError)}
+  }catch(error){issue(error instanceof Error&&error.message==='open-nfc-shift'?disconnect.openNfc:kind==='provision'?(error instanceof Error&&error.message==='conflict'?lc.duplicate:lc.createError):error instanceof Error&&['login','denied','invalid','conflict'].includes(error.message)?t('timecards.'+error.message):c.resourceError)}
   finally{pending.current=false;setBusy(false)}
  }
  const firstDate=(d:string)=>d+'T00:00:00.000Z';
