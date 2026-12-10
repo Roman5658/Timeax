@@ -31,7 +31,7 @@ test('foreman action links the exact pending member, site and month in a verifie
  assert.equal(notices.length,1);
  assert.equal(isActionNotice(notices[0].anchor),true);
  assert.equal(latestBellPreviews(notices).length,1);
- assert.equal(bellPreviewDestination(notices[0]),'factory-timecards?site='+site+'&worker='+worker+'&month=2026-12#shift-'+shift);
+ assert.equal(bellPreviewDestination(notices[0]),'factory-timecards?view=review&site='+site+'&worker='+worker+'&month=2026-12#factory-review-'+shift);
  assert.equal(bellPreviewDestination({...notices[0],factoryReview:{siteId:'//other',workerId:worker}}),'notifications#factory-review-'+shift);
  for(const rowPatch of [{state:'ready'},{sent:true},{source:'attendance'},{worksite_id:uid(99)},{membership_id:'other'}])
   assert.deepEqual(pendingForemanShiftNotices({...input,shifts:[{...row,...rowPatch}]},org,leader,'Review'),[]);
@@ -47,4 +47,15 @@ test('ordinary NFC shifts do not enter the review queue; an explicit note does',
  assert.deepEqual(pendingForemanShiftNotices(input,org,leader,'Review'),[]);
  assert.equal(pendingForemanShiftNotices({...input,shifts:[request]},org,leader,'Review').length,1);
  assert.deepEqual(pendingForemanShiftNotices({...input,shifts:[{...request,state:'ready'}]},org,leader,'Review'),[]);
+});
+
+test('worker review decisions distinguish estimates and rejection without inventing a final result',()=>{
+ const notices=[{id:uid(31),day:'2026-12-10',at:'2026-12-10T07:00:00Z',action:'review-request-correct',tentative:true},
+  {id:uid(32),day:'2026-12-10',at:'2026-12-10T07:01:00Z',action:'review-request-reject',reason:'Leave actual hours'},
+  {id:uid(33),day:'2026-12-10',at:'2026-12-10T07:02:00Z',action:'review-request-confirm'},
+  {id:uid(34),day:'2026-02-31',at:'2026-12-10T07:02:00Z',action:'review-request-confirm'}];
+ const input={...raw,shifts:[],presenceNotices:notices};
+ assert.deepEqual(pendingFactoryWorkerNotices(input,org,worker,{...titles,language:'en'}).map(n=>[n.title,n.summary]),[
+  ['Estimated hours saved','2026-12-10'],['Review request declined','2026-12-10 · Leave actual hours'],['Shift reviewed','2026-12-10']]);
+ assert.deepEqual(pendingFactoryWorkerNotices(input,org,uid(41),titles),[]);
 });

@@ -135,6 +135,14 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
    if(!openAttendance?.(url)){onClose(affected.current);navigate(url);}
   }}>{t('nav.attendanceSheet')}</button>;
+  if(shift.reviewRequest&&shift.state==='needs-review')return <div className="foreman-timesheet-row-actions">
+   <p>{c.prompt}: {shift.reviewRequest}</p>
+   <button type="button" className="button button--outline button--small" disabled={busy||stale||editingActive} onClick={()=>{
+    onClose(affected.current);
+    const params=new URLSearchParams({view:'review',site:shift.worksite_id,worker:shift.membership_id,month:shift.data.localDate.slice(0,7)});
+    navigate('/workspace/'+org+'/factory-timecards?'+params+'#factory-review-'+shift.id);
+   }}>{tx('review')}</button>
+  </div>;
   const when=Date.parse(shift.data.endAt),finished=Number.isFinite(when)&&when<=now;
   const review=needsForemanReview(shift);
   const edit=shift.leaderCanCorrect===true;

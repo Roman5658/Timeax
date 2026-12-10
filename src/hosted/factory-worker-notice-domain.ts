@@ -9,7 +9,7 @@ export function factoryShiftDay(value:unknown):value is string{
 type Entry={id?:unknown;membership_id?:unknown;agency_id?:unknown;state?:unknown;sent?:unknown;revision?:unknown;
  needsConfirmationAt?:unknown;data?:{localDate?:unknown;startTime?:unknown;endTime?:unknown}};
 export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string,titles:{new:string;corrected:string;language?:string}):BellPreview[]{
- const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[];presenceNotices?:{id?:unknown;at?:unknown;day?:unknown;action?:unknown}[]};
+ const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[];presenceNotices?:{id?:unknown;at?:unknown;day?:unknown;action?:unknown;tentative?:unknown;reason?:unknown}[]};
  if(!context||context.role!=='worker'||!id(org)||!id(member)||context.organizationId!==org||context.membershipId!==member||!Array.isArray(context.shifts))return [];
  const output=new Map<string,BellPreview>();
  const language=(titles.language??'pl').split('-')[0];
@@ -20,11 +20,21 @@ export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string
   en:['Attendance cancelled','Shift restored','Attendance hours corrected']
  };
  const titlesForPresence=presence[language]??['Attendance cancelled','Shift restored','Attendance hours corrected'];
+ const reviewDecisions:Record<string,string[]> = {
+  pl:['Zmiana sprawdzona','Godziny zmiany poprawione','Prośba o sprawdzenie odrzucona','Zapisano przewidywane godziny'],
+  ru:['Смена проверена','Часы смены исправлены','Запрос на проверку отклонён','Предварительные часы сохранены'],
+  uk:['Зміну перевірено','Години зміни виправлено','Запит на перевірку відхилено','Попередні години збережено'],
+  en:['Shift reviewed','Shift hours corrected','Review request declined','Estimated hours saved'],
+ };
+ const decisionTitles=reviewDecisions[language]??reviewDecisions.en;
  if(Array.isArray(context.presenceNotices))for(const item of context.presenceNotices){
   const n=['presence-cancel','presence-restore','presence-correct'].indexOf(String(item?.action));
-  if(n<0||!id(item?.id)||!factoryShiftDay(item.day)||typeof item.at!=='string'||!Number.isFinite(Date.parse(item.at)))continue;
+  const decision=['review-request-confirm','review-request-correct','review-request-reject'].indexOf(String(item?.action));
+  if(n<0&&decision<0||!id(item?.id)||!factoryShiftDay(item.day)||typeof item.at!=='string'||!Number.isFinite(Date.parse(item.at)))continue;
   const anchor='factory-presence-'+item.id;
-  output.set(anchor,{anchor,title:titlesForPresence[n],summary:item.day,at:item.at,unread:true,day:item.day});
+  const reason=decision===2&&typeof item.reason==='string'&&!/[\u0000-\u001f\u007f]/u.test(item.reason)?item.reason.trim().slice(0,100):'';
+  const title=n>=0?titlesForPresence[n]:decisionTitles[decision===1&&item.tentative===true?3:decision];
+  output.set(anchor,{anchor,title,summary:item.day+(reason?' · '+reason:''),at:item.at,unread:true,day:item.day});
  }
  const time=(value:unknown):value is string=>typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
  for(const row of context.shifts){

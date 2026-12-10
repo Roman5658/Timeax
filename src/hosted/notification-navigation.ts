@@ -42,7 +42,7 @@ export const noticeDestination=(anchor:string,day?:string)=>anchor.startsWith('f
 export function bellPreviewDestination(p:Pick<BellPreview,'anchor'|'day'|'factoryReview'>){
  const review=p.factoryReview,uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
  if(p.anchor.startsWith('factory-review-')&&bellTarget('#'+p.anchor)&&review&&uuid.test(review.siteId)&&uuid.test(review.workerId))
-  return 'factory-timecards?site='+review.siteId+'&worker='+review.workerId+(factoryShiftDay(p.day)?'&month='+p.day.slice(0,7):'')+'#shift-'+p.anchor.slice('factory-review-'.length);
+  return 'factory-timecards?view=review&site='+review.siteId+'&worker='+review.workerId+(factoryShiftDay(p.day)?'&month='+p.day.slice(0,7):'')+'#'+p.anchor;
  return noticeDestination(p.anchor,p.day)+'#'+p.anchor;
 }
 // Work notices previously lived on /messages. Keep old typed links usable.
