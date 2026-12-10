@@ -11,9 +11,9 @@ const texts={
  uk:{assign:'Призначити зміну',pick:'Вибери присутніх працівників',ambiguous:'Кілька NFC-змін — вибери конкретний запис нижче',recorded:'Години вже записано',reason:'Години внесено за листом присутності',progress:'Підтверджено записів:',failed:'Не всі записи вдалося підтвердити. Перед повтором перевір оновлений список.',nfc:'Якщо зміна з картки вже є, години бригадира збережуться поряд. Якщо її немає, буде створено одну зміну з листа присутності.'},
  en:{assign:'Assign shift',pick:'Choose the workers who were present',ambiguous:'Several NFC shifts — select the exact entry below',recorded:'Hours already recorded',reason:'Hours entered from the attendance sheet',progress:'Confirmed records:',failed:'Not all records could be confirmed. Check the refreshed list before retrying.',nfc:'When an NFC shift exists, foreman hours are saved alongside it. If there is no scan, this adds one attendance shift.'},
 } as const;
-export function ForemanAttendanceEntry({organizationId,site,day,open,assignments,shifts,label,locked,onVisible,onBusy,onRefresh}:{
+export function ForemanAttendanceEntry({organizationId,site,day,open,assignments,shifts,label,locked,onOpenWorker,onVisible,onBusy,onRefresh}:{
  organizationId:string;site:FactoryHoursContext['sites'][number];day:string;open:boolean;assignments:FactoryHoursContext['assignments'];
- shifts:FactoryShift[];label:(id:string)=>string;locked:boolean;onVisible:(open:boolean)=>void;onBusy:(busy:boolean)=>void;onRefresh:(message:string,error?:boolean)=>void;
+ shifts:FactoryShift[];label:(id:string)=>string;locked:boolean;onOpenWorker:(membershipId:string,agencyId:string)=>void;onVisible:(open:boolean)=>void;onBusy:(busy:boolean)=>void;onRefresh:(message:string,error?:boolean)=>void;
 }){
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),lang=i18n.resolvedLanguage??i18n.language??'pl';
  const copy=texts[lang.split('-')[0] as keyof typeof texts]??texts.pl;
@@ -57,12 +57,14 @@ export function ForemanAttendanceEntry({organizationId,site,day,open,assignments
   {site.nfcPresenceRequired&&assignments.some(a=>a.nfc===true)&&<p className="muted-copy">{copy.nfc}</p>}
   <fieldset className="foreman-attendance-sheet__picker" disabled={disabled}>
    <legend>{copy.pick} ({selection.length})</legend>
-   {candidates.map(item=>{const key=candidateKey(item),checked=selection.includes(key);
-    return <label className="timecards-check" key={key}><input type="checkbox" checked={checked} disabled={!!item.reason||!checked&&selection.length>=100}
+   {candidates.map(item=>{const key=candidateKey(item),checked=selection.includes(key),labelId=formId+'-'+item.person.membershipId+'-'+item.person.agencyId;
+    return <div className="foreman-attendance-picker-row" key={key}><input type="checkbox" aria-labelledby={labelId} checked={checked} disabled={!!item.reason||!checked&&selection.length>=100}
      onChange={e=>choose(e.target.checked?[...selection,key]:selection.filter(id=>id!==key))}/>
-     <span><strong>{label(item.person.membershipId)}</strong><small>{item.person.agencyName}{item.shift?' · NFC '+item.shift.data.startTime+'–'+item.shift.data.endTime:''}
+     <span><button id={labelId} type="button" className="foreman-attendance-worker-link" aria-haspopup="dialog" disabled={disabled}
+      onClick={()=>onOpenWorker(item.person.membershipId,item.person.agencyId)}>{label(item.person.membershipId)}</button>
+     <small>{item.person.agencyName}{item.shift?' · NFC '+item.shift.data.startTime+'–'+item.shift.data.endTime:''}
       {item.reason?' · '+(item.reason==='ambiguous-nfc'?copy.ambiguous:copy.recorded):''}</small></span>
-    </label>
+    </div>
    })}
   </fieldset>
   {selection.length>0&&issue&&<p role="status">{issue==='outside-assignment-period'?workerShiftCopy(lang).outsideAssignment:issue==='future-connected'?connectedTimeCopy(lang).future:tt('invalid')}</p>}

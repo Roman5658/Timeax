@@ -17,9 +17,9 @@ export function foremanNfcAttendanceHint(language:string|undefined,enabled:boole
  const copy=words[lang??'pl']??words.pl;
  return enabled?copy.on:copy.off;
 }
-export function ForemanNfcAttendance({organizationId,site,day,assignments,shifts,label,locked,onRefresh,onBusy}:{
+export function ForemanNfcAttendance({organizationId,site,day,assignments,shifts,label,locked,onOpenWorker,workerLinkDisabled=false,onRefresh,onBusy}:{
  organizationId:string;site:FactoryHoursContext['sites'][number];day:string;assignments:FactoryHoursContext['assignments'];
- shifts:FactoryShift[];label:(id:string)=>string;locked:boolean;onRefresh:(message:string,error?:boolean)=>void;onBusy?:(busy:boolean)=>void;
+ shifts:FactoryShift[];label:(id:string)=>string;locked:boolean;onOpenWorker?:(membershipId:string,agencyId:string)=>void;workerLinkDisabled?:boolean;onRefresh:(message:string,error?:boolean)=>void;onBusy?:(busy:boolean)=>void;
 }){
  const {t,i18n}=useTranslation(),lang=(i18n.resolvedLanguage??i18n.language??'pl').split('-')[0];
  const copy=words[lang as keyof typeof words]??words.pl;
@@ -54,7 +54,7 @@ export function ForemanNfcAttendance({organizationId,site,day,assignments,shifts
    const observed=hasForemanObservation(row),canObserve=site.nfcPresenceRequired===true&&canObserveAttendance(row);
    const mayChange=!row.sent&&!observed&&(state==='pending'||state==='confirmed'&&row.state==='ready');
    return <li className="foreman-attendance-sheet__row" key={row.id} data-presence={state}>
-    <div><strong>{name}</strong><small>{observed?t('nav.attendanceChooseTime'):state==='pending'?copy.waiting:state==='confirmed'?copy.accepted:state==='cancelled'?copy.dropped:undefined}</small></div>
+    <div>{onOpenWorker?<button type="button" className="foreman-attendance-worker-link" aria-haspopup="dialog" disabled={workerLinkDisabled||busy} onClick={()=>onOpenWorker(row.membership_id,row.agency_id)}>{name}</button>:<strong>{name}</strong>}<small>{observed?t('nav.attendanceChooseTime'):state==='pending'?copy.waiting:state==='confirmed'?copy.accepted:state==='cancelled'?copy.dropped:undefined}</small></div>
     <strong>{row.data.startTime}–{row.data.endTime}</strong>
     {observed&&<Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/timesheets?'+new URLSearchParams({site:site.id,month:day.slice(0,7)})}>{t('nav.attendanceChooseTime')}</Link>}
     {state==='pending'&&!row.sent&&!observed&&<label className="timecards-check"><input type="checkbox" checked={picked[row.id]===row.revision} disabled={disabled||!!editing}

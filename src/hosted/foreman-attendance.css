@@ -17,6 +17,11 @@
 .foreman-attendance-sheet__switch input{inline-size:1.35rem;block-size:1.35rem;flex:none}
 .foreman-attendance-sheet__picker{min-width:0;max-block-size:14rem;overflow:auto;padding:.45rem;border:1px solid var(--border,#78889555);border-radius:.6rem;display:grid;gap:.35rem}
 .foreman-attendance-sheet__picker .timecards-check{display:flex;gap:.55rem;align-items:flex-start;justify-content:flex-start;padding:.3rem}
+.foreman-attendance-picker-row{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.55rem;align-items:start;padding:.3rem}
+.foreman-attendance-picker-row>input{align-self:start;margin-top:.25rem;inline-size:1.15rem;block-size:1.15rem}
+.foreman-attendance-worker-link{display:inline;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:650;text-align:start;text-decoration:underline;text-underline-offset:.18em;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.foreman-attendance-worker-link:disabled{opacity:.6;cursor:not-allowed}
+.foreman-attendance-worker-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
 @media (max-width:480px){.foreman-attendance-sheet__entry-hours{grid-template-columns:repeat(2,minmax(0,1fr))}.foreman-attendance-sheet__entry-hours>label:first-child{grid-column:1/-1}}
 .foreman-attendance-sheet__rows{display:grid;gap:.45rem;list-style:none;padding:0;margin:0}
 .foreman-attendance-sheet__row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.4rem .7rem;align-items:center;min-width:0;padding:.6rem .75rem;border:1px solid var(--border,#78889555);border-radius:.7rem;overflow-wrap:anywhere}
