@@ -48,10 +48,12 @@ test('same production handler and migrated branch scope disconnect and preserve 
   assert.ok(start>=0&&end>start);
   const oldBranch=older.slice(start,end);
   await db.exec(`
+   CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+   CREATE ROLE timeax_stationary_registry_owner NOLOGIN;
    CREATE ROLE timeax_factory_setup_login LOGIN NOINHERIT;
    CREATE ROLE timeax_factory_setup_owner NOLOGIN;
    CREATE SCHEMA timeax_core; CREATE SCHEMA timeax_api;
-   GRANT USAGE ON SCHEMA timeax_core TO timeax_factory_setup_owner;
+   GRANT USAGE ON SCHEMA timeax_core TO timeax_factory_setup_owner,timeax_stationary_registry_owner;
    GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_setup_owner,timeax_factory_setup_login;
    CREATE TABLE timeax_core.worksites(id uuid PRIMARY KEY,owner_organization_id uuid,active boolean);
    CREATE TABLE timeax_core.organizations(id uuid PRIMARY KEY,state text);
@@ -64,8 +66,20 @@ test('same production handler and migrated branch scope disconnect and preserve 
    CREATE TABLE timeax_core.factory_owned_worker_invitations(factory_id uuid,worksite_id uuid,membership_id uuid,claimed_at timestamptz,revoked boolean);
    CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY,worksite_id uuid,agency_id uuid,snapshot jsonb);
    CREATE TABLE timeax_core.factory_worker_placements(worksite_id uuid,agency_id uuid,membership_id uuid,state text);
+   CREATE TABLE timeax_core.nfc_calendar_cards(id uuid PRIMARY KEY,worksite_id uuid,organization_id uuid);
+   CREATE TABLE timeax_core.nfc_calendar_open(card_id uuid,worker_secret text);
+   ALTER TABLE timeax_core.nfc_calendar_cards ENABLE ROW LEVEL SECURITY;
+   ALTER TABLE timeax_core.nfc_calendar_open ENABLE ROW LEVEL SECURITY;
+   GRANT SELECT (id,worksite_id,organization_id) ON timeax_core.nfc_calendar_cards TO timeax_stationary_registry_owner;
+   GRANT SELECT (card_id) ON timeax_core.nfc_calendar_open TO timeax_stationary_registry_owner;
+   CREATE POLICY registry_cards ON timeax_core.nfc_calendar_cards FOR SELECT TO timeax_stationary_registry_owner USING (true);
+   CREATE POLICY registry_open ON timeax_core.nfc_calendar_open FOR SELECT TO timeax_stationary_registry_owner USING (true);
+   INSERT INTO timeax_core.nfc_calendar_cards VALUES
+    ('${id(51)}','${site}','${agency}'), ('${id(52)}','${site}','${otherAgency}'), ('${id(53)}','${second}','${agency}');
+   INSERT INTO timeax_core.nfc_calendar_open VALUES ('${id(51)}','not exposed'), ('${id(52)}','not exposed'), ('${id(53)}','not exposed');
    CREATE TABLE timeax_core.synthetic_admin(issuer text,subject text,org uuid,kind text,actor uuid);
    GRANT SELECT,UPDATE,INSERT ON ALL TABLES IN SCHEMA timeax_core TO timeax_factory_setup_owner;
+   REVOKE ALL ON timeax_core.nfc_calendar_cards,timeax_core.nfc_calendar_open FROM timeax_factory_setup_owner;
    CREATE FUNCTION timeax_core.setup_admin(p_issuer text,p_subject text,p_org uuid,p_kind text) RETURNS uuid LANGUAGE plpgsql
    AS $admin$ DECLARE picked uuid; BEGIN
     SELECT actor INTO picked FROM timeax_core.synthetic_admin WHERE issuer=p_issuer AND subject=p_subject AND org=p_org AND kind=p_kind;
@@ -140,6 +154,15 @@ ${oldBranch}
    [{...input,worksiteId:disabled,id:disabledConnection},'factory']])
    assert.equal((await action(body,actor)).status,403);
   assert.equal((await action({...input,id:pending},'factory')).status,400);
+  const conflict=await action(input,'factory');
+  assert.equal(conflict.status,409);
+  assert.deepEqual(await conflict.json(),{error:'open-nfc-shift'});
+  assert.deepEqual(await query('SELECT state FROM timeax_core.factory_connection_requests WHERE id=$1',[connection]),[{state:'active'}]);
+  assert.deepEqual(await query('SELECT state FROM timeax_core.worksite_organization_grants WHERE worksite_id=$1 AND organization_id=$2',[site,agency]),[{state:'active'}]);
+  assert.deepEqual((await query(`SELECT has_function_privilege('timeax_factory_setup_login','timeax_core.factory_connection_has_open_nfc(uuid,uuid)','EXECUTE') AS direct,
+   has_table_privilege('timeax_factory_setup_owner','timeax_core.nfc_calendar_open','SELECT') AS data_access,
+   has_schema_privilege('timeax_stationary_registry_owner','timeax_core','CREATE') AS schema_create`))[0],{direct:false,data_access:false,schema_create:false});
+  await query('DELETE FROM timeax_core.nfc_calendar_open WHERE card_id=$1',[id(51)]);
   const revoked=await action(input,'factory');assert.equal(revoked.status,200);
   assert.deepEqual(await revoked.json(),{id:connection,state:'revoked'});
   assert.equal((await action(input,'factory')).status,200);

@@ -126,6 +126,9 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
    if(action==='factory-revoke-connection'&&(value?.id!==input.id||value.state!=='revoked'))
     return reply(503,{error:'factory-unavailable'});
    return reply(200,value);
-  }catch(e){if(e?.code==='23505')return reply(409,{error:'conflict'});return reply(e?.code==='42501'?403:e?.code==='22023'?400:503,{error:e?.code==='42501'?'not-permitted':'factory-unavailable'})}
+  }catch(e){
+   if(new URL(request.url).pathname==='/api/factory-setup/factory-revoke-connection'&&e?.code==='23505'&&e.message==='connection has open NFC shift')
+    return reply(409,{error:'open-nfc-shift'});
+   if(e?.code==='23505')return reply(409,{error:'conflict'});return reply(e?.code==='42501'?403:e?.code==='22023'?400:503,{error:e?.code==='42501'?'not-permitted':'factory-unavailable'})}
  };
 }
