@@ -4,8 +4,8 @@ import {factoryHoursCall} from './factory-timecards';
 
 const copy={
  pl:{action:'Zgłoś zmianę do sprawdzenia',reason:'Co trzeba sprawdzić?',submit:'Wyślij do brygadzisty',sent:'Prośba o sprawdzenie została wysłana.',error:'Nie udało się potwierdzić wysłania. Sprawdź zmianę przed ponowieniem.'},
- ru:{action:'Попросить проверить смену',reason:'Что нужно проверить?',submit:'Отправить бригадиру',sent:'Запрос на проверку отправлен.',error:'Не удалось подтвердить отправку. Проверь статус смены перед повтором.'},
- uk:{action:'Попросити перевірити зміну',reason:'Що потрібно перевірити?',submit:'Надіслати бригадиру',sent:'Запит на перевірку надіслано.',error:'Не вдалося підтвердити надсилання. Перевір стан зміни перед повтором.'},
+ ru:{action:'Попросить проверить смену',reason:'Что нужно проверить?',submit:'Отправить руководителю',sent:'Запрос на проверку отправлен.',error:'Не удалось подтвердить отправку. Проверь статус смены перед повтором.'},
+ uk:{action:'Попросити перевірити зміну',reason:'Що потрібно перевірити?',submit:'Надіслати керівнику',sent:'Запит на перевірку надіслано.',error:'Не вдалося підтвердити надсилання. Перевір стан зміни перед повтором.'},
  en:{action:'Request a shift review',reason:'What needs checking?',submit:'Send to foreman',sent:'Review requested.',error:'The request could not be confirmed. Check the shift before trying again.'},
 } as const;
 export const workerNfcReviewCopy=(language:string)=>copy[language.split('-')[0] as keyof typeof copy]??copy.en;

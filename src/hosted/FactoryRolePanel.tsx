@@ -176,8 +176,8 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  };
  const assignmentCopy=({
   pl:{assign:'Przypisz brygadzistę',already:'Brygadzista',choose:'Wybierz brygadzistę'},
-  ru:{assign:'Назначить бригадира',already:'Бригадир',choose:'Выберите бригадира'},
-  uk:{assign:'Призначити бригадира',already:'Бригадир',choose:'Оберіть бригадира'},
+  ru:{assign:'Назначить руководителя',already:'Руководитель',choose:'Выберите руководителя'},
+  uk:{assign:'Призначити керівника',already:'Керівник',choose:'Оберіть керівника'},
   en:{assign:'Assign a foreman',already:'Foreman',choose:'Choose a foreman'}
  } as const)[i18n.language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{assign:'Assign a foreman',already:'Foreman',choose:'Choose a foreman'};
  const ownLeaders=(site:string)=>leaders.filter(l=>l.worksiteId===site&&leaderAdmin.value?.leaderScopes?.[l.membershipId]==='own');

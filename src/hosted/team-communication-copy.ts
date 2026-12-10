@@ -9,7 +9,7 @@ export const teamCommunicationCopy=(language:string|undefined)=>text[(language??
 const shortcuts={
  en:{agency:'Write to the agency',leader:'Write to the foreman',workers:'Write to workers',chooseSite:'Choose a worksite to see its recipients.'},
  pl:{agency:'Napisz do agencji',leader:'Napisz do brygadzisty',workers:'Napisz do pracowników',chooseSite:'Wybierz miejsce pracy, aby zobaczyć odbiorców.'},
- ru:{agency:'Написать агентству',leader:'Написать бригадиру',workers:'Написать работникам',chooseSite:'Выбери площадку, чтобы увидеть получателей.'},
- uk:{agency:'Написати агенції',leader:'Написати бригадиру',workers:'Написати працівникам',chooseSite:'Вибери майданчик, щоб побачити одержувачів.'}
+ ru:{agency:'Написать агентству',leader:'Написать руководителю',workers:'Написать работникам',chooseSite:'Выбери площадку, чтобы увидеть получателей.'},
+ uk:{agency:'Написати агенції',leader:'Написати керівнику',workers:'Написати працівникам',chooseSite:'Вибери майданчик, щоб побачити одержувачів.'}
 };
 export const teamMessageShortcuts=(language:string|undefined)=>shortcuts[(language??'en').split('-')[0] as keyof typeof shortcuts]??shortcuts.en;

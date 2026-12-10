@@ -52,7 +52,7 @@ export const ownerSupportCopy={
   "error": "Не удалось выполнить действие.",
   "roles": {
    "worker": "Работник",
-   "team_leader": "Бригадир",
+   "team_leader": "Руководитель",
    "agency_admin": "Администратор агентства",
    "factory_admin": "Администратор производства",
    "accountant": "Бухгалтер"
@@ -295,7 +295,7 @@ export const ownerSupportCopy={
   "error": "Не вдалося виконати дію.",
   "roles": {
    "worker": "Працівник",
-   "team_leader": "Бригадир",
+   "team_leader": "Керівник",
    "agency_admin": "Адміністратор агентства",
    "factory_admin": "Адміністратор виробництва",
    "accountant": "Бухгалтер"

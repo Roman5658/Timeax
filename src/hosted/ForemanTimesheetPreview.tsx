@@ -37,8 +37,8 @@ const assignmentError={
 } as const;
 const hoursChoiceCopy={
  pl:{legend:'Które godziny wpisać do ewidencji?',nfc:'Odczyt NFC',foreman:'Wpis brygadzisty',saved:'Wybrano godziny do ewidencji.'},
- ru:{legend:'Какие часы оставить в табеле?',nfc:'С карты',foreman:'От бригадира',saved:'Выбранное время сохранено в табеле.'},
- uk:{legend:'Які години залишити в табелі?',nfc:'З картки',foreman:'Від бригадира',saved:'Вибраний час збережено в табелі.'},
+ ru:{legend:'Какие часы оставить в табеле?',nfc:'С карты',foreman:'От руководителя',saved:'Выбранное время сохранено в табеле.'},
+ uk:{legend:'Які години залишити в табелі?',nfc:'З картки',foreman:'Від керівника',saved:'Вибраний час збережено в табелі.'},
  en:{legend:'Which hours should the timesheet use?',nfc:'NFC scan',foreman:'Foreman entry',saved:'The selected hours were saved to the timesheet.'},
 } as const;
 const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;

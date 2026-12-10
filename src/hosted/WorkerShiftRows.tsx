@@ -23,8 +23,8 @@ const copy={
 
 const reviewAvailability:Record<string,Record<ShiftReviewUnavailable,string>>={
  pl:{requested:'Prośba jest już u brygadzisty',closed:'Zmiana jest w zamkniętej ewidencji',unfinished:'Poproś o sprawdzenie po zakończeniu zmiany',attendance:'Najpierw brygadzista potwierdzi obecność',confirmation:'Najpierw odpowiedz na zmianę godzin',unavailable:'Dla tej zmiany nie można teraz wysłać prośby'},
- ru:{requested:'Запрос уже у бригадира',closed:'Смена уже в закрытом табеле',unfinished:'Проверку можно запросить после окончания смены',attendance:'Сначала бригадир подтвердит присутствие',confirmation:'Сначала ответь на исправление часов',unavailable:'По этой смене сейчас нельзя отправить запрос'},
- uk:{requested:'Запит уже в бригадира',closed:'Зміна вже в закритому табелі',unfinished:'Перевірку можна запросити після завершення зміни',attendance:'Спочатку бригадир підтвердить присутність',confirmation:'Спочатку дай відповідь щодо виправлення годин',unavailable:'Для цієї зміни зараз не можна надіслати запит'},
+ ru:{requested:'Запрос уже у руководителя',closed:'Смена уже в закрытом табеле',unfinished:'Проверку можно запросить после окончания смены',attendance:'Сначала руководитель подтвердит присутствие',confirmation:'Сначала ответь на исправление часов',unavailable:'По этой смене сейчас нельзя отправить запрос'},
+ uk:{requested:'Запит уже в керівника',closed:'Зміна вже в закритому табелі',unfinished:'Перевірку можна запросити після завершення зміни',attendance:'Спочатку керівник підтвердить присутність',confirmation:'Спочатку дай відповідь щодо виправлення годин',unavailable:'Для цієї зміни зараз не можна надіслати запит'},
  en:{requested:'The foreman already has your request',closed:'This shift is in a closed timesheet',unfinished:'Request a review after the shift ends',attendance:'The foreman needs to confirm attendance first',confirmation:'Respond to the hours correction first',unavailable:'A review cannot be requested for this shift right now'},
 };
 type DayGroup={day:string;shifts:CalendarShift[];notes?:ReactNode};

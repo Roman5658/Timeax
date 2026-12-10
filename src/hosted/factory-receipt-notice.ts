@@ -14,8 +14,8 @@ export function factoryReceiptTarget(hash:string){
 }
 const names={
  en:{title:'Timesheet from the foreman',open:'Open timesheet'},
- ru:{title:'Табель от бригадира',open:'Открыть табель'},
+ ru:{title:'Табель от руководителя',open:'Открыть табель'},
  pl:{title:'Ewidencja od brygadzisty',open:'Otwórz ewidencję'},
- uk:{title:'Табель від бригадира',open:'Відкрити табель'},
+ uk:{title:'Табель від керівника',open:'Відкрити табель'},
 };
 export const factoryReceiptNoticeCopy=(language:string|undefined)=>names[(language??'en').split('-')[0] as keyof typeof names]??names.en;
