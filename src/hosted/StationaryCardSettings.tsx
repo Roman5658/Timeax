@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
 import {OwnedCardRecovery} from './OwnedCardRecovery';
 import {stationaryCardTapEvidence,stationaryCardWriteTemplate,stationaryCardScanIssue} from './stationary-card-links';
+import {stationaryDetachCopy,stationaryDetachFallback} from './stationary-card-detach';
 import {sdmCopy} from './stationary-card-setup-copy';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
 type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string}[]};
@@ -41,11 +42,12 @@ const cardLinkCopy={
 } as const;
 const readTap=(raw:string,setup:string)=>stationaryCardTapEvidence(raw,setup,window.location.origin);
 
-export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,onMode}:{
- organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;onMode:(mode:Mode)=>void;
+export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,showSetup,onMode}:{
+ organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;showSetup:boolean;onMode:(mode:Mode)=>void;
 }){
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
  const connectedCopy=Object.hasOwn(connectedLabels,language)?connectedLabels[language as keyof typeof connectedLabels]:connectedLabels.en;
+ const detach=Object.hasOwn(stationaryDetachCopy,language)?stationaryDetachCopy[language as keyof typeof stationaryDetachCopy]:stationaryDetachCopy.en;
  const linkCopy=Object.hasOwn(cardLinkCopy,language)?cardLinkCopy[language as keyof typeof cardLinkCopy]:cardLinkCopy.en;
  const sdm=Object.hasOwn(sdmCopy,language)?sdmCopy[language as keyof typeof sdmCopy]:sdmCopy.en;
  const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
@@ -61,7 +63,8 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   catch{setMessage(controls[4]);}
  }
  const [site,setSite]=useState<Site|null>(),[uid,setUid]=useState(''),[grant,setGrant]=useState<Grant|null>(null);
- const [scan,setScan]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[fallback,setFallback]=useState<null|'leader'|'manual'>(null);
+ const [scan,setScan]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[fallback,setFallback]=useState<'leader'|'manual'>('manual');
+ const [detachId,setDetachId]=useState<string>();
  function settings(x:Site):Site{
   if(!x||x.organizationId!==organizationId||x.worksiteId!==worksiteId||
      ![null,'manual','leader','nfc_terminal','nfc_stationary'].includes(x.mode)||
@@ -74,7 +77,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   const data=await res.json();
   if(!res.ok){
    if(data?.error==='shift-open')throw Error('shift-open');
-   if(data?.error==='choose-fallback')throw Error('choose-fallback');
+   if(data?.error==='choose-fallback'||data?.error==='changed')throw Error(data.error);
    if(data?.error==='setup-unavailable'||data?.error==='retap')throw Error(data.error);
    throw Error('unavailable');
   }
@@ -98,8 +101,31 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   catch(e){setMessage(e instanceof Error&&e.message==='shift-open'?c[19]:e instanceof Error&&e.message==='choose-fallback'?c[20]:e instanceof Error&&e.message==='setup-unavailable'?help[4]:e instanceof Error&&e.message==='retap'?help[6]:c[13]);}
   finally{setBusy(false);}
  }
- if(site===undefined)return <p role="status">{c[23]}</p>;
- if(!site)return <p role="status">{c[14]}</p>;
+ if(site===undefined)return showSetup?<p role="status">{c[23]}</p>:null;
+ if(!site)return showSetup?<p role="status">{c[14]}</p>:null;
+ if(!showSetup&&!site.cards.length&&!message)return null;
+ const lastActive=site.mode==='nfc_stationary'&&site.cards.length===1;
+ const currentSite=site;
+ async function detachCard(cardId:string){
+  let result:Site;
+  try{
+   result=settings(await request({action:'disable',cardId,
+    fallback:stationaryDetachFallback(currentSite.mode,currentSite.cards.length,connected===true,fallback)}));
+  }catch(e){
+   if(e instanceof Error&&['changed','choose-fallback'].includes(e.message)){
+    // Another session changed the card list/mode. Refresh, but never retry a write.
+    try{
+     const fresh=settings(await request());setSite(fresh);
+     if(fresh.mode!==currentSite.mode)onMode(fresh.mode);
+    }catch{/* Leave the last authorized snapshot visible. */}
+    setDetachId(undefined);setMessage(detach.changed);return;
+   }
+   throw e;
+  }
+  if(result.cards.some(card=>card.id===cardId))throw Error();
+  setSite(result);setDetachId(undefined);setFallback('manual');setMessage(detach.done);
+  if(result.mode!==currentSite.mode)onMode(result.mode);
+ }
  const normalized=uid.replace(/[:-]/g,'').trim().toLowerCase();
  const template=grant?stationaryCardWriteTemplate(grant.cardUrl,window.location.origin):null;
  const scanIssue=grant?stationaryCardScanIssue(scan,grant.cardUrl,window.location.origin):null;
@@ -113,29 +139,34 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  }
  return <section className="notice-box" aria-busy={busy}><h3>{c[0]}</h3>
   {site.cards.map(card=><div key={card.id}><small>{new Date(card.verifiedAt).toLocaleString(language)}</small>
-   {site.mode!=='nfc_stationary'&&<button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(async()=>{
+   {showSetup&&site.mode!=='nfc_stationary'&&<button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(async()=>{
     const result=settings(await request({action:'activate',cardId:card.id}));
     setSite(result);onMode(result.mode);
    })}>{c[11]}</button>}
-   <button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
-    const result=settings(await request({action:'disable',cardId:card.id,fallback:site.mode==='nfc_stationary'&&site.cards.length===1?fallback:null}));
-    setSite(result);onMode(result.mode);setFallback(null);
-   })}>{c[12]}</button></div>)}
-  {site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
+   {detachId===card.id?<div role="group" aria-label={detach.confirm}>
+    <p><strong>{detach.confirm}</strong> {detach.effect}</p>
+    {lastActive&&(connected?<p>{detach.connected}</p>:<label className="field-label">{detach.internal}
+     <select disabled={busy||disabled} value={fallback} onChange={e=>setFallback(e.target.value==='leader'?'leader':'manual')}>
+      <option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
+     </select>
+    </label>)}
+    <div className="form-actions">
+     <button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(()=>detachCard(card.id))}>{detach.submit}</button>
+     <button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>{setDetachId(undefined);setMessage('');}}>{detach.cancel}</button>
+    </div>
+   </div>:<button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>{setDetachId(card.id);setFallback('manual');setMessage('');}}>{detach.open}</button>}
+  </div>)}
+  {showSetup&&site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
    <OwnedCardRecovery cardId={site.recovery.cardId} fresh={site.recovery.fresh} url={url} language={language} disabled={busy||disabled}/>}
-  {connected&&site.cards.length===1&&site.mode==='nfc_stationary'&&<p className="muted-copy">{connectedCopy[1]}</p>}
-  {site.cards.length===1&&site.mode==='nfc_stationary'&&<label className="field-label">{c[15]}<select value={fallback??''} onChange={e=>setFallback(e.target.value==='manual'?'manual':e.target.value==='leader'?'leader':null)}>
-   <option value="">{c[16]}</option><option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
-  </select></label>}
-  {site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{connected?connectedCopy[0]:c[21]}</p>}
-  {site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
+  {showSetup&&site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{connected?connectedCopy[0]:c[21]}</p>}
+  {showSetup&&site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
    onSave={(planWindow,saved)=>void act(async()=>{
     const result=settings(await request({action:'save-plan-window',planWindow}));
     if(!result.planWindow||result.planWindow.enabled!==planWindow.enabled||
        result.planWindow.earlyMinutes!==planWindow.earlyMinutes||result.planWindow.lateMinutes!==planWindow.lateMinutes)throw Error();
     setSite(result);setMessage(saved);
    })}/>}
-  {!grant?<><p className="muted-copy">{(stationaryNavigation[language as keyof typeof stationaryNavigation]??stationaryNavigation.en)[2]}</p>
+  {showSetup&&(!grant?<><p className="muted-copy">{(stationaryNavigation[language as keyof typeof stationaryNavigation]??stationaryNavigation.en)[2]}</p>
    <button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
     try{
      const g=await request({action:'resume'}) as Grant;
@@ -189,7 +220,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
      setGrant(null);setMessage(c[10]);setSite(settings(await request()));
     })}>{c[8]}</button>
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setGrant(null);setScan('');setMessage('');}}>{({ru:'Свернуть настройку',pl:'Zamknij formularz',uk:'Згорнути налаштування'} as Record<string,string>)[language]??'Close setup'}</button>
-  </>}
+  </>)}
   {message&&<p role="status">{message}</p>}
  </section>;
 }

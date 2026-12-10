@@ -75,7 +75,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   {settings.description&&<><dt>{t('workflow.production.description')}</dt><dd className="agency-site-description">{settings.description}</dd></>}
   {settings.plannedTimeMode&&<><dt>{modeCopy.title}</dt><dd>{modeCopy[settings.plannedTimeMode]}</dd><dd>{modeHint}</dd></>}
  </dl>:null;
- const cardSettings=<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId} connected={connected}
+ const cardSettings=<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId} connected={connected} showSetup={mode==='nfc_stationary'}
   language={language} disabled={busy||suspended} onMode={next=>{
     setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
     setModeStatus(connected&&next!==settings.plannedTimeMode&&next!=='nfc_stationary'?'nfc-paused':'');
@@ -108,7 +108,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
    {mode!==null&&<button className="button button--outline" type="button" disabled={busy||suspended} onClick={()=>{setMode(null);setModeStatus('')}}>{modeCopy.clear}</button>}
   </div>
   {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='nfc-paused'?editorCopy.stationaryPaused:modeStatus==='saved'?(connected?modeCopy.saved:editorCopy.worksiteSaved):copy.settingsError}</p>}
-  {mode==='nfc_stationary'&&cardSettings}
+  {cardSettings}
   <details>
    <summary>{(stationaryNavigation[language]??stationaryNavigation.en)[1]}</summary>
    <section aria-labelledby={modeId+'-nfc-title'}>

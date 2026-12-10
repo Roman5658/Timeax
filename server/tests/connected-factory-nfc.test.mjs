@@ -13,6 +13,7 @@ const wMember=item(33), owMember=item(34), placement=item(41), card=item(51), ow
 const issuer='test-issuer',digest='a'.repeat(64), tokenDigest='b'.repeat(64), binding='c'.repeat(32), ownBinding='d'.repeat(32);
 const sessionFor=actor=>actor===admin?'1'.repeat(64):actor===outsider?'2'.repeat(64):actor===worker?'3'.repeat(64):'4'.repeat(64);
 const snapshot=process.env.TIMEAX_TEST_NFC_BASELINE_SQL;
+const currentSettings=process.env.TIMEAX_STATIONARY_SETTINGS_LIVE_SQL;
 const setup=String.raw`
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE ROLE timeax_timecards_login LOGIN NOINHERIT;
@@ -113,6 +114,9 @@ async function init(db,full){
     CASE cmd
      WHEN 'placement-state' THEN UPDATE timeax_core.factory_worker_placements SET state=aux WHERE timeax_core.factory_worker_placements.id=p_id;
      WHEN 'connection-state' THEN UPDATE timeax_core.factory_connection_requests SET state=aux WHERE agency_id=p_id;
+     WHEN 'read-connection' THEN RETURN (SELECT to_jsonb(c) FROM timeax_core.factory_connection_requests c WHERE agency_id=p_id);
+     WHEN 'fix-other-grant' THEN UPDATE timeax_core.worksite_organization_grants SET owner_organization_id='${factory}'
+      WHERE organization_id='${other}' AND worksite_id='${site}';
      WHEN 'rewind' THEN UPDATE timeax_core.nfc_calendar_open SET start_at=clock_timestamp()-interval '4 minutes',scan_observed_at=clock_timestamp()-interval '4 minutes' WHERE membership_id=p_id;
      WHEN 'read-shift' THEN RETURN (SELECT to_jsonb(s) FROM timeax_core.factory_timecard_shifts s WHERE s.id=p_id);
      WHEN 'read-event' THEN RETURN (SELECT to_jsonb(e) FROM timeax_core.factory_timecard_events e WHERE e.shift_id=p_id);
@@ -197,6 +201,7 @@ test('connected NFC authorization requires an exact active link and matching gra
 }));
 
 test('deployed baseline: pair and activate a connected card, record canonical factory shifts only, preserve internal NFC, and deny foreign or revoked scope',{skip:!snapshot},()=>withDb(async db=>{
+ if(currentSettings)await db.exec(await readFile(currentSettings,'utf8'));
  const invoke=(kind,actor,scopedOrg,scopedSite,action,body)=>db.transaction(async x=>{
   await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
   const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,actor?issuer:null,
@@ -240,6 +245,10 @@ test('deployed baseline: pair and activate a connected card, record canonical fa
  assert.equal(reserved.action,'start');
  assert.deepEqual(await clock(worker,'record',{offerDigest:digest,action:'start'}),{state:'started'});
  assert.equal(await clock(worker,'record',{offerDigest:digest,action:'start'}),null);
+ assert.deepEqual(await settings(admin,org,site,'disable',{cardId:card,fallback:'manual'}),{error:'shift-open'});
+ assert.equal(await fixture('open-count'),1);
+ assert.equal((await lookup(binding)).cardId,card);
+ assert.equal(await enabled(org,site),true);
  await fixture('rewind',wMember);
  const second={cardId:card,counter:14,offerDigest:'e'.repeat(64)};
  assert.equal((await clock(worker,'reserve',second)).action,'end');
@@ -268,8 +277,29 @@ test('deployed baseline: pair and activate a connected card, record canonical fa
  assert.equal((await lookup(ownBinding)).cardId,ownedCard);
  assert.equal((await settings(admin,org,owned,'activate',{cardId:ownedCard})).mode,'nfc_stationary');
  assert.equal((await settings(admin,org,owned)).planWindow.enabled,false);
+ // A second fully linked agency at this worksite cannot detach a different agency's card.
+ await fixture('fix-other-grant');
+ assert.deepEqual((await settings(outsider,other,site)).cards,[]);
+ assert.equal(await settings(outsider,other,site,'disable',{cardId:card,fallback:'manual'}),null);
+ const spare=item(53),spareBinding='3'.repeat(32),spareToken='5'.repeat(64);
+ assert.equal((await pair(admin,org,site,'prepare',{...prepare,cardId:spare,binding:spareBinding,tokenDigest:spareToken})).cardId,spare);
+ assert.equal((await pair(admin,org,site,'evidence',{counter:11,tokenDigest:spareToken})).state,'first-read');
+ assert.equal((await pair(admin,org,site,'evidence',{counter:12,tokenDigest:spareToken})).cardId,spare);
+ assert.deepEqual(await settings(admin,org,site,'disable',{cardId:spare,fallback:'manual'}),{error:'changed'});
+ const remaining=await settings(admin,org,site,'disable',{cardId:spare,fallback:null});
+ assert.equal(remaining.mode,'nfc_stationary');
+ assert.deepEqual(remaining.cards.map(c=>c.id),[card]);
+ assert.equal(await enabled(org,site),true);
+ assert.equal(await lookup(spareBinding),null);
+ assert.deepEqual(await settings(admin,org,site,'disable',{cardId:card,fallback:null}),{error:'choose-fallback'});
+ const connectionBefore=await fixture('read-connection',org);
  const disabled=await settings(admin,org,site,'disable',{cardId:card,fallback:'manual'});
  assert.equal(disabled.mode,'manual');
+ assert.deepEqual(disabled.cards,[]);
+ assert.deepEqual(await fixture('read-connection',org),connectionBefore);
+ assert.equal((await fixture('read-connection',other)).state,'active');
+ assert.deepEqual(await fixture('read-shift',written.canonicalShiftId),row);
+ assert.deepEqual(await fixture('read-event',written.canonicalShiftId),created);
  assert.equal(await enabled(org,site),false);
  assert.equal(await lookup(binding),null);
  assert.equal((await lookup(ownBinding)).cardId,ownedCard);
