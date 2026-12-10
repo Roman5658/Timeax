@@ -74,9 +74,9 @@ export function LeaderTransferForm({choices,busy,onSave}:{choices:{id:string;nam
   <button className="button button--primary" disabled={busy||!valid}>{c.moveTeam}</button>
  </form>;
 }
-export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:FactoryHoursContext}){
+export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{access:WorkspaceAccess;hours?:FactoryHoursContext;initialSiteId?:string;dashboard?:boolean}){
  const {t,i18n}=useTranslation(),c=leaderTeamCopy(i18n.language),org=access.organization.id,member=access.membership.id;
- const [requested,R]=useState(''),site=access.worksites.find(w=>w.id===requested)?.id??access.worksites[0]?.id??'';
+ const [requested,R]=useState(initialSiteId??''),site=access.worksites.find(w=>w.id===requested)?.id??access.worksites[0]?.id??'';
  const [revision,Q]=useState(0),[result,V]=useState<{scope:string;revision:number;value?:LeaderRoster;error?:true}>({scope:'',revision:-1});
  const [folderName,N]=useState(''),[folderEditor,F]=useState(false),[search,S]=useState(''),[chosen,C]=useState<Record<string,string>>({});
  const [removeId,D]=useState<string>(),[folderState,setFolderState]=useState<Record<string,boolean>>({}),sectionId=useId();
@@ -117,6 +117,7 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
  const manual=selectedSite?.mode==='attendance'&&siteWorkers.some(a=>a.nfc!==true);
  const canConfigure=!!selectedSite&&(!siteWorkers.length||siteWorkers.some(a=>a.nfc!==true));
  const entry='/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site});
+ const attendance=entry+'&view=attendance#factory-attendance';
  const siteSettings=({pl:'Ustawienia ewidencji',en:'Timekeeping settings',ru:'Настройки учёта',uk:'Налаштування обліку'} as Record<string,string>)[i18n.language.split('-')[0]]??'Ustawienia ewidencji';
  const manage=({pl:'Zarządzaj',en:'Manage',ru:'Действия',uk:'Дії'} as Record<string,string>)[i18n.language.split('-')[0]]??'Zarządzaj';
  const display=(w:LeaderTeamWorker)=>{
@@ -144,9 +145,9 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
  };
  return <section id="leader-team" className="workflow-stack dashboard-panel leader-team" aria-busy={controlsBusy&&!!value}>
   <header className="panel-heading leader-team__header">
-   <div><h3>{c.team}{value?' · '+team.ownCount:''}</h3>{access.worksites.length===1&&siteLabel&&<p className="muted-copy">{siteLabel}</p>}</div>
-   <div className="form-actions"><Link className="button button--primary" to={sheet}>{t('monthlyTimesheets.title')}</Link>
-   {manual&&<Link className="button button--outline" to={entry}>{t('workflow.worker.recordForDate')}</Link>}
+   <div><h3>{dashboard?t('nav.teamFolders'):c.team}{value?' · '+team.ownCount:''}</h3>{access.worksites.length===1&&siteLabel&&<p className="muted-copy">{siteLabel}</p>}</div>
+   <div className="form-actions">{!dashboard&&<Link className="button button--primary" to={sheet}>{t('monthlyTimesheets.title')}</Link>}
+   {!dashboard&&manual&&<Link className="button button--outline" to={attendance}>{t('nav.attendanceSheet')}</Link>}
    {value&&<button className="button button--outline" type="button" disabled={busy} aria-expanded={folderEditor}
      aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}</div>
   </header>

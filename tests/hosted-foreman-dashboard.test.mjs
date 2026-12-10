@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {Writable} from 'node:stream';
+import {createElement as h} from 'react';
+import {renderToPipeableStream} from 'react-dom/server';
+import {MemoryRouter} from 'react-router-dom';
+import {createServer} from 'vite';
+import {foremanHomeLinks} from '../src/hosted/foreman-home-navigation.ts';
+
+const organizationId='10000000-0000-4000-8000-000000000001';
+const membershipId='10000000-0000-4000-8000-000000000002';
+const site='10000000-0000-4000-8000-000000000003';
+const otherSite='10000000-0000-4000-8000-000000000004';
+const worker='10000000-0000-4000-8000-000000000005';
+const base='/workspace/'+organizationId;
+const access={version:1,state:'ready',organization:{id:organizationId,kind:'factory'},membership:{id:membershipId,role:'team_leader'},worksites:[{id:site,name:'Worksite A'},{id:otherSite,name:'Worksite B'}]};
+
+test('dashboard destinations keep only a verified worksite and never silently choose one of many',()=>{
+ assert.equal(foremanHomeLinks(access,worker).attendance,base+'/factory-timecards?view=attendance#factory-attendance');
+ assert.equal(foremanHomeLinks(access,otherSite).timesheets,base+'/timesheets?site='+otherSite);
+ assert.equal(foremanHomeLinks({...access,worksites:[access.worksites[0]]}).attendance,base+'/factory-timecards?view=attendance&site='+site+'#factory-attendance');
+});
+
+function render(element){
+ return new Promise((resolve,reject)=>{
+  let html='';
+  const out=new Writable({write(chunk,_encoding,done){html+=chunk.toString();done()}});
+  const stream=renderToPipeableStream(element,{onAllReady(){stream.pipe(out)},onError:reject});
+  out.on('finish',()=>resolve(html));
+ });
+}
+
+test('hosted foreman entry restores overview and admits hours, attendance, workers and monthly timesheets',async()=>{
+ const originalLocation=globalThis.location,originalDocument=globalThis.document,originalWindow=globalThis.window;
+ globalThis.location=new URL('https://timeax.pl');
+ globalThis.document={documentElement:{lang:'pl'}};
+ globalThis.window={location:globalThis.location,matchMedia:()=>({matches:false}),fetch:()=>{throw Error('Network calls are not allowed in this render')}};
+ const vite=await createServer({configFile:'vite.hosted.config.ts',server:{middlewareMode:true,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
+ try{
+  const {HostedCabinetRoute}=await vite.ssrLoadModule('/src/hosted/HostedCabinet.tsx');
+  const {ThemeProvider}=await vite.ssrLoadModule('/src/app/ThemeContext.tsx');
+  const {LaunchCabinetFeatures}=await vite.ssrLoadModule('/src/hosted/launch-cabinet-features.ts');
+  const {default:i18n,hostedTranslationsReady}=await vite.ssrLoadModule('/src/hosted/hosted-i18n.ts');
+  await hostedTranslationsReady;
+  await i18n.changeLanguage('pl');
+  const route=(section,url)=>render(h(ThemeProvider,null,h(MemoryRouter,{initialEntries:[url]},h(LaunchCabinetFeatures.Provider,{value:{access,features:{public:false,productions:false,ops:[],logout:false}}},
+   h(HostedCabinetRoute,{section,organizationId,fallback:'unexpected-entry-fallback'})))));
+  const home=await route('home',base);
+  assert.match(home,/Lista obecności/);
+  assert.match(home,/workflow-stat-grid--four/);
+  assert.ok(home.indexOf('id="leader-team"')>home.indexOf('workflow-stat-grid--four'));
+  assert.match(home,/Foldery zespołu/);
+  const links=foremanHomeLinks(access);
+  for(const [section,url] of [['workers',links.workers],['factory-timecards',links.attendance],['factory-timecards',links.timekeeping+'?site='+site+'&worker='+worker],['timesheets',links.timesheets]]){
+   const html=await route(section,url);
+   assert.doesNotMatch(html,/unexpected-entry-fallback/);
+   assert.match(html,/portal-layout--leader/);
+  }
+  assert.match(await route('factory-timecards',links.attendance),/aria-current="page" href="[^"]+view=attendance[^"]*"/);
+ }finally{await vite.close();globalThis.location=originalLocation;globalThis.document=originalDocument;globalThis.window=originalWindow}
+});

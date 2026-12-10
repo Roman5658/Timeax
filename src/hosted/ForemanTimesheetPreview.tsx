@@ -115,7 +115,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const filteredPeople=[...people].filter(([,name])=>name.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang))).sort((a,b)=>a[1].localeCompare(b[1],lang));
  if(denied)return <TimecardReportDrawer scopeManaged title={title} snapshot={empty} onClose={()=>onClose(true)} filters={<p role="alert">{tt('denied')}</p>}/>;
  return <TimecardReportDrawer scopeManaged title={title} snapshot={report} onClose={()=>onClose(affected.current)}
-  actionBusy={busy||editingActive} exportWaiting={stale}
+  actionBusy={busy} exportWaiting={stale||editingActive}
   renderRowActions={row=>actions(row.id)} renderProvisionalActions={actions}
   filters={<section className="foreman-timesheet-controls">
    <p>{c.hint}</p>
