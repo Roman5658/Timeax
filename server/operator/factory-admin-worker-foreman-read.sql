@@ -35,7 +35,7 @@ BEGIN
   IF prior.admin_option IS NULL THEN
    REVOKE timeax_factory_timecards_owner FROM postgres GRANTED BY postgres;
   ELSE
-   EXECUTE format('GRANT timeax_factory_timecards_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option,prior.inherit_option,prior.set_option);
+   EXECUTE format('GRANT timeax_factory_timecards_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option::text,prior.inherit_option::text,prior.set_option::text);
   END IF;
  END IF;
 END

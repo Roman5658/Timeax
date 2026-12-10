@@ -169,7 +169,10 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
  const predecessor=await rpcDefinition();
  if(before){
   const projection=readFileSync(new URL('../operator/factory-admin-worker-foreman-read.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+  await db.exec('GRANT timeax_factory_timecards_owner TO postgres WITH ADMIN FALSE, INHERIT FALSE, SET FALSE GRANTED BY postgres');
   await db.exec(projection);await db.exec(projection);
+  const grant=(await db.query("SELECT admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid='timeax_factory_timecards_owner'::regrole AND member='postgres'::regrole AND grantor='postgres'::regrole" )).rows;
+  assert.deepEqual(grant,[{admin_option:false,inherit_option:false,set_option:false}]);
   assert.match(await rpcDefinition(),/jsonb_build_object\('leaderId',timeax_core\.leader_team_for_worker\(m\.id,g\.worksite_id\)\)/);
  }
  const payrollBaseline=await rpcDefinition();
