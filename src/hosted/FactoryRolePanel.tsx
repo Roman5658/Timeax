@@ -1,4 +1,5 @@
 import {FactoryNamedWorkerInvites} from './FactoryNamedWorkerInvites';
+import {FactoryWorkerApplications} from './FactoryWorkerApplications';
 import {CompanyConnections} from './CompanyConnections';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
@@ -260,6 +261,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
    {leaderInvites.map(x=>row(f('leaderInvite'),siteLabel(x.worksiteId)+' · '+dateText(x.expiresAt),x.id,revoke(f('revokeInvite'),()=>factoryCall('revoke-invitation',{id:x.id}))))}
   </>}
   {section==='own-workers'&&admin&&<>
+   {setup.value?.factoryWorkerApplications===true&&<FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/>}
    <FactoryNamedWorkerInvites key={org} organizationId={org} sites={sites} revision={refresh}/>
    <h3>{c.directWorkers}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">{(()=>{
     const current=leaderAdmin.value?.ownStaffTeamAssignments?.find(a=>a.workerId===x.membershipId&&a.worksiteId===x.worksiteId);
