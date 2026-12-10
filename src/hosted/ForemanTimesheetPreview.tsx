@@ -123,7 +123,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   const shift=byId.get(id);
   if(!shift)return null;
   const proposal=shift.data.nfcForemanProposal;
-  if(proposal&&shift.data.nfcPresence==='pending'&&shift.data.nfcTaps&&[proposal.data?.startTime,proposal.data?.endTime,proposal.nfc?.startTime,proposal.nfc?.endTime].every(time=>typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){
+  if(proposal&&shift.data.nfcTaps&&[proposal.data?.startTime,proposal.data?.endTime,proposal.nfc?.startTime,proposal.nfc?.endTime].every(time=>typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){
    const pick=(action:'presence-select-nfc'|'presence-select-foreman')=>void write(action,{worksiteId:shift.worksite_id,id:shift.id,revision:shift.revision});
    return <fieldset className="foreman-timesheet-row-actions foreman-timesheet-choice" disabled={busy||stale||editingActive}>
     <legend>{choiceCopy.legend}</legend>

@@ -21,3 +21,13 @@ test('manifest is order independent and binds the exact row revisions',async()=>
  assert.equal(await foremanSendDigest(rows),await foremanSendDigest([...rows].reverse()));
  assert.notEqual(await foremanSendDigest(rows),await foremanSendDigest([{id:'aa',revision:2},{id:'bb',revision:42}]));
 });
+
+test('a saved foreman observation blocks sending only its own unresolved row',()=>{
+ const waiting=shift('a','1',{nfcForemanProposal:{data:{startTime:'06:00',endTime:'14:00'}}});
+ const ready=shift('b','2');
+ const now=Date.parse('2026-12-11T00:00Z');
+ assert.deepEqual(selectForemanSendRows(scopes([waiting,ready]),period,now).pending.map(r=>r.id),['a']);
+ const subset=selectForemanSendRows(scopes([waiting,ready]),{...period,workerIds:['2']},now);
+ assert.deepEqual(subset.pending,[]);
+ assert.deepEqual(subset.ready.map(r=>r.id),['b']);
+});

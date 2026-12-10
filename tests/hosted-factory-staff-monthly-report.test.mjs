@@ -106,3 +106,17 @@ test('authorized factory owner uses its factory-scoped response with no agency d
  assert.throws(()=>snapshotExportRows(workerOnly),/No finished shifts to export/);
  assert.equal(buildFactoryStaffMonthlyReport({...c,factoryAdminRead:false},config),undefined);
 });
+
+test('observed and NFC hours remain one provisional row until a source is chosen',()=>{
+ const original=row(90,worker,'2028-02-02',4);
+ const nfc={...original.data,startTime:'05:00',grossMinutes:540,paidMinutes:510};
+ const observed={...original.data};
+ const staged=live(original,{state:'ready',data:{...nfc,nfcForemanProposal:{data:observed,nfc}}});
+ const report=buildFactoryStaffMonthlyReport(context({shifts:[staged]}),options());
+ assert.deepEqual(report.rows,[]);
+ assert.deepEqual(report.provisionalRows.map(r=>r.id),[original.id]);
+ assert.equal(report.paidMinutes,0);
+ const chosen=buildFactoryStaffMonthlyReport(context({shifts:[{...staged,revision:5,data:{...observed,nfcPresence:'confirmed'}}]}),options());
+ assert.deepEqual(chosen.rows.map(r=>[r.id,r.revision,r.data.startTime,r.data.endTime]),[[original.id,5,'06:00','14:00']]);
+ assert.equal(chosen.paidMinutes,450);
+});
