@@ -57,3 +57,19 @@ export function draftOverridesFromEffectiveDates(window:Window,entries:readonly 
  }
  return {base:show(base),ranges};
 }
+
+export type DraftRateRange=DraftRateOverride;
+export function draftRateMonthDays(month:string):Window|undefined{
+ if(!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month))return;
+ const [year,index]=month.split('-').map(Number);
+ return {first:month+'-01',last:new Date(Date.UTC(year,index,0)).toISOString().slice(0,10)};
+}
+export function datedRatesFromRanges(month:string,base:string,ranges:readonly DraftRateRange[]){
+ const window=draftRateMonthDays(month);
+ return window?effectiveDatesFromDraftOverrides(window,base,ranges):undefined;
+}
+export function rangesFromDatedRates(month:string,entries:readonly DraftRateEntry[]){
+ const window=draftRateMonthDays(month),value=window?draftOverridesFromEffectiveDates(window,entries):undefined;
+ return value?{baseRate:value.base,ranges:value.ranges}:undefined;
+}
+
