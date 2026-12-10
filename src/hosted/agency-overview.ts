@@ -1,12 +1,13 @@
 import type {SetupContext} from './factory-enrollment.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TimecardContext} from './timecards.ts';
+import {factoryWorkerActivityRows,recordedActivityMinutes,type ActivityShift} from './agency-worker-activity.ts';
 import type {TeamContext} from './team-workflow.ts';
 import type {Request} from './AgencyBackdatedShifts.tsx';
 import {calendarDate} from './worker-calendar-data.ts';
 
 type Site={id:string;name:string};
-type Shift={id:string;worker:string;site:string;day:string;start:string;end:string;minutes:number;revision:number};
+type Shift={id:string;worker:string;site:string;day:string;start:string;end:string;minutes:number;revision:number;siteName?:string;factoryState?:ActivityShift['factoryState'];tentative?:boolean};
 type Activity={shifts:Shift[];absences:{from:string;to:string;site:string}[];plans:Set<string>;messages:number;reviews:Request[]};
 export function agencyOverview({org,member,month,initialSites,setup,internal,factory,team,requests,messageStates,now}:{
  org:string;member:string;month:string;initialSites:Site[];setup?:SetupContext;internal?:TimecardContext;
@@ -32,8 +33,10 @@ export function agencyOverview({org,member,month,initialSites,setup,internal,fac
  if(factory?.organizationId===org&&factory.membershipId===member&&factory.role==='agency_admin'){
   for(const p of factory.placements)if(p.agencyId===org&&p.state==='approved'&&Date.parse(p.startsAt)<=now&&sites.get(p.worksiteId)?.kind==='connected')
    sites.get(p.worksiteId)?.workers.add(p.membershipId);
-  for(const a of factory.archive)if(a.agencyId===org&&a.snapshot.organizationId===org&&a.snapshot.worksiteId===a.worksiteId)for(const s of a.snapshot.rows){
-   const d=s.data;add('factory:'+s.id,{id:s.id,worker:s.membershipId,site:a.worksiteId,day:d.localDate,start:d.startTime,end:d.endTime,minutes:d.paidMinutes,revision:s.revision});
+  for(const row of factoryWorkerActivityRows(factory,org)){
+   const d=row.data;
+   add('factory:'+row.id,{id:row.id,worker:row.membershipId,site:row.worksiteId,day:d.localDate,start:d.startTime,end:d.endTime,
+    minutes:recordedActivityMinutes(row,now),revision:row.revision,siteName:row.siteName,factoryState:row.factoryState,tentative:row.tentative});
   }
  }
  const workers=new Map<string,Activity>();
@@ -67,7 +70,7 @@ export function overviewDays(month:string,activity?:Activity){
   const absences=activity?.absences.filter(a=>a.from<=day&&a.to>=day)??[];
   const reviews=activity?.reviews.filter(r=>r.day===day)??[];
   const weekend=weekDay===0||weekDay===6;
-  const kind: 'absence'|'review'|'shift'|'planned'|'weekend'|'empty'=absences.length?'absence':reviews.length?'review':shifts.length?'shift':activity?.plans.has(day)?'planned':weekend?'weekend':'empty';
+  const kind: 'absence'|'review'|'shift'|'live'|'planned'|'weekend'|'empty'=absences.length?'absence':reviews.length?'review':shifts.some(s=>s.factoryState)?'live':shifts.length?'shift':activity?.plans.has(day)?'planned':weekend?'weekend':'empty';
   return {day,shifts,absences,reviews,kind,weekend,minutes:shifts.reduce((n,s)=>n+s.minutes,0)};
  })};
 }

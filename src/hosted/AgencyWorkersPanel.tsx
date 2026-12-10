@@ -6,6 +6,7 @@ import {AgencyWorkerCardForm,PendingWorkerList,readWorkerCards,type WorkerCards}
 import {workerProvisionCopy} from './worker-provisioning-copy';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {AgencyWorkerActivity} from './AgencyWorkerActivity';
+import {factoryWorkerActivityRows,recordedActivityMinutes} from './agency-worker-activity';
 import {WorkerPayEstimateSettings} from './WorkerPayEstimateSettings';
 import {agencyWorkerCopy} from './agency-workers-copy';
 import {agencyRosterAssignments,matchesAgencyRosterSite,type WorkAssignment} from './agency-roster-assignments';
@@ -42,9 +43,8 @@ function rosterHourRows(org:string,internal?:TimecardContext,factory?:FactoryHou
  }
  if(internal?.organizationId===org&&internal.role==='agency_admin')for(const s of internal.shifts)
   add('internal:'+s.id,s.membershipId,s.worksiteId,s.revision,s.data);
- if(factory?.organizationId===org&&factory.role==='agency_admin')for(const a of factory.archive)
-  if(a.agencyId===org&&a.snapshot.organizationId===org&&a.snapshot.worksiteId===a.worksiteId)for(const s of a.snapshot.rows)
-   add('factory:'+s.id,s.membershipId,a.worksiteId,s.revision,s.data);
+ if(factory?.organizationId===org&&factory.role==='agency_admin')for(const s of factoryWorkerActivityRows(factory,org))
+  add('factory:'+s.id,s.membershipId,s.worksiteId,s.revision,{...s.data,paidMinutes:recordedActivityMinutes(s,Date.now())});
  return [...shifts.values()];
 }
 const uuid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
@@ -320,6 +320,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
       card={workerCards?.cards.find(c=>c.id===drawer.cardId)} mailEnabled={workerCards?.mailEnabled===true}
       onSaved={cardId=>{open({type:'email',cardId});WR(n=>n+1)}}/>):id&&<>
     <p className="agency-worker-person">{displayName(id)}</p>
+    {active.has(id)&&(factoryHoursEnabled||timecardsEnabled||absencesEnabled)&&<button type="button" className="button button--outline" aria-haspopup="dialog" disabled={busy||estimateBusy} onClick={()=>open({type:'activity',id})}>{hoursText.total}</button>}
     {id&&workAssignments(id).length>0&&<ul className="agency-worker-placement-list">{workAssignments(id).map(a=>{
      const site=sites.find(s=>s.id===a.worksiteId);return site?<li key={a.worksiteId}>{site.name}{Date.parse(a.startsAt)>dateNow?' · '+copy('planned').replace('{{date}}',dates.format(new Date(a.startsAt))):''}</li>:null;
     })}</ul>}

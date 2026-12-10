@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
 import {useTeam} from './team-workflow';
 import {minutesLabel,timecardCall,type TimecardContext} from './timecards';
-import {selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences,type ActivityShift,type WorkerActivityScope} from './agency-worker-activity';
+import {recordedActivityMinutes,selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences,type ActivityShift,type WorkerActivityScope} from './agency-worker-activity';
 import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {applicableEstimate,warsawEstimateMonth} from './worker-pay-estimate-form';
 import {agencyPayEstimates} from './agency-pay-estimate';
@@ -15,6 +15,12 @@ const copy={
  pl:{internal:'Godziny · zakłady wewnętrzne',factory:'Godziny · podłączone zakłady',absences:'Zgłoszone nieobecności',noneHours:'Brak zmian w tej sekcji.',noneAbsences:'Nie zgłoszono nieobecności.',paid:'Płatne godziny',shifts:'Zmiany',cancelled:'Anulowane',reported:'Zgłoszone',unavailable:'Ta sekcja jest niedostępna.',loading:'Wczytywanie…',again:'Spróbuj ponownie',more:'Pokaż więcej',noHistory:'Historia godzin i nieobecności jest niedostępna dla tego konta.'},
  ru:{internal:'Часы · внутренние производства',factory:'Часы · подключённые заводы',absences:'Сообщения об отсутствии',noneHours:'В этом разделе нет записанных смен.',noneAbsences:'Об отсутствии не сообщалось.',paid:'Часы к оплате',shifts:'Смены',cancelled:'Отменено',reported:'Сообщено',unavailable:'Этот раздел недоступен.',loading:'Загрузка…',again:'Повторить',more:'Показать ещё',noHistory:'История часов и отсутствий недоступна для этого аккаунта.'},
  uk:{internal:'Години · внутрішні виробництва',factory:'Години · підключені заводи',absences:'Повідомлення про відсутність',noneHours:'У цьому розділі немає записаних змін.',noneAbsences:'Про відсутність не повідомляли.',paid:'Години до оплати',shifts:'Зміни',cancelled:'Скасовано',reported:'Повідомлено',unavailable:'Цей розділ недоступний.',loading:'Завантаження…',again:'Спробувати ще раз',more:'Показати ще',noHistory:'Історія годин і відсутностей недоступна для цього облікового запису.'},
+};
+const statusCopy={
+ en:{live:'Not sent by factory',expected:'Expected checkout'},
+ pl:{live:'Zakład jeszcze nie wysłał wpisu',expected:'Przewidywane zakończenie'},
+ ru:{live:'Завод ещё не отправил смену',expected:'Ожидаемое окончание'},
+ uk:{live:'Завод ще не надіслав зміну',expected:'Очікуване завершення'},
 };
 type Words=typeof copy.en;
 type Load<T>=(scope:WorkerActivityScope,signal:AbortSignal)=>Promise<T>;
@@ -84,17 +90,20 @@ function WageCard({scope,lang,month,rows,hoursEnabled,settings,feedback}:{
  </section>;
 }
 function Hours({rows,labels,format}:{rows:ActivityShift[];labels:Words;format:(day:string)=>string}){
- const {t}=useTranslation();
+ const {t,i18n}=useTranslation();
+ const status=statusCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof statusCopy]??statusCopy.en;
+ const now=Date.now();
  const [limit,setLimit]=useState(12);
  if(!rows.length)return <p className="muted-copy">{labels.noneHours}</p>;
  return <>
   <dl className="agency-worker-activity__summary">
-   <div><dt>{rows.some(r=>r.factoryState)?t('timecards.counted'):labels.paid}</dt><dd>{minutesLabel(rows.reduce((sum,row)=>sum+row.data.paidMinutes,0))}</dd></div>
+   <div><dt>{rows.some(r=>r.factoryState)?t('timecards.counted'):labels.paid}</dt><dd>{minutesLabel(rows.reduce((sum,row)=>sum+(row.factoryState?recordedActivityMinutes(row,now):row.data.paidMinutes),0))}</dd></div>
    <div><dt>{labels.shifts}</dt><dd>{rows.length}</dd></div>
   </dl>
-  <ul className="agency-worker-activity__rows">{rows.slice(0,limit).map(({id,siteName,data,factoryState})=><li key={id}>
-   <div><strong><time dateTime={data.localDate}>{format(data.localDate)}</time></strong>{siteName&&<span>{siteName}</span>}{factoryState&&<span>{t('factoryHours.'+factoryState)}</span>}</div>
-   <div><b>{minutesLabel(data.paidMinutes)}</b><span>{data.startTime}–{data.endTime}</span></div>
+  <ul className="agency-worker-activity__rows">{rows.slice(0,limit).map(row=><li key={row.id}>
+   <div><strong><time dateTime={row.data.localDate}>{format(row.data.localDate)}</time></strong>{row.siteName&&<span>{row.siteName}</span>}
+    {row.factoryState&&<span>{status.live} · {t('factoryHours.'+row.factoryState)}</span>}</div>
+   <div><b>{row.factoryState&&row.tentative&&recordedActivityMinutes(row,now)===0?status.expected:minutesLabel(row.data.paidMinutes)}</b><span>{row.data.startTime}-{row.data.endTime}</span></div>
   </li>)}</ul>
   {rows.length>limit&&<button className="button button--outline button--small" type="button" onClick={()=>setLimit(n=>n+12)}>{labels.more}</button>}
  </>;

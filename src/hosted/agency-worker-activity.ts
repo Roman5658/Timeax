@@ -1,9 +1,9 @@
 import {parseTimecards,type ShiftData} from './timecards.ts';
-import {parseFactoryHours,type FactoryShift} from './factory-timecards.ts';
+import {parseFactoryHours,type FactoryHoursContext,type FactoryShift} from './factory-timecards.ts';
 import type {TeamEntry} from './team-workflow';
 
 export type WorkerActivityScope={organizationId:string;membershipId:string;siteId?:string};
-export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;factoryState?:FactoryShift['state']};
+export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;factoryState?:FactoryShift['state'];tentative?:boolean};
 export type ActivityAbsence={id:string;siteName:string;dateFrom:string;dateTo:string;state:'active'|'cancelled'};
 const day=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
  Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -30,17 +30,39 @@ export function selectInternalWorkerShifts(response:unknown,{organizationId,memb
   .map(({id,worksiteName:siteName,revision,data})=>({id,siteName,revision,data})));
 }
 
+export function factoryWorkerActivityRows(context:FactoryHoursContext,organizationId:string){
+ if(context.organizationId!==organizationId||context.role!=='agency_admin')return [];
+ const archived=new Map<string,FactoryWorkerActivityRow>();
+ for(const receipt of context.archive){
+  const snapshot=receipt.snapshot;
+  if(receipt.agencyId!==organizationId||snapshot.organizationId!==organizationId||snapshot.worksiteId!==receipt.worksiteId)continue;
+  for(const row of snapshot.rows){
+   const current=archived.get(row.id);
+   if(!current||current.revision<row.revision)archived.set(row.id,{...row,worksiteId:receipt.worksiteId,siteName:snapshot.worksiteName});
+  }
+ }
+ const knownSites=new Map((context.sites??[]).map(s=>[s.id,s.name]));
+ const live=new Map<string,FactoryWorkerActivityRow>();
+ for(const row of context.liveAgencyShifts??[]){
+  if(row.agency_id!==organizationId||row.sent!==false||!knownSites.has(row.worksite_id)||archived.has(row.id))continue;
+  const previous=live.get(row.id);
+  if(!previous||previous.revision<row.revision)live.set(row.id,{id:row.id,membershipId:row.membership_id,worksiteId:row.worksite_id,
+   siteName:knownSites.get(row.worksite_id)!,revision:row.revision,data:row.data,factoryState:row.state,
+   tentative:row.tentative===true});
+ }
+ return [...archived.values(),...live.values()];
+}
+type FactoryWorkerActivityRow=ActivityShift&{membershipId:string;worksiteId:string};
+export function recordedActivityMinutes(row:Pick<ActivityShift,'data'>,now:number){
+ const data=row.data as ShiftData&{provisional?:boolean};
+ return data.provisional===true||Date.parse(data.endAt)>now?0:data.paidMinutes;
+}
+
 export function selectReceivedWorkerShifts(response:unknown,{organizationId,membershipId,siteId}:WorkerActivityScope){
  const data=parseFactoryHours(response,organizationId);
  if(data.role!=='agency_admin')throw Error('denied');
- const archived=data.archive.filter(row=>row.agencyId===organizationId&&row.snapshot.organizationId===organizationId&&
-  row.worksiteId===row.snapshot.worksiteId&&relevantSite(row.worksiteId,siteId)).flatMap(({snapshot})=>
-  snapshot.rows.filter(r=>r.membershipId===membershipId).map(({id,revision,data})=>({id,revision,data,siteName:snapshot.worksiteName})));
- const sealedIds=new Set(archived.map(r=>r.id));
- const sites=new Map(data.sites.map(s=>[s.id,s.name]));
- const live=(data.liveAgencyShifts??[]).filter(row=>row.membership_id===membershipId&&relevantSite(row.worksite_id,siteId)&&!sealedIds.has(row.id))
-  .map(({id,revision,data,worksite_id,state})=>({id,revision,data,factoryState:state,siteName:sites.get(worksite_id)??''}));
- return newestShifts([...archived,...live]);
+ return newestShifts(factoryWorkerActivityRows(data,organizationId).filter(row=>row.membershipId===membershipId&&relevantSite(row.worksiteId,siteId))
+  .map(({membershipId:_,worksiteId:__,...row})=>row));
 }
 
 export function selectWorkerAbsences(response:unknown,{organizationId,membershipId,siteId}:WorkerActivityScope):ActivityAbsence[]{

@@ -27,6 +27,12 @@ const productionWords={
  pl:{title:'Podgląd zakładu',stats:'Godziny w miesiącu',factory:'Zakład partnerski',history:'Praca w tym zakładzie w tym miesiącu',empty:'Brak przypisanych pracowników i zapisanych godzin w tym miesiącu.',open:'Otwórz ustawienia zakładu',shifts:'Zmiany'},
  uk:{title:'Огляд виробництва',stats:'Години за місяць',factory:'Виробництво-партнер',history:'Працював тут цього місяця',empty:'Немає призначених працівників і записаних годин за цей місяць.',open:'Відкрити налаштування виробництва',shifts:'Зміни'},
 };
+const factoryHoursStatus={
+ en:{description:'Hours include internal shifts and connected factory records. Unsent records are marked in the calendar. Expected checkout times do not count as worked hours.',live:'Unsent factory record',awaiting:'Awaiting verification',expected:'Expected checkout'},
+ ru:{description:'Здесь внутренние смены и записи с подключённых заводов. Неотправленные смены отмечены в календаре. Ожидаемое время окончания не входит в отработанные часы.',live:'Завод ещё не отправил смену',awaiting:'Ожидает проверки',expected:'Ожидаемое окончание'},
+ pl:{description:'Godziny obejmują zmiany wewnętrzne i wpisy połączonych zakładów. Niewysłane wpisy oznaczono w kalendarzu. Przewidywane zakończenie nie wlicza się do przepracowanych godzin.',live:'Niewysłany wpis zakładu',awaiting:'Do sprawdzenia',expected:'Przewidywane zakończenie'},
+ uk:{description:'Тут показано внутрішні зміни й записи підключених заводів. Ненадіслані зміни позначено в календарі. Очікуване завершення не зараховується до відпрацьованих годин.',live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
+};
 type Read<T>={data?:T;error?:true};
 function useRead<T>(org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>){
  const [state,setState]=useState<Read<T>>({});
@@ -45,12 +51,8 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const {t,i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'en').split('-')[0];
  const c=words[lang as keyof typeof words]??words.en;
  const pc=productionWords[lang as keyof typeof productionWords]??productionWords.en;
- const description={
-  en:'Hours include internal shifts and factory timesheets already sent to your agency.',
-  ru:'В часы входят внутренние смены и табели, уже полученные от производства.',
-  pl:'Godziny obejmują zmiany wewnętrzne i ewidencje otrzymane z zakładów.',
-  uk:'До годин входять внутрішні зміни й табелі, уже отримані від виробництва.',
- }[lang as keyof typeof words]??'Hours include internal shifts and factory timesheets already sent to your agency.';
+ const hoursStatus=factoryHoursStatus[lang as keyof typeof factoryHoursStatus]??factoryHoursStatus.en;
+ const description=hoursStatus.description;
  const [month,setMonth]=useState(warsawEstimateMonth),[revision,reload]=useState(0);
  const [siteLimit,moreSites]=useState(8),[workerLimit,moreWorkers]=useState(8);
  const [worker,open]=useState<string>(),[day,select]=useState<string>();
@@ -87,8 +89,8 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const title=new Intl.DateTimeFormat(lang,{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(month+'-01T12:00:00Z'));
  const weekdays=new Intl.DateTimeFormat(lang,{weekday:'short',timeZone:'UTC'});
  const selected=days.find(d=>d.day===day);
- const kinds={shift:c[14],absence:c[15],weekend:c[16],planned:c[17],review:c[18],empty:c[19]};
- const legend=['shift','absence','weekend','planned','review'] as const;
+ const kinds={shift:c[14],live:hoursStatus.live,absence:c[15],weekend:c[16],planned:c[17],review:c[18],empty:c[19]};
+ const legend=['shift','live','absence','weekend','planned','review'] as const;
  const error=setup.error||internalRead.error||factoryRead.error||names&&memberNames.state==='unavailable'||teamEnabled&&team.error&&team.error!=='loading';
  const loading=productions&&!setup.data&&!setup.error||internal&&!internalRead.data&&!internalRead.error||factory&&!factoryRead.data&&!factoryRead.error||names&&!named&&memberNames.state==='checking'||teamEnabled&&team.error==='loading';
  const hoursReady=(!internal||!!internalRead.data)&&(!factory||!!factoryRead.data)&&(internal||factory);
@@ -135,7 +137,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
     <div className="panel-heading"><h2><UsersRound size={18}/> {c[1]}</h2><Link to={root+'/workers'}>{c[21]}</Link></div>
     <ul className="agency-overview__list">{workers.slice(0,workerLimit).map(w=>{
      const data=summary.workers.get(w.id);
-     return <li key={w.id}><button type="button" aria-haspopup="dialog" onClick={()=>{select(undefined);open(w.id)}}>
+     return <li key={w.id}><button type="button" aria-haspopup="dialog" onClick={()=>{select(data?.shifts.reduce<string|undefined>((latest,shift)=>shift.minutes>0&&(!latest||shift.day>latest)?shift.day:latest,undefined));open(w.id)}}>
       <strong>{w.label}</strong><div className="agency-overview__metrics">
        <span>{c[2]}: {amount(data?.shifts.reduce((n,s)=>n+s.minutes,0),hoursReady)}</span><span>{c[3]}: {absenceReady?absencesByWorker.get(w.id):'—'}</span>
        <span data-attention={!!data?.reviews.length}>{c[4]}: {reviewsReady?data?.reviews.length??0:'—'}</span>
@@ -181,7 +183,10 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
    </div>
    {selected?<div className="agency-book-section" aria-live="polite">
     <strong>{dateText.format(new Date(selected.day+'T12:00:00Z'))} · {kinds[selected.kind]}</strong>
-    {selected.shifts.map(s=><p key={s.site+'/'+s.id}>{s.start}–{s.end} · {minutesLabel(s.minutes)} · {summary.sites.find(site=>site.id===s.site)?.name??''}</p>)}
+    {selected.shifts.map(s=><p key={s.site+'/'+s.id}>
+     {s.start}-{s.end} · {s.factoryState&&s.tentative&&s.minutes===0?hoursStatus.expected:minutesLabel(s.minutes)} · {summary.sites.find(site=>site.id===s.site)?.name??s.siteName??''}
+     {s.factoryState&&<small className="agency-overview__shift-status">{s.factoryState==='ready'?s.tentative?hoursStatus.awaiting:hoursStatus.live:t('factoryHours.'+s.factoryState)}</small>}
+    </p>)}
     {selected.absences.map((a,i)=><p key={i}>{c[15]}{a.site&&summary.sites.find(s=>s.id===a.site)?' · '+summary.sites.find(s=>s.id===a.site)?.name:''}</p>)}
     {selected.reviews.map(r=><p key={r.id}><Link to={root+'/timecards#earlier-shift-'+r.id}>{c[25]} · {r.startTime}–{r.endTime}</Link></p>)}
    </div>:<p className="muted-copy">{c[24]}</p>}

@@ -50,3 +50,32 @@ test('production overview counts only its shifts and keeps transfers separate fr
   workers:[{id:'current',assigned:true,minutes:450,shifts:1},{id:'new',assigned:true,minutes:0,shifts:0},{id:'transferred',assigned:false,minutes:840,shifts:2}],
  });
 });
+
+test('agency home worker button totals and calendar include connected records before sending, without counting forecasts or plans',()=>{
+ const org='agency',member='admin',worker='employee',site='connected-agency-site',month='2026-12',now=Date.parse('2026-12-10T12:00:00Z');
+ const row=(id,person,localDate,startTime,endTime,paidMinutes,extra={})=>({id,revision:1,agency_id:org,membership_id:person,worksite_id:site,state:'needs-review',source:'self',sent:false,
+  data:{localDate,startTime,endTime,paidMinutes},...extra});
+ const source={org,member,month,now,initialSites:[{id:site,name:'Factory floor'}],requests:[],
+  factory:{organizationId:org,membershipId:member,role:'agency_admin',sites:[{id:site,name:'Factory floor'}],placements:[],archive:[],
+   liveAgencyShifts:[row('early',worker,'2026-12-10','06:00','07:00',60),row('late',worker,'2026-12-09','18:00','22:00',240),row('other','other-worker','2026-12-10','00:00','06:00',360),
+    row('forecast',worker,'2026-12-11','08:00','14:00',360,{tentative:true,data:{localDate:'2026-12-11',startTime:'08:00',endTime:'14:00',paidMinutes:360,endAt:'2026-12-11T13:00:00Z',provisional:true}}),
+    row('other-org',worker,'2026-12-10','08:00','10:00',120,{agency_id:'another-agency'})]},
+  team:{organizationId:org,membershipId:member,role:'agency_admin',entries:[],agencySchedule:[
+   {state:'active',localDate:'2026-12-10',recipients:[worker]},{state:'active',localDate:'2026-12-12',recipients:[worker]}]}};
+ const actual=agencyOverview(source);
+ const chosenWorker=actual.workers.get(worker);
+ assert.equal(chosenWorker.shifts.reduce((n,x)=>n+x.minutes,0),300,'the worker button says 5:00 before forwarding');
+ const {days}=overviewDays(month,chosenWorker);
+ const day=date=>days.find(d=>d.day===date);
+ assert.deepEqual(day('2026-12-09').shifts.map(({start,end,siteName})=>[start,end,siteName]),[['18:00','22:00','Factory floor']]);
+ assert.equal(day('2026-12-10').kind,'live','recorded time takes precedence over a schedule');
+ assert.deepEqual(day('2026-12-10').shifts.map(({start,end,factoryState})=>[start,end,factoryState]),[['06:00','07:00','needs-review']]);
+ assert.equal(day('2026-12-11').minutes,0);
+ assert.equal(day('2026-12-12').kind,'planned');
+ assert.equal(agencyOverview({...source,member:'other-admin'}).shifts.length,0);
+ source.factory.archive=[{agencyId:org,worksiteId:site,snapshot:{organizationId:org,worksiteId:site,worksiteName:'Factory floor',rows:[
+   {id:'early',revision:1,membershipId:worker,data:{...source.factory.liveAgencyShifts[0].data,paidMinutes:55}}]}}];
+ const handoff=agencyOverview(source).workers.get(worker);
+ assert.equal(handoff.shifts.reduce((n,x)=>n+x.minutes,0),295,'authoritative sent snapshot wins, even while the old live read is present');
+ assert.equal(overviewDays(month,handoff).days.find(d=>d.day==='2026-12-10').kind,'shift');
+});

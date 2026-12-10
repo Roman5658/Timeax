@@ -19,6 +19,8 @@
 .agency-overview__legend{margin-top:.65rem}
 .agency-overview__legend>span{background:var(--day-bg);color:var(--day-text);border:1px solid var(--day-edge);padding:.16rem .4rem;border-radius:.4rem}
 .agency-book [data-kind=shift]{--day-bg:#d3f4e3;--day-edge:#69b892;--day-text:#164d32}
+.agency-book [data-kind=live]{--day-bg:#d6f1f3;--day-edge:#4d9da4;--day-text:#164f56}
+.agency-overview__shift-status{display:block;color:var(--ink-muted,inherit);margin-top:.15rem}
 .agency-book [data-kind=absence]{--day-bg:#ffe2e2;--day-edge:#dc8e94;--day-text:#731d2b}
 .agency-book [data-kind=weekend]{--day-bg:#e8ebf2;--day-edge:#a4acbc;--day-text:#364052}
 .agency-book [data-kind=planned]{--day-bg:#daebff;--day-edge:#78a8da;--day-text:#173e69}
