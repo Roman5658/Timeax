@@ -6,7 +6,7 @@ export type AgencySiteScope={worksiteId:string;month:string;selection:AgencySite
 export type AgencySiteCursor={createdAt:string;id:string};
 export type AgencySiteSheetSummary=AgencySiteCursor&{organizationId:string;worksiteId:string;worksiteName:string;month:string;workerCount:number;paidMinutes:number};
 export type AgencySitePreview=AgencySiteScope&{organizationId:string;worksiteName:string;rows:ReportRow[];paidMinutes:number;grossMinutes:number;workerCount:number;pendingCount:number;digest:string};
-export type SavedAgencySiteSheet=AgencySiteSheetSummary&{snapshot:AgencySitePreview};
+export type SavedAgencySiteSheet=AgencySiteSheetSummary&{state:'saved';snapshot:AgencySitePreview};
 export const siteSheetUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const monthKey=(v:unknown):v is string=>typeof v==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(v);
 const integer=(v:unknown,min=0)=>Number.isSafeInteger(v)&&Number(v)>=min;
@@ -47,10 +47,10 @@ function parseSummary(raw:unknown,org:string):AgencySiteSheetSummary{
 }
 export function parseSavedAgencySiteSheet(raw:unknown,organizationId:string,id:string):SavedAgencySiteSheet{
  const meta=parseSummary(raw,organizationId);
- if(meta.id!==id)throw unavailable();
+ if(meta.id!==id||(raw as SavedAgencySiteSheet).state!=='saved')throw unavailable();
  const snapshot=parseAgencySitePreview((raw as SavedAgencySiteSheet).snapshot,organizationId);
  if(snapshot.worksiteId!==meta.worksiteId||snapshot.month!==meta.month||snapshot.workerCount!==meta.workerCount||snapshot.paidMinutes!==meta.paidMinutes||snapshot.pendingCount)throw unavailable();
- return {...meta,snapshot};
+ return {...meta,state:'saved',snapshot};
 }
 
 export async function previewAgencySiteSheet(org:string,scope:AgencySiteScope,signal:AbortSignal){
