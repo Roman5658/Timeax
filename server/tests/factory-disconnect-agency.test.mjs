@@ -38,10 +38,11 @@ test('factory disconnect requires an exact cabinet, site, connection, and confir
 test('same production handler and migrated branch scope disconnect and preserve other access',async()=>{
  const db=new PGlite({username:'postgres'});
  try{
-  const [migration,previous]=await Promise.all([
+  const [migrationFile,previous]=await Promise.all([
    readFile(new URL('../operator/factory-disconnect-agency.sql',import.meta.url),'utf8'),
    readFile(new URL('../operator/agency-worksite-details.sql',import.meta.url),'utf8')
   ]);
+  const migration=migrationFile.replace(/\r\n/g,'\n');
   const older=previous.replace(/\r\n/g,'\n');
   const start=older.indexOf(" IF p_action IN ('approve-connection','decline-connection','revoke-connection') THEN");
   const end=older.indexOf(" IF p_action='invite-leader' THEN",start);

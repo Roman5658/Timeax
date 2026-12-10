@@ -9,3 +9,4 @@
 /server/operator/agency-reconciles-before-payroll.sql text eol=lf
 /server/operator/worker-factory-notice-dispositions.sql text eol=lf
 /server/operator/factory-monthly-payroll-source.sql text eol=lf
+/server/operator/factory-disconnect-agency.sql text eol=lf
