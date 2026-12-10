@@ -36,6 +36,8 @@ async function smallBody(request){
  }
 }
 
+const overdueMs=x=>Number.isSafeInteger(x)&&x>=1000000000000&&x<=9999999999999;
+const recoveryReason=x=>typeof x==='string'&&x.length>=3&&x.length<=120&&x===x.trim()&&Buffer.byteLength(x,'utf8')<=240&&!/[\p{Cc}\p{Cf}]/u.test(x);
 const validMinutes=x=>Number.isSafeInteger(x)&&x>=0&&x<=60;
 const validPlanWindow=x=>exact(x,['enabled','earlyMinutes','lateMinutes'])&&typeof x.enabled==='boolean'&&
  validMinutes(x.earlyMinutes)&&validMinutes(x.lateMinutes);
@@ -78,6 +80,18 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
+   if(factoryOwn&&p?.action==='list-overdue'&&exact(p,['action'])){
+    const result=await store.settings(actor,scope,'status',{readAbandoned:true});
+    if(result?.state!=='overdue'||!Array.isArray(result.items)||result.items.length>30||
+       result.items.some(x=>!uuid(x?.id)||!uuid(x?.memberId)||!overdueMs(x.startMs)))return reply(403,{error:'denied'});
+    return reply(200,{items:result.items.map(x=>({id:x.id,memberId:x.memberId,startMs:x.startMs}))});
+   }
+   if(factoryOwn&&p?.action==='clear-overdue'&&exact(p,['action','id','startMs','reason','confirmed'])&&
+      p.confirmed===true&&uuid(p.id)&&overdueMs(p.startMs)&&recoveryReason(p.reason)){
+    const result=await store.settings(actor,scope,'status',{clearAbandoned:{id:p.id,startMs:p.startMs,reason:p.reason}});
+    if(result?.error==='changed')return reply(409,{error:'changed'});
+    return result?.state==='cleared'&&result.id===p.id?reply(200,{state:'cleared',id:p.id}):reply(403,{error:'denied'});
+   }
    if(!factoryOwn&&p?.action==='recover-own-card'&&exact(p,['action','cardId','tagEntry'])&&uuid(p.cardId)&&scan(p.tagEntry)){
     const result=await recovery?.redeem(s,actor,scope,p,request.signal);
     return result?.keys?reply(200,result.keys):reply(result?.freshRequired?428:409,{error:result?.freshRequired?'fresh-email-required':'recovery-unavailable'});

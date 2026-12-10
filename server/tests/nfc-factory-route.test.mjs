@@ -36,3 +36,34 @@ test('private factory URL tags only its exact trusted scope; agency and recovery
  assert.deepEqual(calls.at(-1),{kind:'settings',subject,action:'disable',organizationId:org,worksiteId:site,payload:{cardId:card,fallback:'manual',factoryOwn:true}});
 });
 
+test('overdue factory clock recovery requires explicit confirmation, scoped ready session, and no secret-bearing HTTP response',async()=>{
+ const calls=[],startMs=1796900001111;
+ const session={state:'verified',issuer,emailConfirmed:true,isAnonymous:false,subject,pushSessionKey:'a'.repeat(64),expiresAt:Date.now()+60000};
+ const opts={origin,issuer,resolveManagedSession:async()=>session,
+  store:{async settings(_actor,scope,cmd,payload){
+   calls.push({scope,cmd,payload});
+   if(payload.readAbandoned)return {state:'overdue',items:[{id:card,memberId:subject,startMs,secret:'not returned'}]};
+   return payload.clearAbandoned.reason==='Reopened elsewhere'?{error:'changed'}:{state:'cleared',id:card};
+  },async begin(){},async readPending(){},async verifyCounter(){}},vault:{seal(){throw Error()},open(){throw Error()}}};
+ const factory=createStationaryAgencyHandler({...opts,factoryOwn:true}),agency=createStationaryAgencyHandler(opts);
+ const signedOut=createStationaryAgencyHandler({...opts,factoryOwn:true,resolveManagedSession:async()=>null});
+ const req=(owner,value,from=origin)=>new Request(route(owner),{method:'POST',
+  headers:{origin:from,'content-type':'application/json'},body:JSON.stringify(value)});
+ const input={action:'clear-overdue',id:card,startMs,reason:'Phone was unavailable',confirmed:true};
+ assert.equal((await agency(req('agency',{action:'list-overdue'}))).status,400);
+ assert.equal((await factory(req('factory',{...input,confirmed:false}))).status,400);
+ assert.equal((await factory(req('factory',{...input,reason:'  '}))).status,400);
+ assert.equal((await factory(req('factory',{...input,reason:'\u202eabc'}))).status,400);
+ assert.equal((await factory(req('factory',input,'https://example.test'))).status,403);
+ assert.equal((await signedOut(req('factory',input))).status,401);
+ assert.equal(calls.length,0);
+ const listed=await factory(req('factory',{action:'list-overdue'}));
+ assert.equal(listed.status,200);
+ assert.equal(listed.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual(await listed.json(),{items:[{id:card,memberId:subject,startMs}]});
+ const result=await factory(req('factory',input));
+ assert.deepEqual(await result.json(),{state:'cleared',id:card});
+ assert.deepEqual(calls.at(-1),{scope:{organizationId:org,worksiteId:site,factoryOwn:true},cmd:'status',
+  payload:{clearAbandoned:{id:card,startMs,reason:input.reason}}});
+ assert.equal((await factory(req('factory',{...input,reason:'Reopened elsewhere'}))).status,409);
+});

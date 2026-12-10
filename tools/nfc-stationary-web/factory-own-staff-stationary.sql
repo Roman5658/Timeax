@@ -35,6 +35,21 @@ CREATE POLICY own_nfc_registry_toggle ON timeax_core.factory_own_staff_nfc_sites
 GRANT SELECT ON timeax_core.factory_own_staff_nfc_sites TO timeax_nfc_calendar_owner;
 CREATE POLICY own_nfc_calendar_select ON timeax_core.factory_own_staff_nfc_sites FOR SELECT TO timeax_nfc_calendar_owner USING(enabled);
 
+-- Worker self-entry policy can consume this private preference while
+-- holding factory-own-staff/<org>; admin and foreman edits are independent.
+CREATE FUNCTION timeax_core.factory_own_staff_nfc_manual_off(p_factory uuid,p_site uuid)
+ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
+AS $fn$
+ SELECT EXISTS(
+  SELECT 1 FROM timeax_core.factory_own_staff_nfc_sites p
+  JOIN timeax_core.organizations o ON o.id=p.factory_id AND o.kind='factory' AND o.state='active'
+  JOIN timeax_core.worksites s ON s.id=p.worksite_id AND s.owner_organization_id=p.factory_id AND s.active
+  WHERE p.factory_id=p_factory AND p.worksite_id=p_site AND p.enabled
+ )
+$fn$;
+REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_manual_off(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION timeax_core.factory_own_staff_nfc_manual_off(uuid,uuid) TO postgres;
+
 -- Private helper for the own-staff month approval/finalization path only.
 -- Caller holds the same factory lock; callers cannot inspect another tenant from HTTP.
 CREATE FUNCTION timeax_core.factory_own_staff_nfc_has_open(p_factory uuid,p_worker uuid,p_month date)
@@ -177,6 +192,87 @@ $fn$;
 REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_finish(uuid,uuid,uuid,uuid,text,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION timeax_core.factory_own_staff_nfc_finish(uuid,uuid,uuid,uuid,text,timestamptz) TO timeax_nfc_calendar_owner;
 
+
+-- Separate immutable audit of owned open clocks explicitly cleared by the
+-- factory admin. A recovery clears only transient state, never paid hours.
+CREATE TABLE timeax_core.factory_own_staff_nfc_abandons (
+ open_id uuid PRIMARY KEY,
+ factory_id uuid NOT NULL, worksite_id uuid NOT NULL, member_id uuid NOT NULL, card_id uuid NOT NULL,
+ started_at timestamptz NOT NULL, scan_observed_at timestamptz,
+ actor_id uuid NOT NULL, reason text NOT NULL CHECK(char_length(reason) BETWEEN 3 AND 120),
+ cleared_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE timeax_core.factory_own_staff_nfc_abandons ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON timeax_core.factory_own_staff_nfc_abandons FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION timeax_core.factory_own_staff_nfc_recover(
+ p_issuer text,p_subject uuid,p_session text,p_factory uuid,p_site uuid,p_data jsonb)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
+AS $fn$
+DECLARE actor uuid; picked uuid; card0 uuid; member0 uuid; expected bigint; why text; running record;
+BEGIN
+ IF session_user<>'timeax_timecards_login' OR p_issuer IS NULL OR p_subject IS NULL OR p_factory IS NULL OR p_site IS NULL
+  OR p_session IS NULL OR p_session !~ '^[0-9a-f]{64}$' OR jsonb_typeof(p_data) IS DISTINCT FROM 'object'
+  OR octet_length(p_data::text)>512 THEN RETURN NULL; END IF;
+ SELECT i.id INTO actor FROM timeax_core.identities i
+ JOIN timeax_core.identity_issuers j ON j.issuer=i.issuer AND j.active
+ JOIN timeax_core.web_sessions w ON w.subject=p_subject AND w.token_digest=p_session AND w.expires_at>clock_timestamp()
+ JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_factory AND m.role='factory_admin' AND m.state='active'
+ JOIN timeax_core.organizations o ON o.id=p_factory AND o.kind='factory' AND o.state='active'
+ JOIN timeax_core.worksites s ON s.id=p_site AND s.owner_organization_id=p_factory AND s.active
+ WHERE i.issuer=p_issuer AND i.subject=p_subject::text AND i.active FOR SHARE OF i,j,w,m,o,s;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+
+ IF p_data='{"readAbandoned":true}'::jsonb THEN
+  RETURN jsonb_build_object('state','overdue','items',COALESCE((SELECT jsonb_agg(q.item ORDER BY q.begun,q.id) FROM (
+   SELECT n.id,n.start_at AS begun,jsonb_build_object('id',n.id,'memberId',n.membership_id,
+     'startMs',floor(extract(epoch FROM n.start_at)*1000)::bigint) AS item
+   FROM timeax_core.nfc_calendar_open n
+   JOIN timeax_core.nfc_calendar_cards c ON c.id=n.card_id AND c.organization_id=p_factory AND c.worksite_id=p_site
+    AND c.direct_calendar AND c.verified_at IS NOT NULL
+   JOIN timeax_core.memberships m ON m.id=n.membership_id AND m.organization_id=p_factory AND m.role='worker'
+   WHERE n.start_at<clock_timestamp()-interval '24 hours'
+   ORDER BY n.start_at,n.id LIMIT 30
+  ) q),'[]'::jsonb));
+ END IF;
+
+ IF jsonb_typeof(p_data->'clearAbandoned') IS DISTINCT FROM 'object' OR (p_data-'clearAbandoned')<>'{}'::jsonb THEN RETURN NULL; END IF;
+ p_data:=p_data->'clearAbandoned';
+ IF NOT(p_data ?& ARRAY['id','startMs','reason']) OR (p_data-ARRAY['id','startMs','reason'])<>'{}'::jsonb
+  OR coalesce(p_data->>'id','') !~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+  OR jsonb_typeof(p_data->'startMs') IS DISTINCT FROM 'number' OR coalesce(p_data->>'startMs','') !~ '^[1-9][0-9]{12}$'
+  OR jsonb_typeof(p_data->'reason') IS DISTINCT FROM 'string' THEN RETURN NULL; END IF;
+ picked:=(p_data->>'id')::uuid; expected:=(p_data->>'startMs')::bigint; why:=p_data->>'reason';
+ IF why<>btrim(why) OR char_length(why) NOT BETWEEN 3 AND 120 OR octet_length(why)>240 OR why ~ '[[:cntrl:]]' THEN RETURN NULL; END IF;
+ -- Same lock order as the recording transaction, preserving replay and
+ -- allowing normal closure to win first if it already holds the card lock.
+ SELECT c.id,n.membership_id INTO card0,member0
+ FROM timeax_core.nfc_calendar_open n
+ JOIN timeax_core.nfc_calendar_cards c ON c.id=n.card_id AND c.organization_id=p_factory AND c.worksite_id=p_site
+  AND c.direct_calendar AND c.verified_at IS NOT NULL
+ JOIN timeax_core.memberships m ON m.id=n.membership_id AND m.organization_id=p_factory AND m.role='worker'
+ WHERE n.id=picked FOR UPDATE OF c;
+ IF NOT FOUND THEN RETURN jsonb_build_object('error','changed'); END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('factory-own-staff/'||p_factory,0));
+ PERFORM pg_advisory_xact_lock(hashtextextended('timecards-site/'||p_site,0));
+ PERFORM pg_advisory_xact_lock(hashtextextended('timecards-worker/'||member0,0));
+ IF NOT EXISTS(SELECT 1 FROM timeax_core.web_sessions w
+  WHERE w.subject=p_subject AND w.token_digest=p_session AND w.expires_at>clock_timestamp()) THEN RETURN NULL; END IF;
+
+ SELECT n.start_at,n.scan_observed_at INTO running FROM timeax_core.nfc_calendar_open n
+ WHERE n.id=picked AND n.card_id=card0 AND n.membership_id=member0
+  AND n.start_at<clock_timestamp()-interval '24 hours' AND floor(extract(epoch FROM n.start_at)*1000)::bigint=expected FOR UPDATE;
+ IF NOT FOUND THEN RETURN jsonb_build_object('error','changed'); END IF;
+ INSERT INTO timeax_core.factory_own_staff_nfc_abandons(open_id,factory_id,worksite_id,member_id,card_id,started_at,scan_observed_at,actor_id,reason)
+ VALUES(picked,p_factory,p_site,member0,card0,running.start_at,running.scan_observed_at,actor,why);
+ DELETE FROM timeax_core.nfc_calendar_offers WHERE card_id=card0 AND membership_id=member0 AND expected_open=picked;
+ DELETE FROM timeax_core.nfc_calendar_open WHERE id=picked AND card_id=card0 AND membership_id=member0;
+ RETURN jsonb_build_object('state','cleared','id',picked);
+END
+$fn$;
+REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_recover(text,uuid,text,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION timeax_core.factory_own_staff_nfc_recover(text,uuid,text,uuid,uuid,jsonb) TO timeax_stationary_registry_owner;
+
 -- Managed postgres is not treated as a superuser. Lease only the exact
 -- function owners' schema CREATE/SET powers and restore prior role options.
 CREATE TEMP TABLE factory_own_nfc_lease ON COMMIT DROP AS
@@ -308,6 +404,15 @@ BEGIN
  IF cardinality(string_to_array(src,replace($old12$'planWindow',CASE WHEN connected THEN NULL$old12$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 13'; END IF;
  src:=replace(src,replace($old12$'planWindow',CASE WHEN connected THEN NULL$old12$,chr(13),''),replace($new12$'planWindow',CASE WHEN connected OR own_factory THEN NULL$new12$,chr(13),''));
+ IF cardinality(string_to_array(src,'octet_length(p_input::text)>192'))<>2
+   OR cardinality(string_to_array(src,$addon$ IF p_action='status' THEN$addon$))<>2
+ THEN RAISE EXCEPTION 'Unexpected own NFC recovery marker'; END IF;
+ src:=replace(src,'octet_length(p_input::text)>192',
+   $size$octet_length(p_input::text)>(CASE WHEN p_input->'factoryOwn'='true'::jsonb THEN 512 ELSE 192 END)$size$);
+ src:=replace(src,$addon$ IF p_action='status' THEN$addon$,replace($recovery$ IF p_action='status' THEN
+  IF own_factory AND (p_input ? 'readAbandoned' OR p_input ? 'clearAbandoned') THEN
+   RETURN timeax_core.factory_own_staff_nfc_recover(p_issuer,p_subject,p_session,p_org,p_site,p_input);
+  END IF;$recovery$,chr(13),''));
  EXECUTE src;
 END
 $rewrite$;

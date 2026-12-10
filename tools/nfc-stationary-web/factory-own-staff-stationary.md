@@ -25,9 +25,12 @@ agency placement ledger. It changes no current cards, links or shifts.
   manual own-staff mode; agency links and their cards are not involved.
 - Known limitation: the normal card flow can only complete a valid positive shift
   up to 24 hours within the worker's effective assignment and an open payroll
-  period. Ordinary grant revocation is guarded; supervised recovery for
-  abandoned clocks after 24 hours, site/identity deletion or deactivation still
-  needs a support procedure before first use at a real factory.
+  period. A factory admin can explicitly clear a clock-in older than 24 hours in
+  Own Staff → NFC → Unfinished clock-ins. A reason is required and the exact
+  original clock-in and actor go into the private audit. It never schedules a
+  removal, creates paid time, modifies a finished shift, or rewinds a counter.
+  A scoped foreman or factory admin can record actual hours separately. Site or
+  identity deletion/hard deactivation still needs separate operational handling.
 
 To test in local PGlite, load the reviewed connected fixture first as
 TIMEAX_TEST_NFC_BASELINE_SQL. Provide the function definitions (not customer

@@ -7,6 +7,7 @@ import {warsawTeamDay} from './team-communication';
 import {ownMonth,ownStaffRequest,parseOwnContext,parseOwnDelivery,parseOwnPage,parseOwnPayslip,parseOwnPreview,parseOwnSheet,
  type OwnContext,type OwnDelivery,type OwnHistoryKind,type OwnPage,type OwnPayslip,type OwnPreview,type OwnRole,type OwnSheet,type OwnShift} from './own-staff';
 import {StationaryCardSettings} from './StationaryCardSettings';
+import {OwnNfcOverdue} from './OwnNfcOverdue';
 
 import {ownStaffCopy} from './own-staff-copy';
 
@@ -154,7 +155,8 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>page('payslips')}>{c.history}: {c.pays}</button>
    </div></section>}
    {mode==='nfc'&&admin&&factoryNfc&&<section className="dashboard-panel"><h2>{c.nfc}</h2><label className="field-label">{c.site}<select value={site} onChange={e=>X(e.target.value)}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-    {site&&<StationaryCardSettings key={site} ownerKind="factory" organizationId={org} worksiteId={site} language={lang.split('-')[0]} showSetup onMode={()=>R(r=>r+1)}/>}</section>}
+    {site&&<StationaryCardSettings key={site} ownerKind="factory" organizationId={org} worksiteId={site} language={lang.split('-')[0]} showSetup onMode={()=>R(r=>r+1)}/>}
+    {site&&<OwnNfcOverdue key={'overdue-'+site} org={org} site={site} language={lang.split('-')[0]} workerLabel={wk} onCleared={()=>R(r=>r+1)}/>}</section>}
   </>}
   {pages?.data&&mode!=='nfc'&&<section className="notice-box"><h3>{c.history}</h3>{pages.data.items.length?<ul>{pages.data.items.map(x=><li key={x.id}>{x.month} · {minutesLabel(x.paidMinutes)}{x.workerId?' · '+wk(x.workerId):''} <button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>exact(pages.kind,x.id,x.month)}>{c.file}</button></li>)}</ul>:<p>{c.empty}</p>}
    <div className="form-actions"><button type="button" className="button button--outline" disabled={busy||!pages.before.length} onClick={()=>page(pages.kind,pages.before.slice(0,-1))}>{c.last}</button>
