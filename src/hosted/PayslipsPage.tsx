@@ -98,7 +98,7 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  const monthlyActive=c?.sources.some(s=>s.kind==='factory'&&s.factoryMonthly===true);
  const remainingDrafts=c?.drafts.filter(d=>!simpleDrafts.has(d.id)&&(!monthlyActive||d.kind!=='factory'||d.source.factoryMonthly===true||d.assignee_id!==null))??[];
  return <section className="worker-enrollment timecards payslips" aria-busy={busy}>{showTitle&&<h2>{tx('title')}</h2>}{!c||c.organizationId!==organizationId?<p role="status">{tt(status)}</p>:<>
- {configuringBase&&c.settings&&<section className="notice-box" id="base-payroll"><h3>{words.base}</h3><Link to={where.pathname+where.search} className="button button--outline">{tx('title')}</Link><PayrollRatesPanel key={c.organizationId+':'+c.membershipId} context={c} busy={busy} label={label} onRatesChanged={C}/></section>}
+ {configuringBase&&c.settings&&<section className="notice-box" id="base-payroll"><h3>{words.base}</h3><Link to={where.pathname+where.search} className="button button--outline">{tx('title')}</Link><PayrollRatesPanel key={c.organizationId+':'+c.membershipId} context={c} busy={busy} label={label}/></section>}
  {!configuringBase&&<>
  {c.role==='agency_admin'&&sitePayroll!==undefined&&!savedPayroll&&(sitePayroll===null||savedPayroll===null?<>
   <p role="alert">{siteWords.missing}</p><Link className="button button--outline" to={'/workspace/'+organizationId+'/payslips'}>{tt('allPayslips')}</Link></>:<p role="status">{siteWords.loading}</p>)}
