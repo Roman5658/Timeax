@@ -65,7 +65,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  },[base]);
  const defaults=(target:SimpleTarget)=>simpleTimecardDefaults(target.source,baseByWorker.get(target.source.workerKey)??[],context.sources);
  const baseRate=(target:SimpleTarget)=>defaults(target).rate;
- const defaultInput=(target:SimpleTarget)=>target.draft?.calculation||target.suggestedCalculation?existingSimpleValues(target.draft,target.suggestedCalculation):defaults(target).input;
+ const defaultInput=(target:SimpleTarget):SimplePayInput=>target.draft?.calculation||target.suggestedCalculation?existingSimpleValues(target.draft,target.suggestedCalculation):defaults(target).input;
  function resetSelection(){FocusSent('');PayGroup('');Query('');Focus('');Picked([]);DraftPicked([]);E(undefined);Confirm([]);Result([]);Notice('')}
  function toggle(items:string[],id:string){return items.includes(id)?items.filter(x=>x!==id):items.length<MAX_SIMPLE_PAYSLIPS?[...items,id]:items}
  function openEdit(ids:string[],individual:boolean,button:HTMLElement){
