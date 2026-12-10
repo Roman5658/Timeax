@@ -52,7 +52,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const previews=expanded?latestBellPreviews([...additional,...teamRows.map(e=>{
   const peer=value?.recipients.find(r=>r.id===e.sender);
   const sender=peer?.role==='worker'?label(e.sender):peer?.displayName||peer?.organizationName||t('team.sender');
-  const title=isShiftReminder(e)?reminderCopy(i18n.resolvedLanguage??'pl').title:e.kind==='message'?sender:t('team.'+e.kind)+' · '+sender;
+  const title=isShiftReminder(e)?reminderCopy(i18n.resolvedLanguage??'pl').title:e.kind==='message'?sender:(e.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):t('team.'+e.kind))+' · '+sender;
   const summary=e.kind==='message'?[previewText(e.payload.subject),previewText(e.payload.text)].filter(Boolean).join(' · '):
      e.kind==='absence'?[e.payload.dateFrom,e.payload.dateTo].filter(Boolean).join(' – '):[e.payload.localDate,e.payload.startTime,e.payload.endTime].filter(Boolean).join(' · ');
   return {anchor:teamEntryAnchor(e),title,summary,at:e.createdAt,unread:!e.read};
@@ -371,16 +371,17 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  const reminder=isShiftReminder(v),reminderWords=reminderCopy(i18n.resolvedLanguage??'pl');
  const contents=<>
 
- <h3 className="team-message-thread-heading">{reminder?reminderWords.title:tx(v.kind)}</h3>
+ <h3 className="team-message-thread-heading">{reminder?reminderWords.title:v.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):tx(v.kind)}</h3>
  {
  reminder?<p className="team-body">{reminderWords.preview}</p>:v.kind==='absence'?<><p className="team-body">{String(v.payload.dateFrom)} - {String(v.payload.dateTo)}</p>{typeof v.payload.comment==='string'&&v.payload.comment&&<p className='team-body'>{v.payload.comment}</p>}</>:<p className="team-body">{String(v.payload.localDate)} · {String(v.payload.startTime)}-{String(v.payload.endTime)} · Europe/Warsaw · {tx('planned')}</p>}
+ {v.kind==='schedule-change'&&!v.outgoing&&<p><Link to={'/workspace/'+organizationId+'/schedule'}>{t('nav.schedule')}</Link></p>}
  <div className="team-notice__meta">
   <span>{v.outgoing?tx('you'):person(v.sender)} · <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString(i18n.resolvedLanguage)}</time></span>
   <span>{tx(v.outgoing?'outgoing':v.read?'read':'unread')} · {tx(v.state)}</span>
   {v.outgoing&&<span>{tx('delivered')}: {v.recipientCount}</span>}
  </div>
  {!v.outgoing&&!v.read&&!opened.includes(v.id)&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>void run('read',{id:v.id})}>{t('workflow.notifications.markRead')}</button>}
- {!reminder&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&v.canManage!==false&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
+ {!reminder&&v.kind!=='schedule-change'&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&v.canManage!==false&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
  </>;
  return embedded?contents:<article className="notice-box" key={v.id} id={'team-notice-'+v.id} tabIndex={-1}>{contents}</article>}
 }

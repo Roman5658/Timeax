@@ -271,7 +271,9 @@ function rpcFingerprintMatches(expected,definition){
  // Grouped scheduling adds metadata to owned plans and their existing role-scoped reads.
  if(expected.signature===TEAM_FUNCTION.signature
     &&(transitions[expected.signature].includes(expected.sha256)||['2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc','3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc','4be7389f767d3f50e1ccc362461f25d3b4d142fe90041212408c66cef3908f32'].includes(expected.sha256))
-    &&digest==='902a87b644ea3c0a9819a32efc92e0029fb39834a70e489a993f0289374622b4')return true;
+    &&['902a87b644ea3c0a9819a32efc92e0029fb39834a70e489a993f0289374622b4','665e6ec0ad69446b1eec716d056cb3ac578bc161b71632076e8134ec55439de0'].includes(digest))return true;
+ if(expected.signature===TEAM_FUNCTION.signature&&expected.sha256==='902a87b644ea3c0a9819a32efc92e0029fb39834a70e489a993f0289374622b4'
+    &&digest==='665e6ec0ad69446b1eec716d056cb3ac578bc161b71632076e8134ec55439de0')return true;
  if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
     &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c','e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946'].includes(expected.sha256)
     &&digest==='441ceb6f9dbabc408feb07743f901d190c6c9d46292be0cd4e0a3a96f0ccd80d')return true;

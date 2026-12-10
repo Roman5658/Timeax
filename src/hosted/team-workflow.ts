@@ -1,7 +1,7 @@
 import {createContext,createElement,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
 import {isWorkerLocal} from './worker-enrollment';
-export type TeamEntry={id:string;kind:'message'|'absence'|'schedule';siteId:string|null;payload:Record<string,string|number>;state:string;revision:number;sender:string;outgoing:boolean;read:boolean;canManage?:boolean|null;createdAt:string;recipientCount:number|null;recipients:string[]};
+export type TeamEntry={id:string;kind:'message'|'absence'|'schedule'|'schedule-change';siteId:string|null;payload:Record<string,string|number>;state:string;revision:number;sender:string;outgoing:boolean;read:boolean;canManage?:boolean|null;createdAt:string;recipientCount:number|null;recipients:string[]};
 export type AgencyPlan={id:string;planBatchId?:string;siteId:string;localDate:string;startTime:string;endTime:string;state:string;recipients:string[]};
 export type ShiftTemplate={id:string;name:string;revision:number;data:{startTime:string;endTime:string;breakMinutes:number;breakTreatment:'paid'|'unpaid'}};
 export type TeamContext={organizationId:string;membershipId:string;role:string;unread:number;messageThreads?:boolean;factoryChat?:boolean;absenceComments?:boolean;sites:{id:string;name:string;canPlan:boolean}[];recipients:{id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]}[];entries:TeamEntry[];agencyScheduleWrite?:boolean;factoryScheduleWrite?:boolean;agencySchedule?:AgencyPlan[];templates:ShiftTemplate[];invitations:{id:string;email:string;state:string;expiresAt:string}[]};
