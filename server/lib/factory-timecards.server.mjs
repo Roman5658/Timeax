@@ -1,4 +1,5 @@
 import {ISSUER} from './provider-adapters.mjs';
+import {agencySiteSheetAction,agencySiteSheetInput,agencySiteSheetResult} from './agency-site-sheets.server.mjs';
 import {validWorkerShiftPageInput,validWorkerShiftPage} from './worker-shift-page.server.mjs';
 import {factoryContextQuery,factoryReceiptHistoryQuery,factoryReceiptHistoryResult} from './factory-receipt-history.server.mjs';
 import {assignedWorkerDraft,normalizeTimecard} from './timecards.server.mjs';
@@ -12,10 +13,10 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|return-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search.length>384||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
-  const [,organizationId,action,recordId]=m,write=!['context','read','receipt-history'].includes(action);
-  if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
+  const [,organizationId,action,recordId]=m,readRecord=['read','agency-site-sheet-read'].includes(action),write=!readRecord&&!['context','receipt-history'].includes(action);
+  if(request.method!==(write?'POST':'GET')||(readRecord?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const query=action==='context'?factoryContextQuery(u.searchParams):action==='receipt-history'?factoryReceiptHistoryQuery(u.searchParams):u.search?undefined:{};
   if(!query)return reply(400,{error:'invalid'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
@@ -25,7 +26,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(['worker-cancel','worker-request-review','worker-shift-page'].includes(action)&&(s.workspaceRole!=='worker'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
-  if(['approve-receipt','return-receipt'].includes(action)&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
+  if((['approve-receipt','return-receipt'].includes(action)||agencySiteSheetAction(action))&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
   if(['presence-create','presence-observe','presence-select-nfc','presence-select-foreman'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   if(['review-request-confirm','review-request-correct','review-request-reject'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   if(action==='receipt-history'&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
@@ -36,9 +37,12 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer;
    try{let bytes=0,chunks=[];const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),2500)});
-    for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>(action==='approve-receipt'?384000:8192))return reply(400,{error:'invalid'});chunks.push(r.value)}
+    for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>(action==='approve-receipt'?384000:agencySiteSheetAction(action)?16384:8192))return reply(400,{error:'invalid'});chunks.push(r.value)}
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-    if(action==='return-receipt'){
+    if(agencySiteSheetAction(action)){
+     if(!agencySiteSheetInput(action,body))return reply(400,{error:'invalid'});
+     value=body;
+    }else if(action==='return-receipt'){
      const reason=typeof body?.reason==='string'?body.reason.trim():'';
      if(!exact(body,['receiptId','reason'])||!id(body.receiptId)||!reason||Array.from(reason).length>500||/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(reason))return reply(400,{error:'invalid'});
      value={receiptId:body.receiptId,reason};
@@ -108,6 +112,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    if(!validWorkerShiftPage(result,organizationId,s.workspaceMembershipId,value.month))return reply(503,{error:'unavailable'});
    return reply(200,result);
   }
+  if(agencySiteSheetAction(action))return agencySiteSheetResult(action,result,organizationId,value,recordId)?reply(200,result):reply(503,{error:'unavailable'});
   if(action==='return-receipt'){
    if(result?.ok!==true||result.receiptId!==value.receiptId||result.status!=='returned')return reply(503,{error:'unavailable'});
    return reply(200,{ok:true,receiptId:value.receiptId,status:'returned'});
