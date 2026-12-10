@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {FactoryHoursContext,FactoryShift} from './factory-timecards';
-import {connectedShiftIssue} from './connected-shift-window';
+import {connectedShiftIssue,connectedTimeFloor} from './connected-shift-window';
 import {connectedTimeCopy} from './connected-time-copy';
 import {workerShiftCopy} from './worker-shift-copy';
 import {NfcTapDetails} from './NfcTapDetails';
@@ -17,6 +17,9 @@ export function ForemanShiftInlineEditor({shift,name,assignment,busy,blocked=fal
  const [paid,B]=useState(d.breakTreatment==='paid'),[comment,C]=useState(d.comment),[reason,R]=useState('');
  const op=useRef(crypto.randomUUID()),dirty=()=>{op.current=crypto.randomUUID()};
  const error=connectedShiftIssue({localDate:day,startTime:start,endTime:end},assignment);
+ const first=connectedTimeFloor(assignment.validFrom);
+ const tooEarly=first&&(day<first.day||day===first.day&&start<first.minute);
+ const earliest=({pl:'Najwcześniejszy początek na tym przydziale',ru:'Самое раннее начало по этому назначению',uk:'Найраніший початок за цим призначенням',en:'Earliest start for this assignment'} as Record<string,string>)[lang.split('-')[0]]??'Earliest start for this assignment';
  const proposed=nfcScheduleCorrection(d);
  const [applyLabel,applyReason]=nfcScheduleCorrectionCopy(lang);
  return <form className="notice-box auth-form" onSubmit={e=>{e.preventDefault();if(busy||blocked||error||reason.trim().length<2)return;
@@ -38,7 +41,7 @@ export function ForemanShiftInlineEditor({shift,name,assignment,busy,blocked=fal
   <label className="field-label">{tt('comment')}<input maxLength={500} value={comment} disabled={busy} onChange={e=>{C(e.target.value);dirty()}}/></label>
   <label className="field-label">{tt('reason')}<input maxLength={500} minLength={2} required value={reason} disabled={busy} onChange={e=>{R(e.target.value);dirty()}}/></label>
   <p className="muted-copy">{t('hostedPrivacy.noteHint')}</p>
-  {error&&<p role="status">{error==='outside-assignment-period'?workerShiftCopy(lang).outsideAssignment:connectedTimeCopy(lang).future}</p>}
+  {error&&<p role="status">{error==='outside-assignment-period'?tooEarly&&first?earliest+': '+first.day+' · '+first.minute:workerShiftCopy(lang).outsideAssignment:connectedTimeCopy(lang).future}</p>}
   <div className="form-actions"><button type="submit" className="button button--primary" disabled={busy||blocked||!!error||reason.trim().length<2}>{tt('saveCorrection')}</button>
    <button type="button" className="button button--outline" disabled={busy} onClick={onCancel}>{tt('cancel')}</button></div>
  </form>;
