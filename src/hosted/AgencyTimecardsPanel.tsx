@@ -123,7 +123,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [returnReason,setReturnReason]=useState<string>(),[returnError,setReturnError]=useState(false),[returnedNotice,setReturnedNotice]=useState(false);
   const returnWords=returnReceiptCopy[i18n.language.split('-')[0] as keyof typeof returnReceiptCopy]??returnReceiptCopy.en;
   async function returnReceipt(id:string,reason:string){
-   if(pending.current||openReceipt?.id!==id||openReceipt.agencyApproval!=='pending'||reason.trim().length<2||reason.trim().length>500)return;
+   if(pending.current||!Array.isArray(factory?.returnedReceipts)||openReceipt?.id!==id||openReceipt.agencyApproval!=='pending'||reason.trim().length<2||reason.trim().length>500)return;
    const controller=new AbortController();pending.current=controller;setBusy(true);setReturnError(false);
    const deadline=window.setTimeout(()=>controller.abort(),15000);
    try{
@@ -589,13 +589,13 @@ if(updated)setSnapshot(updated);
            language={i18n.language} label={label} busy={busy} saveLabel={approvalWords.confirm} submit={actual=>void approveReceipt(openReceipt.id,actual)}/>:
            <button type="button" className="button button--primary" disabled={busy} onClick={()=>void approveReceipt(openReceipt.id)}>{approvalWords.confirm}</button>}
           {approvalError&&<p role="alert">{approvalWords.error}</p>}
-          {returnReason===undefined?<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReturnReason('');setReturnError(false)}}>{returnWords[0]}</button>:
+          {Array.isArray(factory?.returnedReceipts)&&(returnReason===undefined?<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReturnReason('');setReturnError(false)}}>{returnWords[0]}</button>:
            <form className="auth-form" onSubmit={e=>{e.preventDefault();void returnReceipt(openReceipt.id,returnReason)}}>
             <label className="field-label">{returnWords[1]}<textarea value={returnReason} onChange={e=>setReturnReason(e.target.value)} required minLength={2} maxLength={500} disabled={busy}/></label>
             <small>{returnWords[6]}</small>{returnError&&<p role="alert">{returnWords[4]}</p>}
             <div className="form-actions"><button type="submit" className="button button--outline" disabled={busy||returnReason.trim().length<2}>{returnWords[0]}</button>
             <button type="button" className="button button--outline" disabled={busy} onClick={()=>setReturnReason(undefined)}>{t('common.cancel')}</button></div>
-           </form>}
+           </form>)}
          </section>:snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='returned'?<div className="notice-box"><strong>{returnWords[3]}</strong>{openReceipt.returnReason&&<p>{returnWords[5]}: {openReceipt.returnReason}</p>}</div>:snapshot.source==='factory-monthly'?monthlyActions('drawer',snapshot):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
         {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
           onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
