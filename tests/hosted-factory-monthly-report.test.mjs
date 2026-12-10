@@ -75,3 +75,13 @@ test('one actual XLSX includes all workers, reviewed and pending labels, and the
  assert.equal(third.getCell('D35').value.toISOString().slice(0,10),'2026-12-31');
  assert.match(timecardFileName(report),/^Timeax-factory-monthly-2026-12-01/);
 });
+
+test('a returned snapshot cannot mark a shift checked after it is released for the foreman',()=>{
+ const {first,context}=fixture();
+ const returned={...context.archive[0],agencyApproval:'returned',returnReason:'Check the end time'};
+ const current={...context,archive:[returned],liveAgencyShifts:[live(first,org,site)]};
+ const report=factoryMonthlyReport(current,org,'2026-12','Factory timesheets',label);
+ assert.equal(report.rows.length,1);
+ assert.equal(report.rows[0].factoryReview,'checked-unsent');
+ assert.equal(factoryMonthlyReport({...current,liveAgencyShifts:[]},org,'2026-12','Factory timesheets',label),undefined);
+});

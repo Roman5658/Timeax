@@ -23,7 +23,7 @@ export function factoryMonthlyReport(context:FactoryHoursContext,organizationId:
  };
  for(const a of context.archive){
   const s=a.snapshot;
-  if(a.agencyId!==organizationId||s.organizationId!==organizationId||s.worksiteId!==a.worksiteId||
+  if(a.agencyApproval==='returned'||a.agencyId!==organizationId||s.organizationId!==organizationId||s.worksiteId!==a.worksiteId||
      s.dateFrom!==a.dateFrom||s.dateTo!==a.dateTo)continue;
   for(const row of s.rows)if(inMonth(row.data.localDate)&&row.data.localDate>=s.dateFrom&&row.data.localDate<=s.dateTo)
    remember({...row,workerLabel:row.workerLabel??label(row.membershipId),worksiteId:s.worksiteId,worksiteName:s.worksiteName,factoryReview:'checked'});

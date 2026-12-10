@@ -80,7 +80,13 @@ function receiptApprovalCopy(language:string){
   en:{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save. Check the timesheet status before trying again.'}
  } as const)[language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save.'};
 }
-type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string;agencyApproval?:'pending'|'approved'|null;reconcileRows?:string[];needsReconciliation?:boolean};
+const returnReceiptCopy={
+ ru:['Вернуть бригадиру на перепроверку','Что нужно перепроверить?','Табель возвращён бригадиру. Исправленные часы можно будет принять после повторной отправки.','Возвращён на перепроверку','Не удалось вернуть табель. Проверь его статус и попробуй снова.','Причина возврата','Пока бригадир не отправит исправленный табель, возвращённые часы нельзя включить в расчёт.'],
+ pl:['Zwróć brygadziście do ponownej weryfikacji','Co trzeba sprawdzić ponownie?','Ewidencja wróciła do brygadzisty. Poprawione godziny można zatwierdzić po ponownym przesłaniu.','Zwrócono do weryfikacji','Nie udało się zwrócić ewidencji. Sprawdź jej status i spróbuj ponownie.','Powód zwrotu','Zwrócone godziny można rozliczyć po ponownym przesłaniu poprawionej ewidencji.'],
+ uk:['Повернути бригадиру на повторну перевірку','Що потрібно перевірити повторно?','Табель повернуто бригадиру. Виправлені години можна буде прийняти після повторного надсилання.','Повернуто на перевірку','Не вдалося повернути табель. Перевір його статус і спробуй ще раз.','Причина повернення','Повернені години можна розрахувати після повторного надсилання виправленого табеля.'],
+ en:['Return to foreman for review','What needs to be reviewed?','The timesheet was returned to the foreman. Corrected hours can be approved after resubmission.','Returned for review','Could not return the timesheet. Check its status and try again.','Return reason','Returned hours cannot be included in payroll until the corrected timesheet is resubmitted.'],
+} as const;
+type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string;agencyApproval?:'pending'|'approved'|'returned'|null;returnReason?:string;reconcileRows?:string[];needsReconciliation?:boolean};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false,onFactoryReceiptOpened,renderFactoryMonthlyActions}:{
   organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;renderFactoryMonthlyActions?:RenderFactoryMonthlyActions;
@@ -114,6 +120,21 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteExportError,setSiteExportError]=useState('');
   const pending=useRef<AbortController|null>(null);
   const [approvalError,setApprovalError]=useState(false);
+  const [returnReason,setReturnReason]=useState<string>(),[returnError,setReturnError]=useState(false),[returnedNotice,setReturnedNotice]=useState(false);
+  const returnWords=returnReceiptCopy[i18n.language.split('-')[0] as keyof typeof returnReceiptCopy]??returnReceiptCopy.en;
+  async function returnReceipt(id:string,reason:string){
+   if(pending.current||openReceipt?.id!==id||openReceipt.agencyApproval!=='pending'||reason.trim().length<2||reason.trim().length>500)return;
+   const controller=new AbortController();pending.current=controller;setBusy(true);setReturnError(false);
+   const deadline=window.setTimeout(()=>controller.abort(),15000);
+   try{
+    const reply=await factoryHoursCall(organizationId,'return-receipt',{receiptId:id,reason:reason.trim()},controller.signal) as {ok?:boolean;receiptId?:string;status?:string};
+    if(reply.ok!==true||reply.receiptId!==id||reply.status!=='returned')throw Error('uncertain');
+    if(controller.signal.aborted)return;
+    setSnapshot(undefined);setSnapshotId(undefined);setOpenFactoryDocument(undefined);setReturnReason(undefined);setReturnedNotice(true);
+    setRevision(n=>n+1);setReceiptRevision(n=>n+1);
+   }catch{if(pending.current===controller){setReturnError(true);setReceiptRevision(n=>n+1)}}
+   finally{window.clearTimeout(deadline);if(pending.current===controller){pending.current=null;setBusy(false)}}
+  }
   const [deliveriesOpen,setDeliveriesOpen]=useState(false),deliveriesId=useId();
   const approvalWords=receiptApprovalCopy(i18n.resolvedLanguage||i18n.language);
   const [snapshotId,setSnapshotId]=useState<string>(),[openFactoryDocument,setOpenFactoryDocument]=useState<DocumentRow>();
@@ -187,7 +208,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
    return()=>controller.abort();
   },[organizationId,source,deliveriesOpen,periodValid,expectedAgencyMembership,site,receiptDateFrom,receiptDateTo,receiptRequestKey,receiptRevision]);
   const historyDocuments:DocumentRow[]=page?.items.map(r=>({id:r.id,name:r.worksiteName,worksiteId:r.worksiteId,dateFrom:r.dateFrom,
-   dateTo:r.dateTo,paidMinutes:r.paidMinutes,factoryName:r.factoryName,factoryId:r.factoryId,agencyApproval:r.agencyApproval,
+   dateTo:r.dateTo,paidMinutes:r.paidMinutes,factoryName:r.factoryName,factoryId:r.factoryId,agencyApproval:r.agencyApproval,returnReason:r.returnReason,
    needsReconciliation:r.needsReconciliation}))??[];
   const openReceipt=openFactoryDocument?.id===snapshotId?openFactoryDocument:undefined;
   const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const),...historyDocuments.map(d=>[d.worksiteId,d.name] as const)]);
@@ -282,7 +303,7 @@ if(updated)setSnapshot(updated);
     const cached=source==='factory'&&factory?.role==='agency_admin'&&factory.organizationId===organizationId
       ?factory.archive.find(row=>row.id===id&&row.agencyId===organizationId):undefined;
     const raw=cached?undefined:await factoryHoursCall(organizationId,'read/'+id,undefined,controller.signal);
-    const detail=parseAgencyReceiptDetail(cached?{id,snapshot:cached.snapshot,agencyApproval:cached.agencyApproval??null,reconcileRows:cached.reconcileRows??[]}:raw,organizationId,id);
+    const detail=parseAgencyReceiptDetail(cached?{id,snapshot:cached.snapshot,agencyApproval:cached.agencyApproval??null,reconcileRows:cached.reconcileRows??[],returnReason:cached.returnReason,returnedAt:cached.returnedAt}:raw,organizationId,id);
     const saved=detail.snapshot;
     if(expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||
      saved.dateTo!==expected.dateTo||saved.factoryId!==expected.factoryId))throw Error('denied');
@@ -354,10 +375,10 @@ if(updated)setSnapshot(updated);
       const detail=source==='factory'?await readFactoryReceipt(documentId,controller,expected):undefined;
       const saved=detail?.snapshot??await readDocument(documentId,controller,expected);
       if(!controller.signal.aborted){
-       setApprovalError(false);setSnapshotId(documentId);setSnapshot(saved);
+       setApprovalError(false);setReturnError(false);setReturnReason(undefined);setReturnedNotice(false);setSnapshotId(documentId);setSnapshot(saved);
        if(detail){const s=detail.snapshot;setOpenFactoryDocument({id:detail.id,name:s.worksiteName,worksiteId:s.worksiteId,
         dateFrom:s.dateFrom,dateTo:s.dateTo,paidMinutes:s.paidMinutes,factoryName:s.factoryName,factoryId:s.factoryId,
-        agencyApproval:detail.agencyApproval,reconcileRows:detail.reconcileRows});void onFactoryReceiptOpened?.(documentId)}
+        agencyApproval:detail.agencyApproval,returnReason:detail.returnReason,reconcileRows:detail.reconcileRows});void onFactoryReceiptOpened?.(documentId)}
       }
     }catch(error){
       if(!controller.signal.aborted&&!closed){
@@ -449,7 +470,7 @@ if(updated)setSnapshot(updated);
         <strong>{record.factoryName&&record.factoryName+' · '}{record.name}</strong>
         {source==='factory'&&<span className="monthly-record-tag monthly-record-tag--ready">{factoryCopy.checked}</span>}
         {!!(record.needsReconciliation||record.reconcileRows?.length)&&<span className="monthly-record-tag monthly-record-tag--check">{receiptReconcileWords(i18n.language)[6]}</span>}
-        {record.agencyApproval&&<span className={'monthly-record-tag monthly-record-tag--'+(record.agencyApproval==='approved'?'ready':'check')}>{record.agencyApproval==='approved'?approvalWords.approved:approvalWords.pending}</span>}
+        {record.agencyApproval&&<span className={'monthly-record-tag monthly-record-tag--'+(record.agencyApproval==='approved'?'ready':'check')}>{record.agencyApproval==='approved'?approvalWords.approved:record.agencyApproval==='returned'?returnWords[3]:approvalWords.pending}</span>}
         <p>{record.dateFrom} – {record.dateTo} · {tt('counted')}: <strong>{minutesLabel(record.paidMinutes)}</strong></p>
         <div className="form-actions">
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void act(record.id)}>{record.agencyApproval==='pending'?factoryAttention[6]:c.openTimecard}</button>
@@ -568,7 +589,14 @@ if(updated)setSnapshot(updated);
            language={i18n.language} label={label} busy={busy} saveLabel={approvalWords.confirm} submit={actual=>void approveReceipt(openReceipt.id,actual)}/>:
            <button type="button" className="button button--primary" disabled={busy} onClick={()=>void approveReceipt(openReceipt.id)}>{approvalWords.confirm}</button>}
           {approvalError&&<p role="alert">{approvalWords.error}</p>}
-         </section>:snapshot.source==='factory-monthly'?monthlyActions('drawer',snapshot):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
+          {returnReason===undefined?<button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReturnReason('');setReturnError(false)}}>{returnWords[0]}</button>:
+           <form className="auth-form" onSubmit={e=>{e.preventDefault();void returnReceipt(openReceipt.id,returnReason)}}>
+            <label className="field-label">{returnWords[1]}<textarea value={returnReason} onChange={e=>setReturnReason(e.target.value)} required minLength={2} maxLength={500} disabled={busy}/></label>
+            <small>{returnWords[6]}</small>{returnError&&<p role="alert">{returnWords[4]}</p>}
+            <div className="form-actions"><button type="submit" className="button button--outline" disabled={busy||returnReason.trim().length<2}>{returnWords[0]}</button>
+            <button type="button" className="button button--outline" disabled={busy} onClick={()=>setReturnReason(undefined)}>{t('common.cancel')}</button></div>
+           </form>}
+         </section>:snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='returned'?<div className="notice-box"><strong>{returnWords[3]}</strong>{openReceipt.returnReason&&<p>{returnWords[5]}: {openReceipt.returnReason}</p>}</div>:snapshot.source==='factory-monthly'?monthlyActions('drawer',snapshot):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
         {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
           onClose={()=>{setCloseTarget(undefined);setNotice('')}}>
           <p><strong>{c.site}:</strong> {closeTarget.name}</p>
@@ -581,6 +609,7 @@ if(updated)setSnapshot(updated);
           </div>
         </AgencyBookDrawer>}
     </>}
+    {returnedNotice&&<p className="notice-box" role="status">{returnWords[2]}</p>}
     {notice&&!closeTarget&&<p role={notice==='closedNotice'?'status':'alert'}>{tt(notice)}</p>}
     <button type="button" className="button button--outline" disabled={busy||status==='checking'} onClick={()=>{setNotice('');setSnapshot(undefined);setHistory(undefined);setRevision(n=>n+1)}}>{tt('refresh')}</button>
   </section>;
