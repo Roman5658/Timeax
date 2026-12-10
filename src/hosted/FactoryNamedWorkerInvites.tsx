@@ -4,6 +4,7 @@ import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {independenceCall} from './factory-independence';
 import {warsawTeamDay} from './team-communication';
 import {leaderTeamCopy} from './LeaderTeamPanel';
+import {agencyTimecardsCopy} from './agency-timecards-copy';
 
 const wording={
  pl:{title:'Zarejestruj pracownika',queued:'Zaproszeni pracownicy',how:'Przekaż pracownikowi link poniżej. Powinien zalogować się na wskazany adres i przyjąć zaproszenie.',copy:'Kopiuj link',done:'Skopiowano',confirm:'Wycofać to zaproszenie?',err:'Nie udało się zapisać. Sprawdź dane i spróbuj ponownie.',saved:'Zaproszenie gotowe.'},
@@ -56,7 +57,7 @@ export function FactoryNamedWorkerInvites({organizationId:org,sites,revision}:{o
   {done&&<div className="notice-box" role="status"><strong>{c.saved}</strong><p>{c.how}</p><input aria-label={c.copy} readOnly value={url} onFocus={e=>e.currentTarget.select()}/>
    <button type="button" className="button button--outline" onClick={()=>void navigator.clipboard?.writeText(url).then(()=>C(true),()=>C(false))}>{copy?c.done:c.copy}</button></div>}
   {data?.items.map(r=><div className="notice-box timecards-row" key={r.id}><div><strong>{r.firstName} {r.lastName}</strong><p>{r.worksiteName} · {r.emailMasked}</p></div><button type="button" className="button button--outline" disabled={saving} onClick={()=>{E(false);V(r);}}>{t('factoryIndependent.revokeWorker')}</button></div>)}
-  <div className="form-actions">{history.length>0&&<button type="button" className="button button--outline" disabled={saving} onClick={()=>H(h=>h.slice(0,-1))}>{t('common.back')}</button>}{data?.next&&<button type="button" className="button button--outline" disabled={saving} onClick={()=>H(h=>data.next?[...h,data.next]:h)}>{t('common.next')}</button>}</div>
+  <div className="form-actions">{history.length>0&&<button type="button" className="button button--outline" disabled={saving} onClick={()=>H(h=>h.slice(0,-1))}>{t('common.back')}</button>}{data?.next&&<button type="button" className="button button--outline" disabled={saving} onClick={()=>H(h=>data.next?[...h,data.next]:h)}>{agencyTimecardsCopy(lang).next}</button>}</div>
   {form&&<AgencyBookDrawer title={c.title} closeLabel={t('common.close')} busy={saving} onClose={()=>F(undefined)}><form className="auth-form" onSubmit={invite}>
    <label className="field-label">{names.site}<select required value={form.worksiteId} onChange={e=>F({...form,worksiteId:e.target.value})}>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
    <label className="field-label">{names.firstName}<input required maxLength={60} value={form.firstName} onChange={e=>F({...form,firstName:e.target.value})}/></label>

@@ -14,12 +14,15 @@ import {MonthlyTimecardTable} from './MonthlyTimecardTable';
 import {ownFactoryTimecard} from './own-staff-timecard';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {PayslipDatedRateFields} from './PayslipDatedRateFields';
+import {shiftRateDay} from './draft-rate-period-editor';
+import type {DraftRateRange} from './draft-rate-overrides';
 
 const amount=(raw:string)=>{const s=raw.trim().replace(',','.'); if(!/^\d{1,6}(\.\d{1,2})?$/.test(s))return;const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'))};
 const shiftDay=(month:string)=>warsawTeamDay().startsWith(month)?warsawTeamDay():month+'-01';
 type Mode='hours'|'sheets'|'pays'|'nfc';
 type Edit={row?:OwnShift;workerId:string;worksiteId:string;localDate:string;startTime:string;endTime:string;breakStatus:'not-reported'|'not-taken'|'taken';breakMinutes:number;breakTreatment:'paid'|'unpaid';comment:string;reason:string};
-type PayEdit={sheet:OwnSheet;workerId:string;rate:string;deductions:{name:string;cents:string}[];revision:number};
+type PayEdit={sheet:OwnSheet;workerId:string;rate:string;ranges:DraftRateRange[];deductions:{name:string;cents:string}[];revision:number};
 type Props={organizationId:string;membershipId:string;role:OwnRole};
 
 export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Props){
@@ -92,14 +95,22 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
   });
  }
  function openPay(who:string,source:OwnSheet,draft?:OwnPayslip){
-  Q({sheet:source,workerId:who,rate:draft?(draft.rateCents/100).toFixed(2):'',deductions:draft?.deductions.map(d=>({name:d.name,cents:(d.cents/100).toFixed(2)}))??[],revision:draft?.revision??0});
+  Q({sheet:source,workerId:who,rate:draft?(draft.rateCents/100).toFixed(2):'',ranges:draft?.rateOverrides?.map(r=>({from:r.from,to:r.to,rate:(r.rateCents/100).toFixed(2)}))??[],deductions:draft?.deductions.map(d=>({name:d.name,cents:(d.cents/100).toFixed(2)}))??[],revision:draft?.revision??0});
+ }
+ const payWindow=pay&&scope?.datedRatesEnabled===true?ownFactoryTimecard(pay.sheet,scope,'archived',agencyTimecardsCopy(lang).selectSite):undefined;
+ const rateWindow=payWindow?{from:payWindow.dateFrom,to:payWindow.dateTo}:undefined;
+ const rateRanges=pay&&rateWindow?[...pay.ranges].sort((a,b)=>a.from.localeCompare(b.from)).map(x=>({from:x.from,to:x.to,rateCents:amount(x.rate)??0})):[];
+ const ratesValid=rateRanges.length<=31&&rateRanges.every((x,i)=>rateWindow&&shiftRateDay(x.from,0)===x.from&&shiftRateDay(x.to,0)===x.to&&x.from>=rateWindow.from&&x.to<=rateWindow.to&&x.from<=x.to&&x.rateCents>0&&x.rateCents<=1000000&&(!i||rateRanges[i-1].to<x.from));
+ function editPayDraft(draft:OwnPayslip){
+  if(!admin||draft.state!=='draft'||draft.month!==month)return;
+  void run(async()=>{const h=parseOwnSheet(await ownStaffRequest(org,'sheet-read/'+draft.sheetId),org,draft.month);if(!h?.workerIds.includes(draft.workerId))throw Error();J(undefined);openPay(draft.workerId,h,draft)});
  }
  function savePay(e:FormEvent){
   e.preventDefault();if(!pay)return;
   const rateCents=amount(pay.rate),deductions=pay.deductions.map(item=>({name:item.name.trim(),cents:amount(item.cents)}));
-  if(!rateCents||deductions.some(d=>!d.name||d.cents===undefined)){N({error:true,text:c.changed});return;}
+  if(!rateCents||!ratesValid||deductions.some(d=>!d.name||d.cents===undefined)){N({error:true,text:c.changed});return;}
   void run(async()=>{
-   const action='save-payslip',body={month,workerId:pay.workerId,sheetId:pay.sheet.id,rateCents,deductions,revision:pay.revision};
+   const action='save-payslip',body={month,workerId:pay.workerId,sheetId:pay.sheet.id,rateCents,deductions,revision:pay.revision,...(rateWindow?{rateOverrides:rateRanges}:{})};
    const slip=parseOwnPayslip(await ownStaffRequest(org,action,op(action,body)),org,month,pay.workerId);if(!slip||slip.state!=='draft')throw Error();
    Q(undefined);J(slip);I(false);saved();
   });
@@ -186,15 +197,17 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
    {admin&&delivery.state==='pending'&&(returnReason===undefined?<div className="form-actions"><button type="button" className="button button--primary" disabled={busy} onClick={()=>decide(false)}>{c.approve}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>Y('')}>{c.return}</button></div>:<form className="auth-form" onSubmit={e=>{e.preventDefault();if(returnReason.trim())decide(true)}}><label className="field-label">{c.reason}<textarea required maxLength={500} value={returnReason} onChange={e=>Y(e.target.value)}/></label><button className="button button--primary" disabled={busy||!returnReason.trim()}>{c.return}</button></form>)}
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {pay&&<AgencyBookDrawer centered className="payroll-book" title={wk(pay.workerId)} closeLabel={t('common.close')} busy={busy} onClose={()=>Q(undefined)}>
-   <form className="auth-form" onSubmit={savePay}><label className="field-label">{c.rate}<input inputMode="decimal" value={pay.rate} required onChange={e=>Q({...pay,rate:e.target.value})}/></label><h3>{c.deductions}</h3>
+   <form className="auth-form" onSubmit={savePay}><label className="field-label">{c.rate}<input inputMode="decimal" value={pay.rate} required disabled={busy} onChange={e=>Q({...pay,rate:e.target.value})}/></label>
+   {rateWindow&&<PayslipDatedRateFields ranges={pay.ranges} window={rateWindow} language={lang} locked={busy} valid={ratesValid} onChange={ranges=>Q({...pay,ranges})}/>}<h3>{c.deductions}</h3>
    {pay.deductions.map((d,i)=><div className="pay-deduction" key={i}><input aria-label={c.reason} value={d.name} maxLength={80} required onChange={e=>Q({...pay,deductions:pay.deductions.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/>
     <input aria-label="PLN" inputMode="decimal" value={d.cents} required onChange={e=>Q({...pay,deductions:pay.deductions.map((x,j)=>i===j?{...x,cents:e.target.value}:x)})}/>
-    <button type="button" className="button button--outline" onClick={()=>Q({...pay,deductions:pay.deductions.filter((_,j)=>i!==j)})}>{t('common.delete')}</button></div>)}
+    <button type="button" className="button button--outline" onClick={()=>Q({...pay,deductions:pay.deductions.filter((_,j)=>i!==j)})}>{t('canonicalPayslips.remove')}</button></div>)}
    <button type="button" className="button button--outline" disabled={busy||pay.deductions.length>=20} onClick={()=>Q({...pay,deductions:[...pay.deductions,{name:'',cents:''}]})}>{c.add}</button>
-   <button className="button button--primary" disabled={busy||!amount(pay.rate)}>{c.save}</button>{notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</form></AgencyBookDrawer>}
+   <button className="button button--primary" disabled={busy||!amount(pay.rate)||!ratesValid}>{c.save}</button>{notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</form></AgencyBookDrawer>}
   {slip&&<AgencyBookDrawer centered title={c.pays+' · '+slip.month} closeLabel={t('common.close')} busy={busy} onClose={()=>J(undefined)}><p>{wk(slip.workerId)}</p><dl>
    <dt>{c.paid}</dt><dd>{minutesLabel(slip.paidMinutes)}</dd><dt>{c.gross}</dt><dd>{money.format(slip.grossCents/100)}</dd><dt>{c.deductions}</dt><dd>{money.format(slip.deductionCents/100)}</dd><dt>{c.net}</dt><dd>{money.format(slip.netCents/100)}</dd>
-  </dl>{slip.deductions.map(d=><p key={d.name}>{d.name}: {money.format(d.cents/100)}</p>)}
+  </dl>{slip.rateOverrides?.map(r=><p key={r.from}>{r.from}–{r.to} · {minutesLabel(r.paidMinutes)} · {money.format(r.rateCents/100)}</p>)}{slip.deductions.map(d=><p key={d.name}>{d.name}: {money.format(d.cents/100)}</p>)}
+   {admin&&slip.state==='draft'&&!issueConfirm&&<button type='button' className='button button--outline' disabled={busy||slip.month!==month} onClick={()=>editPayDraft(slip)}>{t('timecards.edit')}</button>}
    {admin&&slip.state==='draft'&&(issueConfirm?<><p>{c.issueCheck}</p><button type="button" className="button button--primary" disabled={busy} onClick={issue}>{c.issue}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>I(false)}>{t('common.cancel')}</button></>:<button type="button" className="button button--outline" disabled={busy} onClick={()=>I(true)}>{c.issue}</button>)}
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {edit&&<AgencyBookDrawer centered title={c.record} closeLabel={t('common.close')} busy={busy} onClose={()=>E(undefined)}><form className="auth-form" onSubmit={record}>
@@ -204,7 +217,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
     <label className="field-label">{t('timecards.start')}<input type="time" required value={edit.startTime} onChange={e=>E({...edit,startTime:e.target.value})}/></label>
     <label className="field-label">{t('timecards.end')}<input type="time" required value={edit.endTime} onChange={e=>E({...edit,endTime:e.target.value})}/></label></div>
    <label className="field-label">{t('monthlyTimesheets.breaks')}<input type="number" min={0} step={1} value={edit.breakMinutes} onChange={e=>{const breakMinutes=Number(e.target.value);E({...edit,breakMinutes,breakStatus:breakMinutes>0?'taken':'not-taken'})}}/></label>
-   {edit.breakMinutes>0&&<label><input type="checkbox" checked={edit.breakTreatment==='paid'} onChange={e=>E({...edit,breakTreatment:e.target.checked?'paid':'unpaid'})}/> {t('workerAccount.paidBreak')}</label>}
+   {edit.breakMinutes>0&&<label><input type="checkbox" checked={edit.breakTreatment==='paid'} onChange={e=>E({...edit,breakTreatment:e.target.checked?'paid':'unpaid'})}/> {t('workflow.breakReport.paidChoice')}</label>}
    <label className="field-label">{t('timecards.comment')}<textarea maxLength={500} value={edit.comment} onChange={e=>E({...edit,comment:e.target.value})}/></label>
    {edit.row&&<label className="field-label">{c.reason}<input required maxLength={500} value={edit.reason} onChange={e=>E({...edit,reason:e.target.value})}/></label>}
    <button className="button button--primary" disabled={busy||!edit.worksiteId||edit.localDate.slice(0,7)!==month}>{c.save}</button>

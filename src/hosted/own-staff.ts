@@ -7,10 +7,10 @@ export type OwnShift={organizationId:string;id:string;worksiteId:string;membersh
 export type OwnPreview={organizationId:string;month:string;workerIds:string[];rows:OwnShift[];paidMinutes:number;grossMinutes:number;pendingCount:number;digest:string};
 export type OwnSheet=OwnPreview&{id:string;createdAt:string;state:'saved'};
 export type OwnDelivery=OwnPreview&{id:string;worksiteId:string;leaderId:string;createdAt:string;state:'pending'|'approved'|'returned';revision:number;reason:string|null};
-export type OwnPayslip={organizationId:string;id:string;month:string;workerId:string;sheetId:string;rateCents:number;deductions:{name:string;cents:number}[];paidMinutes:number;grossCents:number;netCents:number;deductionCents:number;revision:number;state:'draft'|'issued';issuedAt:string|null};
+export type OwnPayslip={organizationId:string;id:string;month:string;workerId:string;sheetId:string;rateCents:number;rateOverrides?:{from:string;to:string;rateCents:number;paidMinutes:number}[];deductions:{name:string;cents:number}[];paidMinutes:number;grossCents:number;netCents:number;deductionCents:number;revision:number;state:'draft'|'issued';issuedAt:string|null};
 export type OwnHistoryKind='timesheets'|'payslips'|'deliveries';
 export type OwnPage={organizationId:string;kind:OwnHistoryKind;items:{id:string;month:string;createdAt:string;workerIds?:string[];workerId?:string;paidMinutes:number}[];next:{createdAt:string;id:string}|null};
-export type OwnContext={organizationId:string;membershipId:string;role:OwnRole;month:string;ownStaffEnabled:true;factoryOwnNfc?:boolean;sites:{id:string;name:string;nfc?:boolean}[];workers:OwnWorker[];shifts:OwnShift[];drafts:OwnPayslip[];deliveries:Pick<OwnDelivery,'id'|'worksiteId'|'leaderId'|'month'|'createdAt'|'state'|'revision'|'reason'>[]};
+export type OwnContext={organizationId:string;membershipId:string;role:OwnRole;month:string;ownStaffEnabled:true;factoryOwnNfc?:boolean;datedRatesEnabled?:boolean;sites:{id:string;name:string;nfc?:boolean}[];workers:OwnWorker[];shifts:OwnShift[];drafts:OwnPayslip[];deliveries:Pick<OwnDelivery,'id'|'worksiteId'|'leaderId'|'month'|'createdAt'|'state'|'revision'|'reason'>[]};
 const id=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
 export const ownMonth=(x:unknown):x is string=>typeof x==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(x);
 const jsDate=(x:string)=>typeof x==='string'&&Number.isFinite(Date.parse(x));
@@ -42,6 +42,7 @@ export function parseOwnPayslip(value:unknown,org:string,month?:string,workerId?
  const v=value as OwnPayslip;
  if(v?.organizationId!==org||!ownMonth(v.month)||month&&v.month!==month||!id(v.id)||!id(v.sheetId)||!id(v.workerId)||workerId&&v.workerId!==workerId||
   ![v.rateCents,v.paidMinutes,v.grossCents,v.deductionCents,v.netCents,v.revision].every(int)||
+  (v.rateOverrides!==undefined&&(!Array.isArray(v.rateOverrides)||!v.rateOverrides.length||v.rateOverrides.length>31||v.rateOverrides.some((r,i,a)=>!r||typeof r.from!=='string'||typeof r.to!=='string'||!r.from.startsWith(v.month+'-')||!r.to.startsWith(v.month+'-')||r.from>r.to||i>0&&a[i-1].to>=r.from||!int(r.rateCents)||r.rateCents<1||r.rateCents>1000000||!int(r.paidMinutes))||v.rateOverrides.reduce((n,r)=>n+r.paidMinutes,0)>v.paidMinutes))||
   !Array.isArray(v.deductions)||v.deductions.some(x=>typeof x?.name!=='string'||!int(x.cents))||
   v.deductions.reduce((sum,d)=>sum+d.cents,0)!==v.deductionCents||v.grossCents-v.deductionCents!==v.netCents||
   (v.state==='issued'?!v.issuedAt||!jsDate(v.issuedAt):v.state!=='draft'||v.issuedAt!==null))return;
