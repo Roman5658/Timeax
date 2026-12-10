@@ -2,6 +2,7 @@ import '../styles/team-workflow.css';
 import {useRef,useState,type FormEvent} from 'react';
 import {teamCall,changed,type TeamContext,type TeamEntry} from './team-workflow';
 import {cleanTeamDay,warsawTeamDay} from './team-communication';
+import {ScheduleWeekPager} from './ScheduleWeekPager';
 
 const formCopy={
  pl:{title:'Zaplanuj zmianę',hint:'Tylko dla własnych pracowników przypisanych do wewnętrznego zakładu. Grafik nie zapisuje przepracowanych godzin.',site:'Zakład',choose:'Wybierz zakład',date:'Data zmiany',start:'Od',end:'Do',workers:'Pracownicy',search:'Szukaj pracownika',all:'Zaznacz widocznych',clear:'Wyczyść wybór',none:'Brak pracowników na tej liście.',limit:'Wybrano {n} z maks. 100',save:'Zapisz w grafiku',change:'Zapisz zmianę grafiku',saved:'Zapisano w grafiku pracowników.',invalid:'Wybierz pracowników, przyszłą datę i różne godziny.',failure:'Nie udało się potwierdzić zapisu. Sprawdź datę i przydziały pracowników, a następnie spróbuj ponownie.',overnight:'Koniec zmiany wypada następnego dnia.',edit:'Edytuj',cancel:'Odwołaj zmianę',stop:'Wróć do nowej zmiany',ask:'Odwołać tę zmianę w grafiku pracowników?',cancelled:'Odwołano zmianę.'},
@@ -41,7 +42,7 @@ export function AgencyScheduleForm({context,workerLabel,language,factorySite,edi
  const chosen=selected.filter(id=>eligible.includes(id));
  const shown=eligible.map(id=>({id,label:workerLabel(id)})).filter(w=>w.label.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)))
    .sort((a,b)=>a.label.localeCompare(b.label,language)||a.id.localeCompare(b.id));
- const saved=context.entries.filter(editable).sort((a,b)=>String(a.payload.localDate).localeCompare(String(b.payload.localDate)));
+ const saved=context.entries.filter(editable).map(entry=>({entry,id:entry.id,localDate:String(entry.payload.localDate),startTime:String(entry.payload.startTime),planBatchId:entry.payload.planBatchId}));
  const toggle=(id:string)=>Selected(v=>v.includes(id)?v.filter(x=>x!==id):[...new Set([...v.filter(x=>eligible.includes(x)),id])].slice(0,100));
  function reset(){
   Edit(undefined);Selected([]);Query('');Site(sites.length===1?sites[0].id:'');DateInput(warsawTeamDay());Start('08:00');End('16:00');
@@ -96,10 +97,10 @@ export function AgencyScheduleForm({context,workerLabel,language,factorySite,edi
    </fieldset>
   </form>}
   {notice.text&&<p role={notice.ok?'status':'alert'}>{notice.text}</p>}
-  {saved.length>0&&<ul className="agency-schedule-own">{saved.map(e=><li key={e.id}>
+  <ScheduleWeekPager rows={saved} language={language} empty={null} renderProgram={program=><ul className="agency-schedule-own">{program.rows.map(({entry:e})=><li key={e.id}>
    <span>{e.payload.localDate} · {e.payload.startTime}–{e.payload.endTime}</span>
    <div className="form-actions"><button type="button" className="button button--outline" disabled={pending} onClick={()=>selectEdit(e)}>{c.edit}</button>
    <button type="button" className="button button--outline" disabled={pending||!!edit} onClick={()=>{if(window.confirm(c.ask))void write('cancel',{id:e.id,revision:e.revision})}}>{c.cancel}</button></div>
-  </li>)}</ul>}
+  </li>)}</ul>}/>
  </section>;
 }

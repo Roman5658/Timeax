@@ -10,6 +10,7 @@ import {cleanTeamDay,eligibleTeamRecipients,resolveTeamMessageDraft,teamMessageA
 import {groupInboxConversations,indexMessageThreads,unreadInboxMessageIds} from './team-message-threads';
 import {teamCommunicationCopy,teamMessageShortcuts} from './team-communication-copy';
 import {workerScheduleRows} from './worker-schedule.ts';
+import {ScheduleWeekPager} from './ScheduleWeekPager';
 import {AgencySchedule} from './AgencySchedule';
 import {SchedulePeriodForm,scheduleWords} from './SchedulePeriodForm';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
@@ -306,12 +307,13 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  {section==='absence'&&value.role==='worker'&&!!value.sites.length&&<form className="auth-form dashboard-panel" onSubmit={e=>{e.preventDefault();void run('absence',{siteId:site,payload:{dateFrom:date,dateTo:until,...(value.absenceComments&&absenceComment.trim()?{comment:absenceComment.trim()}:{})}})}}>
  {!compact&&<h2>{tx('absence')}</h2>}<p>{tx('absenceHint')}</p>{siteInput(true)}{dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" disabled={busy||!site}>{tx('send')}</button></form>}
  {section==='schedule'&&value.role==='agency_admin'&&<AgencySchedule key={organizationId} context={value} workerLabel={label}/>}
- {workerSchedule&&<WorkerSchedule entries={visibleEntries}/>}
+ {workerSchedule&&<WorkerSchedule entries={visibleEntries} sites={value.sites}/>}
  {section==='schedule'&&value.role==='team_leader'&&<>
   <SchedulePeriodForm key={organizationId} organizationId={organizationId} foreman workerLabel={label}
    sites={value.sites.filter(w=>w.canPlan).map(w=>({...w,workers:value.recipients.filter(r=>r.role==='worker'&&r.worksiteIds.includes(w.id)).map(r=>r.id)}))}/>
   <details className="notice-box"><summary>{scheduleCopy.manage}</summary>
-   {!visibleEntries.length?<p>{t('workflow.schedule.empty')}</p>:visibleEntries.map(v=>noticeCard(v))}
+   <ScheduleWeekPager rows={scheduleEntries(visibleEntries)} language={i18n.language} empty={<p>{t('workflow.schedule.empty')}</p>}
+    renderProgram={program=>program.rows.map(({entry})=>noticeCard(entry))}/>
   </details>
   {edit&&<AgencyBookDrawer title={tx('edit')} closeLabel={t('common.close')} busy={busy} onClose={()=>{E(undefined);dirty()}}>
    <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!site||start===end)return;void run('update-plan',{id:edit.id,revision:edit.revision,payload:{localDate:date,startTime:start,endTime:end}})}}>
@@ -348,7 +350,9 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
     {!p.anchor.startsWith('team-notice-')&&<p><time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time></p>}
    <InboxActions inbox={inboxState} anchor={p.storageAnchor??p.anchor}/></article>)}
  <InboxPagination page={noticeSlice.page} pages={noticeSlice.pages} onPage={setNoticePage}/>
- </section>:visibleEntries.map(v=>noticeCard(v))}</>}
+ </section>:section==='schedule'?<ScheduleWeekPager rows={scheduleEntries(visibleEntries)} language={i18n.language}
+  empty={<p>{t('workflow.schedule.empty')}</p>} renderProgram={program=>program.rows.map(({entry})=>noticeCard(entry))}/>
+  :visibleEntries.map(v=>noticeCard(v))}</>}
  </>}
  {notice&&!compose&&<p role={['saved','copied'].includes(notice)?'status':'alert'}>{tx(notice)}</p>}<button className="button button--outline" disabled={busy} onClick={()=>{refresh();inboxState?.refresh()}}>{tx('refresh')}</button>
  </section>;
@@ -369,16 +373,19 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  </>;
  return embedded?contents:<article className="notice-box" key={v.id} id={'team-notice-'+v.id} tabIndex={-1}>{contents}</article>}
 }
-function WorkerSchedule({entries}:{entries:TeamEntry[]}){
+const scheduleEntries=(entries:TeamEntry[])=>entries.map(entry=>({entry,id:entry.id,localDate:String(entry.payload.localDate),startTime:String(entry.payload.startTime),planBatchId:entry.payload.planBatchId}));
+function WorkerSchedule({entries,sites}:{entries:TeamEntry[];sites:{id:string;name:string}[]}){
  const {t,i18n}=useTranslation();
- const rows=workerScheduleRows(entries);
- const date=new Intl.DateTimeFormat(i18n.resolvedLanguage,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+ const rows=workerScheduleRows(entries).map(row=>({...row,localDate:row.day,startTime:row.start}));
+ const siteNames=new Map(sites.map(site=>[site.id,site.name]));
+ const date=new Intl.DateTimeFormat(i18n.resolvedLanguage,{weekday:'short',day:'numeric',month:'short',timeZone:'Europe/Warsaw'});
  return <section className="dashboard-panel" aria-label={t('workflow.schedule.mySchedule')}>
   <p className="muted-copy">{t('workflow.schedule.plannedDisclaimer')}</p>
-  {!rows.length?<p>{t('workflow.schedule.empty')}</p>:<ul className="factory-summary-list">{rows.map(row=><li className="factory-summary-row" key={row.id}>
+  <ScheduleWeekPager rows={rows} language={i18n.language} empty={<p>{t('workflow.schedule.empty')}</p>} renderProgram={program=><ul className="factory-summary-list">{program.rows.map(row=><li className="factory-summary-row" key={row.id}>
    <time dateTime={row.day}>{date.format(new Date(row.day+'T12:00:00Z'))}</time><strong>{row.start}–{row.end}</strong>
+   {row.siteId&&siteNames.get(row.siteId)&&<span>{siteNames.get(row.siteId)}</span>}
    {row.cancelled&&<span className="status-pill">{t('workflow.schedule.state.cancelled')}</span>}
-  </li>)}</ul>}
+  </li>)}</ul>}/>
  </section>;
 }
 export function AccountantInvitePage(){

@@ -1,4 +1,6 @@
 import {AgencyScheduleForm} from './AgencyScheduleForm';
+import {ScheduleWeekPager} from './ScheduleWeekPager';
+import {scheduleBatchId} from './schedule-weeks';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AgencyPlan,TeamContext} from './team-workflow';
@@ -18,7 +20,7 @@ export function AgencySchedule({context,workerLabel}:{context:TeamContext;worker
  const sites=new Map(context.sites.map(item=>[item.id,item.name]));
  const fallback:AgencyPlan[]=context.entries.flatMap(row=>{
   if(row.kind!=='schedule'||!row.outgoing||!row.siteId)return [];
-  return [{id:row.id,siteId:row.siteId,localDate:String(row.payload.localDate??''),startTime:String(row.payload.startTime??''),endTime:String(row.payload.endTime??''),state:row.state,recipients:row.recipients}];
+  return [{id:row.id,planBatchId:scheduleBatchId(row.payload.planBatchId),siteId:row.siteId,localDate:String(row.payload.localDate??''),startTime:String(row.payload.startTime??''),endTime:String(row.payload.endTime??''),state:row.state,recipients:row.recipients}];
  });
  const plans=(context.agencySchedule??fallback).filter(plan=>sites.has(plan.siteId)&&(!site||site===plan.siteId))
   .sort((a,b)=>(a.localDate+a.startTime).localeCompare(b.localDate+b.startTime));
@@ -37,8 +39,8 @@ export function AgencySchedule({context,workerLabel}:{context:TeamContext;worker
     {context.sites.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
    </select>
   </label>
-  {plans.length===0?<p className="notice-box">{strings.empty}</p>:<ul className="agency-schedule-list">
-   {plans.map(plan=><li className="notice-box" key={plan.id}>
+  <ScheduleWeekPager key={site} rows={plans} language={language} empty={<p className="notice-box">{strings.empty}</p>} renderProgram={program=><ul className="agency-schedule-list">
+   {program.rows.map(plan=><li key={plan.id}>
     <h3>{sites.get(plan.siteId)}</h3>
     <p>{date(plan.localDate)} · <strong>{plan.startTime}–{plan.endTime}</strong> · Europe/Warsaw</p>
     {plan.state==='cancelled'&&<p>{t('team.cancelled')}</p>}
@@ -46,6 +48,6 @@ export function AgencySchedule({context,workerLabel}:{context:TeamContext;worker
      {plan.recipients.map(id=><li key={id}>{workerLabel(id)}</li>)}
     </ul></>}
    </li>)}
-  </ul>}
+  </ul>}/>
  </section>;
 }

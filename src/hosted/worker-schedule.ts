@@ -1,4 +1,5 @@
 import type {TeamEntry} from './team-workflow';
+import {scheduleBatchId} from './schedule-weeks.ts';
 
 const time=(value:unknown):value is string=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 function day(value:unknown):value is string{
@@ -11,6 +12,6 @@ export function workerScheduleRows(entries:TeamEntry[]){
  return entries.flatMap(e=>{
   const d=e?.payload?.localDate,start=e?.payload?.startTime,end=e?.payload?.endTime;
   return e?.kind==='schedule'&&e.outgoing===false&&(e.state==='active'||e.state==='cancelled')&&day(d)&&time(start)&&time(end)
-   ?[{id:e.id,day:d,start,end,cancelled:e.state==='cancelled'}]:[];
+   ?[{id:e.id,day:d,start,end,siteId:e.siteId,planBatchId:scheduleBatchId(e.payload.planBatchId),cancelled:e.state==='cancelled'}]:[];
  }).sort((a,b)=>b.day.localeCompare(a.day)||a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
 }

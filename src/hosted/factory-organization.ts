@@ -1,7 +1,7 @@
 export type FactoryScope={organizationId:string;membershipId:string;worksiteId:string};
 export type FactoryRosterUnit={id:string;name:string;kind:'department'|'group';revision:number;departmentId:string|null;leaderId:string|null;workers:string[]};
 export type FactoryRoster=FactoryScope&{members:string[];leaders:string[];units:FactoryRosterUnit[]};
-export type FactoryScheduleRow={id:string;membershipId:string;localDate:string;startTime:string;endTime:string;state:'active'|'cancelled'};
+export type FactoryScheduleRow={id:string;planBatchId?:string|null;membershipId:string;localDate:string;startTime:string;endTime:string;state:'active'|'cancelled'};
 const uuid=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
 function ids(list:unknown,max:number):list is string[]{
  return Array.isArray(list)&&list.length<=max&&list.every(uuid)&&new Set(list).size===list.length;
@@ -27,7 +27,7 @@ export function validFactoryPeriod(dateFrom:string,dateTo:string){
 export function parseFactorySchedule(value:unknown,scope:FactoryScope,from:string,to:string){
  const v=value as FactoryScope&{plans:FactoryScheduleRow[]},time=(x:unknown)=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
  if(!same(v,scope)||!validFactoryPeriod(from,to)||!Array.isArray(v.plans)||v.plans.length>1001||
-    v.plans.some(x=>!x||!uuid(x.id)||!uuid(x.membershipId)||!validFactoryPeriod(x.localDate,x.localDate)||x.localDate<from||x.localDate>to||!time(x.startTime)||!time(x.endTime)||!['active','cancelled'].includes(x.state))||
+    v.plans.some(x=>!x||!uuid(x.id)||!uuid(x.membershipId)||x.planBatchId!=null&&!uuid(x.planBatchId)||!validFactoryPeriod(x.localDate,x.localDate)||x.localDate<from||x.localDate>to||!time(x.startTime)||!time(x.endTime)||!['active','cancelled'].includes(x.state))||
     new Set(v.plans.map(x=>x.id+':'+x.membershipId)).size!==v.plans.length)throw Error('unavailable');
  return {rows:v.plans.slice(0,1000),overflow:v.plans.length>1000};
 }
