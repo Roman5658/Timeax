@@ -1,9 +1,10 @@
 import type {TimecardContext,ShiftData} from './timecards.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {TeamContext} from './team-workflow.ts';
+import type {ShiftDayMark} from './shift-day-marks.ts';
 
 export type ShiftReviewUnavailable='requested'|'closed'|'unfinished'|'attendance'|'confirmation'|'unavailable';
-export type CalendarShift={id:string;site:string;data:ShiftData;status:string;pendingNfcPresence?:boolean;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;canRequestReview?:boolean;reviewRequest?:string;reviewUnavailable?:ShiftReviewUnavailable;pendingCorrection?:boolean;selfRecorded?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
+export type CalendarShift={id:string;dayMark?:ShiftDayMark;site:string;data:ShiftData;status:string;pendingNfcPresence?:boolean;source:'internal'|'factory';revision?:number;worksiteId?:string;editable?:boolean;cancellable?:boolean;canRequestReview?:boolean;reviewRequest?:string;reviewUnavailable?:ShiftReviewUnavailable;pendingCorrection?:boolean;selfRecorded?:boolean;provisional?:boolean;validFrom?:string|null;validUntil?:string|null};
 export type CalendarAbsence={id:string;from:string;to:string;site:string};
 export type CalendarPlan={id:string;day:string;start:string;end:string;site:string};
 export function calendarDate(value:unknown):value is string{

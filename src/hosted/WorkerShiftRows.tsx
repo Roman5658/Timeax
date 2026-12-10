@@ -69,7 +69,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
     } controls={<tr className="worker-shift-rows__controls"><td colSpan={3}>
      <div className="worker-shift-rows__badges">
       {row.reviewUnavailable==='requested'&&<span className="status-pill">{(reviewAvailability[language.split('-')[0]]??reviewAvailability.en).requested}</span>}
-      <ShiftDayBadge mark={marks.get(key)} language={language} site={row.site}/>
+      <ShiftDayBadge mark={row.dayMark??marks.get(key)} language={language} site={row.site}/>
       {(needsAttention||row.selfRecorded||row.pendingCorrection)&&<span className="status-pill">{needsAttention&&<CircleAlert size={14} aria-hidden="true"/>}{status}{row.pendingCorrection&&status!==editCopy.pending&&(' · '+editCopy.pending)}</span>}
      </div>
      <div className="worker-shift-rows__actions">

@@ -6,7 +6,8 @@ const source=name=>readFileSync(new URL('../src/hosted/'+name,import.meta.url),'
 
 test('shift history loads recorded shifts without awaiting or refreshing the team feed',()=>{
  const history=source('WorkerShiftHistory.tsx');
- assert.match(history,/workerCalendarRecords\(\{organizationId,membershipId,internal,factory\}\)/);
+ assert.match(history,/workerShiftPage\(organizationId,membershipId,\{month,page:requestedPage/);
+ assert.doesNotMatch(history,/parseTimecards|parseFactoryHours|factoryHoursCall|timecardCall\(organizationId,'context'/);
  assert.doesNotMatch(history,/useTeam|teamCall|timeax-team-changed|refreshTeam/);
  assert.match(history,/WorkerReviewRequests/);
 });
