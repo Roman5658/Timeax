@@ -13,13 +13,6 @@ const overlapCopy={
 };
 for(const [lang,message] of Object.entries(overlapCopy))copy[lang].overlap=message;
 
-const closeCopy={
- pl:['Zamknij kartę','Możesz zamknąć tę kartę w przeglądarce.'],
- ru:['Закрыть вкладку','Эту вкладку уже можно закрыть в браузере.'],
- uk:['Закрити вкладку','Цю вкладку вже можна закрити в браузері.'],
- en:['Close tab','You can now close this tab in your browser.'],
-};
-
 const helpCopy={
  "pl": "Jak działa NFC? Zbliżenie nie uruchamia płatności.",
  "ru": "Как работает NFC? Касание не списывает деньги.",
@@ -52,13 +45,13 @@ export function setupNfcPanel(){
  const $=id=>document.getElementById(id);
  const status=$('status'),button=$('record'),login=$('login');
  const openedWithTap=parseTagEntry(location.hash)!==null;
- const closeButton=$('close-tab'),closeHint=$('close-hint'),languagePicker=$('language');
+ const languagePicker=$('language');
  let storage;
  try{storage=globalThis.localStorage}catch{/* Access may be blocked. */}
  let lang=resolveNfcLanguage(storage,navigator),c=copy[lang],statusKey='locked';
  let saved=false,closeTimer;
  let offer,timer,deadline,busy=false,pending,controller;
- const note=key=>{statusKey=key;status.textContent=c[key];};
+ const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];};
  function renderLanguage(){
   c=copy[lang];
   document.documentElement.lang=lang;
@@ -66,7 +59,6 @@ export function setupNfcPanel(){
   $('heading').textContent=c.heading;
   login.textContent=c.login;$('cabinet').textContent=c.cabinet;
   const help=$('nfc-help');if(help)help.textContent=helpCopy[lang];
-  [closeButton.textContent,closeHint.textContent]=closeCopy[lang];
   languagePicker.value=lang;languagePicker.setAttribute('aria-label',langNames[lang]);
   button.textContent=offer?c[offer.action]:c.confirm;
   note(statusKey);
@@ -84,17 +76,26 @@ export function setupNfcPanel(){
  });
  renderLanguage();
  function cancelClose(){clearTimeout(closeTimer);closeTimer=undefined;}
- function resetClose(){cancelClose();saved=false;closeButton.hidden=true;closeHint.hidden=true;}
+ function resetClose(){cancelClose();saved=false;}
+ const canLeave=()=>saved&&!document.hidden&&!location.hash&&!window.closed;
+ function returnToCabinet(){
+  if(!canLeave())return;
+  saved=false;
+  // Replace rather than open another tab or leave a stale NFC page behind.
+  location.replace('/app');
+ }
  function closeScanTab(){
-  if(!saved||document.hidden||location.hash)return;
+  if(!canLeave())return;
   const standalone=navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
   if(mayCloseNewNfcTab({openedWithTap,historyLength:history.length,standalone})){
    try{window.close();}catch{/* The browser controls whether the tab may close. */}
-  }
-  // If closing is blocked, retain the successful receipt for the user.
-  if(!window.closed)closeHint.hidden=false;
+   if(!window.closed)closeTimer=setTimeout(returnToCabinet,150);
+  }else returnToCabinet();
  }
- closeButton.addEventListener('click',()=>{cancelClose();closeScanTab();});
+ function finishScan(){
+  cancelClose();
+  if(canLeave())closeTimer=setTimeout(closeScanTab,180);
+ }
  function clear({abort=true}={}){
   offer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
   clearTimeout(timer);
@@ -123,8 +124,7 @@ export function setupNfcPanel(){
    const expected=item.action==='start'?'started':'ended';
    const r=await api('/api/nfc/stationary-clock/record',{offer:item.offer,action:item.action},AbortSignal.timeout(10000));
    if(r.status===200&&r.value?.state===expected){
-    note(expected);saved=true;closeButton.hidden=false;
-    closeTimer=setTimeout(closeScanTab,950);
+    note('complete');saved=true;finishScan();
    }else if(item.action==='start'&&r.status===409&&r.value?.error==='shift-already-recorded')note('overlap');
    else note('unknown');
   }catch{note('unknown')}
@@ -165,7 +165,7 @@ export function setupNfcPanel(){
   }
  }
  window.addEventListener('hashchange',()=>void consumeTap());
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)void consumeTap();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(location.hash)void consumeTap();else finishScan();}});
  void consumeTap();
 }
 if(typeof document!=='undefined')setupNfcPanel();
