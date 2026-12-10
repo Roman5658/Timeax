@@ -9,6 +9,7 @@ import {hasWorkerPasswordScope} from './worker-password.server.mjs';
 import {createWorkerTerms,WORKER_TERMS_ROLE,WORKER_TERMS_SIGNATURE,WORKER_TERMS_SQL} from './worker-terms.mjs';
 import {createTimecardsHandler} from './timecards.server.mjs';
 import {createFactoryTimecardsHandler} from './factory-timecards.server.mjs';
+import {ownStaffAction,ownStaffAllowed,ownStaffRoute} from './factory-own-staff.server.mjs';
 import {createPayslipsHandler} from './payslips.server.mjs';
 import {createMemberNamesHandler} from './member-names.server.mjs';
 import {createAccountHandler} from './worker-account.server.mjs';
@@ -27,7 +28,7 @@ const specs={
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
  timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|context-live|archive-list|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
- factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read/'+id+'|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
+ factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read/'+id+'|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id+'|'+ownStaffRoute)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
@@ -175,6 +176,13 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
       const allowed=scope?.organization.kind==='agency'?role==='agency_admin'||role==='worker'&&await workerTerms?.accepted(session)===true:
        scope?.organization.kind==='factory'&&(role==='factory_admin'||role==='team_leader'||role==='worker'&&await workerTerms?.accepted(session)===true);
       return allowed&&await session.isActive()?session:{state:'anonymous'};
+     }
+     const ownAction=name==='factoryTimecards'?pathname.split('/')[4]:undefined;
+     if(ownStaffAction(ownAction)){
+      const role=scope?.membership.role;
+      return scope?.organization.kind==='factory'&&ownStaffAllowed(role,ownAction,request.method)&&
+       (role!=='worker'||await workerTerms?.accepted(session)===true)&&await session.isActive()?
+       {...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      }
      if(scope?.organization.kind==='factory'){
       const role=scope.membership.role,method=request.method;
