@@ -23,6 +23,7 @@ async function setup(role,accepted=false,kind='factory'){
   if(lane==='timeax_workspace_read_login')return {rows:args[2]===org?[{membership_id:member,organization_id:org,organization_kind:kind,role,worksites:[]}]:[]};
   if(lane===WORKER_TERMS_ROLE)return {rows:[{value:{version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256,accepted,acceptedAt:accepted?'2026-11-27T12:00:00Z':null}}]};
   calls.push(args);
+  if(lane===factoryTimecards.role&&args[2]==='return-receipt')return {rows:[{value:{ok:true,receiptId:entry,status:'returned'}}]};
   if(lane===factoryTimecards.role&&args[2]==='revoke-placement')return {rows:[{value:{id:entry,state:'revoked'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-request-review')return {rows:[{value:{id:entry,revision:2,state:'needs-review'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-cancel')return {rows:[{value:{id:entry,revision:2,cancelled:true}}]};
@@ -125,4 +126,20 @@ test('the hosted dispatcher reaches authorized foreman presence and review route
  assert.equal((await leader.req(root+'presence-create',{...create,foremanRecorded:true})).status,400);
  assert.deepEqual(leader.calls.map(a=>a[2]),Object.keys(operations));
  assert.ok(leader.calls.every(a=>JSON.parse(a[3]).organizationId===org));
+});
+
+test('only an agency administrator can return a timesheet through the integrated dispatcher',async()=>{
+ const path='/api/factory-timecards/'+org+'/return-receipt', body={receiptId:entry,reason:'Verify the end time'};
+ const agency=await setup('agency_admin',false,'agency');
+ const response=await agency.req(path,body);
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,receiptId:entry,status:'returned'});
+ assert.deepEqual(JSON.parse(agency.calls[0][3]),{...body,organizationId:org});
+ assert.equal((await agency.req(path,body,false)).status,401);
+ assert.equal((await agency.req('/api/factory-timecards/'+other+'/return-receipt',body)).status,401);
+ for(const [role,kind] of [['team_leader','factory'],['factory_admin','factory'],['worker','agency']]){
+  const otherRole=await setup(role,true,kind);
+  assert.equal((await otherRole.req(path,body)).status,401);
+  assert.deepEqual(otherRole.calls,[]);
+ }
 });

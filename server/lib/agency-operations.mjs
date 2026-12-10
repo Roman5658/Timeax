@@ -36,7 +36,7 @@ const specs={
 };
 const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
-const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt']);
+const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt','return-receipt']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
 const factoryChatActions=new Set(['context','read','message']);
 const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','schedule-range','update-plan','cancel']);
