@@ -38,6 +38,7 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
  const vite=await createServer({configFile:'vite.hosted.config.ts',server:{middlewareMode:true,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
  try{
   const {HostedCabinetRoute}=await vite.ssrLoadModule('/src/hosted/HostedCabinet.tsx');
+  const {foremanCalendarDays,ForemanWorkerCalendar}=await vite.ssrLoadModule('/src/hosted/ForemanWorkerCalendar.tsx');
   const {ThemeProvider}=await vite.ssrLoadModule('/src/app/ThemeContext.tsx');
   const {LaunchCabinetFeatures}=await vite.ssrLoadModule('/src/hosted/launch-cabinet-features.ts');
   const {default:i18n,hostedTranslationsReady}=await vite.ssrLoadModule('/src/hosted/hosted-i18n.ts');
@@ -50,6 +51,20 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   assert.match(home,/workflow-stat-grid--four/);
   assert.ok(home.indexOf('id="leader-team"')>home.indexOf('workflow-stat-grid--four'));
   assert.match(home,/Foldery zespołu/);
+  const shifts=[{sent:false,state:'ready',data:{localDate:'2026-12-10',paidMinutes:240}},
+   {sent:false,state:'needs-review',data:{localDate:'2026-12-10',paidMinutes:30}},
+   {sent:true,state:'ready',data:{localDate:'2026-12-11',paidMinutes:60}},
+   {sent:false,state:'ready',data:{localDate:'2026-11-30',paidMinutes:500}}];
+  const cells=foremanCalendarDays('2026-12',shifts);
+  assert.equal(cells.length,31);
+  assert.deepEqual(cells[9],{day:'2026-12-10',minutes:270,count:2,pending:true});
+  assert.equal(cells[10].pending,false);
+  assert.deepEqual(foremanCalendarDays('',shifts),[]);
+  assert.equal(foremanCalendarDays('2028-02',[]).length,29);
+  const calendar=await render(h(ForemanWorkerCalendar,{month:'2026-12',shifts,day:'2026-12-10',onDay(){},onMonth(){}}));
+  assert.match(calendar,/Kalendarz pracownika/);
+  assert.match(calendar,/aria-pressed="true" data-pending="true"/);
+  assert.match(calendar,/>5:30</);
   const links=foremanHomeLinks(access);
   for(const [section,url] of [['workers',links.workers],['factory-timecards',links.attendance],['factory-timecards',links.timekeeping+'?site='+site+'&worker='+worker],['timesheets',links.timesheets]]){
    const html=await route(section,url);

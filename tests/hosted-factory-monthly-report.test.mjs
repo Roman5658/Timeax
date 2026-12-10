@@ -47,10 +47,10 @@ test('one actual XLSX includes all workers, reviewed and pending labels, and the
  const [summary,first,second,third]=workbook.worksheets;
  assert.equal(summary.getCell('H5').value,'Status');
  assert.equal(summary.getCell('H6').value,'Checked by foreman');
- assert.equal(summary.getCell('H8').value,'Checked, not yet sent');
+ assert.equal(summary.getCell('H8').value,'Ready, not yet sent by the foreman');
  assert.equal(first.getCell('L6').value,'Checked by foreman');
  assert.equal(second.getCell('L6').value,'Checked by foreman');
- assert.equal(third.getCell('L7').value,'Checked, not yet sent');
+ assert.equal(third.getCell('L7').value,'Ready, not yet sent by the foreman');
  assert.ok(!JSON.stringify(workbook.model).includes('Estimated end time'));
  assert.equal(third.getCell('D35').value.toISOString().slice(0,10),'2026-12-31');
  assert.match(timecardFileName(report),/^Timeax-factory-monthly-2026-12-01/);

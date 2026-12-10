@@ -1,4 +1,5 @@
-import {useEffect,useId,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useId,useRef,useState} from 'react';
+import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {factoryCall} from './factory-enrollment';
@@ -8,6 +9,7 @@ import type {WorkspaceAccess} from './workspace-access';
 import {leaderReviewCounts,visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
 import './leader-team.css';
 
+const WorkerHours=lazy(()=>import('./FactoryTimecardsPage').then(m=>({default:m.FactoryTimecardsPanel})));
 const labels={
  pl:{team:'Moja ekipa',waiting:'Pracownicy bez brygadzisty',claim:'Przyjmij do ekipy',folder:'Folder',newFolder:'Dodaj folder',unfiled:'Bez folderu',empty:'Nie ma pracowników w tej sekcji.',move:'Zapisz folder',remove:'Usuń z ekipy',removeConfirm:'Pracownik pozostanie na zakładzie. Czy odłączyć go od Twojej ekipy?',saved:'Zapisano.',conflict:'Ktoś zmienił ten wpis. Odświeżyliśmy listę.',unavailable:'Nie udało się wczytać lub zapisać ekipy.',pending:'Oczekuje na uruchomienie',expiry:'Ważne do',first:'Brygadzista rozpoczyna na stronie głównej: Logowanie brygadzisty → Pierwsze logowanie.',firstName:'Imię',lastName:'Nazwisko',leaderName:'Zmień imię i nazwisko',disable:'Wyłącz dostęp brygadzisty',disableHelp:'Pracownicy pozostaną na zakładzie, ale zostaną odłączeni od brygadzisty. Nie usuwa to ich godzin. Następca korzysta z własnego, zweryfikowanego konta.',moveTeam:'Przekaż ekipę',replacement:'Nowy brygadzista na tym zakładzie',transferConfirm:'Potwierdzam przekazanie ekipy.',transferHint:'Przekazanie przenosi pracowników i foldery oraz odbiera poprzedniemu brygadziście dostęp do tej lokalizacji. Historia zachowuje autorów.',peopleSearch:'Szukaj pracownika',moreRows:'Lista jest ograniczona do 1000 pozycji.'},
  en:{team:'My team',waiting:'Workers without a foreman',claim:'Accept into team',folder:'Folder',newFolder:'Add folder',unfiled:'No folder',empty:'There are no workers in this section.',move:'Save folder',remove:'Remove from team',removeConfirm:'This worker will remain at the factory. Remove them from your team?',saved:'Saved.',conflict:'Someone changed this item. We refreshed the list.',unavailable:'Could not load or save the team.',pending:'Awaiting activation',expiry:'Expires at',first:'On the homepage choose Foreman sign-in → First time here.',firstName:'First name',lastName:'Last name',leaderName:'Edit name',disable:'Disable foreman access',disableHelp:'Workers stay at the factory but leave this foreman’s team. Their hours are not deleted. A replacement must use their own verified account.',moveTeam:'Transfer team',replacement:'Replacement foreman at this site',transferConfirm:'I confirm the team transfer.',transferHint:'Transfer moves workers and folders and removes the previous foreman’s site access. Historical records keep their original authors.',peopleSearch:'Find a worker',moreRows:'This list shows up to 1,000 records.'},
@@ -80,6 +82,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  const [revision,Q]=useState(0),[result,V]=useState<{scope:string;revision:number;value?:LeaderRoster;error?:true}>({scope:'',revision:-1});
  const [folderName,N]=useState(''),[folderEditor,F]=useState(false),[search,S]=useState(''),[chosen,C]=useState<Record<string,string>>({});
  const [removeId,D]=useState<string>(),[folderState,setFolderState]=useState<Record<string,boolean>>({}),sectionId=useId();
+ const [openedWorker,setOpenedWorker]=useState<{siteId:string;memberId:string}>();
  const [busy,B]=useState(false),[notice,E]=useState<{text:string;error?:true}>(),pending=useRef(false);
  const {label}=useMemberNames(org,revision);
  const scope=org+':'+member+':'+site,scoped=result.scope===scope?result:undefined,value=scoped?.value,fresh=scoped?.revision===revision;
@@ -111,6 +114,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  const team=visibleLeaderTeam(value?.folders??[],(value?.workers??[]).slice(0,1000),search,label);
  const scopedHours=hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours:undefined;
  const reviewCounts=leaderReviewCounts(scopedHours?.shifts??[],site);
+ const workerCard=openedWorker?.siteId===site&&value?.workers.find(w=>w.accepted&&w.membershipId===openedWorker?.memberId);
  const siteLabel=access.worksites.find(w=>w.id===site)?.name;
  const sheet='/workspace/'+org+'/timesheets?'+new URLSearchParams({site});
  const selectedSite=scopedHours?.sites.find(w=>w.id===site),siteWorkers=scopedHours?.assignments.filter(a=>a.worksiteId===site)??[];
@@ -123,7 +127,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  const display=(w:LeaderTeamWorker)=>{
   const folder=chosen[w.membershipId]??w.folderId??'',person=label(w.membershipId),hasFolders=!!value?.folders.length;
   const changed=folder!==(w.folderId??''),count=reviewCounts.get(w.membershipId)??0;
-  const profile='/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site,worker:w.membershipId});
+  const open=()=>setOpenedWorker({siteId:site,memberId:w.membershipId});
   const actions=<div className="form-actions leader-team__worker-actions">
     {hasFolders&&<label className="field-label">{w.accepted?c.moveFolder:c.folder}
      <select aria-label={c.chooseFolder+' '+person} value={folder} disabled={controlsBusy} onChange={e=>C({...chosen,[w.membershipId]:e.target.value})}>
@@ -136,7 +140,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
     {w.accepted&&<button type="button" className="button button--outline" disabled={controlsBusy} aria-label={c.remove+' · '+person} onClick={()=>D(w.membershipId)}>{c.remove}</button>}
    </div>;
   return <article className="notice-box timecards-row leader-team__worker" key={w.membershipId}>
-   <div>{w.accepted?<Link className="leader-team__worker-link" to={profile}>{person}<span aria-hidden="true"> ↗</span></Link>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<Link className="button button--outline button--small" to={profile+'&review=1'}>{t('factoryHours.needs-review')} · {count}</Link>}</div>
+   <div>{w.accepted?<button type="button" className="leader-team__worker-link" aria-haspopup="dialog" disabled={controlsBusy} onClick={open}>{person}</button>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<button type="button" className="button button--outline button--small" aria-haspopup="dialog" disabled={controlsBusy} onClick={open}>{t('factoryHours.needs-review')} · {count}</button>}</div>
    {removeId===w.membershipId?<div className="leader-team__confirm">
     <p>{c.removeConfirm}</p><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>D(undefined)} disabled={busy}>{t('common.cancel')}</button>
     <button type="button" className="button button--primary" disabled={controlsBusy} onClick={()=>void act('leader-team-remove',{workerId:w.membershipId})}>{c.remove}</button></div>
@@ -151,7 +155,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
    {value&&<button className="button button--outline" type="button" disabled={busy} aria-expanded={folderEditor}
      aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}</div>
   </header>
-  {access.worksites.length>1&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{R(e.target.value);C({});S('');E(undefined);D(undefined);N('');F(false)}}>{access.worksites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+  {access.worksites.length>1&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{R(e.target.value);setOpenedWorker(undefined);C({});S('');E(undefined);D(undefined);N('');F(false)}}>{access.worksites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
   {!value?(scoped?.error?<p role="alert">{c.freshError} <button type="button" className="button button--outline" onClick={()=>Q(n=>n+1)}>{t('timecards.refresh')}</button></p>:<p role="status">{t('timecards.checking')}</p>):<>
    {folderEditor&&<form id={sectionId+'-new-folder'} className="form-actions notice-box leader-team__folder-form" onSubmit={e=>{e.preventDefault();if(str(folderName.trim(),80))void act('leader-team-folder',{name:folderName.trim()})}}>
     <label className="field-label">{c.folderName}<input autoFocus value={folderName} required maxLength={80} onChange={e=>N(e.target.value)} disabled={controlsBusy}/></label>
@@ -176,6 +180,9 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
     <div className="workflow-stack">{team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}</div>
    </details>
    {value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
+   {workerCard&&<AgencyBookDrawer centered className="foreman-worker-drawer" title={label(workerCard.membershipId)} closeLabel={t('common.close')} onClose={()=>setOpenedWorker(undefined)}>
+    <Suspense fallback={<p role="status">{t('timecards.checking')}</p>}><WorkerHours key={site+':'+workerCard.membershipId} organizationId={org} initialSiteId={site} focusWorkerId={workerCard.membershipId} expectedRole="team_leader" expectedMembershipId={member} leaderSection="hours" embeddedWorker onWorkerClose={()=>{setOpenedWorker(undefined);Q(n=>n+1)}}/></Suspense>
+   </AgencyBookDrawer>}
    {canConfigure&&!manual&&<details className="leader-team__person-actions"><summary>{manage}</summary><Link to={entry}>{siteSettings}</Link></details>}
   </>}
  </section>;

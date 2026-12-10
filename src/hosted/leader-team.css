@@ -27,3 +27,19 @@
 .leader-team__person-actions[open] summary{margin-bottom:4px}
 .leader-team__waiting summary{font-weight:600}
 @media(max-width:640px){.leader-team__header .form-actions{width:100%}.leader-team__person-actions{width:100%}}
+
+.leader-team__worker-link[type="button"]{cursor:pointer;background:none;border:0;text-align:left;padding:.35rem 0;font:inherit;font-weight:700}
+.foreman-worker-drawer.agency-book.agency-book--center{width:min(calc(100% - 3rem),760px)}
+.foreman-worker-drawer .timecards{margin:0}
+.foreman-worker-calendar{display:grid;gap:.45rem;margin-block:.6rem 1rem}
+.foreman-worker-calendar h3,.foreman-worker-calendar p{margin:0}
+.foreman-worker-calendar__heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.foreman-worker-calendar__heading h3{text-align:center}
+.foreman-worker-calendar__grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem}
+.foreman-worker-calendar__weekday{text-align:center;font-size:.74rem;overflow:hidden;text-overflow:ellipsis}
+.foreman-worker-calendar__day{min-width:0;min-height:44px;display:grid;justify-items:center;align-content:center;gap:.08rem;padding:.1rem;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.foreman-worker-calendar__day[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:-2px;font-weight:700}
+.foreman-worker-calendar__day:hover:not(:disabled){background:color-mix(in srgb,currentColor 7%,transparent)}
+.foreman-worker-calendar__day small{white-space:nowrap;font-size:.7rem;max-width:100%}
+.foreman-worker-calendar__dot{font-weight:900;color:#c87615}
+@media(max-width:640px){.foreman-worker-drawer.agency-book.agency-book--center{width:calc(100% - 1rem)}}

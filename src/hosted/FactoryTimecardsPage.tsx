@@ -7,9 +7,10 @@ import {useId} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
-import {factoryMonthlyCopy} from './factory-monthly-copy';
+import {factoryMonthlyCopy,presencePendingLabel} from './factory-monthly-copy';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
+import {ForemanWorkerCalendar} from './ForemanWorkerCalendar';
 import {ForemanNfcAttendance} from './ForemanNfcAttendance';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
@@ -35,11 +36,12 @@ const staffClockCopy={
  uk:{chooseSite:'Щоб внести години або змінити спосіб обліку, вибери майданчик.',nfc:'На цьому майданчику команда реєструє час карткою NFC. Вносити години вручну не потрібно.'},
  en:{chooseSite:'Choose a worksite to enter hours or change the recording method.',nfc:'The team clocks in with NFC at this worksite. There is no need to enter their hours manually.'},
 } as const;
-export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=false,placementOnly=false,placementSiteId,readOnlyWorker=false,expectedRole,expectedMembershipId,leaderSection,initialSiteId,focusWorkerId,initialMonth,reviewOnly=false}:{organizationId:string;revision?:number;archiveOnly?:boolean;placementOnly?:boolean;placementSiteId?:string;readOnlyWorker?:boolean;allowWorkerCreate?:boolean;expectedRole?:FactoryHoursContext['role'];expectedMembershipId?:string;leaderSection?:'hours'|'timesheets';initialSiteId?:string;focusWorkerId?:string;initialMonth?:string;reviewOnly?:boolean}){
+export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=false,placementOnly=false,placementSiteId,readOnlyWorker=false,expectedRole,expectedMembershipId,leaderSection,initialSiteId,focusWorkerId,initialMonth,reviewOnly=false,embeddedWorker=false,onWorkerClose}:{organizationId:string;revision?:number;archiveOnly?:boolean;placementOnly?:boolean;placementSiteId?:string;readOnlyWorker?:boolean;allowWorkerCreate?:boolean;expectedRole?:FactoryHoursContext['role'];expectedMembershipId?:string;leaderSection?:'hours'|'timesheets';initialSiteId?:string;focusWorkerId?:string;initialMonth?:string;reviewOnly?:boolean;embeddedWorker?:boolean;onWorkerClose?:()=>void}){
  const {hash,search}=useLocation();
  const attendanceView=new URLSearchParams(search).get('view')==='attendance';
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('factoryHours.'+k),tt=(k:string)=>t('timecards.'+k),copy=connectedTimeCopy(i18n.language);
  const [context,setContext]=useState<FactoryHoursContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [focusedDay,setFocusedDay]=useState('');
  const [presenceFeedback,setPresenceFeedback]=useState<{message:string;error?:boolean}>();
  const [confirmRemoval,setConfirmRemoval]=useState(false),[removed,setRemoved]=useState(false);
  const {label,organizationLabel}=useMemberNames(organizationId,revision+refresh);
@@ -68,10 +70,12 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const correctable=(s:FactoryShift)=>s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true));
  const currentManualRows=focus?manualRows.filter(a=>a.membershipId===focus.membershipId):manualRows;
  const canCreate=leader&&chosen?.mode==='attendance'&&currentManualRows.length>0&&leaderSection!=='timesheets';
- const canWrite=leader&&(editing?correctable(editing):canCreate&&attendanceOpen);
+ const pendingPresence=(s:FactoryShift)=>embeddedWorker&&!s.sent&&s.data.nfcPresence==='pending';
+ const canWrite=leader&&(editing?(correctable(editing)||pendingPresence(editing)):canCreate&&attendanceOpen);
  const entryRows=editing?rows:currentManualRows;
  const dateIssue=canWrite?connectedShiftIssue({localDate:date,startTime:start,endTime:end},entryRows.find(a=>a.membershipId===worker)??{}):'';
  const monitoredShifts=leader||factoryAdmin?administrationRows.filter(s=>!workerFilter||s.membership_id===workerFilter):context?.shifts.filter(s=>!site||s.worksite_id===site)??[];
+ const visibleShifts=embeddedWorker&&focusedDay?monitoredShifts.filter(s=>s.data.localDate===focusedDay):monitoredShifts;
  const dayMarks=shiftDayMarks(monitoredShifts,s=>s.membership_id);
  const locale=i18n.resolvedLanguage||i18n.language||'pl',monthlyCopy=factoryMonthlyCopy(locale),agencyCopy=agencyTimecardsCopy(locale);
  const staffCopy=staffClockCopy[locale.split('-')[0] as keyof typeof staffClockCopy]??staffClockCopy.en;
@@ -106,8 +110,8 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  },[leader,upcoming]);
  const blob=useMemo(()=>snapshot?URL.createObjectURL(new Blob([factorySnapshotCsv(snapshot,factoryAdmin?'sent':'received')],{type:'text/csv;charset=utf-8'})):undefined,[snapshot,factoryAdmin]);useEffect(()=>()=>{if(blob)URL.revokeObjectURL(blob)},[blob]);
  async function act(action:string,body?:Record<string,unknown>){if(pending.current)return;pending.current=true;setBusy(true);setNotice('');try{
- const value=await factoryHoursCall(organizationId,action,body?{...body,...(!['history','create','correct'].includes(action)?{operationId:crypto.randomUUID()}:{})}:undefined);
- if(action==='create'||action==='correct')window.dispatchEvent(new Event('timeax-timecards-changed'));
+ const value=await factoryHoursCall(organizationId,action,body?{...body,...(!['history','create','correct','presence-correct'].includes(action)?{operationId:crypto.randomUUID()}:{})}:undefined);
+ if(action==='create'||action==='correct'||action==='presence-correct')window.dispatchEvent(new Event('timeax-timecards-changed'));
  if(action==='revoke-placement'&&body?.confirmed===true){
   const result=value as {id?:string;state?:string};
   if(result?.id!==body.id||result?.state!=='revoked')throw Error('uncertain');
@@ -150,13 +154,15 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   {notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:notice==='active-shift'?removalCopy.open:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}</p>}
   <button type="button" className="button button--outline" disabled={busy||status==='checking'} onClick={()=>setRefresh(n=>n+1)}>{tt('refresh')}</button>
  </section>;
- if(removed)return <section className="worker-enrollment timecards"><p role="status">{removalCopy.removed}</p><Link className="button button--outline" to={teamHome}>{t('nav.teams')}</Link></section>;
- if(context&&focusWorkerId&&!focus)return <section className="worker-enrollment timecards"><p role="status">{tt('noAssignment')}</p><Link to={teamHome}>{t('nav.teams')}</Link></section>;
- return <section className="worker-enrollment timecards" aria-busy={busy}><h2>{focus?label(focus.membershipId):leaderSection==='timesheets'?t('workflow.factory.sections.timesheets'):tx(archiveOnly?'received':'title')}</h2>
+ if(removed)return <section className="worker-enrollment timecards"><p role="status">{removalCopy.removed}</p>{onWorkerClose?<button type="button" className="button button--outline" onClick={onWorkerClose}>{t('common.close')}</button>:<Link className="button button--outline" to={teamHome}>{t('nav.teams')}</Link>}</section>;
+ if(context&&focusWorkerId&&!focus)return <section className="worker-enrollment timecards"><p role="status">{tt('noAssignment')}</p>{!embeddedWorker&&<Link to={teamHome}>{t('nav.teams')}</Link>}</section>;
+ return <section className="worker-enrollment timecards" aria-busy={busy}>{!embeddedWorker&&<h2>{focus?label(focus.membershipId):leaderSection==='timesheets'?t('workflow.factory.sections.timesheets'):tx(archiveOnly?'received':'title')}</h2>}
  {!context?<p role="status">{tt(status)}</p>:factoryAdmin&&context.factoryAdminRead!==true?<p role="status">{tt('unavailable')}</p>:<>
  {focus&&<section className="notice-box"><p>{focus.agencyName}{chosen?.name?' · '+chosen.name:''}</p>
-  <div className="form-actions"><Link className="button button--outline button--small" to={teamHome}>{t('nav.teams')}</Link>{reviewOnly&&<Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/factory-timecards?'+new URLSearchParams({site:focus.worksiteId,worker:focus.membershipId})}>{tt('shifts')}</Link>}</div>
-  <label className="field-label">{t('exports.periodMonth')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
+  <div className="form-actions">{!embeddedWorker&&<Link className="button button--outline button--small" to={teamHome}>{t('nav.teams')}</Link>}{reviewOnly&&<Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/factory-timecards?'+new URLSearchParams({site:focus.worksiteId,worker:focus.membershipId})}>{tt('shifts')}</Link>}</div>
+  <label className="field-label">{t('exports.periodMonth')}<input type="month" value={month} disabled={busy||!!editing} onChange={e=>{setMonth(e.target.value);setFocusedDay('')}}/></label>
+  {embeddedWorker&&<ForemanWorkerCalendar month={reportMonth} shifts={monitoredShifts} day={focusedDay} onDay={setFocusedDay} onMonth={value=>{setMonth(value);setFocusedDay('')}} disabled={busy||!!editing}/>}
+  {embeddedWorker&&activePlacement&&<p className="muted-copy">{tx('approved')} · {new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'Europe/Warsaw'}).format(new Date(activePlacement.startsAt))}</p>}
   {activePlacement&&<details className="leader-team__person-actions" open={confirmRemoval||undefined}><summary>{personWords.actions}</summary>{confirmRemoval?<div className="form-actions"><p>{removalCopy.confirm}</p><button type="button" className="button button--outline" disabled={busy} onClick={()=>setConfirmRemoval(false)}>{t('common.cancel')}</button><button type="button" className="button button--primary" disabled={busy} onClick={()=>void act('revoke-placement',{worksiteId:focus.worksiteId,id:activePlacement.id,confirmed:true})}>{removalCopy.remove}</button></div>:<button type="button" className="button button--outline" disabled={busy||!!editing} onClick={()=>setConfirmRemoval(true)}>{removalCopy.remove}</button>}</details>}
  </section>}
  {!focus&&(!archiveOnly||factoryAdmin||leader&&leaderSection==='timesheets')&&<>{own?<p><Link to={'/workspace/'+organizationId}>{workerShiftCopy(i18n.language).back}</Link></p>:chooseSite}</>}
@@ -176,6 +182,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   {monthPreview&&!leader&&monthlyReport&&<TimecardReportDrawer title={reportTitle} snapshot={monthlyReport} shiftMarks={reportShiftMarks} lockedWorker={workerFilter||undefined} onClose={()=>setMonthPreview(false)}/>}
  </section>}
  {!archiveOnly&&leaderSection!=='timesheets'&&<>
+ {embeddedWorker&&notice==='saved'&&<p role="status">{tx('saved')}</p>}
  {!focus&&!own&&chosen&&<p>{tx('mode')}: <strong>{allNfc?'NFC':tx(chosen.mode??'unset')}</strong></p>}
  {leader&&!chosen&&context.sites.length>1&&<p className="muted-copy">{staffCopy.chooseSite}</p>}
  {leader&&chosen&&!focus&&!allNfc&&<p className="notice-box">{chosen.mode==='attendance'?(manualRows.length?copy.attendanceHelp:copy.emptyTeam):chosen.mode==='self'?copy.selfHelp:copy.unset}</p>}
@@ -185,10 +192,10 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {context.role==='agency_admin'&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void act('propose-placement',{worksiteId:site,membershipId:worker,startsAt:assignmentStart+'T00:00:00.000Z'})}}>
  <h3>{tx('placement')}</h3><label className="field-label">{tt('workerRef')}<select value={worker} disabled={busy} onChange={e=>setWorker(e.target.value)}><option value="">{tt('choose')}</option>{context.workers.map(w=><option key={w.membershipId} value={w.membershipId}>{label(w.membershipId)}</option>)}</select></label><label className="field-label">{tx('starts')}<input type="date" required value={assignmentStart} disabled={busy} onInput={e=>setAssignmentStart(e.currentTarget.value)} onChange={e=>setAssignmentStart(e.target.value)}/></label><button className="button button--outline button--full" disabled={busy||!site||!worker}>{tx('propose')}</button></form>}
  {!own&&!factoryAdmin&&!leader&&context.placements.map(p=><article className="notice-box" key={p.id}><p>{context.sites.find(s=>s.id===p.worksiteId)?.name??p.worksiteId}</p><p>{organizationLabel(p.membershipId)} / {label(p.membershipId)}</p><p>{tx(p.state)} · {new Date(p.startsAt).toLocaleDateString()}</p>{context.role==='factory_admin'&&p.state==='pending'&&<button className="button button--primary button--full" disabled={busy} onClick={()=>void act('approve-placement',{worksiteId:p.worksiteId,id:p.id,confirmed:true})}>{tx('approvePlacement')}</button>}{p.state!=='revoked'&&<button className="button button--outline button--full" disabled={busy} onClick={()=>void act('revoke-placement',{worksiteId:p.worksiteId,id:p.id})}>{tx('revoke')}</button>}</article>)}
- {canWrite&&<form ref={attendanceForm} tabIndex={-1} className="auth-form" onSubmit={e=>{e.preventDefault();if(!canWrite||dateIssue)return;void act(editing?'correct':'create',{worksiteId:site,membershipId:worker,operationId:op.current,localDate:date,startTime:start,endTime:end,breakStatus:editing&&pause===editing.data.breakMinutes?editing.data.breakStatus:pause?'taken':'not-taken',breakMinutes:pause,breakTreatment:paid?'paid':'unpaid',comment,...(editing?{id:editing.id,revision:editing.revision,reason:note}:{})})}}>
+ {canWrite&&<form ref={attendanceForm} tabIndex={-1} className="auth-form" onSubmit={e=>{e.preventDefault();if(!canWrite||dateIssue)return;void act(editing?(pendingPresence(editing)?'presence-correct':'correct'):'create',{worksiteId:site,membershipId:worker,operationId:op.current,localDate:date,startTime:start,endTime:end,breakStatus:editing&&pause===editing.data.breakMinutes?editing.data.breakStatus:pause?'taken':'not-taken',breakMinutes:pause,breakTreatment:paid?'paid':'unpaid',comment,...(editing?{id:editing.id,revision:editing.revision,reason:note}:{})})}}>
  <h3>{tt(editing?'correctTitle':'newShift')}</h3>{leader&&<label className="field-label">{tt('workerRef')}<select value={worker} required disabled={busy||!!editing} onChange={e=>{setWorker(e.target.value);dirty()}}><option value="">{tt('choose')}</option>{entryRows.map(a=><option value={a.membershipId} key={a.membershipId}>{a.agencyName} · {label(a.membershipId)}</option>)}</select></label>}
 
- <label className="field-label">{tt('date')}<input type="date" required value={date} disabled={busy} onInput={e=>{setDate(e.currentTarget.value);dirty()}} onChange={e=>{setDate(e.target.value);dirty()}}/></label>
+ <label className="field-label">{tt('date')}<input type="date" required value={date} disabled={busy||!!editing&&pendingPresence(editing)} onInput={e=>{setDate(e.currentTarget.value);dirty()}} onChange={e=>{setDate(e.target.value);dirty()}}/></label>
  <div className="timecards-pair"><label className="field-label">{tt('start')}<input type="time" required value={start} disabled={busy} onInput={e=>{setStart(e.currentTarget.value);dirty()}} onChange={e=>{setStart(e.target.value);dirty()}}/></label><label className="field-label">{tt('end')}<input type="time" required value={end} disabled={busy} onInput={e=>{setEnd(e.currentTarget.value);dirty()}} onChange={e=>{setEnd(e.target.value);dirty()}}/></label></div><p>{tt('overnight')} {tt('zone')}</p>
  <label className="field-label">{tt('break')}<input type="number" min="0" max="1439" required value={pause} disabled={busy} onInput={e=>{setPause(Number(e.currentTarget.value));dirty()}} onChange={e=>{setPause(Number(e.target.value));dirty()}}/></label><label className="timecards-check"><input type="checkbox" checked={paid} disabled={busy||!pause} onChange={e=>{setPaid(e.target.checked);dirty()}}/>{tt('paidBreak')}</label>
  <label className="field-label">{tt('comment')}<small className="muted-copy">{t('hostedPrivacy.noteHint')}</small><input value={comment} maxLength={500} disabled={busy} onChange={e=>{setComment(e.target.value);dirty()}}/></label>
@@ -209,9 +216,9 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
    </li>;
   })}</ul>
  </details>}
- <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!monitoredShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
- {monitoredShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate}{!focus&&<> · {context.sites.find(w=>w.id===s.worksite_id)?.name}</>}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p>{!focus&&<p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p>}{s.data.comment&&<p>{s.data.comment}</p>}<ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/>{s.data.nfcTaps&&<details className="leader-team__person-actions"><summary>{personWords.scans}</summary><NfcTapDetails data={s.data}/></details>}{leader&&s.reviewRequest&&<p><strong>{t('factoryHours.needs-review')}:</strong> {s.reviewRequest}</p>}<ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
- {!s.sent&&<>{leader&&s.data.nfcPresence==='pending'&&<Link className="button button--outline" to={'/workspace/'+organizationId+'/factory-timecards?view=attendance&site='+s.worksite_id+'&day='+s.data.localDate+'#factory-attendance'}>{copy.presence}</Link>}
+ <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!visibleShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
+ {visibleShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate}{!focus&&<> · {context.sites.find(w=>w.id===s.worksite_id)?.name}</>}</h3><strong>{s.data.nfcPresence==='pending'?presencePendingLabel(locale):!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p>{!focus&&<p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p>}{s.data.comment&&<p>{s.data.comment}</p>}<ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/>{s.data.nfcTaps&&<details className="leader-team__person-actions"><summary>{personWords.scans}</summary><NfcTapDetails data={s.data}/></details>}{leader&&s.reviewRequest&&<p><strong>{t('factoryHours.needs-review')}:</strong> {s.reviewRequest}</p>}<ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
+ {!s.sent&&<>{leader&&!embeddedWorker&&s.data.nfcPresence==='pending'&&<Link className="button button--outline" to={'/workspace/'+organizationId+'/factory-timecards?view=attendance&site='+s.worksite_id+'&day='+s.data.localDate+'#factory-attendance'}>{copy.presence}</Link>}
  {leader&&needsForemanReview(s)&&<>
   <button className="button button--primary" disabled={busy||!(Date.parse(s.data.endAt)<=now)} onClick={()=>{
    if(!(Date.parse(s.data.endAt)<=Date.now())||s.tentative===true&&!window.confirm(copy.verifyPrompt))return;
@@ -219,7 +226,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
   }}>{s.tentative===true?copy.verifyActual:tx('review')}</button>
   {!(Date.parse(s.data.endAt)<=now)&&<p role="status">{copy.reviewAfterEnd}</p>}</>}
  {own&&s.state==='needs-confirmation'&&<><button className="button button--primary" disabled={busy} onClick={()=>void act('confirm',{worksiteId:s.worksite_id,id:s.id,revision:s.revision})}>{tx('confirm')}</button><label className="field-label">{tx('disputeReason')}<small className="muted-copy">{t('hostedPrivacy.noteHint')}</small><input value={note} maxLength={500} disabled={busy} onChange={e=>setNote(e.target.value)}/></label><button className="button button--outline" disabled={busy||note.trim().length<2} onClick={()=>void act('dispute',{worksiteId:s.worksite_id,id:s.id,revision:s.revision,note})}>{tx('dispute')}</button></>}
- {(leader&&correctable(s))&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>edit(s)}>{tt('edit')}</button>}
+ {(leader&&(correctable(s)||pendingPresence(s)))&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>edit(s)}>{tt('edit')}</button>}
  {proposal&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>edit(s,proposal)}>{applyScheduleLabel}</button>}</>}
  {!(own&&readOnlyWorker)&&<button className="button button--outline" disabled={busy} onClick={()=>void act('history',{worksiteId:s.worksite_id,id:s.id})}>{tt('history')}</button>}</article>})}
  </>}
@@ -229,7 +236,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  </>}
  {history&&<section className="notice-box"><h3>{tt('history')}</h3>{history.map((e,i)=><p key={i}>{tx(e.action)}: {e.after?.data?.startTime}–{e.after?.data?.endTime} · {e.note}</p>)}</section>}
  </>}
- {notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:notice==='active-shift'?removalCopy.open:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}{notice==='unresolved'&&' '+tx('unresolved')}</p>}
+ {notice&&(!embeddedWorker||notice!=='saved')&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:notice==='active-shift'?removalCopy.open:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}{notice==='unresolved'&&' '+tx('unresolved')}</p>}
  <button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={()=>setRefresh(n=>n+1)}>{tt('refresh')}</button>
  </section>;
 }
