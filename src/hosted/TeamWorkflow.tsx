@@ -10,6 +10,7 @@ import {cleanTeamDay,eligibleTeamRecipients,resolveTeamMessageDraft,teamMessageA
 import {groupInboxConversations,indexMessageThreads,unreadInboxMessageIds} from './team-message-threads';
 import {teamCommunicationCopy,teamMessageShortcuts} from './team-communication-copy';
 import {workerScheduleRows} from './worker-schedule.ts';
+import {foregroundBadgeCount,updateTimeaxAppBadge} from './app-icon-badge';
 import {ScheduleWeekPager} from './ScheduleWeekPager';
 import {AgencySchedule} from './AgencySchedule';
 import {SchedulePeriodForm,scheduleWords} from './SchedulePeriodForm';
@@ -28,7 +29,7 @@ const workerHelp={
 };
 const localized=(language:string|undefined)=>workerHelp[(language??'en').split('-')[0] as keyof typeof workerHelp]??workerHelp.en;
 const teamEntryAnchor=(entry:TeamEntry)=>(entry.kind==='message'&&!isShiftReminder(entry)?'team-message-':'team-notice-')+entry.id;
-export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxState,warmSection}:{organizationId:string;additionalUnread?:number;additional?:BellPreview[];inboxState?:Inbox;warmSection?:(section:string)=>void}){
+export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxState,warmSection,mirrorToAppIcon=false}:{organizationId:string;mirrorToAppIcon?:boolean;additionalUnread?:number;additional?:BellPreview[];inboxState?:Inbox;warmSection?:(section:string)=>void}){
  const {t,i18n}=useTranslation(),{value,error,refresh}=useTeam(organizationId),route=useLocation();
  const [expanded,setExpanded]=useState(false),wrap=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panelId=useId();
  const {label}=useMemberNames(expanded?organizationId:undefined);
@@ -38,6 +39,16 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const reminderKeys=new Set(teamRows.filter(isShiftReminder).map(teamEntryAnchor));
  const isVisible=(anchor:string)=>isActionNotice(anchor)||!inboxLoading&&(!inboxState||inboxState.state(reminderKeys.has(anchor)?'team-message-'+anchor.slice(-36):anchor)==='active');
  const count=Math.max(0,(value?.unread??0)-teamRows.filter(e=>!e.read&&!isVisible(teamEntryAnchor(e))).length)+additionalUnread;
+ const badge=mirrorToAppIcon?foregroundBadgeCount(count,!!value&&!inboxLoading,error):undefined;
+ useEffect(()=>{
+  if(badge===undefined)return;
+  // Only the active cabinet can update the application-wide number. Closing a
+  // tab doesn't clear it; confirmed sign-out or a denied session does.
+  const sync=()=>{if(!document.hidden&&document.hasFocus())void updateTimeaxAppBadge(navigator,badge)};
+  sync();window.addEventListener('focus',sync);document.addEventListener('visibilitychange',sync);
+  window.addEventListener('timeax-push-preference-changed',sync);
+  return()=>{window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('timeax-push-preference-changed',sync)};
+ },[badge,organizationId]);
  const previews=expanded?latestBellPreviews([...additional,...teamRows.map(e=>{
   const peer=value?.recipients.find(r=>r.id===e.sender);
   const sender=peer?.role==='worker'?label(e.sender):peer?.displayName||peer?.organizationName||t('team.sender');

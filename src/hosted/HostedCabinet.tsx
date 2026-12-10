@@ -13,6 +13,7 @@ import {AgencyNipVisibility} from './AgencyWorkerCards';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
 import {personalHourlyRateKey,readPersonalHourlyRate,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {PhonePushSettings} from './PhonePushSettings';
+import {updateTimeaxAppBadge} from './app-icon-badge';
 import {payNoticeCopy,usePayNotices} from './pay-notices';
 import {useInbox} from './inbox';
 import {factoryReceiptAnchor,factoryReceiptNoticeCopy} from './factory-receipt-notice.ts';
@@ -165,7 +166,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const [overviewSite,setOverviewSite]=useState<string>();
  useEffect(()=>{if(section!=='home')setOverviewSite(undefined)},[section]);
  const agency=access.membership.role==='agency_admin';
- const factoryAdmin=access.membership.role==='factory_admin';
+ const factoryAdmin=access.membership.role==='factory_admin',foreman=access.membership.role==='team_leader';
  const production=hasProductionRole(access),worker=!agency&&!production;
  const agencyWorker=worker&&access.organization.kind==='agency';
  const payRateKey=agencyWorker?personalHourlyRateKey(access.organization.id,access.membership.id):undefined;
@@ -304,7 +305,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
      <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{agencyName||home}</div>
     </div>
-    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} warmSection={warmSection} additionalUnread={extraUnread} additional={[...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {section==='home'&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
+    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id} namedTrigger={foreman}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">
@@ -376,7 +377,7 @@ function CabinetSignOut({allowedByCabinet}:{allowedByCabinet?:boolean}){
   const controller=new AbortController();pending.current=controller;setBusy(true);setFailed(false);
   try{
    const ok=await client.logout(controller.signal);
-   if(!controller.signal.aborted){if(ok)navigate('/login',{replace:true});else setFailed(true)}
+   if(!controller.signal.aborted){if(ok){void updateTimeaxAppBadge(navigator,0);navigate('/login',{replace:true})}else setFailed(true)}
   }finally{if(!controller.signal.aborted){pending.current=null;setBusy(false)}}
  }
  return <><button className="button button--outline button--small" type="button" disabled={busy} onClick={()=>void signOut()}>{t('agencyProductions.signOut')}</button>{failed&&<span role="status">{t('workspaceRead.unavailable')}</span>}</>;

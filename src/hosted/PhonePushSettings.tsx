@@ -5,10 +5,10 @@ import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {persistApprovedWorkerSession} from './worker-session';
 
 const words={
- en:['Phone notifications','Enable notifications','Disable notifications','On iPhone: in Safari, choose Share → Add to Home Screen → Open as Web App. Then open Timeax from its icon and enable notifications here.','Allow notifications in your phone or browser settings, then try again.','Notifications are on for this device. The lock screen won’t show private details.','Could not change notifications. Try again.','This browser does not support Web Push.'],
- ru:['Уведомления на телефон','Включить уведомления','Отключить уведомления','На iPhone в Safari выбери «Поделиться» → «На экран Домой» → «Открывать как веб-приложение». Затем открой Timeax с иконки и включи уведомления здесь.','Разреши уведомления в настройках телефона или браузера и попробуй ещё раз.','Уведомления включены на этом устройстве. На экране блокировки нет личных данных.','Не удалось изменить настройки. Попробуй ещё раз.','В этом браузере веб-пуши недоступны.'],
- pl:['Powiadomienia na telefon','Włącz powiadomienia','Wyłącz powiadomienia','Na iPhonie w Safari wybierz Udostępnij → Do ekranu początkowego → Otwórz jako aplikację internetową. Następnie otwórz Timeax z ikony i włącz powiadomienia tutaj.','Zezwól na powiadomienia w ustawieniach telefonu lub przeglądarki i spróbuj ponownie.','Powiadomienia są włączone na tym urządzeniu. Ekran blokady nie pokaże prywatnych informacji.','Nie udało się zmienić ustawień. Spróbuj ponownie.','Ta przeglądarka nie obsługuje Web Push.'],
- uk:['Сповіщення на телефон','Увімкнути сповіщення','Вимкнути сповіщення','На iPhone у Safari вибери «Поширити» → «На початковий екран» → «Відкрити як вебпрограму». Потім відкрий Timeax з іконки й увімкни сповіщення тут.','Дозволь сповіщення в налаштуваннях телефона або браузера й спробуй знову.','Сповіщення ввімкнено на цьому пристрої. На екрані замкнення немає особистих даних.','Не вдалося змінити налаштування. Спробуй знову.','Цей браузер не підтримує Web Push.'],
+ en:['Notifications on this device','Enable notifications','Disable notifications','On iPhone: in Safari, choose Share → Add to Home Screen → Open as Web App. Then open Timeax from its icon and enable notifications here.','Allow notifications in your phone or browser settings, then try again.','Notifications are on for this device. The lock screen won’t show private details.','Could not change notifications. Try again.','This browser does not support Web Push.'],
+ ru:['Уведомления на этом устройстве','Включить уведомления','Отключить уведомления','На iPhone в Safari выбери «Поделиться» → «На экран Домой» → «Открывать как веб-приложение». Затем открой Timeax с иконки и включи уведомления здесь.','Разреши уведомления в настройках телефона или браузера и попробуй ещё раз.','Уведомления включены на этом устройстве. На экране блокировки нет личных данных.','Не удалось изменить настройки. Попробуй ещё раз.','В этом браузере веб-пуши недоступны.'],
+ pl:['Powiadomienia na tym urządzeniu','Włącz powiadomienia','Wyłącz powiadomienia','Na iPhonie w Safari wybierz Udostępnij → Do ekranu początkowego → Otwórz jako aplikację internetową. Następnie otwórz Timeax z ikony i włącz powiadomienia tutaj.','Zezwól na powiadomienia w ustawieniach telefonu lub przeglądarki i spróbuj ponownie.','Powiadomienia są włączone na tym urządzeniu. Ekran blokady nie pokaże prywatnych informacji.','Nie udało się zmienić ustawień. Spróbuj ponownie.','Ta przeglądarka nie obsługuje Web Push.'],
+ uk:['Сповіщення на цьому пристрої','Увімкнути сповіщення','Вимкнути сповіщення','На iPhone у Safari вибери «Поширити» → «На початковий екран» → «Відкрити як вебпрограму». Потім відкрий Timeax з іконки й увімкни сповіщення тут.','Дозволь сповіщення в налаштуваннях телефона або браузера й спробуй знову.','Сповіщення ввімкнено на цьому пристрої. На екрані замкнення немає особистих даних.','Не вдалося змінити налаштування. Спробуй знову.','Цей браузер не підтримує Web Push.'],
 };
 const preparationCopy={
  en:['Preparing phone notifications…','Could not prepare notifications on this device. Try again.','Your session expired. Sign in again to set up notifications.','Phone notifications are unavailable right now. Try again later.','Sign in'],
@@ -73,7 +73,7 @@ async function activePushRegistration(signal:AbortSignal){
   check();
  });
 }
-export function PhonePushSettings(){
+export function PhonePushSettings({namedTrigger=false}:{namedTrigger?:boolean}={}){
  const {i18n,t}=useTranslation(),locale=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof words,c=words[locale]??words.en;
  const prep=preparationCopy[locale]??preparationCopy.en,activation=activationCopy[locale]??activationCopy.en;
  const [key,K]=useState(''),[enabled,E]=useState(false),[busy,B]=useState(false),[notice,N]=useState(0);
@@ -160,7 +160,7 @@ export function PhonePushSettings(){
    else if(reason==='save-timeout')setActivationError('saving');
    else if(reason==='login')setPhase('login');
    else N(Notification.permission==='denied'?4:6);
-  }finally{setPermission(Notification.permission);updating.current=false;B(false);setStep(undefined)}
+  }finally{setPermission(Notification.permission);updating.current=false;B(false);setStep(undefined);window.dispatchEvent(new Event('timeax-push-preference-changed'))}
  }
  const detail={
   en:"Get work alerts on this device even when Timeax is closed. Turning them off does not affect the bell or in-app notifications.",
@@ -170,10 +170,11 @@ export function PhonePushSettings(){
  }[locale]??"The bell still shows work notifications when push is off.";
  const on=enabled&&supported&&permission==='granted';
  const indicator=prepareNow&&phase!=='ready'?'-':on?'ON':'OFF';
+ const pushName=locale==='ru'?'Пуши':locale==='uk'?'Пуші':'Push';
  return <>
   <button type="button" className="button button--outline button--small phone-push-trigger" data-state={on?'on':'off'}
-   aria-haspopup="dialog" aria-expanded={open} aria-label={c[0]+': '+indicator} onClick={()=>setOpen(true)}>
-   <Smartphone size={13} aria-hidden="true"/><span aria-hidden="true">{indicator}</span>
+   aria-haspopup="dialog" aria-expanded={open} aria-label={c[0]+': '+indicator} title={c[0]} onClick={()=>setOpen(true)}>
+   <Smartphone size={13} aria-hidden="true"/><span aria-hidden="true">{namedTrigger?pushName+' · ':''}{indicator}</span>
   </button>
   {open&&<AgencyBookDrawer title={c[0]} closeLabel={t('common.close')} busy={busy} centered onClose={()=>setOpen(false)}>
    <div className="phone-push-options">
