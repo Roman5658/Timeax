@@ -27,14 +27,16 @@ const flowCopy={
 
 export const leaderTeamCopy=(l:string)=>{const k=l.split('-')[0] as keyof typeof labels;return {...(labels[k]??labels.pl),...(flowCopy[k]??flowCopy.pl)};};
 type LeaderName={membershipId:string;firstName:string;lastName:string};
-type PendingLeader={id:string;worksiteId:string;expiresAt:string};
-type LeaderRosterAdmin={organizationId:string;membershipId:string;names:LeaderName[];pending:PendingLeader[]};
+type PendingLeader={id:string;worksiteId:string;expiresAt:string;workerScope?:'own'|'agency'};
+type LeaderRosterAdmin={organizationId:string;membershipId:string;names:LeaderName[];pending:PendingLeader[];leaderScopes?:Record<string,'own'|'agency'>;canAssignOwnStaff?:boolean;ownStaffTeamAssignments?:{workerId:string;leaderId:string;worksiteId:string;folderId:string|null}[]};
 type LeaderRoster={organizationId:string;membershipId:string;worksiteId:string;name:string|null;folders:{id:string;name:string}[];workers:LeaderTeamWorker[]};
 const id=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
 const str=(s:unknown,max:number):s is string=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(s);
 function parseAdmin(v:unknown,org:string,actor:string):LeaderRosterAdmin{
  const c=v as LeaderRosterAdmin;
  if(c?.organizationId!==org||c.membershipId!==actor||!Array.isArray(c.names)||!Array.isArray(c.pending)||
+  c.leaderScopes!==undefined&&(!c.leaderScopes||typeof c.leaderScopes!=='object'||Array.isArray(c.leaderScopes)||Object.entries(c.leaderScopes).some(([key,scope])=>!id(key)||!['own','agency'].includes(scope)))||
+  c.ownStaffTeamAssignments!==undefined&&(!Array.isArray(c.ownStaffTeamAssignments)||c.ownStaffTeamAssignments.some(a=>!id(a?.workerId)||!id(a.leaderId)||!id(a.worksiteId)||a.folderId!==null&&!id(a.folderId)))||
   c.names.some(n=>!id(n?.membershipId)||!str(n.firstName,60)||!str(n.lastName,60))||
   c.pending.some(p=>!id(p?.id)||!id(p.worksiteId)||typeof p.expiresAt!=='string'||!Number.isFinite(Date.parse(p.expiresAt))))throw Error('unavailable');
  return c;

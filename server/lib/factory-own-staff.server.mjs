@@ -82,7 +82,7 @@ const totals=(r,o,input)=>r?.organizationId===o&&month(r.month)&&(!input.month||
 export function ownStaffResult(action,r,org,input,role,membershipId,recordId){
  const w=role==='worker'?membershipId:undefined;
  if(action==='own-staff-context')return r?.organizationId===org&&r.membershipId===membershipId&&r.role===role&&r.month===input.month&&r.ownStaffEnabled===true&&
-  Array.isArray(r.sites)&&r.sites.every(x=>uuid(x?.id)&&clean(x.name,1,250))&&
+  Array.isArray(r.sites)&&r.sites.every(x=>uuid(x?.id)&&clean(x.name,1,250)&&(!has(x,'nfc')||typeof x.nfc==='boolean'))&&
   Array.isArray(r.workers)&&r.workers.every(x=>uuid(x?.id)&&(!w||x.id===w)&&typeof x.name==='string'&&Array.isArray(x.worksiteIds)&&x.worksiteIds.every(uuid))&&
   Array.isArray(r.shifts)&&r.shifts.every(x=>isShift(x,org,w)&&x.data.localDate.startsWith(input.month+'-'))&&
   Array.isArray(r.drafts)&&(role==='factory_admin'?r.drafts.every(x=>isPay(x,org)&&x.state==='draft'):!r.drafts.length)&&

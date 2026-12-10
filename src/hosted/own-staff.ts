@@ -10,7 +10,7 @@ export type OwnDelivery=OwnPreview&{id:string;worksiteId:string;leaderId:string;
 export type OwnPayslip={organizationId:string;id:string;month:string;workerId:string;sheetId:string;rateCents:number;deductions:{name:string;cents:number}[];paidMinutes:number;grossCents:number;netCents:number;deductionCents:number;revision:number;state:'draft'|'issued';issuedAt:string|null};
 export type OwnHistoryKind='timesheets'|'payslips'|'deliveries';
 export type OwnPage={organizationId:string;kind:OwnHistoryKind;items:{id:string;month:string;createdAt:string;workerIds?:string[];workerId?:string;paidMinutes:number}[];next:{createdAt:string;id:string}|null};
-export type OwnContext={organizationId:string;membershipId:string;role:OwnRole;month:string;ownStaffEnabled:true;factoryOwnNfc?:boolean;sites:{id:string;name:string}[];workers:OwnWorker[];shifts:OwnShift[];drafts:OwnPayslip[];deliveries:Pick<OwnDelivery,'id'|'worksiteId'|'leaderId'|'month'|'createdAt'|'state'|'revision'|'reason'>[]};
+export type OwnContext={organizationId:string;membershipId:string;role:OwnRole;month:string;ownStaffEnabled:true;factoryOwnNfc?:boolean;sites:{id:string;name:string;nfc?:boolean}[];workers:OwnWorker[];shifts:OwnShift[];drafts:OwnPayslip[];deliveries:Pick<OwnDelivery,'id'|'worksiteId'|'leaderId'|'month'|'createdAt'|'state'|'revision'|'reason'>[]};
 const id=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
 export const ownMonth=(x:unknown):x is string=>typeof x==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(x);
 const jsDate=(x:string)=>typeof x==='string'&&Number.isFinite(Date.parse(x));
@@ -50,7 +50,7 @@ export function parseOwnPayslip(value:unknown,org:string,month?:string,workerId?
 export function parseOwnContext(value:unknown,org:string,member:string,role:OwnRole,month:string){
  const v=value as OwnContext;
  if(v?.ownStaffEnabled!==true||v.organizationId!==org||v.membershipId!==member||v.role!==role||v.month!==month||
-  !Array.isArray(v.sites)||!v.sites.every(s=>id(s?.id)&&typeof s.name==='string')||
+  !Array.isArray(v.sites)||!v.sites.every(s=>id(s?.id)&&typeof s.name==='string'&&(s.nfc===undefined||typeof s.nfc==='boolean'))||
   !Array.isArray(v.workers)||!v.workers.every(w=>id(w?.id)&&typeof w.name==='string'&&Array.isArray(w.worksiteIds)&&w.worksiteIds.every(id))||
   role==='worker'&&v.workers.some(w=>w.id!==member)||
   !Array.isArray(v.shifts)||!v.shifts.every(s=>shift(s,month)&&(role!=='worker'||s.membershipId===member))||
@@ -71,7 +71,7 @@ export async function ownStaffRequest(org:string,action:string,body?:object,sign
   headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
  if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='application/json'){
   const payload=await r.json().catch(()=>({}));
-  const known=['conflict','period-closed','not-enabled','missing-delivery','unavailable','denied','active-nfc'];
+  const known=['conflict','period-closed','not-enabled','missing-delivery','unavailable','denied','active-nfc','active-shift','unresolved','entry-mode'];
   throw Error(known.includes(payload?.error)?payload.error:r.status===403||r.status===401?'denied':r.status===409?'conflict':'unavailable');
  }
  return r.json();

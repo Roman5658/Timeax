@@ -46,21 +46,25 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
  function op(action:string,body:object){const signature=JSON.stringify([org,member,action,body]);if(attempt.current?.signature!==signature)attempt.current={signature,id:crypto.randomUUID()};return {...body,operationId:attempt.current.id}}
  async function run(fn:()=>Promise<void>){
   if(locked.current)return;locked.current=true;B(true);N(undefined);
-  try{await fn();attempt.current=undefined;}catch(e){N({error:true,text:e instanceof Error&&['conflict','period-closed','missing-delivery','active-nfc'].includes(e.message)?c.changed:c.unavailable});}
+  try{await fn();attempt.current=undefined;}catch(e){N({error:true,text:e instanceof Error&&['conflict','period-closed','missing-delivery','active-nfc','active-shift','unresolved','entry-mode'].includes(e.message)?c.changed:c.unavailable});}
   finally{B(false);locked.current=false;}
  }
  const saved=()=>{N({error:false,text:c.saved});R(r=>r+1)};
  const factoryNfc=scope?.factoryOwnNfc===true;
+ const canRecordAt=(siteId:string)=>!worker||scope?.sites.some(s=>s.id===siteId&&s.nfc!==true)===true;
+ const workerCanRecord=scope?.workers.find(w=>w.id===member)?.worksiteIds.some(canRecordAt)===true;
+ const nfcOnly={en:'Record at the NFC tag on site.',pl:'Zapisz zmianę przy znaczniku NFC w zakładzie.',ru:'Запишите смену у метки NFC на площадке.',uk:'Запишіть зміну біля NFC-мітки на майданчику.'}[lang.split('-')[0]];
+
  const filters=filter?{workerIds:[filter]}:{};
  function openShift(row?:OwnShift){
   const first=scope?.workers.find(w=>w.id===filter)??scope?.workers[0];
   const workerId=row?.membershipId??(worker?member:first?.id??'');
-  E({row,workerId,worksiteId:row?.worksiteId??first?.worksiteIds[0]??site,
+  E({row,workerId,worksiteId:row?.worksiteId??first?.worksiteIds.find(canRecordAt)??'',
    localDate:row?.data.localDate??shiftDay(month),startTime:row?.data.startTime??'06:00',endTime:row?.data.endTime??'14:00',
    breakStatus:row?.data.breakStatus??'not-taken',breakMinutes:row?.data.breakMinutes??0,breakTreatment:row?.data.breakTreatment??'unpaid',comment:row?.data.comment??'',reason:''});
  }
  function record(e:FormEvent){
-  e.preventDefault();if(!edit||busy||!edit.worksiteId||edit.startTime===edit.endTime||edit.localDate.slice(0,7)!==month)return;
+  e.preventDefault();if(!edit||busy||!edit.worksiteId||!canRecordAt(edit.worksiteId)||edit.startTime===edit.endTime||edit.localDate.slice(0,7)!==month)return;
   void run(async()=>{
    const action=edit.row?'correct':'record',body={worksiteId:edit.worksiteId,localDate:edit.localDate,startTime:edit.startTime,endTime:edit.endTime,
     breakStatus:edit.breakStatus,breakMinutes:edit.breakMinutes,breakTreatment:edit.breakTreatment,comment:edit.comment,
@@ -127,7 +131,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
  const rows=scope?.shifts.filter(r=>!filter||r.membershipId===filter)??[];
  const rowTable=(rows:OwnShift[],actions=false)=>rows.length?<div className="monthly-worker-table-wrap">
   <table className="monthly-worker-table"><thead><tr>{[c.name,c.site,c.date,c.shift,c.paid,c.status,...(actions?['']:[])].map((x,i)=><th key={i} scope="col">{x}</th>)}</tr></thead><tbody>
-  {rows.map(r=><tr key={r.id}><th scope="row">{wk(r.membershipId)}</th><td>{place(r.worksiteId)}</td><td>{r.data.localDate}</td><td>{r.data.startTime}–{r.data.endTime}</td><td>{minutesLabel(r.data.paidMinutes)}<NfcTapDetails data={r.data}/></td><td>{c[r.status]}</td>{actions&&<td>{(admin||foreman||worker&&r.source==='manual'&&r.status==='pending')&&r.status!=='cancelled'&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>openShift(r)}>{t('timecards.edit')}</button>}</td>}</tr>)}
+  {rows.map(r=><tr key={r.id}><th scope="row">{wk(r.membershipId)}</th><td>{place(r.worksiteId)}</td><td>{r.data.localDate}</td><td>{r.data.startTime}–{r.data.endTime}</td><td>{minutesLabel(r.data.paidMinutes)}<NfcTapDetails data={r.data}/></td><td>{c[r.status]}</td>{actions&&<td>{(admin||foreman||worker&&r.source==='manual'&&r.status==='pending'&&canRecordAt(r.worksiteId))&&r.status!=='cancelled'&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>openShift(r)}>{t('timecards.edit')}</button>}</td>}</tr>)}
   </tbody></table>
  </div>:<p>{c.empty}</p>;
  const tab=(v:Mode,label:string)=><button type="button" className="button button--outline" aria-pressed={mode===v} onClick={()=>{Mode(v);A(undefined);N(undefined)}} disabled={busy}>{label}</button>;
@@ -139,7 +143,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
     {!worker&&mode!=='pays'&&<label className="field-label">{c.name}<select value={filter} disabled={busy} onChange={e=>{F(e.target.value);Z(0);P(undefined)}}><option value="">{c.all}</option>{scope?.workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
     {foreman&&mode==='sheets'&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{X(e.target.value);P(undefined)}}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
    </div>}
-   {mode==='hours'&&<section className="dashboard-panel"><h2>{c.hours}</h2><button type="button" className="button button--primary" disabled={busy||!scope?.sites.length||!scope?.workers.length} onClick={()=>openShift()}>{c.record}</button>{rowTable(rows.slice(rowPage*10,rowPage*10+10),true)}
+   {mode==='hours'&&<section className="dashboard-panel"><h2>{c.hours}</h2><button type="button" className="button button--primary" disabled={busy||!scope?.sites.length||!scope?.workers.length||worker&&!workerCanRecord} onClick={()=>openShift()}>{c.record}</button>{worker&&scope?.sites.some(s=>s.nfc)&&!workerCanRecord&&<p>{nfcOnly}</p>}{rowTable(rows.slice(rowPage*10,rowPage*10+10),true)}
     {rows.length>10&&<div className="form-actions"><button type="button" className="button button--outline" disabled={rowPage===0} onClick={()=>Z(p=>p-1)}>{c.last}</button><button type="button" className="button button--outline" disabled={(rowPage+1)*10>=rows.length} onClick={()=>Z(p=>p+1)}>{c.next}</button></div>}</section>}
    {mode==='sheets'&&!worker&&<section className="dashboard-panel"><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||foreman&&!site} onClick={requestPreview}>{c.preview}</button>
     <h3>{c.inbox}</h3>{(scope?.deliveries??[]).map(d=><div className="notice-box" key={d.id}><span>{place(d.worksiteId)} · {d.month} · {c[d.state]}</span> <button type="button" className="button button--outline" disabled={busy} onClick={()=>exact('deliveries',d.id,d.month)}>{c.file}</button></div>)}
@@ -178,7 +182,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {edit&&<AgencyBookDrawer centered title={c.record} closeLabel={t('common.close')} busy={busy} onClose={()=>E(undefined)}><form className="auth-form" onSubmit={record}>
    {!worker&&<label className="field-label">{c.name}<select required value={edit.workerId} disabled={!!edit.row||busy} onChange={e=>{const target=scope?.workers.find(x=>x.id===e.target.value);E({...edit,workerId:e.target.value,worksiteId:target?.worksiteIds[0]??''})}}>{scope?.workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-   <label className="field-label">{c.site}<select required value={edit.worksiteId} disabled={!!edit.row||busy} onChange={e=>E({...edit,worksiteId:e.target.value})}>{scope?.sites.filter(s=>scope.workers.find(w=>w.id===edit.workerId)?.worksiteIds.includes(s.id)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   <label className="field-label">{c.site}<select required value={edit.worksiteId} disabled={!!edit.row||busy} onChange={e=>E({...edit,worksiteId:e.target.value})}>{scope?.sites.filter(s=>scope.workers.find(w=>w.id===edit.workerId)?.worksiteIds.includes(s.id)&&canRecordAt(s.id)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
    <label className="field-label">{c.date}<input required type="date" value={edit.localDate} onChange={e=>E({...edit,localDate:e.target.value})}/></label><div className="form-actions">
     <label className="field-label">{t('timecards.start')}<input type="time" required value={edit.startTime} onChange={e=>E({...edit,startTime:e.target.value})}/></label>
     <label className="field-label">{t('timecards.end')}<input type="time" required value={edit.endTime} onChange={e=>E({...edit,endTime:e.target.value})}/></label></div>
