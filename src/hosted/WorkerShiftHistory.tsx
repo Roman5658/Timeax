@@ -5,7 +5,6 @@ import {useTranslation} from 'react-i18next';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext,type ShiftData} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
-import {useTeam} from './team-workflow';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerShiftCopy} from './worker-shift-copy';
 import {workerSaveStatus} from './worker-save-status';
@@ -18,8 +17,8 @@ import '../styles/worker-history-hosted.css';
 
 type Revision={revision:number;reason:string;data:ShiftData};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-export function WorkerShiftHistory({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true}:{
- organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;
+export function WorkerShiftHistory({organizationId,membershipId,enableInternal=true,enableFactory=true}:{
+ organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;
 }){
  const {t,i18n}=useTranslation(),calendar=workerCalendarCopy(i18n.language),shift=workerShiftCopy(i18n.language);
  const [params,setParams]=useSearchParams(),{hash}=useLocation();
@@ -28,10 +27,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
  const anchor=useId(),focus=useRef<HTMLElement|null>(null),historyController=useRef<AbortController|null>(null);
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
  const [internal,I]=useState<TimecardContext>(),[factory,F]=useState<FactoryHoursContext>();
- const {value:teamValue,error:teamError,refresh:refreshTeam}=useTeam(organizationId);
- const team=enableTeam&&teamValue?.membershipId===membershipId&&teamValue.role==='worker'?teamValue:undefined;
- const waiting=loading||(enableTeam&&!team&&teamError==='loading');
- const incomplete=partial||(enableTeam&&!team&&teamError!=='loading');
+ const waiting=loading,incomplete=partial;
  const [history,H]=useState<{shiftId:string;state:'loading'|'ready'|'failed';rows?:Revision[]}>();
  const root='/workspace/'+organizationId;
  useEffect(()=>{
@@ -62,7 +58,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
  useEffect(()=>{
   if(!waiting&&focusDay&&!hash.startsWith('#factory-shift-')&&focus.current){focus.current.focus({preventScroll:true});focus.current.scrollIntoView({block:'nearest'})}
  },[focusDay,waiting,hash]);
- const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
+ const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory}),[organizationId,membershipId,internal,factory]);
  const days=workerHistoryDays(month,records);
  function selectMonth(next:string){
   if(!workerHistoryMonth(next))return;
@@ -101,15 +97,12 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
   {incomplete&&<p role="status">{calendar.partial}</p>}
   {!waiting&&!incomplete&&!days.length&&!reviews.length&&<p>{shift.monthEmpty}</p>}
   {!!days.length&&<p className="muted-copy">{saveCopy.hours}: {minutesLabel(recorded)}{estimated>0&&(' · '+saveCopy.estimated+': '+minutesLabel(estimated))}{recorded!==confirmed&&(' · '+saveCopy.confirmed+': '+minutesLabel(confirmed))}</p>}
-  {days.length>0&&<WorkerShiftRows organizationId={organizationId} focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days.map(d=>({...d,notes:d.absences.length||d.plans.length?<>
-   {d.absences.map(absence=><p className="inline-notice" key={absence.id}>{calendar.absence}{absence.site?' · '+absence.site:''}</p>)}
-   {d.plans.map(plan=><p className="inline-notice" key={plan.id}>{t('team.planned')}:  {plan.start} – {plan.end}{plan.site?' · '+plan.site:''}</p>)}
-  </>:undefined}))} revisionDetails={row=>row.source==='internal'&&<><button className="button button--outline button--small" type="button" aria-expanded={history?.shiftId===row.id} onClick={()=>void showHistory(row.id)}>{t('timecards.history')}</button>
+  {days.length>0&&<WorkerShiftRows organizationId={organizationId} focusDay={focusDay} focusRef={element=>{focus.current=element}} groups={days} revisionDetails={row=>row.source==='internal'&&<><button className="button button--outline button--small" type="button" aria-expanded={history?.shiftId===row.id} onClick={()=>void showHistory(row.id)}>{t('timecards.history')}</button>
     {history?.shiftId===row.id&&<div className="worker-history-hosted__revisions" aria-live="polite">
      {history.state!=='ready'?<p>{t('timecards.'+(history.state==='loading'?'checking':'unavailable'))}</p>:history.rows?.map(v=><div key={v.revision}><p>{t('timecards.version')} {v.revision}: {v.data.localDate} · {v.data.startTime}–{v.data.endTime} · {v.reason==='created'?t('timecards.created'):v.reason}</p><NfcTapDetails data={v.data}/></div>)}
     </div>}
    </>}/>}
   <WorkerReviewRequests organizationId={organizationId} requests={reviews}/>
-  <button className="button button--outline" type="button" disabled={waiting} onClick={()=>{refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
+  <button className="button button--outline" type="button" disabled={waiting} onClick={()=>refresh(n=>n+1)}>{t('timecards.refresh')}</button>
  </section>;
 }

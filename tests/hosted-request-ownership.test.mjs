@@ -4,12 +4,11 @@ import test from 'node:test';
 
 const source=name=>readFileSync(new URL('../src/hosted/'+name,import.meta.url),'utf8');
 
-test('shift history uses the cabinet feed for absences and no longer re-reads shifts on team-only changes',()=>{
+test('shift history loads recorded shifts without awaiting or refreshing the team feed',()=>{
  const history=source('WorkerShiftHistory.tsx');
- assert.match(history,/useTeam\(organizationId\)/);
- assert.match(history,/teamValue\?\.membershipId===membershipId&&teamValue\.role==='worker'/);
- assert.doesNotMatch(history,/teamCall|timeax-team-changed/);
- assert.match(history,/if\(enableTeam\)refreshTeam\(\)/);
+ assert.match(history,/workerCalendarRecords\(\{organizationId,membershipId,internal,factory\}\)/);
+ assert.doesNotMatch(history,/useTeam|teamCall|timeax-team-changed|refreshTeam/);
+ assert.match(history,/WorkerReviewRequests/);
 });
 
 test('agency previews and exports reuse the exact loaded factory snapshot but still validate its scope',()=>{

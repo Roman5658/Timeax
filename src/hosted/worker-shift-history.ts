@@ -1,15 +1,19 @@
-import {calendarDate,calendarDayRecords,workerCalendarRecords} from './worker-calendar-data.ts';
+import {calendarDate} from './worker-calendar-data.ts';
+import type {CalendarShift} from './worker-calendar-data.ts';
 
-export type WorkerRecords=ReturnType<typeof workerCalendarRecords>;
 export function workerHistoryMonth(value:unknown):value is string{
  return typeof value==='string'&&/^\d{4}-\d{2}$/.test(value)&&calendarDate(value+'-01');
 }
-export function workerHistoryDays(month:string,records:WorkerRecords){
+export function workerHistoryDays(month:string,{shifts}: {shifts:readonly CalendarShift[]}){
  if(!workerHistoryMonth(month))return [];
- const first=new Date(month+'-01T12:00:00Z');
- first.setUTCMonth(first.getUTCMonth()+1,0);
- return Array.from({length:first.getUTCDate()},(_,i)=>{
-  const day=month+'-'+String(i+1).padStart(2,'0');
-  return {day,...calendarDayRecords(day,records)};
- }).filter(d=>d.shifts.length||d.absences.length||d.plans.length).reverse();
+ const grouped=new Map<string,CalendarShift[]>();
+ for(const shift of shifts){
+  const day=shift.data.localDate;
+  if(!day.startsWith(month+'-')||!calendarDate(day))continue;
+  const items=grouped.get(day)??[];
+  items.push(shift);grouped.set(day,items);
+ }
+ return [...grouped].sort(([a],[b])=>b.localeCompare(a)).map(([day,items])=>({
+  day,shifts:items.sort((a,b)=>a.data.startTime.localeCompare(b.data.startTime)),
+ }));
 }
