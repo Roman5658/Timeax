@@ -23,3 +23,16 @@ export function stationaryCardTapEvidence(raw:string,setup:string,origin:string)
  if(!matches||!expected||matches[1].toLowerCase()!==expected[1].toLowerCase()||/^0+$/.test(matches[2]+matches[3]))return null;
  return matches[0].slice('#tap='.length);
 }
+
+export function stationaryCardScanIssue(raw:string,setup:string,origin:string):'template'|'incomplete'|null{
+ const template=stationaryCardWriteTemplate(setup,origin);
+ if(!template)return null;
+ const bare=template.slice(0,-'.{picc}.{cmac}'.length);
+ const value=raw.trim();
+ // Decode just the literal placeholder spellings for diagnosis, never for verification.
+ const shown=value.replace(/%7b(picc|cmac)%7d/gi,'{$1}').toLowerCase();
+ if(shown===template.toLowerCase()||value.toLowerCase()===setup.trim().toLowerCase())return 'template';
+ const base=bare.toLowerCase();
+ if(shown===base||shown===base.replace('#tap=','//tap='))return 'incomplete';
+ return null;
+}

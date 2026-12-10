@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
 import {OwnedCardRecovery} from './OwnedCardRecovery';
-import {stationaryCardTapEvidence,stationaryCardWriteTemplate} from './stationary-card-links';
+import {stationaryCardTapEvidence,stationaryCardWriteTemplate,stationaryCardScanIssue} from './stationary-card-links';
+import {sdmCopy} from './stationary-card-setup-copy';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
 type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
@@ -45,6 +46,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
  const connectedCopy=Object.hasOwn(connectedLabels,language)?connectedLabels[language as keyof typeof connectedLabels]:connectedLabels.en;
  const linkCopy=Object.hasOwn(cardLinkCopy,language)?cardLinkCopy[language as keyof typeof cardLinkCopy]:cardLinkCopy.en;
+ const sdm=Object.hasOwn(sdmCopy,language)?sdmCopy[language as keyof typeof sdmCopy]:sdmCopy.en;
  const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
  const help=Object.hasOwn(setupLabels,language)?setupLabels[language as keyof typeof setupLabels]:setupLabels.en;
  const url='/api/agency-profile/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
@@ -53,8 +55,8 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   language==='uk'?['Продовжити прив’язку','Незавершена прив’язка недоступна. Перевір обліковий запис і виробництво.']:
   ['Resume pairing','No pending pairing is available. Check the account and worksite.'];
  const [shown,setShown]=useState<null|'metaKey'|'readKey'>(null);
- async function copySetup(value:string){
-  try{await navigator.clipboard.writeText(value);setMessage(controls[3]);}
+ async function copySetup(value:string,success:string=controls[3]){
+  try{await navigator.clipboard.writeText(value);setMessage(success);}
   catch{setMessage(controls[4]);}
  }
  const [site,setSite]=useState<Site|null>(),[uid,setUid]=useState(''),[grant,setGrant]=useState<Grant|null>(null);
@@ -98,6 +100,16 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  if(site===undefined)return <p role="status">{c[23]}</p>;
  if(!site)return <p role="status">{c[14]}</p>;
  const normalized=uid.replace(/[:-]/g,'').trim().toLowerCase();
+ const template=grant?stationaryCardWriteTemplate(grant.cardUrl,window.location.origin):null;
+ const scanIssue=grant?stationaryCardScanIssue(scan,grant.cardUrl,window.location.origin):null;
+ function downloadTemplate(){
+  if(!template)return;
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([template+'\n'],{type:'text/plain;charset=utf-8'}));
+  link.href=url;link.download='Timeax-NFC-template.txt';
+  document.body.append(link);link.click();link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
+ }
  return <section className="notice-box" aria-busy={busy}><h3>{c[0]}</h3>
   {site.cards.map(card=><div key={card.id}><small>{new Date(card.verifiedAt).toLocaleString(language)}</small>
    {site.mode!=='nfc_stationary'&&<button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(async()=>{
@@ -141,10 +153,14 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
     <p className="muted-copy">{({ru:'Настройка действует до',pl:'Konfiguracja ważna do',uk:'Налаштування діє до'} as Record<string,string>)[language]??'Setup expires at'}{' '}
      <time dateTime={grant.expiresAt}>{new Date(grant.expiresAt).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})}</time></p>
     {grant.metaKey&&grant.readKey&&<><h4>{help[0]}</h4><p>{controls[6]}</p></>}
-    <div><label className="field-label">{linkCopy.write}<input value={stationaryCardWriteTemplate(grant.cardUrl,window.location.origin)??''}
+    {template&&!grant.firstRead&&<div><label className="field-label">{linkCopy.write}<input value={template}
       readOnly autoComplete="off" spellCheck={false}/></label>
-     <button type="button" className="button button--outline" onClick={()=>{const link=stationaryCardWriteTemplate(grant.cardUrl,window.location.origin);if(link)void copySetup(link)}}>{linkCopy.copy}</button>
-    </div>
+     <p className="muted-copy">{sdm.transfer}</p>
+     <div className="form-actions">
+      <button type="button" className="button button--outline" onClick={()=>void copySetup(template,sdm.copied)}>{sdm.copy}</button>
+      <button type="button" className="button button--outline" onClick={downloadTemplate}>{sdm.download}</button>
+     </div>
+    </div>}
     {grant.metaKey&&grant.readKey?([['metaKey',c[5]],['readKey',c[6]]] as const).map(([field,label])=>{
      const value=grant[field]??'';
      return <div key={field}>
@@ -159,7 +175,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
     }):<p className="muted-copy">{linkCopy.resume}</p>}
     <h4>{help[1]}</h4><p>{help[2]}</p><p className="muted-copy">{help[7]}</p>
     <label className="field-label">{c[7]}<input value={scan} onChange={e=>setScan(e.target.value)} maxLength={240} autoComplete="off" disabled={busy||disabled}/></label>
-    {scan.trim()&&!readTap(scan,grant.cardUrl)&&<p role="status">{help[3]}</p>}
+    {scan.trim()&&!readTap(scan,grant.cardUrl)&&<p role="status">{scanIssue?sdm[scanIssue]:help[3]}</p>}
     <button type="button" className="button button--primary" disabled={busy||disabled||!readTap(scan,grant.cardUrl)} onClick={()=>void act(async()=>{
      const tagEntry=readTap(scan,grant.cardUrl);if(!tagEntry)throw Error();
      setScan('');
