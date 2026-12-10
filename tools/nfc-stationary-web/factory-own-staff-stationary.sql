@@ -9,6 +9,9 @@ BEGIN
   OR to_regclass('timeax_core.factory_own_staff_shifts') IS NULL
   OR to_regclass('timeax_core.factory_own_staff_payslips') IS NULL
   OR to_regprocedure('timeax_core.factory_own_staff_assigned(uuid,uuid,uuid,timestamptz,timestamptz)') IS NULL
+  OR NOT EXISTS(SELECT 1 FROM pg_proc p
+   WHERE p.oid=to_regprocedure('timeax_core.factory_own_staff_action(uuid,uuid,text,uuid,text,jsonb)')
+    AND p.proowner='postgres'::regrole AND p.prosecdef)
   OR encode(sha256(convert_to(pg_get_functiondef('timeax_api.stationary_bridge(text,text,uuid,text,uuid,uuid,text,jsonb)'::regprocedure),'UTF8')),'hex')
    <> '30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9'
  THEN RAISE EXCEPTION 'Missing reviewed direct-factory NFC dependencies'; END IF;
@@ -49,6 +52,53 @@ AS $fn$
  )
 $fn$;
 REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_has_open(uuid,uuid,date) FROM PUBLIC,anon,authenticated,service_role;
+-- Exact DEFINER of the own staff ledger. Do not grant the general factory lane.
+GRANT EXECUTE ON FUNCTION timeax_core.factory_own_staff_nfc_has_open(uuid,uuid,date) TO postgres;
+
+
+-- The own staff ledger consults this under the factory advisory lock before
+-- saving a manual interval; an earlier non-overlapping interval still works.
+CREATE FUNCTION timeax_core.factory_own_staff_nfc_has_conflict(p_factory uuid,p_member uuid,p_start timestamptz,p_end timestamptz)
+ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
+AS $fn$
+ SELECT p_start<p_end AND EXISTS(
+  SELECT 1 FROM timeax_core.nfc_calendar_open n
+  JOIN timeax_core.nfc_calendar_cards c ON c.id=n.card_id AND c.organization_id=p_factory
+  JOIN timeax_core.worksites w ON w.id=c.worksite_id AND w.owner_organization_id=p_factory
+  JOIN timeax_core.organizations f ON f.id=c.organization_id AND f.kind='factory'
+  JOIN timeax_core.memberships m ON m.id=n.membership_id AND m.organization_id=p_factory AND m.role='worker'
+  WHERE n.membership_id=p_member AND date_trunc('minute',n.start_at)<p_end
+ )
+$fn$;
+REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_has_conflict(uuid,uuid,timestamptz,timestamptz)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION timeax_core.factory_own_staff_nfc_has_conflict(uuid,uuid,timestamptz,timestamptz) TO postgres;
+
+-- The existing factory-registration handler changes state on revocation.
+-- NFC already locks the exact staff grant FOR SHARE before creating an open
+-- clock, so the UPDATE and this check, on the same row, serialize with start.
+CREATE FUNCTION timeax_core.factory_own_staff_nfc_guard_grant()
+ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
+AS $fn$
+BEGIN
+ IF EXISTS(
+  SELECT 1 FROM timeax_core.nfc_calendar_open n
+  JOIN timeax_core.nfc_calendar_cards c ON c.id=n.card_id AND c.organization_id=OLD.organization_id AND c.worksite_id=OLD.worksite_id
+  JOIN timeax_core.worksites w ON w.id=c.worksite_id AND w.owner_organization_id=c.organization_id
+  JOIN timeax_core.organizations f ON f.id=c.organization_id AND f.kind='factory'
+  JOIN timeax_core.memberships m ON m.id=n.membership_id AND m.organization_id=c.organization_id AND m.role='worker'
+  WHERE n.membership_id=OLD.membership_id
+ ) THEN
+  RAISE EXCEPTION 'Close the own-factory NFC shift before removing this worker' USING ERRCODE='23505';
+ END IF;
+ RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION timeax_core.factory_own_staff_nfc_guard_grant() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER factory_own_nfc_guard_grant BEFORE UPDATE OF state,valid_until ON timeax_core.worksite_membership_grants
+ FOR EACH ROW WHEN(OLD.state='active' AND (NEW.state IS DISTINCT FROM OLD.state
+   OR (NEW.valid_until IS NOT NULL AND (OLD.valid_until IS NULL OR NEW.valid_until<OLD.valid_until))))
+ EXECUTE FUNCTION timeax_core.factory_own_staff_nfc_guard_grant();
 
 -- Scope and month guard; caller holds factory-own-staff/<org> so manual shifts,
 -- NFC start/end and closing an issued month cannot pass each other.
@@ -145,31 +195,31 @@ BEGIN
  IF pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid=fn))<>'timeax_stationary_registry_owner'
   OR encode(sha256(convert_to(src,'UTF8')),'hex')<>'f31895b321f7fe7e2a94dd125aa8564bdd812cd0160567b503640ea284bf2d40'
  THEN RAISE EXCEPTION 'Unexpected reviewed stationary_site_pair definition'; END IF;
- IF cardinality(string_to_array(src,$old0$counter_value int;$old0$))<>2
+ IF cardinality(string_to_array(src,replace($old0$counter_value int;$old0$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 1'; END IF;
- src:=replace(src,$old0$counter_value int;$old0$,$new0$counter_value int; own_factory boolean:=false;$new0$);
- IF cardinality(string_to_array(src,$old1$ tok:=p_input->>'tokenDigest';$old1$))<>2
+ src:=replace(src,replace($old0$counter_value int;$old0$,chr(13),''),replace($new0$counter_value int; own_factory boolean:=false;$new0$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old1$ tok:=p_input->>'tokenDigest';$old1$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 2'; END IF;
- src:=replace(src,$old1$ tok:=p_input->>'tokenDigest';$old1$,$new1$ IF p_input ? 'factoryOwn' THEN
+ src:=replace(src,replace($old1$ tok:=p_input->>'tokenDigest';$old1$,chr(13),''),replace($new1$ IF p_input ? 'factoryOwn' THEN
   IF session_user<>'timeax_timecards_login' OR p_input->'factoryOwn' IS DISTINCT FROM 'true'::jsonb THEN RETURN NULL; END IF;
   own_factory:=true;
   p_input:=p_input-'factoryOwn';
  END IF;
- tok:=p_input->>'tokenDigest';$new1$);
- IF cardinality(string_to_array(src,$old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$))<>2
+ tok:=p_input->>'tokenDigest';$new1$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 3'; END IF;
- src:=replace(src,$old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,$new2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org
-  AND m.role=CASE WHEN own_factory THEN 'factory_admin' ELSE 'agency_admin' END AND m.state='active'$new2$);
- IF cardinality(string_to_array(src,$old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$))<>2
+ src:=replace(src,replace($old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,chr(13),''),replace($new2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org
+  AND m.role=CASE WHEN own_factory THEN 'factory_admin' ELSE 'agency_admin' END AND m.state='active'$new2$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 4'; END IF;
- src:=replace(src,$old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,$new3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active'$new3$);
- IF cardinality(string_to_array(src,$old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,true))$old4$))<>2
+ src:=replace(src,replace($old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,chr(13),''),replace($new3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active'$new3$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,true))$old4$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 5'; END IF;
- src:=replace(src,$old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,true))$old4$,$new4$(s.owner_organization_id=p_org OR (NOT own_factory AND timeax_core.connected_nfc_site(p_site,p_org,true)))$new4$);
- IF cardinality(string_to_array(src,$old5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN$old5$))<>2
+ src:=replace(src,replace($old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,true))$old4$,chr(13),''),replace($new4$(s.owner_organization_id=p_org OR (NOT own_factory AND timeax_core.connected_nfc_site(p_site,p_org,true)))$new4$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN$old5$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_pair marker 6'; END IF;
- src:=replace(src,$old5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN$old5$,$new5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN
-  IF own_factory THEN RETURN NULL; END IF;$new5$);
+ src:=replace(src,replace($old5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN$old5$,chr(13),''),replace($new5$ IF p_action='evidence' AND p_input ? 'recoveryId' THEN
+  IF own_factory THEN RETURN NULL; END IF;$new5$,chr(13),''));
  EXECUTE src;
 END
 $rewrite$;
@@ -181,83 +231,83 @@ BEGIN
  IF pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid=fn))<>'timeax_stationary_registry_owner'
   OR encode(sha256(convert_to(src,'UTF8')),'hex')<>'5287bb291b6b00a90fb3e1b68b781010d4d350f15390ae5941ccb4744a9a7fbb'
  THEN RAISE EXCEPTION 'Unexpected reviewed stationary_site_settings definition'; END IF;
- IF cardinality(string_to_array(src,$old0$ready boolean; connected boolean;$old0$))<>2
+ IF cardinality(string_to_array(src,replace($old0$ready boolean; connected boolean;$old0$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 1'; END IF;
- src:=replace(src,$old0$ready boolean; connected boolean;$old0$,$new0$ready boolean; connected boolean; own_factory boolean:=false;$new0$);
- IF cardinality(string_to_array(src,$old1$ SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$old1$))<>2
+ src:=replace(src,replace($old0$ready boolean; connected boolean;$old0$,chr(13),''),replace($new0$ready boolean; connected boolean; own_factory boolean:=false;$new0$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old1$ SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$old1$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 2'; END IF;
- src:=replace(src,$old1$ SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$old1$,$new1$ IF p_input ? 'factoryOwn' THEN
+ src:=replace(src,replace($old1$ SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$old1$,chr(13),''),replace($new1$ IF p_input ? 'factoryOwn' THEN
   IF session_user<>'timeax_timecards_login' OR p_input->'factoryOwn' IS DISTINCT FROM 'true'::jsonb THEN RETURN NULL; END IF;
   own_factory:=true;
   p_input:=p_input-'factoryOwn';
  END IF;
- SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$new1$);
- IF cardinality(string_to_array(src,$old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$))<>4
+ SELECT i.id,s.owner_organization_id<>p_org INTO actor,connected FROM$new1$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,chr(13),'')))<>4
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 3'; END IF;
- src:=replace(src,$old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,$new2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org
-  AND m.role=CASE WHEN own_factory THEN 'factory_admin' ELSE 'agency_admin' END AND m.state='active'$new2$);
- IF cardinality(string_to_array(src,$old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$))<>4
+ src:=replace(src,replace($old2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org AND m.role='agency_admin' AND m.state='active'$old2$,chr(13),''),replace($new2$JOIN timeax_core.memberships m ON m.identity_id=i.id AND m.organization_id=p_org
+  AND m.role=CASE WHEN own_factory THEN 'factory_admin' ELSE 'agency_admin' END AND m.state='active'$new2$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,chr(13),'')))<>4
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 4'; END IF;
- src:=replace(src,$old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,$new3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active'$new3$);
- IF cardinality(string_to_array(src,$old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,false))$old4$))<>4
+ src:=replace(src,replace($old3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind='agency' AND o.state='active'$old3$,chr(13),''),replace($new3$JOIN timeax_core.organizations o ON o.id=p_org AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active'$new3$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,false))$old4$,chr(13),'')))<>4
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 5'; END IF;
- src:=replace(src,$old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,false))$old4$,$new4$(s.owner_organization_id=p_org OR (NOT own_factory AND timeax_core.connected_nfc_site(p_site,p_org,false)))$new4$);
- IF cardinality(string_to_array(src,$old5$   IF connected THEN RETURN NULL; END IF;$old5$))<>2
+ src:=replace(src,replace($old4$(s.owner_organization_id=p_org OR timeax_core.connected_nfc_site(p_site,p_org,false))$old4$,chr(13),''),replace($new4$(s.owner_organization_id=p_org OR (NOT own_factory AND timeax_core.connected_nfc_site(p_site,p_org,false)))$new4$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old5$   IF connected THEN RETURN NULL; END IF;$old5$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 6'; END IF;
- src:=replace(src,$old5$   IF connected THEN RETURN NULL; END IF;$old5$,$new5$   IF connected OR own_factory THEN RETURN NULL; END IF;$new5$);
- IF cardinality(string_to_array(src,$old6$  IF connected THEN
-   PERFORM pg_advisory_xact_lock$old6$))<>2
+ src:=replace(src,replace($old5$   IF connected THEN RETURN NULL; END IF;$old5$,chr(13),''),replace($new5$   IF connected OR own_factory THEN RETURN NULL; END IF;$new5$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old6$  IF connected THEN
+   PERFORM pg_advisory_xact_lock$old6$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 7'; END IF;
- src:=replace(src,$old6$  IF connected THEN
-   PERFORM pg_advisory_xact_lock$old6$,$new6$  IF own_factory THEN PERFORM pg_advisory_xact_lock(hashtextextended('factory-own-staff/'||p_org,0)); END IF;
+ src:=replace(src,replace($old6$  IF connected THEN
+   PERFORM pg_advisory_xact_lock$old6$,chr(13),''),replace($new6$  IF own_factory THEN PERFORM pg_advisory_xact_lock(hashtextextended('factory-own-staff/'||p_org,0)); END IF;
   IF connected THEN
-   PERFORM pg_advisory_xact_lock$new6$);
- IF cardinality(string_to_array(src,$old7$  SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p
-   WHERE p.organization_id=p_org AND p.worksite_id=p_site FOR UPDATE;$old7$))<>2
+   PERFORM pg_advisory_xact_lock$new6$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old7$  SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p
+   WHERE p.organization_id=p_org AND p.worksite_id=p_site FOR UPDATE;$old7$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 8'; END IF;
- src:=replace(src,$old7$  SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p
-   WHERE p.organization_id=p_org AND p.worksite_id=p_site FOR UPDATE;$old7$,$new7$  IF own_factory THEN
+ src:=replace(src,replace($old7$  SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p
+   WHERE p.organization_id=p_org AND p.worksite_id=p_site FOR UPDATE;$old7$,chr(13),''),replace($new7$  IF own_factory THEN
    SELECT CASE WHEN p.enabled THEN 'nfc_stationary' ELSE 'manual' END INTO current_mode
     FROM timeax_core.factory_own_staff_nfc_sites p WHERE p.factory_id=p_org AND p.worksite_id=p_site FOR UPDATE;
   ELSE
    SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p
     WHERE p.organization_id=p_org AND p.worksite_id=p_site FOR UPDATE;
-  END IF;$new7$);
- IF cardinality(string_to_array(src,$old8$   INSERT INTO timeax_core.agency_worksite_preferences(organization_id,worksite_id,planned_time_mode) VALUES(p_org,p_site,'nfc_stationary')
-    ON CONFLICT(organization_id,worksite_id) DO UPDATE SET planned_time_mode=excluded.planned_time_mode;$old8$))<>2
+  END IF;$new7$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old8$   INSERT INTO timeax_core.agency_worksite_preferences(organization_id,worksite_id,planned_time_mode) VALUES(p_org,p_site,'nfc_stationary')
+    ON CONFLICT(organization_id,worksite_id) DO UPDATE SET planned_time_mode=excluded.planned_time_mode;$old8$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 9'; END IF;
- src:=replace(src,$old8$   INSERT INTO timeax_core.agency_worksite_preferences(organization_id,worksite_id,planned_time_mode) VALUES(p_org,p_site,'nfc_stationary')
-    ON CONFLICT(organization_id,worksite_id) DO UPDATE SET planned_time_mode=excluded.planned_time_mode;$old8$,$new8$   IF own_factory THEN
+ src:=replace(src,replace($old8$   INSERT INTO timeax_core.agency_worksite_preferences(organization_id,worksite_id,planned_time_mode) VALUES(p_org,p_site,'nfc_stationary')
+    ON CONFLICT(organization_id,worksite_id) DO UPDATE SET planned_time_mode=excluded.planned_time_mode;$old8$,chr(13),''),replace($new8$   IF own_factory THEN
     INSERT INTO timeax_core.factory_own_staff_nfc_sites(factory_id,worksite_id,enabled) VALUES(p_org,p_site,true)
      ON CONFLICT(factory_id,worksite_id) DO UPDATE SET enabled=true;
    ELSE
     INSERT INTO timeax_core.agency_worksite_preferences(organization_id,worksite_id,planned_time_mode) VALUES(p_org,p_site,'nfc_stationary')
      ON CONFLICT(organization_id,worksite_id) DO UPDATE SET planned_time_mode=excluded.planned_time_mode;
-   END IF;$new8$);
- IF cardinality(string_to_array(src,$old9$   IF fallback IS NOT NULL AND fallback NOT IN ('leader','manual') THEN RETURN NULL; END IF;$old9$))<>2
+   END IF;$new8$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old9$   IF fallback IS NOT NULL AND fallback NOT IN ('leader','manual') THEN RETURN NULL; END IF;$old9$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 10'; END IF;
- src:=replace(src,$old9$   IF fallback IS NOT NULL AND fallback NOT IN ('leader','manual') THEN RETURN NULL; END IF;$old9$,$new9$   IF fallback IS NOT NULL AND (fallback NOT IN ('leader','manual') OR (own_factory AND fallback<>'manual')) THEN RETURN NULL; END IF;$new9$);
- IF cardinality(string_to_array(src,$old10$    UPDATE timeax_core.agency_worksite_preferences
-     SET planned_time_mode=fallback WHERE organization_id=p_org AND worksite_id=p_site AND planned_time_mode='nfc_stationary';$old10$))<>2
+ src:=replace(src,replace($old9$   IF fallback IS NOT NULL AND fallback NOT IN ('leader','manual') THEN RETURN NULL; END IF;$old9$,chr(13),''),replace($new9$   IF fallback IS NOT NULL AND (fallback NOT IN ('leader','manual') OR (own_factory AND fallback<>'manual')) THEN RETURN NULL; END IF;$new9$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old10$    UPDATE timeax_core.agency_worksite_preferences
+     SET planned_time_mode=fallback WHERE organization_id=p_org AND worksite_id=p_site AND planned_time_mode='nfc_stationary';$old10$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 11'; END IF;
- src:=replace(src,$old10$    UPDATE timeax_core.agency_worksite_preferences
-     SET planned_time_mode=fallback WHERE organization_id=p_org AND worksite_id=p_site AND planned_time_mode='nfc_stationary';$old10$,$new10$    IF own_factory THEN
+ src:=replace(src,replace($old10$    UPDATE timeax_core.agency_worksite_preferences
+     SET planned_time_mode=fallback WHERE organization_id=p_org AND worksite_id=p_site AND planned_time_mode='nfc_stationary';$old10$,chr(13),''),replace($new10$    IF own_factory THEN
      UPDATE timeax_core.factory_own_staff_nfc_sites SET enabled=false WHERE factory_id=p_org AND worksite_id=p_site AND enabled;
     ELSE
      UPDATE timeax_core.agency_worksite_preferences
       SET planned_time_mode=fallback WHERE organization_id=p_org AND worksite_id=p_site AND planned_time_mode='nfc_stationary';
-    END IF;$new10$);
- IF cardinality(string_to_array(src,$old11$ SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p WHERE p.organization_id=p_org AND p.worksite_id=p_site;$old11$))<>2
+    END IF;$new10$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old11$ SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p WHERE p.organization_id=p_org AND p.worksite_id=p_site;$old11$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 12'; END IF;
- src:=replace(src,$old11$ SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p WHERE p.organization_id=p_org AND p.worksite_id=p_site;$old11$,$new11$ IF own_factory THEN
+ src:=replace(src,replace($old11$ SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p WHERE p.organization_id=p_org AND p.worksite_id=p_site;$old11$,chr(13),''),replace($new11$ IF own_factory THEN
   SELECT CASE WHEN p.enabled THEN 'nfc_stationary' ELSE 'manual' END INTO current_mode
    FROM timeax_core.factory_own_staff_nfc_sites p WHERE p.factory_id=p_org AND p.worksite_id=p_site;
  ELSE
   SELECT p.planned_time_mode INTO current_mode FROM timeax_core.agency_worksite_preferences p WHERE p.organization_id=p_org AND p.worksite_id=p_site;
- END IF;$new11$);
- IF cardinality(string_to_array(src,$old12$'planWindow',CASE WHEN connected THEN NULL$old12$))<>2
+ END IF;$new11$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old12$'planWindow',CASE WHEN connected THEN NULL$old12$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_site_settings marker 13'; END IF;
- src:=replace(src,$old12$'planWindow',CASE WHEN connected THEN NULL$old12$,$new12$'planWindow',CASE WHEN connected OR own_factory THEN NULL$new12$);
+ src:=replace(src,replace($old12$'planWindow',CASE WHEN connected THEN NULL$old12$,chr(13),''),replace($new12$'planWindow',CASE WHEN connected OR own_factory THEN NULL$new12$,chr(13),''));
  EXECUTE src;
 END
 $rewrite$;
@@ -269,10 +319,10 @@ BEGIN
  IF pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid=fn))<>'timeax_stationary_registry_owner'
   OR encode(sha256(convert_to(src,'UTF8')),'hex')<>'30fb64a98067049a889906e3d41548219dbd7967f539e225f0971f1f96acc470'
  THEN RAISE EXCEPTION 'Unexpected reviewed stationary_active_envelope definition'; END IF;
- IF cardinality(string_to_array(src,$old0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.kind='agency' AND o.state='active'$old0$))<>2
+ IF cardinality(string_to_array(src,replace($old0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.kind='agency' AND o.state='active'$old0$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected stationary_active_envelope marker 1'; END IF;
- src:=replace(src,$old0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.kind='agency' AND o.state='active'$old0$,$new0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.state='active'
-  AND (o.kind='agency' OR (o.kind='factory' AND w.owner_organization_id=o.id))$new0$);
+ src:=replace(src,replace($old0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.kind='agency' AND o.state='active'$old0$,chr(13),''),replace($new0$JOIN timeax_core.organizations o ON o.id=c.organization_id AND o.state='active'
+  AND (o.kind='agency' OR (o.kind='factory' AND w.owner_organization_id=o.id))$new0$,chr(13),''));
  EXECUTE src;
 END
 $rewrite$;
@@ -286,31 +336,31 @@ BEGIN
  IF pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid=fn))<>'timeax_nfc_calendar_owner'
   OR encode(sha256(convert_to(src,'UTF8')),'hex')<>'c8b07c236f6863c07b7baddae7a20ed41ce558c6852eaa45791db5b37f0d4f71'
  THEN RAISE EXCEPTION 'Unexpected reviewed nfc_calendar definition'; END IF;
- IF cardinality(string_to_array(src,$old0$nfc_shift_state text;$old0$))<>2
+ IF cardinality(string_to_array(src,replace($old0$nfc_shift_state text;$old0$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 1'; END IF;
- src:=replace(src,$old0$nfc_shift_state text;$old0$,$new0$nfc_shift_state text; own_factory boolean:=false; own_admit text;$new0$);
- IF cardinality(string_to_array(src,$old1$ SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$old1$))<>2
+ src:=replace(src,replace($old0$nfc_shift_state text;$old0$,chr(13),''),replace($new0$nfc_shift_state text; own_factory boolean:=false; own_admit text;$new0$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old1$ SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$old1$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 2'; END IF;
- src:=replace(src,$old1$ SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$old1$,$new1$ SELECT o.kind='factory' INTO own_factory FROM timeax_core.organizations o WHERE o.id=card.organization_id;
+ src:=replace(src,replace($old1$ SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$old1$,chr(13),''),replace($new1$ SELECT o.kind='factory' INTO own_factory FROM timeax_core.organizations o WHERE o.id=card.organization_id;
  IF own_factory THEN
   PERFORM pg_advisory_xact_lock(hashtextextended('factory-own-staff/'||card.organization_id,0));
  END IF;
- SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$new1$);
- IF cardinality(string_to_array(src,$old2$(s.owner_organization_id=o.id OR timeax_core.connected_nfc_site(card.worksite_id,o.id,false))$old2$))<>2
+ SELECT m.id,s.owner_organization_id INTO member_id,site_owner FROM$new1$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old2$(s.owner_organization_id=o.id OR timeax_core.connected_nfc_site(card.worksite_id,o.id,false))$old2$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 3'; END IF;
- src:=replace(src,$old2$(s.owner_organization_id=o.id OR timeax_core.connected_nfc_site(card.worksite_id,o.id,false))$old2$,$new2$(s.owner_organization_id=o.id OR (NOT own_factory AND timeax_core.connected_nfc_site(card.worksite_id,o.id,false)))$new2$);
- IF cardinality(string_to_array(src,$old3$AND m.state='active' AND o.kind='agency' AND o.state='active' AND s.active FOR SHARE OF m,o,s;$old3$))<>2
+ src:=replace(src,replace($old2$(s.owner_organization_id=o.id OR timeax_core.connected_nfc_site(card.worksite_id,o.id,false))$old2$,chr(13),''),replace($new2$(s.owner_organization_id=o.id OR (NOT own_factory AND timeax_core.connected_nfc_site(card.worksite_id,o.id,false)))$new2$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old3$AND m.state='active' AND o.kind='agency' AND o.state='active' AND s.active FOR SHARE OF m,o,s;$old3$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 4'; END IF;
- src:=replace(src,$old3$AND m.state='active' AND o.kind='agency' AND o.state='active' AND s.active FOR SHARE OF m,o,s;$old3$,$new3$AND m.state='active' AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active' AND s.active FOR SHARE OF m,o,s;$new3$);
- IF cardinality(string_to_array(src,$old4$  PERFORM 1 FROM timeax_core.agency_worksite_preferences p
+ src:=replace(src,replace($old3$AND m.state='active' AND o.kind='agency' AND o.state='active' AND s.active FOR SHARE OF m,o,s;$old3$,chr(13),''),replace($new3$AND m.state='active' AND o.kind=CASE WHEN own_factory THEN 'factory' ELSE 'agency' END AND o.state='active' AND s.active FOR SHARE OF m,o,s;$new3$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old4$  PERFORM 1 FROM timeax_core.agency_worksite_preferences p
    WHERE p.organization_id=card.organization_id AND p.worksite_id=card.worksite_id
     AND p.planned_time_mode='nfc_stationary' FOR SHARE;
-  IF NOT FOUND THEN RETURN NULL; END IF;$old4$))<>2
+  IF NOT FOUND THEN RETURN NULL; END IF;$old4$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 5'; END IF;
- src:=replace(src,$old4$  PERFORM 1 FROM timeax_core.agency_worksite_preferences p
+ src:=replace(src,replace($old4$  PERFORM 1 FROM timeax_core.agency_worksite_preferences p
    WHERE p.organization_id=card.organization_id AND p.worksite_id=card.worksite_id
     AND p.planned_time_mode='nfc_stationary' FOR SHARE;
-  IF NOT FOUND THEN RETURN NULL; END IF;$old4$,$new4$  IF own_factory THEN
+  IF NOT FOUND THEN RETURN NULL; END IF;$old4$,chr(13),''),replace($new4$  IF own_factory THEN
    PERFORM 1 FROM timeax_core.factory_own_staff_nfc_sites p
     WHERE p.factory_id=card.organization_id AND p.worksite_id=card.worksite_id AND p.enabled;
   ELSE
@@ -318,38 +368,38 @@ BEGIN
     WHERE p.organization_id=card.organization_id AND p.worksite_id=card.worksite_id
      AND p.planned_time_mode='nfc_stationary' FOR SHARE;
   END IF;
-  IF NOT FOUND THEN RETURN NULL; END IF;$new4$);
- IF cardinality(string_to_array(src,$old5$CASE WHEN connected THEN date_trunc('minute',coalesce(running.start_at,at_time))$old5$))<>2
+  IF NOT FOUND THEN RETURN NULL; END IF;$new4$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old5$CASE WHEN connected THEN date_trunc('minute',coalesce(running.start_at,at_time))$old5$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 6'; END IF;
- src:=replace(src,$old5$CASE WHEN connected THEN date_trunc('minute',coalesce(running.start_at,at_time))$old5$,$new5$CASE WHEN connected OR own_factory THEN date_trunc('minute',coalesce(running.start_at,at_time))$new5$);
- IF cardinality(string_to_array(src,$old6$ IF p_cmd='reserve' THEN
-  -- Highest accepted counter$old6$))<>2
+ src:=replace(src,replace($old5$CASE WHEN connected THEN date_trunc('minute',coalesce(running.start_at,at_time))$old5$,chr(13),''),replace($new5$CASE WHEN connected OR own_factory THEN date_trunc('minute',coalesce(running.start_at,at_time))$new5$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old6$ IF p_cmd='reserve' THEN
+  -- Highest accepted counter$old6$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 7'; END IF;
- src:=replace(src,$old6$ IF p_cmd='reserve' THEN
-  -- Highest accepted counter$old6$,$new6$ IF own_factory THEN
+ src:=replace(src,replace($old6$ IF p_cmd='reserve' THEN
+  -- Highest accepted counter$old6$,chr(13),''),replace($new6$ IF own_factory THEN
   own_admit:=timeax_core.factory_own_staff_nfc_admit(card.organization_id,card.worksite_id,member_id,
    date_trunc('minute',coalesce(running.start_at,at_time)),CASE WHEN running.id IS NOT NULL THEN date_trunc('minute',at_time) END);
   IF own_admit IS NULL OR (next_action='end' AND own_admit<>'allowed') THEN RETURN NULL; END IF;
  END IF;
 
  IF p_cmd='reserve' THEN
-  -- Highest accepted counter$new6$);
- IF cardinality(string_to_array(src,$old7$ IF NOT connected AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$old7$))<>2
+  -- Highest accepted counter$new6$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old7$ IF NOT connected AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$old7$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 8'; END IF;
- src:=replace(src,$old7$ IF NOT connected AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$old7$,$new7$ IF NOT connected AND NOT own_factory AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$new7$);
- IF cardinality(string_to_array(src,$old8$ IF next_action='start' THEN
-  IF EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$old8$))<>2
+ src:=replace(src,replace($old7$ IF NOT connected AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$old7$,chr(13),''),replace($new7$ IF NOT connected AND NOT own_factory AND EXISTS(SELECT 1 FROM timeax_core.internal_timecards$new7$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old8$ IF next_action='start' THEN
+  IF EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$old8$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 9'; END IF;
- src:=replace(src,$old8$ IF next_action='start' THEN
-  IF EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$old8$,$new8$ IF next_action='start' THEN
+ src:=replace(src,replace($old8$ IF next_action='start' THEN
+  IF EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$old8$,chr(13),''),replace($new8$ IF next_action='start' THEN
   IF own_admit='overlap' THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;
-  IF NOT own_factory AND (EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$new8$);
- IF cardinality(string_to_array(src,$old9$AND s.start_at<=started AND s.end_at>started) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$old9$))<>2
+  IF NOT own_factory AND (EXISTS(SELECT 1 FROM timeax_core.timecard_shifts$new8$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old9$AND s.start_at<=started AND s.end_at>started) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$old9$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 10'; END IF;
- src:=replace(src,$old9$AND s.start_at<=started AND s.end_at>started) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$old9$,$new9$AND s.start_at<=started AND s.end_at>started)) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$new9$);
- IF cardinality(string_to_array(src,$old10$ mins:=extract(epoch from finished-started)::int/60;$old10$))<>2
+ src:=replace(src,replace($old9$AND s.start_at<=started AND s.end_at>started) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$old9$,chr(13),''),replace($new9$AND s.start_at<=started AND s.end_at>started)) THEN RETURN jsonb_build_object('state','shift-already-recorded'); END IF;$new9$,chr(13),''));
+ IF cardinality(string_to_array(src,replace($old10$ mins:=extract(epoch from finished-started)::int/60;$old10$,chr(13),'')))<>2
  THEN RAISE EXCEPTION 'Unexpected nfc_calendar marker 11'; END IF;
- src:=replace(src,$old10$ mins:=extract(epoch from finished-started)::int/60;$old10$,$new10$ IF own_factory THEN
+ src:=replace(src,replace($old10$ mins:=extract(epoch from finished-started)::int/60;$old10$,chr(13),''),replace($new10$ IF own_factory THEN
   shift_id:=timeax_core.factory_own_staff_nfc_finish(card.organization_id,card.worksite_id,member_id,running.id,v_digest,at_time);
   IF shift_id IS NULL THEN RETURN NULL; END IF;
   DELETE FROM timeax_core.nfc_calendar_open w WHERE w.membership_id=member_id AND w.id=running.id;
@@ -357,7 +407,7 @@ BEGIN
   RETURN jsonb_build_object('state','ended','canonicalShiftId',shift_id);
  END IF;
 
- mins:=extract(epoch from finished-started)::int/60;$new10$);
+ mins:=extract(epoch from finished-started)::int/60;$new10$,chr(13),''));
  EXECUTE src;
 END
 $rewrite$;

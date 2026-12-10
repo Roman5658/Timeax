@@ -458,30 +458,39 @@ for(const gate of [false,true])test('verified NFC completion respects optional a
 const ownSource=process.env.TIMEAX_NFC_OWN_LIVE_SQL;
 test('own factory tag pairs in owner cabinet, accepts only direct staff, and writes exact taps only to its own ledger',{skip:!snapshot||!ownSource},()=>withDb(async db=>{
  await db.exec(await readFile(ownSource,'utf8'));
- await db.exec(String.raw`
- CREATE TABLE timeax_core.factory_own_staff_shifts(
-  id uuid primary key,factory_id uuid,worksite_id uuid,member_id uuid,work_day date,
-  started_at timestamptz,ended_at timestamptz,data jsonb,status text,revision int,source text CHECK(source IN ('manual','nfc')));
- CREATE TABLE timeax_core.factory_own_staff_payslips(factory_id uuid,member_id uuid,month date,issued_at timestamptz);
- CREATE FUNCTION timeax_core.factory_own_staff_assigned(p_factory uuid,p_member uuid,p_site uuid,p_start timestamptz,p_end timestamptz)
- RETURNS boolean LANGUAGE sql STABLE AS $$
- SELECT EXISTS(SELECT 1 FROM timeax_core.memberships m
-  JOIN timeax_core.worksites s ON s.id=p_site AND s.owner_organization_id=p_factory AND s.active
-  JOIN timeax_core.worksite_membership_grants g ON g.organization_id=p_factory AND g.worksite_id=p_site AND g.membership_id=m.id
-  WHERE m.id=p_member AND m.organization_id=p_factory AND m.role='worker' AND m.state='active' AND g.state='active'
-   AND g.valid_from<=p_start AND (g.valid_until IS NULL OR p_end<g.valid_until))
- $$;
- `);
+ const ledger=(await readFile(process.env.TIMEAX_OWN_STAFF_LEDGER_SQL??new URL('../operator/factory-own-staff.sql',import.meta.url),'utf8')).replaceAll('\r\n','\n');
+ const exactSection=(from,to)=>{
+  const at=ledger.indexOf(from),end=ledger.indexOf(to);
+  assert.ok(at>=0&&end>at);
+  return ledger.slice(at,end);
+ };
+ await db.exec("ALTER TABLE timeax_core.memberships ADD COLUMN organization_kind text; CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT; CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false'; CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';");
+ await db.exec(exactSection('CREATE TABLE timeax_core.factory_own_staff_shifts','CREATE TEMP TABLE factory_own_staff_role_lease'));
  const migration=await local('factory-own-staff-stationary.sql');
  await db.exec(migration);
  assert.equal((await db.query("SELECT has_function_privilege('authenticated','timeax_core.factory_own_staff_nfc_finish(uuid,uuid,uuid,uuid,text,timestamptz)','EXECUTE') AS ordinary")).rows[0].ordinary,false);
  await db.exec(`
  CREATE FUNCTION timeax_api.fixture_own_nfc(cmd text,factory uuid,worker uuid) RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- DECLARE month0 date:=date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date;
+ DECLARE month0 date:=date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Warsaw')::date; sheet0 uuid; pay0 uuid; admin0 uuid; actor0 uuid;
  BEGIN
  CASE cmd
-  WHEN 'issue' THEN INSERT INTO timeax_core.factory_own_staff_payslips VALUES (factory,worker,month0,clock_timestamp());
+  WHEN 'issue','draft' THEN
+   INSERT INTO timeax_core.factory_own_staff_sheets(factory_id,month,snapshot,digest)
+    VALUES(factory,month0,'{}',cmd) RETURNING id INTO sheet0;
+   INSERT INTO timeax_core.factory_own_staff_payslips(factory_id,member_id,month,sheet_id,rate_cents,deductions,paid_minutes,
+     gross_cents,net_cents,deduction_cents,revision,issued_at)
+    VALUES(factory,worker,month0,sheet0,2500,'[]',480,20000,20000,0,1,CASE WHEN cmd='issue' THEN clock_timestamp() END);
+  WHEN 'confirm-issue' THEN
+   SELECT m.id,m.identity_id INTO admin0,actor0 FROM timeax_core.memberships m WHERE m.organization_id=factory AND m.role='factory_admin';
+   SELECT p.id INTO pay0 FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=factory AND p.member_id=worker AND p.month=month0;
+   RETURN timeax_core.factory_own_staff_action(factory,admin0,'factory_admin',actor0,'own-staff-issue-payslip',
+    jsonb_build_object('organizationId',factory,'id',pay0,'revision',1,'confirmed',true,'operationId',gen_random_uuid()));
+  WHEN 'revoke' THEN
+   UPDATE timeax_core.worksite_membership_grants g SET state='revoked' WHERE g.organization_id=factory AND g.membership_id=worker;
+   RETURN (SELECT to_jsonb(g.state) FROM timeax_core.worksite_membership_grants g WHERE g.organization_id=factory AND g.membership_id=worker);
+  WHEN 'manual-conflict' THEN RETURN to_jsonb(timeax_core.factory_own_staff_nfc_has_conflict(factory,worker,clock_timestamp()-interval '1 minute',clock_timestamp()));
+  WHEN 'prior-shift' THEN RETURN to_jsonb(timeax_core.factory_own_staff_nfc_has_conflict(factory,worker,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'));
   WHEN 'unissue' THEN DELETE FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=factory AND p.member_id=worker;
   WHEN 'read' THEN RETURN (SELECT COALESCE(jsonb_agg(to_jsonb(s)),'[]') FROM timeax_core.factory_own_staff_shifts s);
   WHEN 'open' THEN RETURN to_jsonb(timeax_core.factory_own_staff_nfc_has_open(factory,worker,month0));
@@ -499,7 +508,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  await db.query('INSERT INTO timeax_core.identities(id,issuer,subject,active) VALUES($1,$2,$3,true)',[directIdentity,issuer,directSubject]);
  await db.query("INSERT INTO timeax_core.web_sessions VALUES($1,$2,clock_timestamp()+interval '1 hour')",[session,directSubject]);
  await db.query("INSERT INTO timeax_core.worker_terms_receipts VALUES($1,'2026-11-27','fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e')",[directSubject]);
- await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active')",[directMember,factory,directIdentity]);
+ await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active','factory')",[directMember,factory,directIdentity]);
  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active',clock_timestamp()-interval '2 hours',NULL)",[factory,site,directMember]);
 
  const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body)=>db.transaction(async x=>{
@@ -533,11 +542,16 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  await ownFixture('issue');
  assert.equal(await clock(directSubject,'reserve',first),null,'an issued own payroll month is closed');
  await ownFixture('unissue');
+ await ownFixture('draft');
  assert.equal((await clock(directSubject,'reserve',first)).action,'start');
  assert.deepEqual(await clock(directSubject,'record',{offerDigest:first.offerDigest,action:'start'}),{state:'started'});
  assert.equal(await clock(directSubject,'reserve',first),null,'card replay counter did not weaken');
  const open=()=>ownFixture('open');
  assert.equal(await open(),true);
+ assert.equal(await ownFixture('manual-conflict'),true);
+ assert.equal(await ownFixture('prior-shift'),false);
+ await assert.rejects(ownFixture('revoke'),{code:'23505'});
+ await assert.rejects(ownFixture('confirm-issue'),{code:'P0002',message:'An own NFC shift is still open'});
  assert.deepEqual(await settings('disable',{cardId:directCard,fallback:'manual'}),{error:'shift-open'});
  const fixture=(cmd,id=null,aux=null)=>db.query('SELECT timeax_api.fixture_nfc_state($1,$2,$3) val',[cmd,id,aux]).then(r=>r.rows[0].val);
  await fixture('rewind',directMember);
@@ -558,6 +572,8 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  assert.equal(await fixture('factory-count'),0);
  assert.equal(await fixture('internal-count'),0);
  assert.equal(await open(),false);
+ assert.equal(await ownFixture('manual-conflict'),false);
+ assert.equal(await ownFixture('revoke'),'revoked');
  assert.equal((await settings('disable',{cardId:directCard,fallback:'manual'})).mode,'manual');
  assert.equal(await lookup(shown),null);
  assert.equal((await ownFixture('read')).length,1);
