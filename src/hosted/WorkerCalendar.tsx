@@ -2,7 +2,7 @@ import {readWithRetry} from './retry-read';
 import {useEffect,useMemo,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
-import {AlertCircle,CalendarDays,ChevronDown,ChevronUp,Clock3,MessageCircleWarning,Plus} from 'lucide-react';
+import {ChevronDown,ChevronUp,MessageCircleWarning,Plus} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useTeam} from './team-workflow';
@@ -19,6 +19,7 @@ import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {shiftDayCopy,shiftDayMarks} from './shift-day-marks';
 import {WorkerShiftRows} from './WorkerShiftRows';
+import {WorkerMonthlySummary} from './WorkerMonthlySummary';
 import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
 import {RightDrawer} from '../modules/workflows/components/RightDrawer';
 import '../styles/worker-hosted-calendar.css';
@@ -72,27 +73,16 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   setMonth(shown);setSelected(dateKey(shown));
  }
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
- const {recorded,confirmed,estimated}=workerCalendarTotals(monthly);
+ const {recorded}=workerCalendarTotals(monthly);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory)&&!partial;
  const estimate=personalRate&&completeHours?personalPayCents(personalRate,recorded):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
- const cards=[
-  {title:saveCopy.hours,value:minutesLabel(recorded),icon:Clock3,color:'mint'},
-  {title:t('dashboard.statShifts'),value:monthly.length,icon:CalendarDays,color:'blue'},
-  {title:t('workflow.worker.pendingStatus'),value:monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(dateKey(month).slice(0,7))).length,icon:MessageCircleWarning,color:'peach'},
-  {title:t('workflow.dispute.eyebrow'),value:monthly.filter(s=>s.status==='disputed').length,icon:AlertCircle,color:'peach'},
- ];
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
  const root='/workspace/'+organizationId,orgShortcutKey=organizationId+':'+membershipId;
  return <>
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
- <div className="workflow-stat-grid workflow-stat-grid--four" aria-busy={loading}>
-  {cards.map(({title,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={title}><span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span><span>{title}</span><strong>{!completeHours?'—':value}</strong>
-   {index===0&&completeHours&&estimated>0&&<small>{saveCopy.estimated}: <b>{minutesLabel(estimated)}</b></small>}
-   {index===0&&completeHours&&recorded!==confirmed&&<small>{saveCopy.confirmed}: <b>{minutesLabel(confirmed)}</b></small>}
-   {index===0&&estimate!==undefined&&<small className="worker-personal-earnings">{estimatedLabel}: <b>{new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}</b></small>}
-  </div>)}
- </div>
+<WorkerMonthlySummary loading={loading} hoursLabel={saveCopy.hours} hours={completeHours?minutesLabel(recorded):undefined}
+  payLabel={estimatedLabel} pay={estimate===undefined?undefined:new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}/>
  {enableTeam&&<div className="form-actions worker-home-absence"><button className="button button--outline button--small" type="button" onClick={()=>setAbsenceDay(selected)}><MessageCircleWarning size={16} aria-hidden="true"/>{t('workflow.absence.reportButton')}</button></div>}
  <section className="dashboard-panel worker-calendar-panel worker-hosted-calendar" aria-labelledby={heading} aria-busy={loading}>
   <div className="panel-heading">
