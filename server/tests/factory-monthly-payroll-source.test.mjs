@@ -12,7 +12,7 @@ const base=`
  CREATE SCHEMA timeax_core;
  GRANT USAGE,CREATE ON SCHEMA timeax_core TO timeax_payroll_owner;
  CREATE TABLE timeax_core.internal_timecards(id uuid,organization_id uuid,worksite_id uuid,date_from date,date_to date,snapshot jsonb);
- CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY,agency_id uuid,worksite_id uuid,date_from date,date_to date,snapshot jsonb);
+ CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY,agency_id uuid,worksite_id uuid,date_from date,date_to date,snapshot jsonb,leader_membership_id uuid);
  CREATE TABLE timeax_core.factory_receipt_agency_approvals(receipt_id uuid PRIMARY KEY,agency_id uuid,approved_at timestamptz,approved_by uuid,reconciled_snapshot jsonb);
  CREATE TABLE timeax_core.factory_timecard_shifts(id uuid,agency_id uuid,membership_id uuid,local_date date,worksite_id uuid,cancelled_at timestamptz);
  CREATE TABLE timeax_core.organizations(id uuid,name text);
@@ -42,6 +42,8 @@ test('two weekly deliveries produce one payroll per worker and month, keep deduc
     FOR EACH ROW WHEN(OLD.approved_at IS NULL AND NEW.approved_at IS NOT NULL)
     EXECUTE FUNCTION timeax_core.factory_receipt_auto_draft_after_approval();`);
   await db.exec((await readFile(new URL('../operator/factory-monthly-payroll-source.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+  await db.exec((await readFile(new URL('../operator/factory-monthly-payroll-issue-reasons.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+  await db.exec('DROP FUNCTION timeax_core.factory_receipt_locks_shift(uuid,uuid,date,uuid)');
   await db.query("INSERT INTO timeax_core.organizations VALUES($1,'Agency'),($2,'Other')",[org,other]);
   await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,'worker'),($3,$4,'worker')",[worker,org,foreignWorker,other]);
   await db.query('INSERT INTO timeax_core.payroll_settings VALUES($1,true,true)',[org]);
@@ -63,7 +65,7 @@ test('two weekly deliveries produce one payroll per worker and month, keep deduc
   const settings={mode:'gross-rate',amountCents:3000,deductions:[{name:'Monthly deduction',cents:10000}]};
   await db.query("UPDATE timeax_core.payroll_drafts SET calculation=$2,revision=revision+1 WHERE id=$1",[firstDraft.id,settings]);
   await send(r2,org,s2,b,false);
-  await assert.rejects(issue(firstDraft.id,first),{code:'23505'});
+  await assert.rejects(issue(firstDraft.id,first),/deliveries have not been approved/);
   await approve(r2);
   await send(r3,org,s1,a,true); // old migrated duplicate deliveries must not duplicate hours.
   await send(r4,org,s1,c,true);
@@ -79,6 +81,9 @@ test('two weekly deliveries produce one payroll per worker and month, keep deduc
   assert.deepEqual(refreshed.prior_monthly_calculation,settings);assert.equal(refreshed.source.paidMinutes,720);
   const once={...settings,paidMinutes:720,grossCents:36000,netCents:26000,deductionCents:10000};
   await db.query('UPDATE timeax_core.payroll_drafts SET calculation=$2 WHERE id=$1',[refreshed.id,once]);
+  await db.query("INSERT INTO timeax_core.factory_timecard_shifts VALUES ($1,$2,$3,'2026-02-20',$4,NULL)",[u(82),org,worker,s1]);
+  await assert.rejects(issue(refreshed.id,refreshed.source),/shifts have not been sent/);
+  await db.query('UPDATE timeax_core.factory_timecard_shifts SET cancelled_at=now() WHERE id=$1',[u(82)]);
   await issue(refreshed.id,refreshed.source);
   await assert.rejects(issue(u(81),refreshed.source),{code:'23505'});
   const rec=await db.query("SELECT snapshot->'rows' AS rows FROM timeax_core.received_factory_timecards WHERE id=$1",[r1]);

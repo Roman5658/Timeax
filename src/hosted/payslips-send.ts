@@ -1,3 +1,4 @@
+import {factoryIssueErrors,type FactoryIssueError} from './payslip-issue-copy.ts';
 import type {PayCalculation,PayContext,PayDraft,PayPublication,PaySource,PayValues,RateLine} from './payslips.ts';
 import type {PayEstimateSetting} from './pay-estimate-settings.ts';
 import {applicableEstimate} from './worker-pay-estimate-form.ts';
@@ -177,7 +178,17 @@ const valuesMatch=(c:PayCalculation|null|undefined,pay:PlanEntry['pay'],target:S
  c.deductionCents===pay.deductionCents&&Array.isArray(c.deductions)&&c.deductions.length===pay.values.deductions.length&&
  c.deductions.every((d,i)=>d.name===pay.values.deductions[i].name&&d.cents===pay.values.deductions[i].cents);
 type Outcome='saved'|'issued'|'conflict'|'invalid'|'denied'|'uncertain'|'notAttempted';
-export type SimpleIssueResult={memberId:string;status:Outcome};
+type FactoryIssueReason='future-shift'|FactoryIssueError;
+export type SimpleIssueResult={memberId:string;status:Outcome;reason?:FactoryIssueReason;readyAt?:number};
+export function futureFactoryShiftEnd(source:PaySource,now=Date.now()){
+ if(source.kind!=='factory'||!source.factoryMonthly)return undefined;
+ let latest=now;
+ for(const row of source.rows){
+  const end=Date.parse(row.data.endAt);
+  if(end>latest)latest=end;
+ }
+ return latest>now?latest:undefined;
+}
 type Call=(action:'create'|'save'|'issue',body:Record<string,unknown>)=>Promise<unknown>;
 export async function issueSimplePlans(plans:readonly PlanEntry[],call:Call,parseIssued:(x:unknown)=>PayPublication,
  newId=()=>crypto.randomUUID(),phase:'prepare'|'publish'|'both'='both'):Promise<SimpleIssueResult[]>{
@@ -196,6 +207,8 @@ export async function issueSimplePlans(plans:readonly PlanEntry[],call:Call,pars
     d=saved;
    }
    if(phase==='prepare'){results.push({memberId,status:'saved'});continue}
+   const readyAt=futureFactoryShiftEnd(source);
+   if(readyAt!==undefined){results.push({memberId,status:'conflict',reason:'future-shift',readyAt});continue}
    const issued=parseIssued(await call('issue',{operationId:newId(),id:d.id,revision:d.revision,confirmed:true}));
    if(issued.id!==d.id||issued.document.sourceSha256!==d.source_sha256||!sameSource(issued.document.source,source)||
       !valuesMatch(issued.document.calculation,pay,target))throw Error('uncertain');
@@ -203,7 +216,8 @@ export async function issueSimplePlans(plans:readonly PlanEntry[],call:Call,pars
   }catch(e){
    const err=e instanceof Error?e.message:'';
    const status=err==='conflict'?'conflict':err==='invalid'?'invalid':err==='login'||err==='denied'?'denied':'uncertain';
-   results.push({memberId,status});stop=status==='uncertain'||status==='denied';
+   const reason=factoryIssueErrors.find(value=>value===err);
+   results.push(reason?{memberId,status:'conflict',reason}:{memberId,status});stop=status==='uncertain'||status==='denied';
   }
  }
  return results;

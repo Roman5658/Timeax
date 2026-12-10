@@ -9,6 +9,7 @@ import {minutesLabel} from './timecards';
 import {payslipsCall,parsePayslips,parsePublication,type PayContext} from './payslips';
 import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
+import {payslipIssueMessage} from './payslip-issue-copy';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
@@ -250,7 +251,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
     </AgencyBookDrawer>}
   {notice&&<p role="alert">{tx(notice)}</p>}
   {!!result.length&&<div role="status"><p>{result.some(x=>x.status==='saved')?c.saved+': '+result.filter(x=>x.status==='saved').length+' / '+result.length:result.some(x=>x.status==='issued')?tx('result',{sent:result.filter(x=>x.status==='issued').length,count:result.length}):c.noChanges}</p>
-   {result.some(x=>x.status!=='issued'&&x.status!=='saved')&&<ul>{result.filter(x=>x.status!=='issued'&&x.status!=='saved').map(x=><li key={x.memberId}>{label(x.memberId)}: {tx('status.'+x.status)}</li>)}</ul>}
+   {result.some(x=>x.status!=='issued'&&x.status!=='saved')&&<ul>{result.filter(x=>x.status!=='issued'&&x.status!=='saved').map(x=><li key={x.memberId}>{list.find(target=>target.source.workerKey===x.memberId)?.source.workerLabel?.name||label(x.memberId)}: {payslipIssueMessage(i18n.resolvedLanguage??'en',x.reason,x.readyAt)??tx('status.'+x.status)}</li>)}</ul>}
   </div>}
  </section>
 }

@@ -1,3 +1,4 @@
+import {factoryIssueErrors} from './payslip-issue-copy';
 import type {WorkerLabel} from './member-label';
 import {isWorkerLocal} from './worker-enrollment';import type {ShiftData} from './timecards';
 export type RateLine={shiftId:string;date:string;minutes:number;rateId:string|null;basis:'gross'|'net'|null;cents:number|null;effectiveOn:string|null;scope:string};
@@ -10,6 +11,10 @@ export type PayContext={organizationId:string;membershipId:string;role:'agency_a
 export async function payslipsCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/payslips/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ if(action==='issue'&&r.status===409&&r.headers.get('content-type')?.split(';')[0]==='application/json'){
+  const code=(await r.json().catch(()=>null))?.error;
+  if(factoryIssueErrors.includes(code))throw Error(code);
+ }
  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===409?'conflict':r.status===400?'invalid':'unavailable');
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('unavailable');return r.json();
 }

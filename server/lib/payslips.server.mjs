@@ -22,14 +22,24 @@ export function validCanonicalPayslipInput(a,v){
  if(a==='issue')return v.confirmed===true;
  const x=v.values;return exact(x,['mode','amountCents','knownNetCents','deductions','note'])&&['saved-rates','gross-rate','gross-total','net-total'].includes(x.mode)&&(x.mode==='saved-rates'?x.amountCents===null:cash(x.amountCents))&&(x.mode!=='gross-rate'||x.amountCents<=1000000)&&(x.knownNetCents===null||cash(x.knownNetCents))&&Array.isArray(x.deductions)&&x.deductions.length<=20&&x.deductions.every(d=>exact(d,['name','cents'])&&clean(d.name)&&d.name.trim().length<=80&&cash(d.cents))&&clean(x.note);
 }
+const factoryIssueErrors=new Map([
+ ['Use the monthly factory payroll source','factory-use-month'],
+ ['Monthly factory hours changed','factory-hours-changed'],
+ ['Monthly factory timesheet not ready','factory-timesheet-not-ready'],
+ ['A monthly factory shift has not ended','factory-shift-open'],
+ ['Some monthly factory shifts have not been sent','factory-awaiting-foreman'],
+ ['Some monthly factory deliveries have not been approved','factory-awaiting-agency'],
+ ['Factory payroll already issued for this month; correction required','factory-already-issued']
+]);
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
- return async request=>{try{
+ return async request=>{let requestedAction;try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
+  requestedAction=action;
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
   if(!store)return reply(503,{error:'not-enabled'});
@@ -60,5 +70,5 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
     return reply(503,{error:'unavailable'});
   }
   return reply(200,result);
- }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;const specific=requestedAction==='issue'&&code==='23505'?factoryIssueErrors.get(e.message):undefined;if(specific)return reply(409,{error:specific});return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

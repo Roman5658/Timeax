@@ -1,3 +1,4 @@
+import {payslipIssueMessage} from '../src/hosted/payslip-issue-copy.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -230,4 +231,22 @@ test('new payslips inherit the effective gross terms of one monthly timecard and
  assert.equal(simpleTimecardDefaults(partial,[setting],[partial,later]).skippedDeductions,true);
  const leap={...t.source,dateFrom:'2028-02-01',dateTo:'2028-02-29',rows:[{data:{localDate:'2028-02-18'}}]};
  assert.equal(simpleTimecardDefaults(leap,[setting],[leap]).skippedDeductions,false);
+});
+
+test('monthly payslip retains the draft and explains a shift that ends later in Warsaw',async()=>{
+ const end=Date.now()+3600000;
+ const source={...a,kind:'factory',factoryMonthly:true,rows:a.rows.map((r,i)=>i===0?{...r,data:{...r.data,endAt:new Date(end).toISOString()}}:r)};
+ const original=payPlan()[0],target={...original.target,source};
+ const plan={...original,target:{...target,draft:{...makeDraft(target),calculation:makeCalc({...original,target})}}};
+ let called=false;
+ const out=await issueSimplePlans([plan],async()=>{called=true;throw Error('unexpected write')},v=>v,undefined,'publish');
+ assert.equal(called,false);
+ assert.deepEqual(out,[{memberId:one,status:'conflict',reason:'future-shift',readyAt:end}]);
+ assert.match(payslipIssueMessage('ru','future-shift',Date.parse('2026-12-10T13:00:00Z')),/14:00/);
+});
+test('recognized month readiness conflict survives the send workflow',async()=>{
+ const plan=payPlan()[0],target=plan.target;
+ const ready={...plan,target:{...target,draft:{...makeDraft(target),calculation:makeCalc(plan)}}};
+ const out=await issueSimplePlans([ready],async()=>{throw Error('factory-timesheet-not-ready')},x=>x,undefined,'publish');
+ assert.deepEqual(out,[{memberId:one,status:'conflict',reason:'factory-timesheet-not-ready'}]);
 });
