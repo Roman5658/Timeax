@@ -70,7 +70,7 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
   const provisional=shift.tentative===true||shift.data.nfcPresence==='pending';
   remember({id:shift.id,membershipId:shift.membership_id,revision:shift.revision,data:shift.data,
    workerLabel:getLabel(shift.membership_id),worksiteId:shift.worksite_id,worksiteName:sites.get(shift.worksite_id),
-   factoryReview:provisional?'pending':shift.sent?'checked':shift.state==='ready'?'checked-unsent':'pending'},provisional,false);
+   presencePending:shift.data.nfcPresence==='pending',factoryReview:provisional?'pending':shift.sent?'checked':shift.state==='ready'?'checked-unsent':'pending'},provisional,false);
  }
 
  const entries=[...byId.values()];

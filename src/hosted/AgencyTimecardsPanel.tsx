@@ -10,7 +10,7 @@ import {readWithRetry} from './retry-read';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
-import {factoryMonthlyCopy} from './factory-monthly-copy';
+import {factoryMonthlyCopy,presencePendingLabel} from './factory-monthly-copy';
 import {factoryMonthlyReport} from './factory-monthly-report';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
@@ -367,7 +367,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          {visibleFactory.slice(0,factoryLimit).map(s=><article className="notice-box timecards-row" key={s.id}>
           <strong>{label(s.membership_id)} · {sites.get(s.worksite_id)}</strong>
           <p>{s.data.localDate} · {s.data.startTime}–{s.data.endTime}{!s.tentative&&<> · {tt('counted')}: {minutesLabel(s.data.paidMinutes)}</>}</p>
-          <ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><p>{s.tentative?factoryCopy.provisionalHint:<>{s.state==='ready'?factoryCopy.checkedUnsent:factoryCopy.pending}</>}</p>
+          <ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/><p>{s.data.nfcPresence==='pending'?presencePendingLabel(i18n.resolvedLanguage||i18n.language):s.tentative?factoryCopy.provisionalHint:<>{s.state==='ready'?factoryCopy.checkedUnsent:factoryCopy.pending}</>}</p>
          </article>)}
          {visibleFactory.length>factoryLimit&&<button type="button" className="button button--outline" onClick={()=>setFactoryLimit(n=>n+30)}>{c.showMoreShifts}</button>}
         </div>}

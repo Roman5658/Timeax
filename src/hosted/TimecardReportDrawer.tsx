@@ -35,7 +35,7 @@ export function TimecardReportDrawer({snapshot,sent=false,onClose,csv,title,lock
   const factoryCopy=factoryMonthlyCopy(locale),canExport=!factoryMonthly||snapshot.rows.some(row=>!worker||row.membershipId===worker);
   const provisional=factoryMonthly?snapshot.provisionalRows.filter(row=>!worker||row.membershipId===worker).map(row=>({
     id:row.id,date:row.data.localDate,start:row.data.startTime,end:row.data.endTime,worksite:row.worksiteName,
-    entryTiming:row.data.entryTiming,worker:workerLabelText(row.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))
+    entryTiming:row.data.entryTiming,presencePending:row.presencePending,worker:workerLabelText(row.workerLabel,t('memberNames.historicalMissing'),t('memberNames.reference'))
   })):[];
   const [reloadExplanation,reloadLabel]=workbookReloadCopy[locale.split('-')[0] as keyof typeof workbookReloadCopy]??workbookReloadCopy.en;
   useEffect(()=>{
