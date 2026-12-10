@@ -29,7 +29,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
  const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState('');
  const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(''),[to,T]=useState('');
- const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[message,H]=useState<{text:string;error?:true}>(),[now,N]=useState(Date.now);
+ const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[denied,X]=useState(false),[message,H]=useState<{text:string;error?:true;send?:true}>(),[now,N]=useState(Date.now);
  const editorArea=useId(),nowDay=warsawTeamDay(),monthValue=factoryMonthBounds(month)?month:nowDay.slice(0,7);
  const bounds=factoryMonthBounds(monthValue)!;
  const range={from:from&&from>=bounds.from&&from<=bounds.to?from:bounds.from,to:to&&to>=bounds.from&&to<=bounds.to?to:bounds.to};
@@ -67,7 +67,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    const next=parseFactoryHours(await factoryHoursCall(org,'context'),org);
    if(next.role!=='team_leader'||next.membershipId!==member)throw Error('denied');
    load(next);N(Date.now());U(false);
-  }catch{U(true);}
+  }catch(e){if(['denied','login'].includes((e as Error).message))X(true);U(true);}
  }
  async function retry(){
   if(pending.current)return;
@@ -81,7 +81,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    const response=await factoryHoursCall(org,action,{...body,operationId:body.operationId??crypto.randomUUID()}) as {id?:string;state?:string;revision?:number;rowsCount?:number};
    if(action==='send'){
     if(typeof response?.id!=='string'||!shiftUUID.test(response.id)||response.state!=='received'||response.rowsCount!==rowsCount)throw Error('uncertain');
-    H({text:c.sent+': '+rowsCount});
+    H({text:c.sent+': '+rowsCount,send:true});
    }else{
     if(response?.id!==body.id||typeof body.revision!=='number'||response.revision!==body.revision+1||
      response.state!==(action==='review'?'ready':'needs-confirmation'))throw Error('uncertain');
@@ -89,7 +89,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    }
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));
-  }catch(e){const kind=(e as Error).message;H({text:['conflict','unresolved'].includes(kind)?c.changed:tt('uncertain'),error:true});}
+  }catch(e){const kind=(e as Error).message;H({text:['conflict','unresolved'].includes(kind)?c.changed:tt('uncertain'),error:true,...(action==='send'?{send:true}:{})});}
   finally{await refresh();pending.current=false;B(false)}
  }
  function actions(id:string){
@@ -113,6 +113,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  }
  const controlsDisabled=busy||editingActive;
  const filteredPeople=[...people].filter(([,name])=>name.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang))).sort((a,b)=>a[1].localeCompare(b[1],lang));
+ if(denied)return <TimecardReportDrawer scopeManaged title={title} snapshot={empty} onClose={()=>onClose(true)} filters={<p role="alert">{tt('denied')}</p>}/>;
  return <TimecardReportDrawer scopeManaged title={title} snapshot={report} onClose={()=>onClose(affected.current)}
   actionBusy={busy||editingActive} exportWaiting={stale}
   renderRowActions={row=>actions(row.id)} renderProvisionalActions={actions}
@@ -136,10 +137,10 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
     </label>)}</fieldset>
     {chosen.length>=100&&<p>{c.limit}</p>}
    </details>
-   {message&&<p role={message.error?'alert':'status'}>{message.text}</p>}
+   {message&&!message.send&&<p role={message.error?'alert':'status'}>{message.text}</p>}
    {stale&&<p role="alert">{c.refresh} <button type="button" className="button button--outline" disabled={busy} onClick={()=>void retry()}>{tt('refresh')}</button></p>}
    <div id={editorArea}>{editShift&&editAssignment&&<ForemanShiftInlineEditor key={editShift.id+':'+editShift.revision} shift={editShift} name={label(editShift.membership_id)} assignment={editAssignment} busy={busy} blocked={stale} onCancel={()=>E(undefined)} onSave={input=>void write('correct',input)}/>}</div>
   </section>}
-  extra={scope?<ForemanScopedTimesheetSend key={scopeKey} context={context} scope={scope} recipient={agencyNames.get(validAgency)??''} pending={busy||stale||editingActive} now={now} workerName={label}
-   onSend={(input,count)=>scopeRef.current===scopeKey?write('send',input,count):Promise.reject(Error('stale scope'))}/>:<p>{c.choose}</p>}/>;
+  extra={<>{message?.send&&<p role={message.error?'alert':'status'}>{message.text}</p>}{scope?<ForemanScopedTimesheetSend key={scopeKey} context={context} scope={scope} recipient={agencyNames.get(validAgency)??''} pending={busy||stale||editingActive} now={now} workerName={label}
+   onSend={(input,count)=>scopeRef.current===scopeKey?write('send',input,count):Promise.reject(Error('stale scope'))}/>:<p>{c.choose}</p>}</>}/>;
 }

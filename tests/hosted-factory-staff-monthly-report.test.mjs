@@ -74,6 +74,16 @@ test('a foreman retains their explicitly scoped receipt after all workers have l
  assert.equal(report.rows[0].factoryReview,'checked');
 });
 
+test('monthly preview, worker set, agency and date window share one data projection for table or Excel',()=>{
+ const rows=[live(row(84,worker,'2028-02-02')),live(row(85,formerWorker,'2028-02-02')),live(row(86,otherWorker,'2028-02-03')),
+  live(row(87,worker,'2028-02-05')),live(row(88,worker,'2028-02-02'),{agency_id:anotherAgency})];
+ const c=context({agencies:[{id:agency,worksiteId:site},{id:anotherAgency,worksiteId:site}],shifts:rows});
+ const filtered=buildFactoryStaffMonthlyReport(c,options({agencyId:agency,workerMembershipIds:[worker,otherWorker],range:{from:'2028-02-02',to:'2028-02-03'}}));
+ assert.deepEqual(filtered.rows.map(x=>x.id),[id(84),id(86)]);
+ assert.deepEqual(snapshotExportRows(filtered).rows.map(x=>x.id),[id(84),id(86)]);
+ assert.equal(buildFactoryStaffMonthlyReport(c,options({workerMembershipIds:[]})),undefined);
+});
+
 test('authorized factory owner uses its factory-scoped response with no agency directory; a provisional-only worker cannot export',()=>{
  const c=context({role:'factory_admin',membershipId:admin,factoryAdminRead:true,agencies:[],
   archive:[archive(120,[row(70,formerWorker)],{agencyId:anotherAgency}),archive(121,[row(71)],{worksiteId:foreignSite})],
