@@ -1,3 +1,4 @@
+import {isScopedFactoryReceiptRead} from '../lib/factory-receipt-history.server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFactoryTimecardsHandler} from '../lib/factory-timecards.server.mjs';
@@ -30,4 +31,11 @@ test('factory overview permits only verified factory admins and serves aggregate
  assert.equal(calls.length,0);
  kind='factory';assert.equal((await get(new URLSearchParams({month,teamAt:other,leader:lead}))).status,503);
  const legacy=await get();assert.equal(legacy.status,200);assert.deepEqual((await legacy.json()).shifts,[]);
+});
+
+test('the production query envelope admits only the strict read shape',()=>{
+ const url=new URL(origin+route+'?'+params);
+ assert.equal(isScopedFactoryReceiptRead('GET',url),true);
+ assert.equal(isScopedFactoryReceiptRead('POST',url),false);
+ assert.equal(isScopedFactoryReceiptRead('GET',new URL(url+'&extra=true')),false);
 });

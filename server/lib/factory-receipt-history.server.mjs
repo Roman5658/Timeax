@@ -1,3 +1,4 @@
+import {parseFactoryTeamQuery} from './factory-team-hours.server.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const timestamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.test(v)&&date(v.slice(0,10))&&Number.isFinite(Date.parse(v));
@@ -51,5 +52,5 @@ export function factoryReceiptHistoryResult(result,organizationId,scope,filter){
 export function isScopedFactoryReceiptRead(method,url){
  if(method!=='GET'||!url.search||url.search.length>384)return false;
  const match=url.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history)$/);
- return !!match&&uuid(match[1])&&!!(match[2]==='context'?factoryContextQuery(url.searchParams):factoryReceiptHistoryQuery(url.searchParams));
+ return !!match&&uuid(match[1])&&!!(match[2]==='context'?(factoryContextQuery(url.searchParams)??parseFactoryTeamQuery(url.searchParams)):factoryReceiptHistoryQuery(url.searchParams));
 }
