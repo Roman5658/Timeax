@@ -7,8 +7,8 @@ import {workerShiftCopy} from './worker-shift-copy';
 import {NfcTapDetails} from './NfcTapDetails';
 import {nfcScheduleCorrection,nfcScheduleCorrectionCopy} from './nfc-schedule-correction';
 
-export function ForemanShiftInlineEditor({shift,name,assignment,busy,blocked=false,onCancel,onSave}:{
- shift:FactoryShift;name:string;assignment:FactoryHoursContext['assignments'][number];busy:boolean;blocked?:boolean;
+export function ForemanShiftInlineEditor({shift,name,assignment,busy,blocked=false,lockDate=false,onCancel,onSave}:{
+ shift:FactoryShift;name:string;assignment:FactoryHoursContext['assignments'][number];busy:boolean;blocked?:boolean;lockDate?:boolean;
  onCancel:()=>void;onSave:(body:Record<string,unknown>)=>void;
 }){
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),lang=i18n.resolvedLanguage||i18n.language||'pl';
@@ -27,7 +27,7 @@ export function ForemanShiftInlineEditor({shift,name,assignment,busy,blocked=fal
   <h3>{tt('correctTitle')} · {name}</h3>
   <NfcTapDetails data={d}/>
   {proposed&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>{D(d.localDate);S(proposed.startTime);E(proposed.endTime);R(applyReason);dirty()}}>{applyLabel}</button>}
-  <label className="field-label">{tt('date')}<input type="date" autoFocus required value={day} disabled={busy} onChange={e=>{D(e.target.value);dirty()}}/></label>
+  <label className="field-label">{tt('date')}<input type="date" autoFocus={!lockDate} required value={day} disabled={busy||lockDate} onChange={e=>{D(e.target.value);dirty()}}/></label>
   <div className="timecards-pair">
    <label className="field-label">{tt('start')}<input type="time" required value={start} disabled={busy} onChange={e=>{S(e.target.value);dirty()}}/></label>
    <label className="field-label">{tt('end')}<input type="time" required value={end} disabled={busy} onChange={e=>{E(e.target.value);dirty()}}/></label>

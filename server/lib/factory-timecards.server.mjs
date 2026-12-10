@@ -10,7 +10,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -28,7 +28,8 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    try{let bytes=0,chunks=[];const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),2500)});
     for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>8192)return reply(400,{error:'invalid'});chunks.push(r.value)}
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-    if(['create','correct'].includes(action)){
+    if(['create','correct','presence-correct'].includes(action)){
+     if(action==='presence-correct'&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
      if(s.workspaceRole==='worker'){
       if(!id(s.workspaceMembershipId)||Object.hasOwn(body??{},'membershipId'))return reply(403,{error:'denied'});
       if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'invalid'});
@@ -40,11 +41,15 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       if(!scoped)return reply(400,{error:'invalid'});value={...scoped,membershipId:s.workspaceMembershipId,...(allowProvisional===true?{allowProvisional:true}:{})};
      }else{
       if(!id(body.membershipId))return reply(400,{error:'invalid'});
-      const {membershipId,...draft}=body;const normalized=normalizeTimecard(draft,action==='correct');if(!normalized)return reply(400,{error:'invalid'});value={...normalized,membershipId};
+      const {membershipId,...draft}=body;const normalized=normalizeTimecard(draft,action!=='create');if(!normalized)return reply(400,{error:'invalid'});value={...normalized,membershipId};
      }
     }else{
      const fields={
       'set-mode':['worksiteId','operationId','revision','mode'],
+      'set-nfc-presence':['worksiteId','operationId','enabled'],
+      'presence-confirm':['worksiteId','operationId','id','revision'],
+      'presence-cancel':['worksiteId','operationId','id','revision','reason'],
+      'presence-restore':['worksiteId','operationId','id','revision','reason'],
       'worker-cancel':['worksiteId','operationId','id','revision','confirmed'],
       'worker-request-review':['worksiteId','operationId','id','revision','reason'],
       'propose-placement':['worksiteId','operationId','membershipId','startsAt'],
@@ -59,6 +64,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
      if(action==='send'&&Object.hasOwn(body,'expectedDigest')&&(typeof body.expectedDigest!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedDigest)))return reply(400,{error:'invalid'});
      for(const key of fields){const v=body[key];if((key==='id'||key.endsWith('Id'))&&!id(v))return reply(400,{error:'invalid'});
       if(key==='revision'&&(!Number.isSafeInteger(v)||v<(action==='set-mode'?0:1)||v>999_999_999))return reply(400,{error:'invalid'});
+      if(key==='enabled'&&typeof v!=='boolean')return reply(400,{error:'invalid'});
       if(key==='mode'&&!['self','attendance'].includes(v)||key==='confirmed'&&v!==true||(key==='note'||key==='reason')&&(typeof v!=='string'||!clean(v.trim())))return reply(400,{error:'invalid'});
       if(['dateFrom','dateTo'].includes(key)&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)))return reply(400,{error:'invalid'});
       if(key==='startsAt'&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)||!Number.isFinite(Date.parse(v))))return reply(400,{error:'invalid'});
@@ -73,6 +79,8 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    if(!id(result?.id)||result?.state!=='received'||!Number.isSafeInteger(result.rowsCount)||result.rowsCount<1)return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,state:'received',rowsCount:result.rowsCount});
   }
+  if(action==='set-nfc-presence'&&result?.enabled!==value.enabled)return reply(503,{error:'unavailable'});
+  if(action.startsWith('presence-')&&(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!==(action==='presence-cancel'?'needs-review':'ready')))return reply(503,{error:'unavailable'});
   if(action==='worker-request-review'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,state:'needs-review'});

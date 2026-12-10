@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {factoryHoursCall} from './factory-timecards.ts';
 import {pendingFactoryWorkerNotices,pendingForemanShiftNotices} from './factory-worker-notice-domain.ts';
 import type {BellPreview} from './notification-navigation.ts';
@@ -11,6 +12,7 @@ export function useForemanShiftNotices(org:string|undefined,member:string|undefi
  return useFactoryShiftNotices(org,member,'team_leader',title,'');
 }
 function useFactoryShiftNotices(org:string|undefined,member:string|undefined,role:'worker'|'team_leader',first:string,corrected:string){
+ const {i18n}=useTranslation(),language=i18n.resolvedLanguage??i18n.language;
  const [state,setState]=useState<{org:string;member:string;rows:BellPreview[]}>();
  useEffect(()=>{
   if(!org||!member)return;
@@ -22,7 +24,7 @@ function useFactoryShiftNotices(org:string|undefined,member:string|undefined,rol
    active=true;
    try{
     const raw=await factoryHoursCall(org!,'context',undefined,controller.signal);
-    if(!controller.signal.aborted)setState({org:org!,member:member!,rows:role==='team_leader'?pendingForemanShiftNotices(raw,org!,member!,first):pendingFactoryWorkerNotices(raw,org!,member!,{new:first,corrected})});
+    if(!controller.signal.aborted)setState({org:org!,member:member!,rows:role==='team_leader'?pendingForemanShiftNotices(raw,org!,member!,first):pendingFactoryWorkerNotices(raw,org!,member!,{new:first,corrected,language})});
    }catch(error){
     if(!controller.signal.aborted&&error instanceof Error&&['login','denied'].includes(error.message))setState(undefined);
    }finally{active=false;if(again){again=false;void load()}}
@@ -34,6 +36,6 @@ function useFactoryShiftNotices(org:string|undefined,member:string|undefined,rol
   window.addEventListener('focus',visible);window.addEventListener('timeax-timecards-changed',visible);
   return()=>{controller.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);
    window.removeEventListener('focus',visible);window.removeEventListener('timeax-timecards-changed',visible)};
- },[org,member,role,first,corrected]);
+ },[org,member,role,first,corrected,language]);
  return org&&member&&state?.org===org&&state.member===member?state.rows:empty;
 }

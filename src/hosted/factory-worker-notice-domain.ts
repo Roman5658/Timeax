@@ -8,10 +8,24 @@ export function factoryShiftDay(value:unknown):value is string{
 }
 type Entry={id?:unknown;membership_id?:unknown;agency_id?:unknown;state?:unknown;sent?:unknown;revision?:unknown;
  needsConfirmationAt?:unknown;data?:{localDate?:unknown;startTime?:unknown;endTime?:unknown}};
-export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string,titles:{new:string;corrected:string}):BellPreview[]{
- const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[]};
+export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string,titles:{new:string;corrected:string;language?:string}):BellPreview[]{
+ const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[];presenceNotices?:{id?:unknown;at?:unknown;day?:unknown;action?:unknown}[]};
  if(!context||context.role!=='worker'||!id(org)||!id(member)||context.organizationId!==org||context.membershipId!==member||!Array.isArray(context.shifts))return [];
  const output=new Map<string,BellPreview>();
+ const language=(titles.language??'pl').split('-')[0];
+ const presence:Record<string,string[]>={
+  pl:['Anulowano obecność','Przywrócono zmianę','Skorygowano godziny obecności'],
+  ru:['Присутствие отменено','Смена восстановлена','Часы присутствия исправлены'],
+  uk:['Присутність скасовано','Зміну відновлено','Години присутності виправлено'],
+  en:['Attendance cancelled','Shift restored','Attendance hours corrected']
+ };
+ const titlesForPresence=presence[language]??['Attendance cancelled','Shift restored','Attendance hours corrected'];
+ if(Array.isArray(context.presenceNotices))for(const item of context.presenceNotices){
+  const n=['presence-cancel','presence-restore','presence-correct'].indexOf(String(item?.action));
+  if(n<0||!id(item?.id)||!factoryShiftDay(item.day)||typeof item.at!=='string'||!Number.isFinite(Date.parse(item.at)))continue;
+  const anchor='factory-presence-'+item.id;
+  output.set(anchor,{anchor,title:titlesForPresence[n],summary:item.day,at:item.at,unread:true,day:item.day});
+ }
  const time=(value:unknown):value is string=>typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
  for(const row of context.shifts){
   const day=row?.data?.localDate,start=row?.data?.startTime,end=row?.data?.endTime;
@@ -25,8 +39,8 @@ export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string
  return [...output.values()];
 }
 
-export function needsForemanReview(row:{state?:unknown;sent?:unknown;reviewRequest?:unknown;data?:{nfcTaps?:unknown}}){
- return row.sent===false&&row.state==='needs-review'&&(!row.data?.nfcTaps||typeof row.reviewRequest==='string'&&row.reviewRequest.trim().length>=2);
+export function needsForemanReview(row:{state?:unknown;sent?:unknown;reviewRequest?:unknown;data?:{nfcTaps?:unknown;nfcPresence?:unknown}}){
+ return row.sent===false&&row.state==='needs-review'&&row.data?.nfcPresence!=='pending'&&(!row.data?.nfcTaps||typeof row.reviewRequest==='string'&&row.reviewRequest.trim().length>=2);
 }
 type ForemanEntry=Entry&{worksite_id?:unknown;source?:unknown;created_at?:unknown;reviewRequest?:unknown;data?:Entry['data']&{startAt?:unknown;nfcTaps?:unknown}};
 export function pendingForemanShiftNotices(raw:unknown,org:string,member:string,title:string):BellPreview[]{

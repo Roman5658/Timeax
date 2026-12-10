@@ -211,6 +211,11 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f','c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951','70564b20084aa03df868197683e7c60a725eb55fecb25bc5819c87cf1f66f235','eee01e3ddbff2dd8563b110fce6a269342ee89c170e417fe21dbc40602a21a63','b35b4de51123724c966b5017b5f63be9aff4f131025b3d9692fe9b430e3c2e47','5060c0ca4c37855c0bc49e36565162d55dcaf71b2d2b0679bd00c4073d8daabd'].includes(expected.sha256)
     &&digest==='70ec534258e2817006c93f83d1667ae936131bf4f431ba3b9e79714a862f99d4')return true;
+ // Authorized rollout of per-foreman NFC presence: both pinned RPCs stay fail-closed.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
+    &&digest==='7fe96ed64909af88bdf9a18cea7ffccd41e23554be43be26c09a91e3e2017353'
+    &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f','c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951','70564b20084aa03df868197683e7c60a725eb55fecb25bc5819c87cf1f66f235','eee01e3ddbff2dd8563b110fce6a269342ee89c170e417fe21dbc40602a21a63','b35b4de51123724c966b5017b5f63be9aff4f131025b3d9692fe9b430e3c2e47','5060c0ca4c37855c0bc49e36565162d55dcaf71b2d2b0679bd00c4073d8daabd','70ec534258e2817006c93f83d1667ae936131bf4f431ba3b9e79714a862f99d4'].includes(expected.sha256))return true;
+ if(expected.signature==='timeax_api.nfc_calendar(text,uuid,text,text,jsonb)'&&expected.sha256==='474bf30eb37297509ad9e9bb2667708880ddfcb25391bc24f90c6634e05128f4'&&digest==='c8b07c236f6863c07b7baddae7a20ed41ce558c6852eaa45791db5b37f0d4f71')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

@@ -346,9 +346,19 @@ test('exact deployed NFC calendar explains an overlapping worker shift without c
  assert.deepEqual(await fixture('overlap-acl'),{ordinary:false,oldCreate:false});
 },true));
 
-test('verified connected NFC completes ready with exact evidence and leaves explicit review untouched',{skip:!snapshot},()=>withDb(async db=>{
+for(const gate of [false,true])test('verified NFC completion respects optional attendance='+gate+' and keeps exact taps',{skip:!snapshot},()=>withDb(async db=>{
  await db.exec(await local('calendar-shift-overlap-reason.sql'));
  await db.exec(await local('calendar-verified-shift-ready.sql'));
+ const presenceSql=(await readFile(new URL('../operator/foreman-nfc-presence.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+ const functions=presenceSql.split('DO $rewrite$');
+ assert.equal(functions.length,3);
+ await db.exec(`CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT;
+  CREATE FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) RETURNS uuid LANGUAGE sql AS 'SELECT ''''${aIdent}''''::uuid';`.replaceAll("''''","''"));
+ await db.exec(functions[0]+'DO $rewrite$'+functions[2]);
+ if(gate){
+  await db.query("INSERT INTO timeax_core.memberships(id,organization_id,identity_id,role,state) VALUES($1,$2,$3,'team_leader','active')",[aIdent,factory,oIdent]);
+  await db.query('INSERT INTO timeax_core.foreman_nfc_presence VALUES($1,$2)',[site,aIdent]);
+ }
  const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body)=>db.transaction(async x=>{
   await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
   const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,issuer,
@@ -387,11 +397,13 @@ test('verified connected NFC completes ready with exact evidence and leaves expl
  const row=await fixture('read-shift',stored.canonicalShiftId);
  const entry=await fixture('read-event',stored.canonicalShiftId);
  const raw={startAt:rawStart,endAt:rawEnd};
- assert.equal(row.state,'ready');
+ const expected=gate?'needs-review':'ready';
+ assert.equal(row.state,expected);
+ assert.equal(row.data.nfcPresence,gate?'pending':undefined);
  assert.deepEqual(row.data.nfcTaps,raw);
  assert.deepEqual(entry.input.nfcTaps,raw);
  assert.deepEqual(entry.after_record.data.nfcTaps,raw);
- assert.deepEqual([entry.result.state,entry.after_record.state],['ready','ready']);
+ assert.deepEqual([entry.result.state,entry.after_record.state],[expected,expected]);
  assert.equal(entry.input.presenceVerified,false);
  assert.equal(await fixture('open-count'),0);
  assert.equal(await fixture('internal-count'),0);

@@ -67,7 +67,7 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
 
  for(const shift of context.shifts){
   if(!canView(shift.worksite_id,shift.agency_id)||!matches(shift.data.localDate,shift.membership_id))continue;
-  const provisional=shift.tentative===true;
+  const provisional=shift.tentative===true||shift.data.nfcPresence==='pending';
   remember({id:shift.id,membershipId:shift.membership_id,revision:shift.revision,data:shift.data,
    workerLabel:getLabel(shift.membership_id),worksiteId:shift.worksite_id,worksiteName:sites.get(shift.worksite_id),
    factoryReview:provisional?'pending':shift.sent?'checked':shift.state==='ready'?'checked-unsent':'pending'},provisional,false);

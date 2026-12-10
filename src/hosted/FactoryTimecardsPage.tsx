@@ -10,6 +10,7 @@ import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
+import {ForemanNfcAttendance} from './ForemanNfcAttendance';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
 import {NfcTapDetails} from './NfcTapDetails';
@@ -35,9 +36,11 @@ const staffClockCopy={
  en:{chooseSite:'Choose a worksite to enter hours or change the recording method.',nfc:'The team clocks in with NFC at this worksite. There is no need to enter their hours manually.'},
 } as const;
 export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=false,placementOnly=false,placementSiteId,readOnlyWorker=false,expectedRole,expectedMembershipId,leaderSection,initialSiteId,focusWorkerId,initialMonth,reviewOnly=false}:{organizationId:string;revision?:number;archiveOnly?:boolean;placementOnly?:boolean;placementSiteId?:string;readOnlyWorker?:boolean;allowWorkerCreate?:boolean;expectedRole?:FactoryHoursContext['role'];expectedMembershipId?:string;leaderSection?:'hours'|'timesheets';initialSiteId?:string;focusWorkerId?:string;initialMonth?:string;reviewOnly?:boolean}){
- const {hash}=useLocation();
+ const {hash,search}=useLocation();
+ const attendanceView=new URLSearchParams(search).get('view')==='attendance';
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('factoryHours.'+k),tt=(k:string)=>t('timecards.'+k),copy=connectedTimeCopy(i18n.language);
  const [context,setContext]=useState<FactoryHoursContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [presenceFeedback,setPresenceFeedback]=useState<{message:string;error?:boolean}>();
  const [confirmRemoval,setConfirmRemoval]=useState(false),[removed,setRemoved]=useState(false);
  const {label,organizationLabel}=useMemberNames(organizationId,revision+refresh);
  const reportHeading=useId(),[monthPreview,setMonthPreview]=useState(false),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false);
@@ -47,7 +50,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  useEffect(()=>{setSnapshot(undefined);setHistory(undefined);setEditing(undefined)},[organizationId,revision]);
  const activeSite=placementOnly?placementSiteId??'':site,chosen=context?.sites.find(s=>s.id===activeSite),leader=context?.role==='team_leader',factoryAdmin=context?.role==='factory_admin',own=context?.role==='worker';
  useEffect(()=>{if(leaderSection&&(leader||factoryAdmin)&&context?.sites.length===1)setSite(current=>current||context.sites[0].id)},[leaderSection,leader,factoryAdmin,context]);
- const [month,setMonth]=useState(()=>initialMonth??(reviewOnly?'':warsawTeamDay().slice(0,7))),[filterChoice,setWorkerFilter]=useState(''),[attendanceOpen,setAttendanceOpen]=useState(false),[attendanceDay,setAttendanceDay]=useState(warsawTeamDay);
+ const [month,setMonth]=useState(()=>initialMonth??(reviewOnly?'':warsawTeamDay().slice(0,7))),[filterChoice,setWorkerFilter]=useState(''),[attendanceOpen,setAttendanceOpen]=useState(false),[attendanceDay,setAttendanceDay]=useState(()=>{const day=new URLSearchParams(search).get('day');return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:warsawTeamDay()});
  const focus=context?.role==='team_leader'&&focusWorkerId?context.assignments.find(a=>a.worksiteId===initialSiteId&&a.membershipId===focusWorkerId):undefined;
  const workerFilter=focus?.membershipId??filterChoice;
  const activePlacement=focus&&context?.placements.find(p=>p.worksiteId===focus.worksiteId&&p.membershipId===focus.membershipId&&p.agencyId===focus.agencyId&&p.state==='approved');
@@ -55,6 +58,12 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const administrationRows=context?.shifts.filter(s=>(!site||s.worksite_id===site)&&(!month||s.data.localDate.startsWith(month+'-'))&&(!reviewOnly||needsForemanReview(s)))??[];
  useEffect(()=>{if(chosen)setMode(chosen.mode??'self')},[chosen?.id,chosen?.mode,chosen?.modeRevision]);
  const rows=context?.assignments.filter(a=>a.worksiteId===site)??[];
+ const canOpenAttendance=!!leader&&!!chosen&&rows.length>0;
+ useEffect(()=>{
+  if(!attendanceView||!canOpenAttendance)return;
+  const frame=requestAnimationFrame(()=>document.getElementById('factory-attendance')?.scrollIntoView({block:'start'}));
+  return()=>cancelAnimationFrame(frame);
+ },[attendanceView,canOpenAttendance,site]);
  const manualRows=rows.filter(a=>a.nfc!==true),allNfc=rows.length>0&&manualRows.length===0;
  const correctable=(s:FactoryShift)=>s.leaderCanCorrect??(s.source==='attendance'||!!s.data.nfcTaps&&context?.assignments.some(a=>a.worksiteId===s.worksite_id&&a.membershipId===s.membership_id&&a.nfc===true));
  const currentManualRows=focus?manualRows.filter(a=>a.membershipId===focus.membershipId):manualRows;
@@ -187,10 +196,12 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {dateIssue==='future-connected'&&<p role="status">{copy.future}</p>}{dateIssue==='outside-assignment-period'&&<p role="status">{workerShiftCopy(i18n.language).outsideAssignment}</p>}
  <button className="button button--primary button--full" disabled={busy||!site||!worker||!!dateIssue}>{tt(editing?'saveCorrection':'save')}</button>{editing&&<button type="button" className="button button--outline" onClick={()=>{setEditing(undefined);dirty()}}>{tt('cancel')}</button>}
  </form>}
- {leader&&chosen&&canCreate&&manualRows.length>0&&!focus&&<details className="notice-box">
+ {leader&&chosen&&rows.length>0&&!focus&&<details key={site+String(attendanceView)} id="factory-attendance" className="notice-box" open={attendanceView?true:undefined}>
   <summary>{copy.presence}</summary>
+  {presenceFeedback&&<p role={presenceFeedback.error?'alert':'status'}>{presenceFeedback.message}</p>}
   <label className="field-label">{tt('date')}<input type="date" value={attendanceDay} onChange={e=>setAttendanceDay(e.target.value)}/></label>
-  <ul className="factory-summary-list">{manualRows.map(a=>{
+  <ForemanNfcAttendance key={site+':'+attendanceDay} organizationId={organizationId} site={chosen} day={attendanceDay} assignments={rows} shifts={[...context.shifts,...(context.cancelledPresence??[])]} label={label} locked={busy||!!editing} onRefresh={(message,error)=>{setPresenceFeedback({message,error});setRefresh(n=>n+1)}}/>
+  <ul className="factory-summary-list">{rows.filter(a=>![...context.shifts,...(context.cancelledPresence??[])].some(s=>s.worksite_id===site&&s.membership_id===a.membershipId&&s.data.localDate===attendanceDay&&s.data.nfcPresence)).map(a=>{
    const recorded=context.shifts.filter(s=>s.worksite_id===site&&s.membership_id===a.membershipId&&s.data.localDate===attendanceDay);
    return <li className="factory-summary-row" key={a.membershipId}><span><strong>{label(a.membershipId)}</strong><small> · {a.agencyName}{a.nfc===true?' · NFC':''}</small></span>
     <span>{recorded.length?recorded.map(r=>r.data.startTime+'–'+r.data.endTime).join(', '):copy.noHours}</span>
@@ -200,7 +211,8 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  </details>}
  <h3>{tt('shifts')}</h3>{(factoryAdmin||leader)&&!monitoredShifts.length&&<p>{tx('siteHoursEmpty')}</p>}
  {monitoredShifts.map(s=>{const proposal=leader&&!s.sent&&correctable(s)?nfcScheduleCorrection(s.data):undefined;return <article className="notice-box" key={s.id} id={'shift-'+s.id} tabIndex={-1} style={{scrollMarginTop:'5rem'}}><h3>{s.data.localDate}{!focus&&<> · {context.sites.find(w=>w.id===s.worksite_id)?.name}</>}</h3><strong>{!s.sent&&s.tentative===true?copy.provisional:tx(s.sent?'sent':s.state)}</strong><p>{s.data.startTime}–{s.data.endTime} · {minutesLabel(s.data.paidMinutes)}</p>{!focus&&<p>{organizationLabel(s.membership_id)} / {label(s.membership_id)}</p>}{s.data.comment&&<p>{s.data.comment}</p>}<ShiftEntryTiming value={s.data.entryTiming} language={i18n.language}/>{s.data.nfcTaps&&<details className="leader-team__person-actions"><summary>{personWords.scans}</summary><NfcTapDetails data={s.data}/></details>}{leader&&s.reviewRequest&&<p><strong>{t('factoryHours.needs-review')}:</strong> {s.reviewRequest}</p>}<ShiftDayBadge mark={dayMarks.get(s.id)} language={i18n.language} site={context.sites.find(w=>w.id===s.worksite_id)?.name}/>
- {!s.sent&&<>{leader&&s.source==='self'&&s.state==='needs-review'&&<>
+ {!s.sent&&<>{leader&&s.data.nfcPresence==='pending'&&<Link className="button button--outline" to={'/workspace/'+organizationId+'/factory-timecards?view=attendance&site='+s.worksite_id+'&day='+s.data.localDate+'#factory-attendance'}>{copy.presence}</Link>}
+ {leader&&needsForemanReview(s)&&<>
   <button className="button button--primary" disabled={busy||!(Date.parse(s.data.endAt)<=now)} onClick={()=>{
    if(!(Date.parse(s.data.endAt)<=Date.now())||s.tentative===true&&!window.confirm(copy.verifyPrompt))return;
    void act('review',{worksiteId:s.worksite_id,id:s.id,revision:s.revision,...(s.tentative===true?{confirmed:true}:{})});
