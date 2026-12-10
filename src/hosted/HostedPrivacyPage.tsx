@@ -31,7 +31,7 @@ export function HostedPrivacyContent() {
       </section>}
       {["responsibility", "data", "recipients", "records", "factory", "storage", "requests"].map(key => <section key={key} id={"privacy-" + key}>
         <h2>{text(key + "Title")}</h2><p>{text(key + "Body")}</p>
-        {key==="requests" && <a href={"mailto:"+hostedSupportEmail}>{hostedSupportEmail}</a>}
+        {key==="requests" && <a href="mailto:privacy@timeax.pl">privacy@timeax.pl</a>}
       </section>)}
       {detail[language].map(([key,title,body]) => <section key={key} id={"privacy-detail-" + key}>
         <h2>{title}</h2><p>{body}</p>
