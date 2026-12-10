@@ -458,13 +458,14 @@ for(const gate of [false,true])test('verified NFC completion respects optional a
 const ownSource=process.env.TIMEAX_NFC_OWN_LIVE_SQL;
 test('own factory tag pairs in owner cabinet, accepts only direct staff, and writes exact taps only to its own ledger',{skip:!snapshot||!ownSource},()=>withDb(async db=>{
  await db.exec(await readFile(ownSource,'utf8'));
+ const ownLeader=item(81),otherLeader=item(82),directFixtureWorker=item(64),ownLeaderSubject=item(85);
  const ledger=(await readFile(process.env.TIMEAX_OWN_STAFF_LEDGER_SQL??new URL('../operator/factory-own-staff.sql',import.meta.url),'utf8')).replaceAll('\r\n','\n');
  const exactSection=(from,to)=>{
   const at=ledger.indexOf(from),end=ledger.indexOf(to);
   assert.ok(at>=0&&end>at);
   return ledger.slice(at,end);
  };
- await db.exec("ALTER TABLE timeax_core.memberships ADD COLUMN organization_kind text; ALTER TABLE timeax_core.worksites ADD COLUMN name text DEFAULT 'Synthetic site'; CREATE TABLE IF NOT EXISTS timeax_core.member_display_names(organization_id uuid,membership_id uuid,display_name text); CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT; CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false'; CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';");
+ await db.exec("ALTER TABLE timeax_core.memberships ADD COLUMN organization_kind text; ALTER TABLE timeax_core.worksites ADD COLUMN name text DEFAULT 'Synthetic site'; CREATE TABLE IF NOT EXISTS timeax_core.member_display_names(organization_id uuid,membership_id uuid,display_name text); CREATE ROLE timeax_factory_timecards_login LOGIN NOINHERIT; CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT $1 IN (''"+ownLeader+"''::uuid,''"+otherLeader+"''::uuid)'; CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT $1=''"+ownLeader+"''::uuid AND $2=''"+directFixtureWorker+"''::uuid AND $3=''"+site+"''::uuid';");
  await db.exec(exactSection('CREATE TABLE timeax_core.factory_own_staff_shifts','CREATE TEMP TABLE factory_own_staff_role_lease'));
  const migration=await local('factory-own-staff-stationary.sql');
  await db.exec(migration);
@@ -486,6 +487,10 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
    SELECT p.id INTO pay0 FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=factory AND p.member_id=worker AND p.month=month0;
    RETURN timeax_core.factory_own_staff_action(factory,admin0,'factory_admin',actor0,'own-staff-issue-payslip',
     jsonb_build_object('organizationId',factory,'id',pay0,'revision',1,'confirmed',true,'operationId',gen_random_uuid()));
+  WHEN 'context-leader' THEN
+   SELECT m.identity_id INTO actor0 FROM timeax_core.memberships m WHERE m.id=worker AND m.organization_id=factory AND m.role='team_leader';
+   RETURN timeax_core.factory_own_staff_action(factory,worker,'team_leader',actor0,'own-staff-context',
+    jsonb_build_object('organizationId',factory,'month',to_char(month0,'YYYY-MM')));
   WHEN 'context-worker','manual-record-worker' THEN
    SELECT m.identity_id INTO actor0 FROM timeax_core.memberships m WHERE m.id=worker AND m.organization_id=factory;
    IF cmd='context-worker' THEN
@@ -520,6 +525,12 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  GRANT EXECUTE ON FUNCTION timeax_api.fixture_own_nfc(text,uuid,uuid) TO timeax_timecards_login;
  `);
  const adminMember=item(61),directIdentity=item(62),directSubject=item(63),directMember=item(64),directCard=item(65),secondFactory=item(66);
+ for(const [member,identity,subject,token] of [[ownLeader,item(83),ownLeaderSubject,'2'],[otherLeader,item(84),item(86),'1']]){
+  await db.query('INSERT INTO timeax_core.identities(id,issuer,subject,active) VALUES($1,$2,$3,true)',[identity,issuer,subject]);
+  await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'team_leader','active','factory')",[member,factory,identity]);
+  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active',clock_timestamp()-interval '2 hours',NULL)",[factory,site,member]);
+  await db.query("INSERT INTO timeax_core.web_sessions VALUES($1,$2,clock_timestamp()+interval '1 hour')",[token.repeat(63)+'0',subject]);
+ }
  const session='9'.repeat(64),shown='6'.repeat(32),fixtureToken='7'.repeat(64);
  await db.query("INSERT INTO timeax_core.organizations VALUES($1,'factory','active')",[secondFactory]);
  await db.query("INSERT INTO timeax_core.memberships(id,organization_id,identity_id,role,state) VALUES($1,$2,$3,'factory_admin','active')",[adminMember,factory,oIdent]);
@@ -532,7 +543,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  const invoke=(kind,actor,scopedOrg,scopedSite,cmd,body)=>db.transaction(async x=>{
   await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
   const value=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',[kind,actor?issuer:null,
-   actor,actor?(actor===directSubject?session:sessionFor(actor)):null,scopedOrg,scopedSite,cmd,JSON.stringify(body)])).rows[0].result;
+   actor,actor?(actor===directSubject?session:actor===ownLeaderSubject?'2'.repeat(63)+'0':sessionFor(actor)):null,scopedOrg,scopedSite,cmd,JSON.stringify(body)])).rows[0].result;
   await x.exec('RESET SESSION AUTHORIZATION');
   return value;
  });
@@ -545,6 +556,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  assert.equal(await invoke('pair',admin,factory,site,'prepare',{...prepared,tokenDigest:fixtureToken,factoryOwn:true}),null,'agency admin cannot configure it');
  assert.equal(await invoke('settings',outsider,factory,owned,'status',{factoryOwn:true}),null,'a different organization owns the site');
  assert.equal(await invoke('settings',outsider,secondFactory,site,'status',{factoryOwn:true}),null,'admin of one factory is not admin of another');
+ assert.equal(await invoke('settings',ownLeaderSubject,factory,site,'status',{factoryOwn:true}),null,'even the assigned foreman cannot set up a factory card');
  assert.deepEqual((await settings('status')).cards,[]);
  assert.equal((await pair('prepare',prepared)).cardId,directCard);
  assert.equal(await lookup(shown),null);
@@ -595,6 +607,11 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  assert.deepEqual([saved.id,saved.factory_id,saved.worksite_id,saved.member_id,saved.status,saved.revision,saved.source],
   [ended.canonicalShiftId,factory,site,directMember,'pending',1,'nfc']);
  assert.deepEqual(saved.data.nfcTaps,{startAt:rawStart,endAt:rawEnd});
+ const leaderHours=id=>db.query("SELECT timeax_api.fixture_own_nfc('context-leader',$1,$2) val",[factory,id]).then(r=>r.rows[0].val);
+ const directHours=await leaderHours(ownLeader);
+ assert.deepEqual(directHours.shifts.map(s=>s.id),[ended.canonicalShiftId]);
+ assert.deepEqual(directHours.shifts[0].data.nfcTaps,{startAt:rawStart,endAt:rawEnd});
+ assert.deepEqual((await leaderHours(otherLeader)).shifts,[]);
  assert.equal(await fixture('factory-count'),0);
  assert.equal(await fixture('internal-count'),0);
  assert.equal(await open(),false);
