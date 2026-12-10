@@ -1,4 +1,4 @@
-import {factoryHoursCall} from './factory-timecards';
+import {factoryHoursCall} from './factory-timecards.ts';
 import type {ReportRow,FactoryMonthlyReport} from './timecard-document';
 
 export type AgencySiteSelection={type:'all'}|{type:'selected';workerIds:string[]};
