@@ -18,9 +18,17 @@ BEGIN
  END LOOP;
 END $verify$;
 CREATE TEMP TABLE mixed_foreman_role_lease ON COMMIT DROP AS
-SELECT m.admin_option,m.inherit_option,m.set_option FROM (SELECT 1) k LEFT JOIN pg_auth_members m
+SELECT m.admin_option,m.inherit_option,m.set_option,
+ has_schema_privilege('timeax_factory_setup_owner','timeax_core','CREATE') AS had_schema_create
+ FROM (SELECT 1) k LEFT JOIN pg_auth_members m
  ON m.roleid='timeax_factory_setup_owner'::regrole AND m.member=current_user::regrole AND m.grantor=current_user::regrole;
 GRANT timeax_factory_setup_owner TO postgres WITH INHERIT TRUE, SET TRUE GRANTED BY postgres;
+DO $schema_lease$
+BEGIN
+ IF NOT (SELECT had_schema_create FROM pg_temp.mixed_foreman_role_lease) THEN
+  GRANT CREATE ON SCHEMA timeax_core TO timeax_factory_setup_owner;
+ END IF;
+END $schema_lease$;
 CREATE FUNCTION timeax_core.leader_own_sheet_worker(p_leader uuid,p_worker uuid,p_site uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $guard$
  SELECT EXISTS(
@@ -93,6 +101,9 @@ DO $restore$
 DECLARE prior record;
 BEGIN
  SELECT * INTO STRICT prior FROM pg_temp.mixed_foreman_role_lease;
+ IF NOT prior.had_schema_create THEN
+  REVOKE CREATE ON SCHEMA timeax_core FROM timeax_factory_setup_owner;
+ END IF;
  IF prior.admin_option IS NULL THEN
   EXECUTE 'REVOKE timeax_factory_setup_owner FROM postgres GRANTED BY postgres';
  ELSE

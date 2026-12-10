@@ -184,7 +184,10 @@ test('canonical own foreman SQL activates without agency link, isolates teams an
   const monthly=(actor,role,action,body)=>db.query('SELECT timeax_core.factory_own_staff_action($1,$2,$3,$2,$4,$5) AS v',
    [factory,actor,role,action,{organizationId:factory,...body}]).then(r=>r.rows[0].v);
   const scope={month:'2026-03',worksiteId:site};
+  const schemaCreate=async()=>(await db.query("SELECT has_schema_privilege('timeax_factory_setup_owner','timeax_core','CREATE') AS yes")).rows[0].yes;
+  const beforeSchemaCreate=await schemaCreate();
   await db.exec(await file('factory-mixed-foreman-timesheets.sql'));
+  assert.equal(await schemaCreate(),beforeSchemaCreate);
   assert.equal((await roster(leadB,'leader-team-roster')).canSendOwnTimesheets,false);
   await assert.rejects(monthly(leadB,'team_leader','own-staff-delivery-preview',scope),/Direct factory staff only/);
   assert.equal((await db.query("SELECT has_function_privilege('authenticated','timeax_core.leader_own_sheet_worker(uuid,uuid,uuid)','EXECUTE') AS yes")).rows[0].yes,false);
