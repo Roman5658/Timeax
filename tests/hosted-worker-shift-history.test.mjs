@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryDays,workerHistoryMonth} from '../src/hosted/worker-shift-history.ts';
-import {calendarDayRecords} from '../src/hosted/worker-calendar-data.ts';
+import {calendarDayRecords,workerCalendarRecords,workerCalendarTotals} from '../src/hosted/worker-calendar-data.ts';
 
 const shift=(id,source,day,startTime,status)=>({id,source,status,data:{localDate:day,startTime}});
 
@@ -37,4 +37,21 @@ test('invalid period or dates do not create rows and standalone schedule plans s
  assert.deepEqual(workerHistoryDays('2026-02',{shifts:[shift('invalid','internal','2026-02-31','12:00','recorded')]}),[]);
  const workload=await readFile(new URL('../src/hosted/TeamWorkflow.tsx',import.meta.url),'utf8');
  assert.match(workload,/workerSchedule&&<WorkerSchedule/);
+});
+
+test('worker review uses exact server eligibility for manual or card shifts and explains unavailable ones',()=>{
+ const organizationId='agency',membershipId='own',site='factory';
+ const base={worksite_id:site,membership_id:membershipId,agency_id:organizationId,source:'self',revision:1,state:'ready',sent:false,workerCanRequestReview:true,
+  data:{localDate:'2026-12-10',startTime:'06:00',endTime:'14:00',paidMinutes:480}};
+ const factory={role:'worker',organizationId,membershipId,sites:[{id:site,name:'Factory'}],assignments:[{worksiteId:site,membershipId,agencyId:organizationId}],shifts:[
+   {...base,id:'manual'},{...base,id:'card',data:{...base.data,nfcTaps:{}}},
+   {...base,id:'requested',state:'needs-review',reviewRequest:'Check end time'},
+   {...base,id:'future',state:'needs-review',tentative:true},
+   {...base,id:'sent',sent:true},{...base,id:'foreign',membership_id:'foreign'},
+ ]};
+ const result=workerCalendarRecords({organizationId,membershipId,factory});
+ assert.deepEqual(result.shifts.map(s=>[s.id,s.canRequestReview===true,s.reviewUnavailable]),[
+  ['manual',true,undefined],['card',true,undefined],['requested',false,'requested'],['future',false,'unfinished'],['sent',false,'closed']]);
+ assert.equal(workerCalendarTotals(result.shifts).confirmed,1440);
+ assert.equal(workerCalendarTotals(result.shifts).estimated,480);
 });
