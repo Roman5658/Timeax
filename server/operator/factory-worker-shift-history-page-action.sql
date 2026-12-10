@@ -44,7 +44,7 @@ BEGIN
   EXECUTE 'REVOKE timeax_factory_timecards_owner FROM postgres GRANTED BY postgres';
  ELSE
   EXECUTE format('GRANT timeax_factory_timecards_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',
-   prior.admin_option,prior.inherit_option,prior.set_option);
+   CASE WHEN prior.admin_option THEN 'TRUE' ELSE 'FALSE' END,CASE WHEN prior.inherit_option THEN 'TRUE' ELSE 'FALSE' END,CASE WHEN prior.set_option THEN 'TRUE' ELSE 'FALSE' END);
  END IF;
 END
 $restore$;
