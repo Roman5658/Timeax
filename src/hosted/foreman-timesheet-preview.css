@@ -1,6 +1,8 @@
 .foreman-timesheet-controls{display:grid;gap:.55rem;margin-bottom:.75rem}
 .foreman-timesheet-controls p{margin-block:.2rem}
 .foreman-timesheet-controls summary{cursor:pointer}
+.foreman-timesheet-controls .foreman-recipient-notice{display:grid;gap:.2rem;margin:0;padding:.65rem .8rem;border:1px solid #d59a2c;border-inline-start-width:4px;border-radius:.65rem;color:var(--ink);background:var(--surface-muted);background:color-mix(in srgb,var(--surface) 83%,#e8ad3d);overflow-wrap:anywhere}
+.foreman-recipient-notice strong{font-size:.95rem}
 .foreman-timesheet-workers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.25rem .75rem;max-height:14rem;overflow:auto;margin-top:.5rem;border:0;padding:0}
 .foreman-timesheet-workers label{min-width:0;overflow-wrap:anywhere}
 .foreman-timesheet-row-actions{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-top:.35rem}

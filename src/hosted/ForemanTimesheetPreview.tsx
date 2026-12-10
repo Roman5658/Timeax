@@ -22,6 +22,12 @@ const copies={
  uk:{agency:'Агенція',workers:'Вибрати працівників',allWorkers:'Усі працівники',selected:'Вибрано',limit:'Можна вибрати до 100 працівників або показати всіх.',choose:'Щоб надіслати табель, вибери майданчик і агенцію.',hint:'Тут зміни твоїх працівників. Таблиця та Excel використовують однакові фільтри. До агенції надійдуть лише готові зміни за вибраний період та для вибраних працівників.',sent:'Табель надіслано. Зміни',changed:'Табель змінився. Перевір оновлені записи перед повтором.',refresh:'Не вдалося оновити табель. Онови дані перед наступною правкою.',prompt:'Запит працівника'},
  en:{agency:'Agency',workers:'Choose workers',allWorkers:'All workers',selected:'Selected',limit:'Choose up to 100 workers or show everyone.',choose:'To send a timesheet, choose a worksite and agency.',hint:'These are your workers’ shifts. The table and Excel use the same filters. Only ready-to-send shifts in the selected period and worker list go to the agency.',sent:'Timesheet sent. Shifts',changed:'The timesheet has changed. Check the refreshed rows before trying again.',refresh:'Could not refresh the timesheet. Refresh the data before editing again.',prompt:'Worker request'},
 } as const;
+const recipientSelectionCopy={
+ pl:{label:'Wysyłka ewidencji',agency:'Wybierz agencję, do której chcesz wysłać ewidencję.',preview:'Wszystkie agencje (tylko podgląd)'},
+ en:{label:'Send timesheet',agency:'Choose the agency that should receive this timesheet.',preview:'All agencies (preview only)'},
+ ru:{label:'Отправка табеля',agency:'Выбери агентство, которому нужно отправить табель.',preview:'Все агентства (только просмотр)'},
+ uk:{label:'Надсилання табеля',agency:'Вибери агентство, якому потрібно надіслати табель.',preview:'Усі агентства (лише перегляд)'},
+} as const;
 const assignmentError={
  ru:'Не удалось сохранить: это время вне периода назначения работника на площадку. Проверь дату и часы.',
  pl:'Nie zapisano zmiany: te godziny wykraczają poza okres przypisania pracownika do zakładu. Sprawdź datę i godziny.',
@@ -37,17 +43,18 @@ const hoursChoiceCopy={
 const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,label,onClose}:{
- initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;label:(id:string)=>string;onClose:(changed:boolean)=>void;
+ initial:FactoryHoursContext;siteId:string;workerId:string;initialMonth:string;label:(id:string)=>string;onClose:(changed:boolean,sentMessage?:string)=>void;
 }){
  const navigate=useNavigate(),openAttendance=useOpenForemanAttendance();
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),tx=(k:string)=>t('factoryHours.'+k);
  const lang=i18n.resolvedLanguage||'pl',c=copies[lang.split('-')[0] as keyof typeof copies]??copies.en;
+ const recipientCopy=recipientSelectionCopy[lang.split('-')[0] as keyof typeof recipientSelectionCopy]??recipientSelectionCopy.en;
  const choiceCopy=hoursChoiceCopy[lang.split('-')[0] as keyof typeof hoursChoiceCopy]??hoursChoiceCopy.en;
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
  const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState('');
  const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(''),[to,T]=useState('');
  const [editing,E]=useState<string>(),[busy,B]=useState(false),[stale,U]=useState(false),[denied,X]=useState(false),[message,H]=useState<{text:string;error?:true;send?:true;correction?:true}>(),[now,N]=useState(Date.now);
- const editorArea=useId(),nowDay=warsawTeamDay(),monthValue=factoryMonthBounds(month)?month:nowDay.slice(0,7);
+ const editorArea=useId(),recipientNotice=useId(),nowDay=warsawTeamDay(),monthValue=factoryMonthBounds(month)?month:nowDay.slice(0,7);
  const bounds=factoryMonthBounds(monthValue)!;
  const range={from:from&&from>=bounds.from&&from<=bounds.to?from:bounds.from,to:to&&to>=bounds.from&&to<=bounds.to?to:bounds.to};
  const dateRangeValid=range.from<=range.to;
@@ -56,6 +63,8 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const agencyNames=new Map(currentAgencies.map(a=>[a.id,a.name]));
  for(const old of context.archive)if((!validSite||old.worksiteId===validSite)&&old.leaderMembershipId===member&&!agencyNames.has(old.agencyId))agencyNames.set(old.agencyId,old.snapshot.agencyName);
  const validAgency=agencyNames.has(agency)?agency:'';
+ const activeRecipient=!!validSite&&currentAgencies.some(a=>a.worksiteId===validSite&&a.id===validAgency);
+ const recipientMissing=!activeRecipient;
  const title=t('monthlyTimesheets.title');
  const options={role:'team_leader' as const,organizationId:org,membershipId:member,month:monthValue,title,siteId:validSite||undefined,agencyId:validAgency||undefined,range,resolveWorkerName:label};
  const unfiltered=dateRangeValid?buildFactoryStaffMonthlyReport(context,options):undefined;
@@ -71,7 +80,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const editShift=editing?byId.get(editing):undefined,editAssignment=editShift&&context.assignments.find(a=>a.worksiteId===editShift.worksite_id&&a.membershipId===editShift.membership_id&&a.agencyId===editShift.agency_id);
  const editingActive=!!editShift&&!!editAssignment;
  const sendTo=range.to>nowDay?nowDay:range.to;
- const scope=dateRangeValid&&validSite&&validAgency&&range.from<=sendTo&&currentAgencies.some(a=>a.worksiteId===validSite&&a.id===validAgency)&&(selection===null||chosen.length>0)
+ const scope=dateRangeValid&&validSite&&validAgency&&range.from<=sendTo&&activeRecipient&&(selection===null||chosen.length>0)
   ?{worksiteId:validSite,agencyId:validAgency,dateFrom:range.from,dateTo:sendTo,...(chosen.length?{workerIds:[...chosen].sort()}:{})}:undefined;
  const scopeKey=scope?JSON.stringify(scope)+'/'+foremanSendManifest(selectForemanSendRows(context,scope,now).rows):'';
  const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
@@ -94,12 +103,13 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  async function write(action:'send'|'correct'|'review'|'presence-select-nfc'|'presence-select-foreman',body:Record<string,unknown>,rowsCount?:number){
   if(pending.current||stale)throw Error('unavailable');
   pending.current=true;B(true);H(undefined);affected.current=true;
-  let refreshAfter=true;
+  let refreshAfter=true,verifiedSend:string|undefined;
   try{
    const response=await factoryHoursCall(org,action,{...body,operationId:body.operationId??crypto.randomUUID()}) as {id?:string;state?:string;revision?:number;rowsCount?:number;selectedSource?:'nfc'|'foreman'};
    if(action==='send'){
     if(typeof response?.id!=='string'||!shiftUUID.test(response.id)||response.state!=='received'||response.rowsCount!==rowsCount)throw Error('uncertain');
-    H({text:c.sent+': '+rowsCount,send:true});
+    verifiedSend=c.sent+': '+rowsCount;
+    refreshAfter=false;
    }else{
     const isChoice=action==='presence-select-nfc'||action==='presence-select-foreman';
     if(response?.id!==body.id||typeof body.revision!=='number'||response.revision!==body.revision+1||
@@ -112,7 +122,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    if(action==='correct'&&kind==='outside-assignment-period'){refreshAfter=false;H({text:assignmentError[lang.split('-')[0] as keyof typeof assignmentError]??assignmentError.en,error:true,correction:true});}
    else H({text:['conflict','unresolved'].includes(kind)?c.changed:kind==='period-closed'?tt('period-closed'):tt('uncertain'),error:true,...(action==='send'?{send:true}:action==='correct'?{correction:true}:{})});
   }
-  finally{if(refreshAfter)await refresh();pending.current=false;B(false)}
+  finally{if(refreshAfter)await refresh();pending.current=false;B(false);if(verifiedSend)onClose(true,verifiedSend)}
  }
  useEffect(()=>{
   const updated=()=>{affected.current=true;void retry()};
@@ -166,10 +176,13 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   actionBusy={busy} exportWaiting={stale||editingActive}
   renderRowActions={row=>actions(row.id)} renderProvisionalActions={actions}
   filters={<section className="foreman-timesheet-controls">
+   {recipientMissing&&<p id={recipientNotice} className="foreman-recipient-notice" role="status">
+    <strong>{recipientCopy.label}</strong><span>{validSite?recipientCopy.agency:c.choose}</span>
+   </p>}
    <p>{c.hint}</p>
    <div className="timecards-pair">
-    <label className="field-label">{tt('site')}<select value={validSite} disabled={controlsDisabled} onChange={e=>{S(e.target.value);A('');changedScope()}}><option value="">{t('common.all')}</option>{context.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-    <label className="field-label">{c.agency}<select value={validAgency} disabled={controlsDisabled} onChange={e=>{A(e.target.value);changedScope()}}><option value="">{t('common.all')}</option>{[...agencyNames].sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label className="field-label">{tt('site')}<select value={validSite} aria-describedby={!validSite?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{S(e.target.value);A('');changedScope()}}><option value="">{t('common.all')}</option>{context.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <label className="field-label">{c.agency}<select value={validAgency} aria-describedby={recipientMissing?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{A(e.target.value);changedScope()}}><option value="">{recipientCopy.preview}</option>{[...agencyNames].sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label className="field-label">{t('exports.periodMonth')}<input type="month" value={monthValue} disabled={controlsDisabled} onChange={e=>{if(factoryMonthBounds(e.target.value)){M(e.target.value);F('');T('');changedScope()}}}/></label>
    </div>
    <div className="timecards-pair">
@@ -191,5 +204,5 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    {message?.correction&&editingActive&&<p role="alert">{message.text}</p>}</div>
   </section>}
   extra={<>{message?.send&&<p role={message.error?'alert':'status'}>{message.text}</p>}{scope?<ForemanScopedTimesheetSend key={scopeKey} context={context} scope={scope} recipient={agencyNames.get(validAgency)??''} pending={busy||stale||editingActive} now={now} workerName={label}
-   onSend={(input,count)=>scopeRef.current===scopeKey?write('send',input,count):Promise.reject(Error('stale scope'))}/>:<p>{c.choose}</p>}</>}/>;
+   onSend={(input,count)=>scopeRef.current===scopeKey?write('send',input,count):Promise.reject(Error('stale scope'))}/>:recipientMissing?null:<p>{c.choose}</p>}</>}/>;
 }

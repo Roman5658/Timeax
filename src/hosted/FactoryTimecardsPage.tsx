@@ -52,6 +52,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const [confirmRemoval,setConfirmRemoval]=useState(false),[removed,setRemoved]=useState(false);
  const {label,organizationLabel}=useMemberNames(organizationId,revision+refresh);
  const reportHeading=useId(),[monthPreview,setMonthPreview]=useState(false),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false);
+ const [foremanSentMessage,setForemanSentMessage]=useState<string>();
  const [site,setSite]=useState(placementSiteId??initialSiteId??''),[worker,setWorker]=useState(''),[mode,setMode]=useState<'self'|'attendance'>('self'),[date,setDate]=useState(warsawTeamDay),[start,setStart]=useState('08:00'),[end,setEnd]=useState('16:00'),[pause,setPause]=useState(0),[paid,setPaid]=useState(false),[comment,setComment]=useState(''),[note,setNote]=useState(''),[editing,setEditing]=useState<FactoryShift>(),[assignmentStart,setAssignmentStart]=useState(new Date().toISOString().slice(0,10)),[snapshot,setSnapshot]=useState<FactorySnapshot>(),[history,setHistory]=useState<{action:string;note:string;after:FactoryShift}[]>();
  const attendanceForm=useRef<HTMLFormElement>(null),op=useRef(crypto.randomUUID()),pending=useRef(false),dirty=()=>{op.current=crypto.randomUUID();setNotice('')};
  useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void factoryHoursCall(organizationId,'context',undefined,c.signal).then(v=>parseFactoryHours(v,organizationId)).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId]);
@@ -237,6 +238,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  if(removed)return <section className="worker-enrollment timecards"><p role="status">{removalCopy.removed}</p>{onWorkerClose?<button type="button" className="button button--outline" onClick={onWorkerClose}>{t('common.close')}</button>:<Link className="button button--outline" to={teamHome}>{t('nav.teams')}</Link>}</section>;
  if(context&&focusWorkerId&&!focus)return <section className="worker-enrollment timecards"><p role="status">{tt('noAssignment')}</p>{!embeddedWorker&&<Link to={teamHome}>{t('nav.teams')}</Link>}</section>;
  return <section className="worker-enrollment timecards" aria-busy={busy}>{!embeddedWorker&&<h2>{focus?label(focus.membershipId):leaderSection==='timesheets'?t('workflow.factory.sections.timesheets'):tx(archiveOnly?'received':'title')}</h2>}
+ {foremanSentMessage&&<p className="notice-box" role="status">{foremanSentMessage}</p>}
  {!context?<p role="status">{tt(status)}</p>:factoryAdmin&&context.factoryAdminRead!==true?<p role="status">{tt('unavailable')}</p>:<>
  {focus&&<section className="notice-box"><p>{focus.agencyName}{chosen?.name?' · '+chosen.name:''}</p>
   <div className="form-actions">{!embeddedWorker&&<Link className="button button--outline button--small" to={teamHome}>{t('nav.teams')}</Link>}{reviewOnly&&<Link className="button button--outline button--small" to={'/workspace/'+organizationId+'/factory-timecards?'+new URLSearchParams({site:focus.worksiteId,worker:focus.membershipId})}>{tt('shifts')}</Link>}</div>
@@ -253,12 +255,12 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
    {!focus&&<label className="field-label">{tt('workerRef')}<select value={workerFilter} onChange={e=>{setWorkerFilter(e.target.value);setMonthPreview(false)}}><option value="">{t('common.all')}</option>{monthlyWorkers.map(id=><option key={id} value={id}>{label(id)}</option>)}</select></label>}
   </div>
   {monthlyReport?<p>{monthlyCopy.checked}: <strong>{monthlyReport.checkedCount}</strong> · {monthlyCopy.pending}: <strong>{monthlyReport.rows.length-monthlyReport.checkedCount}</strong>{monthlyReport.provisionalRows.length>0&&<> · {monthlyCopy.provisionalTitle}: <strong>{monthlyReport.provisionalRows.length}</strong></>}</p>:<p>{tx('siteHoursEmpty')}</p>}
-  <div className="timecards-actions"><button type="button" className="button button--primary" disabled={busy||!leader&&!monthlyReport} onClick={()=>setMonthPreview(true)}><ClipboardList size={17} aria-hidden="true"/>{agencyCopy.openTimecard}</button>
+  <div className="timecards-actions"><button type="button" className="button button--primary" disabled={busy||!leader&&!monthlyReport} onClick={()=>{setForemanSentMessage(undefined);setMonthPreview(true)}}><ClipboardList size={17} aria-hidden="true"/>{agencyCopy.openTimecard}</button>
    {!leader&&<button type="button" className="button button--outline" disabled={busy||exporting||!monthlyReport?.rows.length} onClick={()=>void exportStaffMonth()}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?agencyCopy.exporting:agencyCopy.exportDocument}</button>}
   </div>
   {exportError&&<p role="alert">{agencyCopy.exportError}</p>}
   {monthPreview&&leader&&<ForemanTimesheetPreview initial={context} siteId={site} workerId={workerFilter} initialMonth={reportMonth} label={label}
-   onClose={changed=>{setMonthPreview(false);if(changed)setRefresh(n=>n+1)}}/>}
+   onClose={(changed,sentMessage)=>{if(sentMessage)setForemanSentMessage(sentMessage);setMonthPreview(false);if(changed)setRefresh(n=>n+1)}}/>}
   {monthPreview&&!leader&&monthlyReport&&<TimecardReportDrawer title={reportTitle} snapshot={monthlyReport} shiftMarks={reportShiftMarks} lockedWorker={workerFilter||undefined} onClose={()=>setMonthPreview(false)}/>}
  </section>}
  {!archiveOnly&&leaderSection!=='timesheets'&&<>
