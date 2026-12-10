@@ -23,7 +23,7 @@ const text={
   accessEnded:'Доступ к агентству завершён', workspace:'Открыть рабочий кабинет',
   loginGate:'Войди как администратор своего агентства, чтобы открыть заявки.',
   noWorkspace:'У этого аккаунта ещё нет рабочего кабинета. Выбери, как подключиться.',
-  workerRoute:'Подключиться как работник', agencyRoute:'Зарегистрировать агентство',
+  workerRoute:'Подключиться как работник', agencyRoute:'Регистрация компании',
   loginRoute:'Обычный вход', checkApplication:'Проверить заявку',
  },
  en:{
@@ -50,7 +50,7 @@ const text={
   accessEnded:'Agency access has ended', workspace:'Open workspace',
   loginGate:'Sign in as your agency administrator to open applications.',
   noWorkspace:'This account has no workspace yet. Choose how you want to connect.',
-  workerRoute:'Connect as a worker', agencyRoute:'Register an agency',
+  workerRoute:'Connect as a worker', agencyRoute:'Company registration',
   loginRoute:'Back to sign-in', checkApplication:'Check application status',
  },
  pl:{
@@ -77,7 +77,7 @@ const text={
   accessEnded:'Dostęp do agencji został zakończony', workspace:'Otwórz obszar roboczy',
   loginGate:'Zaloguj się jako administrator swojej agencji, aby otworzyć zgłoszenia.',
   noWorkspace:'To konto nie ma jeszcze obszaru roboczego. Wybierz sposób połączenia.',
-  workerRoute:'Dołącz jako pracownik', agencyRoute:'Zarejestruj agencję',
+  workerRoute:'Dołącz jako pracownik', agencyRoute:'Rejestracja firmy',
   loginRoute:'Wróć do logowania', checkApplication:'Sprawdź status zgłoszenia',
  },
  uk:{
@@ -104,7 +104,7 @@ const text={
   accessEnded:'Доступ до агенції завершено', workspace:'Відкрити робочий кабінет',
   loginGate:'Увійди як адміністратор своєї агенції, щоб відкрити заявки.',
   noWorkspace:'Цей обліковий запис іще не має робочого кабінету. Обери спосіб підключення.',
-  workerRoute:'Підключитися як працівник', agencyRoute:'Зареєструвати агенцію',
+  workerRoute:'Підключитися як працівник', agencyRoute:'Реєстрація компанії',
   loginRoute:'Повернутися до входу', checkApplication:'Перевірити стан заявки',
  },
 } as const;

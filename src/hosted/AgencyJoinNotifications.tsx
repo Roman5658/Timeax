@@ -6,10 +6,10 @@ import {workerCall} from './worker-enrollment';
 export type JoinEvent={id:string;joinedAt:string;name:string|null;reference:string|null;read:boolean};
 type JoinFeed={entries:JoinEvent[];unread:number};
 const copy={
- ru:['Подключения работников','Работник','Подключился к агентству','Отметить прочитанным','Отметить не удалось. Попробуй ещё раз.'],
- pl:['Dołączenia pracowników','Pracownik','Dołączył do agencji','Oznacz jako przeczytane','Nie udało się oznaczyć. Spróbuj ponownie.'],
- uk:['Підключення працівників','Працівник','Підключився до агенції','Позначити прочитаним','Не вдалося позначити. Спробуй ще раз.'],
- en:['Worker connections','Worker','Joined the agency','Mark as read','Could not mark this as read. Try again.'],
+ ru:['Подключения работников','Работник','Подключился к компании','Отметить прочитанным','Отметить не удалось. Попробуй ещё раз.'],
+ pl:['Dołączenia pracowników','Pracownik','Dołączył do firmy','Oznacz jako przeczytane','Nie udało się oznaczyć. Spróbuj ponownie.'],
+ uk:['Підключення працівників','Працівник','Підключився до компанії','Позначити прочитаним','Не вдалося позначити. Спробуй ще раз.'],
+ en:['Worker connections','Worker','Joined the company','Mark as read','Could not mark this as read. Try again.'],
 };
 const uuid=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 export function useAgencyJoinNotifications(organizationId:string|undefined,poll=true){
