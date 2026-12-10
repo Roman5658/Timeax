@@ -1,3 +1,4 @@
+import {factoryDatedRateSnapshot,validFactoryRatePeriods} from './factory-dated-payroll.ts';
 import {factoryIssueErrors,type FactoryIssueError} from './payslip-issue-copy.ts';
 import type {PayCalculation,PayContext,PayDraft,PayPublication,PaySource,PayValues,RateLine} from './payslips.ts';
 import type {PayEstimateSetting} from './pay-estimate-settings.ts';
@@ -7,7 +8,7 @@ import {calculateDisplayedPay,completeRateSnapshot,payslipCents} from './payroll
 export const MAX_SIMPLE_PAYSLIPS=200;
 export const SIMPLE_PAY_NOTE='Rozliczenie według zapisanego czasu i stawek.';
 type DeductionInput={name:string;amount:string};
-export type SimplePayInput={deductions:DeductionInput[];grossRateOverride?:string};
+export type SimplePayInput={deductions:DeductionInput[];grossRateOverride?:string;datedGrossRates?:{from:string;rate:string}[]};
 export const blankSimplePay=():SimplePayInput=>({deductions:[{name:'',amount:''}]});
 /** The timecard stores recurring worker terms by effective month. A monthly deduction
  * may be copied only onto a single monthly source for that worker. */
@@ -31,9 +32,12 @@ const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-
 const date=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x));
 
 export function simplePayValues(target:SimpleTarget,input:SimplePayInput){
- const explicit=input.grossRateOverride!==undefined;
+ const dated=input.datedGrossRates!==undefined;
+ const explicit=!dated&&input.grossRateOverride!==undefined;
  const cents=explicit?payslipCents(input.grossRateOverride!):undefined;
- if(input.deductions.length>20||(explicit?(cents===undefined||cents<=0||cents>1000000):!target.rates))return;
+ const periods=input.datedGrossRates?.map(r=>({effectiveOn:r.from,cents:payslipCents(r.rate)}));
+ const datedSnapshot=dated?factoryDatedRateSnapshot(target.source,periods):undefined;
+ if(input.deductions.length>20||(dated?!datedSnapshot:explicit?(cents===undefined||cents<=0||cents>1000000):!target.rates))return;
  const deductions=[];
  for(const item of input.deductions){
   const n=item.name.trim(),a=item.amount.trim();
@@ -42,8 +46,9 @@ export function simplePayValues(target:SimpleTarget,input:SimplePayInput){
   if(n.length<2||n.length>80||/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(n)||cents===undefined||cents<=0)return;
   deductions.push({name:n,cents});
  }
- const values:PayValues={mode:explicit?'gross-rate':'saved-rates',amountCents:cents??null,knownNetCents:null,deductions,note:SIMPLE_PAY_NOTE};
- const rateSnapshot=explicit?[]:target.rates??[];
+ const values:PayValues={mode:dated?'gross-periods':explicit?'gross-rate':'saved-rates',amountCents:cents??null,knownNetCents:null,deductions,note:SIMPLE_PAY_NOTE,
+  ...(dated&&validFactoryRatePeriods(periods)?{ratePeriods:periods}:{})};
+ const rateSnapshot=dated?datedSnapshot!:explicit?[]:target.rates??[];
  const result=calculateDisplayedPay(target.source.paidMinutes,rateSnapshot,values);
  return result&&result.grossCents>0?{values,rateSnapshot,...result}:undefined;
 }
@@ -127,11 +132,11 @@ export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSo
   const latestDraft=drafts[0];
   const matches=latestDraft&&sameSource(latestDraft.source,source);
   if(latestDraft&&(latestDraft.assignee_id!==null||!matches&&source.factoryMonthly!==true||
-     (latestDraft.calculation!==null&&(!['saved-rates','gross-rate'].includes(latestDraft.calculation.mode)||latestDraft.calculation.note!==SIMPLE_PAY_NOTE))))continue;
+     (latestDraft.calculation!==null&&(!['saved-rates','gross-rate','gross-periods'].includes(latestDraft.calculation.mode)||latestDraft.calculation.note!==SIMPLE_PAY_NOTE))))continue;
   const draft=matches?latestDraft:undefined;
   const legacy=source.factoryMonthly===true?context.drafts.filter(d=>d.kind==='factory'&&d.agency_id===source.agencyId&&d.member_id===source.workerKey&&d.assignee_id===null&&source.receiptIds?.includes(d.source_id))
     .flatMap(d=>d.calculation?.note===SIMPLE_PAY_NOTE&&['saved-rates','gross-rate'].includes(d.calculation.mode)?[d.calculation]:[]):[];
-  const settingKey=(c:PayCalculation)=>JSON.stringify([c.mode,c.amountCents,c.deductions]);
+  const settingKey=(c:PayCalculation)=>JSON.stringify([c.mode,c.amountCents,c.ratePeriods,c.deductions]);
   const suggestedCalculation=source.factoryMonthly===true?(latestDraft?.calculation??latestDraft?.prior_monthly_calculation??(legacy[0]&&legacy.every(d=>settingKey(d)===settingKey(legacy[0]))?legacy[0]:undefined)):undefined;
   const group=groups.get(key)??{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,factoryMonthly:source.factoryMonthly===true,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]};
   const rates=draft?sourceRates(source,draft.rate_snapshot):currentRatePreview(context,source);
@@ -147,8 +152,9 @@ export function scopeSimplePayslipGroups(groups:SimpleSourceGroup[],requestedId:
 }
 export const existingSimpleValues=(draft:PayDraft|undefined, fallback?:PayCalculation):SimplePayInput=>{
  const c=draft?.calculation??fallback;
- return c&&['saved-rates','gross-rate'].includes(c.mode)&&c.note===SIMPLE_PAY_NOTE?
- {...(c.mode==='gross-rate'&&c.amountCents!==null&&{grossRateOverride:(c.amountCents/100).toFixed(2)}),deductions:c.deductions.length?c.deductions.map(d=>({name:d.name,amount:(d.cents/100).toFixed(2)})):[{name:'',amount:''}]}:blankSimplePay();
+ return c&&['saved-rates','gross-rate','gross-periods'].includes(c.mode)&&c.note===SIMPLE_PAY_NOTE?
+ {...(c.mode==='gross-rate'&&c.amountCents!==null&&{grossRateOverride:(c.amountCents/100).toFixed(2)}),
+  ...(c.mode==='gross-periods'&&validFactoryRatePeriods(c.ratePeriods)&&{datedGrossRates:c.ratePeriods.map(r=>({from:r.effectiveOn,rate:(r.cents/100).toFixed(2)}))}),deductions:c.deductions.length?c.deductions.map(d=>({name:d.name,amount:(d.cents/100).toFixed(2)})):[{name:'',amount:''}]}:blankSimplePay();
 };
 
 type PlanEntry={target:SimpleTarget;pay:NonNullable<ReturnType<typeof simplePayValues>>};
@@ -170,11 +176,13 @@ function draftMatches(d:PayDraft,target:SimpleTarget,pay:PlanEntry['pay']){
  return d&&uuid(d.id)&&d.agency_id===target.source.agencyId&&d.member_id===target.source.workerKey&&d.source_id===target.source.sourceId&&
   d.kind===target.source.kind&&d.assignee_id===null&&sameSource(d.source,target.source)&&typeof d.source_sha256==='string'&&
   d.source_sha256.length>0&&Array.isArray(d.rate_snapshot)&&
-  (pay.values.mode==='gross-rate'||rateFingerprint(sourceRates(target.source,d.rate_snapshot))===rateFingerprint(target.rates))&&Number.isSafeInteger(d.revision)&&d.revision>=1;
+  (pay.values.mode!=='saved-rates'||rateFingerprint(sourceRates(target.source,d.rate_snapshot))===rateFingerprint(target.rates))&&Number.isSafeInteger(d.revision)&&d.revision>=1;
 }
 const valuesMatch=(c:PayCalculation|null|undefined,pay:PlanEntry['pay'],target:SimpleTarget)=>
  !!c&&c.method==='actual-canonical-v1'&&c.currency==='PLN'&&c.mode===pay.values.mode&&c.amountCents===pay.values.amountCents&&
- c.note===pay.values.note&&c.knownNetCents===null&&c.paidMinutes===target.source.paidMinutes&&rateFingerprint(c.rateSnapshot)===rateFingerprint(pay.rateSnapshot)&&c.grossCents===pay.grossCents&&c.netCents===pay.netCents&&
+ c.note===pay.values.note&&c.knownNetCents===null&&
+ (pay.values.mode!=='gross-periods'||validFactoryRatePeriods(c.ratePeriods)&&validFactoryRatePeriods(pay.values.ratePeriods)&&
+  c.ratePeriods.length===pay.values.ratePeriods.length&&c.ratePeriods.every((r,i)=>r.effectiveOn===pay.values.ratePeriods![i].effectiveOn&&r.cents===pay.values.ratePeriods![i].cents))&&c.paidMinutes===target.source.paidMinutes&&rateFingerprint(c.rateSnapshot)===rateFingerprint(pay.rateSnapshot)&&c.grossCents===pay.grossCents&&c.netCents===pay.netCents&&
  c.deductionCents===pay.deductionCents&&Array.isArray(c.deductions)&&c.deductions.length===pay.values.deductions.length&&
  c.deductions.every((d,i)=>d.name===pay.values.deductions[i].name&&d.cents===pay.values.deductions[i].cents);
 type Outcome='saved'|'issued'|'conflict'|'invalid'|'denied'|'uncertain'|'notAttempted';

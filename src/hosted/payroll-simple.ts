@@ -1,3 +1,4 @@
+import {factoryDatedGross} from './factory-dated-payroll.ts';
 import type {SetupContext} from './factory-enrollment.ts';
 import type {FactoryHoursContext} from './factory-timecards.ts';
 import type {PayCalculation,PayContext,PayValues,RateLine} from './payslips.ts';
@@ -66,7 +67,7 @@ export function completeRateSnapshot(minutes:number,rates:RateLine[]){
 export function paidRateSummary(calculation:Pick<PayCalculation,'mode'|'paidMinutes'|'rateSnapshot'|'amountCents'>){
  const {mode,paidMinutes,rateSnapshot,amountCents}=calculation;
  if(mode==='gross-rate'&&Number.isSafeInteger(amountCents)&&amountCents!==null&&amountCents>=0&&amountCents<=1000000)return [{basis:'gross' as const,cents:amountCents,minutes:paidMinutes}];
- if(mode!=='saved-rates'||!completeRateSnapshot(paidMinutes,rateSnapshot))return [];
+ if(!['saved-rates','gross-periods'].includes(mode)||!completeRateSnapshot(paidMinutes,rateSnapshot))return [];
  const rows=new Map<number,{basis:'gross'|'net';cents:number;minutes:number}>();
  for(const r of rateSnapshot){if(r.cents===null||!r.basis)continue;const old=rows.get(r.cents);
    rows.set(r.cents,{basis:r.basis,cents:r.cents,minutes:r.minutes+(old?.minutes??0)});
@@ -87,7 +88,11 @@ export function calculateDisplayedPay(minutes:number,rates:RateLine[],v:PayValue
  if(!cash(deductions))return;
  const byRate=(m:number,r:number)=>Math.floor((m*r+30)/60);
  let gross:number,net:number;
- if(v.mode==='saved-rates'){
+ if(v.mode==='gross-periods'){
+  const total=factoryDatedGross(minutes,rates,v.ratePeriods);
+  if(total===undefined||v.amountCents!==null||v.knownNetCents!==null)return;
+  gross=total;net=gross-deductions;
+ }else if(v.mode==='saved-rates'){
   if(!completeRateSnapshot(minutes,rates))return;
   const total=rates.reduce((n,r)=>n+byRate(r.minutes,r.cents!),0);
   gross=rates[0].basis==='gross'?total:total+deductions;

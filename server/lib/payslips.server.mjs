@@ -8,6 +8,13 @@ const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\
 
 const cash=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
 const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
+const periodDate=x=>typeof x==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+function validDatedValues(x){
+ return exact(x,['mode','amountCents','knownNetCents','deductions','note','ratePeriods'])&&x.amountCents===null&&x.knownNetCents===null&&
+  Array.isArray(x.ratePeriods)&&x.ratePeriods.length>=1&&x.ratePeriods.length<=31&&x.ratePeriods.every((r,i)=>
+   exact(r,['effectiveOn','cents'])&&periodDate(r.effectiveOn)&&cash(r.cents)&&r.cents>0&&r.cents<=1000000&&
+   (i===0||x.ratePeriods[i-1].effectiveOn<r.effectiveOn));
+}
 export function validCanonicalPayslipInput(a,v){
  const fields={settings:['operationId','revision','enabled','autoDraft'],group:['operationId','name'],'group-member':['operationId','memberId','groupId','effectiveOn'],rate:['operationId','memberId','groupId','effectiveOn','basis','cents'],create:['operationId','kind','sourceId','memberId'],assign:['operationId','id','revision','accountantId'],save:['operationId','id','revision','values'],'delete-draft':['operationId','id','revision'],issue:['operationId','id','revision','confirmed']}[a];
  if(!fields||!exact(v,fields)||!id(v.operationId))return false;
@@ -21,7 +28,7 @@ export function validCanonicalPayslipInput(a,v){
  if(a==='assign')return v.accountantId===null||id(v.accountantId);
  if(a==='delete-draft')return true;
  if(a==='issue')return v.confirmed===true;
- const x=v.values;return exact(x,['mode','amountCents','knownNetCents','deductions','note'])&&['saved-rates','gross-rate','gross-total','net-total'].includes(x.mode)&&(x.mode==='saved-rates'?x.amountCents===null:cash(x.amountCents))&&(x.mode!=='gross-rate'||x.amountCents<=1000000)&&(x.knownNetCents===null||cash(x.knownNetCents))&&Array.isArray(x.deductions)&&x.deductions.length<=20&&x.deductions.every(d=>exact(d,['name','cents'])&&clean(d.name)&&d.name.trim().length<=80&&cash(d.cents))&&clean(x.note);
+ const x=v.values;return (x?.mode==='gross-periods'?validDatedValues(x):exact(x,['mode','amountCents','knownNetCents','deductions','note'])&&['saved-rates','gross-rate','gross-total','net-total'].includes(x.mode)&&(x.mode==='saved-rates'?x.amountCents===null:cash(x.amountCents))&&(x.mode!=='gross-rate'||x.amountCents<=1000000)&&(x.knownNetCents===null||cash(x.knownNetCents)))&&Array.isArray(x.deductions)&&x.deductions.length<=20&&x.deductions.every(d=>exact(d,['name','cents'])&&clean(d.name)&&d.name.trim().length<=80&&cash(d.cents))&&clean(x.note);
 }
 const factoryIssueErrors=new Map([
  ['Use the monthly factory payroll source','factory-use-month'],

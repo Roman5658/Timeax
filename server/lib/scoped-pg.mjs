@@ -137,6 +137,10 @@ function rpcFingerprintMatches(expected,definition){
   'timeax_api.account_lifecycle(text,text,text,jsonb)':['185ca20355303ae01801381d4e5a41e255991120625bf92debf17050e293326f','32b4f1d0453723efc0da00786e95447317e22ee4099b8a0716fad85834d0f065'],
   'timeax_api.admin_accounts(text,uuid,text)':['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'],
  };
+ // A new monthly-factory draft method does not alter issuance or worker paging.
+ if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
+    &&(transitions[expected.signature].includes(expected.sha256)||expected.sha256==='6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d')
+    &&digest==='b0e7acd39fbd31bf737ddc558dfcb03621c98da570f37c7ab0368d2ee969a168')return true;
  // Worker publication paging preserves the exact payroll authorization and write paths.
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&transitions[expected.signature].includes(expected.sha256)
