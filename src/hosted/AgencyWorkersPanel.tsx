@@ -92,7 +92,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   const fail=()=>setHoursRead({org:organizationId,failed:true});
   const deadline=window.setTimeout(()=>{fail();c.abort()},8500);
   const deferred=window.setTimeout(()=>{
-   void timecardCall(organizationId,'context',undefined,c.signal).then(result=>parseTimecards(result,organizationId)).then(context=>{
+   void timecardCall(organizationId,'context-live',undefined,c.signal).then(result=>parseTimecards(result,organizationId)).then(context=>{
     if(context.role!=='agency_admin')throw Error('denied');
     if(!c.signal.aborted)setHoursRead({org:organizationId,context});
    }).catch(()=>{if(!c.signal.aborted)fail()}).finally(()=>window.clearTimeout(deadline));

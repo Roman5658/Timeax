@@ -33,7 +33,7 @@ function readSharedHours<T>(context:T|undefined,loading:boolean,scope:WorkerActi
  catch{return {state:'failed'}}
 }
 const internal:Load<ReturnType<typeof selectInternalWorkerShifts>>=async(scope,signal)=>
- selectInternalWorkerShifts(await timecardCall(scope.organizationId,'context',undefined,signal),scope);
+ selectInternalWorkerShifts(await timecardCall(scope.organizationId,'context-live',undefined,signal),scope);
 const factory:Load<ReturnType<typeof selectReceivedWorkerShifts>>=async(scope,signal)=>
  selectReceivedWorkerShifts(await factoryHoursCall(scope.organizationId,'context',undefined,signal),scope);
 

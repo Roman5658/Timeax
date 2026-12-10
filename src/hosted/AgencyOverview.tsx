@@ -74,7 +74,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const team=useTeam(org);
  const memberNames=useMemberNames(names?org:undefined,revision);
  const internalRead=useRead(org,member,internal&&summaryEnabled,revision,async signal=>{
-  const v=parseTimecards(await timecardCall(org,'context',undefined,signal),org);
+  const v=parseTimecards(await timecardCall(org,'context-live',undefined,signal),org);
   if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
  });
  const factoryRead=useRead(org,member,factory&&summaryEnabled,revision,async signal=>{
