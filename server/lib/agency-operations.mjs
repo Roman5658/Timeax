@@ -88,11 +88,14 @@ export function managedAgencyOperations(env){
 }
 // Deployment overlap can briefly exhaust connections or hit the driver's
 // query deadline. Retry those failures once without weakening the DB checks.
+function temporaryAgencyLaneError(error){
+ const code=error?.code??'',message=error?.message??'';
+ return /^08[A-Z0-9]{3}$/.test(code)||['53300','57P01','57P02','57P03','57014','ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE'].includes(code)
+  ||/^(Query read timeout|Connection terminated(?: due to connection timeout| unexpectedly)?|timeout exceeded when trying to connect)$/i.test(message);
+}
 async function preflightAgencyLane(db){
  try{await db.preflight()}catch(error){
-  const code=error?.code??'',message=error?.message??'';
-  if(!/^08[A-Z0-9]{3}$/.test(code)&&!['53300','57P01','57P02','57P03','57014','ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE'].includes(code)
-    &&!/^(Query read timeout|Connection terminated(?: due to connection timeout| unexpectedly)?|timeout exceeded when trying to connect)$/i.test(message))throw error;
+  if(!temporaryAgencyLaneError(error))throw error;
   await new Promise(resolve=>setTimeout(resolve,650));
   await db.preflight();
  }
@@ -127,7 +130,13 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   try{
    const db=lane({...common,role:WORKER_TERMS_ROLE,password:terms.password,
     functions:[{signature:WORKER_TERMS_SIGNATURE,owner:'postgres',sha256:terms.sha}],statements:[WORKER_TERMS_SQL]});
-   await preflightAgencyLane(db);
+   try{await preflightAgencyLane(db)}catch(error){
+    if(!temporaryAgencyLaneError(error))throw error;
+    // Do not disable worker sign-in for the lifetime of a process after a
+    // startup timeout. Every ensuing query still performs the full role and
+    // RPC attestation before reading or writing a versioned acceptance.
+    console.warn('[timeax-worker-terms] transient startup failure; guarded requests can recover');
+   }
    workerTerms=createWorkerTerms(db);
   }catch{}
  }
