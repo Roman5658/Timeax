@@ -129,6 +129,7 @@ DECLARE
  admin boolean:=p_role='factory_admin'; leader boolean:=p_role='team_leader'; worker boolean:=p_role='worker';
  v_month date; v_site uuid; v_worker uuid; member_ids uuid[]; prior_shift timeax_core.factory_own_staff_shifts%ROWTYPE;
  delivery timeax_core.factory_own_staff_deliveries%ROWTYPE; sheet timeax_core.factory_own_staff_sheets%ROWTYPE; pay timeax_core.factory_own_staff_payslips%ROWTYPE; prior timeax_core.factory_own_staff_operations%ROWTYPE;
+ v_nfc_site uuid; v_nfc_sites uuid[]:='{}'; v_nfc_state boolean;
  v_shift uuid; op uuid; starts timestamptz; ends timestamptz; workday date; span integer; break_mins integer; minutes integer; previous_day date; r_amount integer; gross bigint; deduct bigint; net bigint; out_doc jsonb; data_doc jsonb; verified_rows jsonb; selected_count int; cents numeric; action_kind text; after_time timestamptz; after_id uuid;
 BEGIN
  IF NOT (admin OR leader OR worker) OR p_input->>'organizationId' IS DISTINCT FROM p_org::text
@@ -150,6 +151,14 @@ BEGIN
  IF p_action='own-staff-context' THEN
   IF v_month IS NULL OR (p_input-ARRAY['organizationId','month'])<>'{}'::jsonb
     THEN RAISE EXCEPTION 'Invalid own staff context' USING ERRCODE='22023';END IF;
+  IF to_regprocedure('timeax_core.factory_own_staff_nfc_manual_off(uuid,uuid)') IS NOT NULL THEN
+   FOR v_nfc_site IN SELECT w.id FROM timeax_core.worksites w WHERE w.owner_organization_id=p_org AND w.active AND
+    (admin OR EXISTS(SELECT 1 FROM timeax_core.worksite_membership_grants g WHERE g.worksite_id=w.id AND g.organization_id=p_org AND g.membership_id=p_member
+      AND g.state='active' AND g.valid_from<=statement_timestamp() AND (g.valid_until IS NULL OR g.valid_until>statement_timestamp()))) LOOP
+    EXECUTE 'SELECT timeax_core.factory_own_staff_nfc_manual_off($1,$2)' INTO v_nfc_state USING p_org,v_nfc_site;
+    IF v_nfc_state IS TRUE THEN v_nfc_sites:=array_append(v_nfc_sites,v_nfc_site);END IF;
+   END LOOP;
+  END IF;
   RETURN (
    WITH sites AS MATERIALIZED(SELECT w.id,w.name FROM timeax_core.worksites w WHERE w.owner_organization_id=p_org AND
     (admin OR EXISTS(SELECT 1 FROM timeax_core.worksite_membership_grants g
@@ -170,7 +179,7 @@ BEGIN
     ORDER BY (d.state='pending') DESC,d.created_at DESC,d.id DESC LIMIT 10
    )
    SELECT jsonb_build_object('organizationId',p_org,'membershipId',p_member,'role',p_role,'month',to_char(v_month,'YYYY-MM'),'ownStaffEnabled',true,
-    'sites',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name) ORDER BY name,id) FROM sites),'[]'),
+    'sites',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'nfc',id=ANY(v_nfc_sites)) ORDER BY name,id) FROM sites),'[]'),
     'workers',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'worksiteIds',ids) ORDER BY name,id) FROM assigned),'[]'),
     'shifts',COALESCE((SELECT jsonb_agg(timeax_core.factory_own_staff_shift_json(s) ORDER BY s.work_day,s.started_at,s.id)
        FROM timeax_core.factory_own_staff_shifts s JOIN sites w ON w.id=s.worksite_id
@@ -340,6 +349,14 @@ BEGIN
    IF EXISTS(SELECT 1 FROM timeax_core.factory_own_staff_payslips p WHERE p.factory_id=p_org AND p.member_id=v_worker
     AND p.month=date_trunc('month',workday::timestamp)::date AND p.issued_at IS NOT NULL)
    THEN RAISE EXCEPTION 'Own worker month is already issued' USING ERRCODE='P0001';END IF;
+   IF worker AND to_regprocedure('timeax_core.factory_own_staff_nfc_manual_off(uuid,uuid)') IS NOT NULL THEN
+    EXECUTE 'SELECT timeax_core.factory_own_staff_nfc_manual_off($1,$2)' INTO v_nfc_state USING p_org,v_site;
+    IF v_nfc_state IS TRUE THEN RAISE EXCEPTION 'NFC time entry is enabled' USING ERRCODE='42501';END IF;
+   END IF;
+   IF to_regprocedure('timeax_core.factory_own_staff_nfc_has_conflict(uuid,uuid,timestamptz,timestamptz)') IS NOT NULL THEN
+    EXECUTE 'SELECT timeax_core.factory_own_staff_nfc_has_conflict($1,$2,$3,$4)' INTO v_nfc_state USING p_org,v_worker,starts,ends;
+    IF v_nfc_state IS TRUE THEN RAISE EXCEPTION 'Open NFC shift at this site' USING ERRCODE='P0002';END IF;
+   END IF;
    IF EXISTS(SELECT 1 FROM timeax_core.factory_own_staff_shifts s WHERE s.factory_id=p_org AND s.member_id=v_worker AND s.id IS DISTINCT FROM v_shift
     AND s.status<>'cancelled' AND s.started_at<ends AND starts<s.ended_at)
    THEN RAISE EXCEPTION 'Overlapping own worker shift' USING ERRCODE='23505';END IF;
