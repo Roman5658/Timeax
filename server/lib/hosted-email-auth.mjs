@@ -1,4 +1,4 @@
-import {assembleSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
+import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {matchesStationaryAgencyPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
 import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
@@ -161,11 +161,11 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  let recordingReady=Promise.resolve(false);
  const stationaryCalendarFactory=sessionStore&&config.webSessions?.persistent&&sharedNfcSelected
   ? resolveManagedSession=>{
-   const live=assembleSharedStationary({origin:config.origin,issuer:ISSUER,resolveManagedSession,
+   const live=recoverSharedStationary(()=>assembleSharedStationary({origin:config.origin,issuer:ISSUER,resolveManagedSession,
     mode:env.TIMEAX_NFC_CALENDAR_MODE,lane:agencyOperationsFactory?.sharedNfc,vaultConfig:env.TIMEAX_STATIONARY_CARD_VAULT,
-    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,now});
+    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,now}),{now});
    return {matches:path=>calendarPaths.has(path)||matchesStationaryAgencyPath(path),handle:async request=>{
-    const app=await live;
+    const app=await live();
     if(!app)return Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}});
     return app.matchesAgency(new URL(request.url).pathname)?app.agency(request):app.calendar(request);
    }};

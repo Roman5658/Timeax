@@ -7,6 +7,22 @@ import {createSdmCalendarVerifier} from './sdm-verifier.mjs';
 import {createOwnedCardRecovery} from './owned-card-recovery.mjs';
 import {createSharedStationaryStore,SHARED_NFC_MODE,SHARED_NFC_SQL} from './shared-timecards-bridge.mjs';
 
+// A failed boot probe (e.g. during a deploy) must not permanently disable
+// recording and card setup. Reuse an in-flight probe and apply a cooldown.
+export function recoverSharedStationary(load,{now=Date.now,cooldownMs=12000}={}){
+ let ready=null,pending,nextAttempt=0;
+ function get(){
+  if(ready)return Promise.resolve(ready);
+  if(pending)return pending;
+  if(now()<nextAttempt)return Promise.resolve(null);
+  pending=Promise.resolve().then(load).then(value=>{ready=value??null;return ready},()=>null)
+   .finally(()=>{nextAttempt=now()+cooldownMs;pending=undefined});
+  return pending;
+ }
+ void get();
+ return get;
+}
+
 export async function assembleSharedStationary({origin,issuer,resolveManagedSession,mode,lane,vaultConfig,recoveryConfig,now=Date.now}){
  if(origin!=='https://timeax.pl'||mode!==SHARED_NFC_MODE||!issuer||typeof resolveManagedSession!=='function'||
    typeof lane?.preflight!=='function'||typeof lane?.query!=='function'||typeof vaultConfig!=='string'||vaultConfig.length>600)return null;
