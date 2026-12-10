@@ -2449,7 +2449,7 @@
     "factory": "Factory",
     "factoryHint": "Register a production site and connect it to an agency if needed.",
     "worker": "Worker",
-    "workerHint": "Accept an invitation or send a request to an agency.",
+    "workerHint": "Accept an invitation or send a request to an agency, a factory, or a company.",
     "steps": "Registration steps",
     "emailStep": "Email",
     "detailsStep": "Company",

@@ -2449,7 +2449,7 @@
     "factory": "Zakład",
     "factoryHint": "Zarejestruj zakład i w razie potrzeby połącz go z agencją.",
     "worker": "Pracownik",
-    "workerHint": "Przyjmij zaproszenie lub wyślij zgłoszenie do agencji.",
+    "workerHint": "Przyjmij zaproszenie lub wyślij zgłoszenie do agencji, zakładu produkcyjnego lub firmy.",
     "steps": "Etapy rejestracji",
     "emailStep": "E-mail",
     "detailsStep": "Firma",
