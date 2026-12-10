@@ -51,10 +51,12 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],
       'review':['worksiteId','operationId','id','revision',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],'confirm':['worksiteId','operationId','id','revision'],
       'dispute':['worksiteId','operationId','id','revision','note'],
-      'send':['worksiteId','operationId','agencyId','dateFrom','dateTo','confirmed'],
+      'send':['worksiteId','operationId','agencyId','dateFrom','dateTo','confirmed',...(Object.hasOwn(body??{},'expectedDigest')?['expectedDigest']:[]),...(Object.hasOwn(body??{},'workerIds')?['workerIds']:[])],
       'history':['worksiteId','id']
      }[action];
      if(!fields||!exact(body,fields))return reply(400,{error:'invalid'});
+     if(action==='send'&&Object.hasOwn(body,'workerIds')&&(!Object.hasOwn(body,'expectedDigest')||!Array.isArray(body.workerIds)||body.workerIds.length<1||body.workerIds.length>100||body.workerIds.some(v=>!id(v))||new Set(body.workerIds).size!==body.workerIds.length))return reply(400,{error:'invalid'});
+     if(action==='send'&&Object.hasOwn(body,'expectedDigest')&&(typeof body.expectedDigest!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedDigest)))return reply(400,{error:'invalid'});
      for(const key of fields){const v=body[key];if((key==='id'||key.endsWith('Id'))&&!id(v))return reply(400,{error:'invalid'});
       if(key==='revision'&&(!Number.isSafeInteger(v)||v<(action==='set-mode'?0:1)||v>999_999_999))return reply(400,{error:'invalid'});
       if(key==='mode'&&!['self','attendance'].includes(v)||key==='confirmed'&&v!==true||(key==='note'||key==='reason')&&(typeof v!=='string'||!clean(v.trim())))return reply(400,{error:'invalid'});
@@ -67,6 +69,10 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
   if(action==='revoke-placement'&&value.confirmed===true&&(result?.id!==value.id||result?.state!=='revoked'))return reply(503,{error:'unavailable'});
+  if(action==='send'&&value.expectedDigest!==undefined){
+   if(!id(result?.id)||result?.state!=='received'||!Number.isSafeInteger(result.rowsCount)||result.rowsCount<1)return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,state:'received',rowsCount:result.rowsCount});
+  }
   if(action==='worker-request-review'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,state:'needs-review'});

@@ -9,7 +9,7 @@ import {agencyTimecardsCopy} from './agency-timecards-copy';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
-import {LeaderTimesheetSend} from './LeaderTimesheetSend';
+import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
 import {NfcTapDetails} from './NfcTapDetails';
@@ -158,14 +158,14 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
    {!focus&&<label className="field-label">{tt('workerRef')}<select value={workerFilter} onChange={e=>{setWorkerFilter(e.target.value);setMonthPreview(false)}}><option value="">{t('common.all')}</option>{monthlyWorkers.map(id=><option key={id} value={id}>{label(id)}</option>)}</select></label>}
   </div>
   {monthlyReport?<p>{monthlyCopy.checked}: <strong>{monthlyReport.checkedCount}</strong> · {monthlyCopy.pending}: <strong>{monthlyReport.rows.length-monthlyReport.checkedCount}</strong>{monthlyReport.provisionalRows.length>0&&<> · {monthlyCopy.provisionalTitle}: <strong>{monthlyReport.provisionalRows.length}</strong></>}</p>:<p>{tx('siteHoursEmpty')}</p>}
-  <div className="timecards-actions"><button type="button" className="button button--primary" disabled={busy||!monthlyReport} onClick={()=>setMonthPreview(true)}><ClipboardList size={17} aria-hidden="true"/>{agencyCopy.openTimecard}</button>
-   <button type="button" className="button button--outline" disabled={busy||exporting||!monthlyReport?.rows.length} onClick={()=>void exportStaffMonth()}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?agencyCopy.exporting:agencyCopy.exportDocument}</button>
-   {leader&&!site&&leaderSection!=='timesheets'&&<Link className="button button--outline" to={'/workspace/'+organizationId+'/timesheets'}>{tx('sendTitle')}</Link>}
+  <div className="timecards-actions"><button type="button" className="button button--primary" disabled={busy||!leader&&!monthlyReport} onClick={()=>setMonthPreview(true)}><ClipboardList size={17} aria-hidden="true"/>{agencyCopy.openTimecard}</button>
+   {!leader&&<button type="button" className="button button--outline" disabled={busy||exporting||!monthlyReport?.rows.length} onClick={()=>void exportStaffMonth()}><FileSpreadsheet size={17} aria-hidden="true"/>{exporting?agencyCopy.exporting:agencyCopy.exportDocument}</button>}
   </div>
   {exportError&&<p role="alert">{agencyCopy.exportError}</p>}
-  {monthPreview&&monthlyReport&&<TimecardReportDrawer title={reportTitle} snapshot={monthlyReport} shiftMarks={reportShiftMarks} lockedWorker={workerFilter||undefined} onClose={()=>setMonthPreview(false)}/>}
+  {monthPreview&&leader&&<ForemanTimesheetPreview initial={context} siteId={site} workerId={workerFilter} initialMonth={reportMonth} label={label}
+   onClose={changed=>{setMonthPreview(false);if(changed)setRefresh(n=>n+1)}}/>}
+  {monthPreview&&!leader&&monthlyReport&&<TimecardReportDrawer title={reportTitle} snapshot={monthlyReport} shiftMarks={reportShiftMarks} lockedWorker={workerFilter||undefined} onClose={()=>setMonthPreview(false)}/>}
  </section>}
- {isStaffHours&&leader&&site&&!focus&&(leaderSection==='timesheets'?<section className="notice-box"><LeaderTimesheetSend key={site+':'+month} context={context} site={site} initialMonth={month} busy={busy} onSend={input=>act('send',input)}/></section>:<details className="notice-box"><summary>{tx('sendTitle')}</summary><LeaderTimesheetSend key={site+':'+month} context={context} site={site} initialMonth={month} busy={busy} onSend={input=>act('send',input)}/></details>)}
  {!archiveOnly&&leaderSection!=='timesheets'&&<>
  {!focus&&!own&&chosen&&<p>{tx('mode')}: <strong>{allNfc?'NFC':tx(chosen.mode??'unset')}</strong></p>}
  {leader&&!chosen&&context.sites.length>1&&<p className="muted-copy">{staffCopy.chooseSite}</p>}
@@ -211,7 +211,6 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  {proposal&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>edit(s,proposal)}>{applyScheduleLabel}</button>}</>}
  {!(own&&readOnlyWorker)&&<button className="button button--outline" disabled={busy} onClick={()=>void act('history',{worksiteId:s.worksite_id,id:s.id})}>{tt('history')}</button>}</article>})}
  </>}
- {!archiveOnly&&leader&&!isStaffHours&&leaderSection!=='hours'&&<LeaderTimesheetSend key={site} context={context} site={site} busy={busy} onSend={input=>act('send',input)}/>}
  {leaderSection!=='hours'&&['agency_admin','team_leader','factory_admin'].includes(context.role)&&<>{!archiveOnly&&<h3>{tx(leader||factoryAdmin?'sent':'received')}</h3>}{!context.archive.some(a=>!site||a.worksiteId===site)&&<p>{tt('noArchive')}</p>}{context.archive.filter(a=>!site||a.worksiteId===site).map(a=><article className="notice-box" key={a.id}><h3>{a.snapshot.factoryName} · {a.snapshot.worksiteName}</h3><p>{a.dateFrom} - {a.dateTo} · {tx(leader||factoryAdmin?'sent':'received')}</p><p>{a.snapshot.agencyName} · {minutesLabel(a.snapshot.paidMinutes)}</p><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+a.id)}>{tt('open')}</button></article>)}
  {snapshot&&<TimecardReportDrawer snapshot={snapshot} sent={leader||factoryAdmin} onClose={()=>setSnapshot(undefined)}
   csv={blob?{url:blob,filename:'Timeax-factory-'+snapshot.dateFrom+'-'+snapshot.dateTo+'.csv'}:undefined}/>}

@@ -60,3 +60,22 @@ test('NFC review requests accept only explicit reasons and exact revision receip
  assert.equal(writes[0].body.reason,body.reason);
  revision=7;assert.equal((await run(req('worker-request-review',body))).status,503);
 });
+test('exact send validates the bounded multi-worker scope and a verified receipt count',async()=>{
+ const writes=[];
+ let rowsCount=2;
+ const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:'team_leader'}),store:{async invoke(actor,action,body){
+  writes.push({action,body});return {id:uid(8),state:'received',rowsCount};
+ }}});
+ const body={worksiteId:site,operationId:uid(5),agencyId:foreign,dateFrom:'2026-12-01',dateTo:'2026-12-10',confirmed:true};
+ const expectedDigest='a'.repeat(64), workerIds=[member,uid(10)];
+ assert.equal((await run(req('send',{...body,workerIds}))).status,400);
+ assert.equal((await run(req('send',{...body,workerIds,expectedDigest:'bad'}))).status,400);
+ assert.equal((await run(req('send',{...body,workerIds:[member,member],expectedDigest}))).status,400);
+ assert.equal((await run(req('send',{...body,workerIds:[],expectedDigest}))).status,400);
+ assert.equal((await run(req('send',{...body,workerIds,expectedDigest,confirmed:false}))).status,400);
+ assert.equal(writes.length,0);
+ const response=await run(req('send',{...body,workerIds,expectedDigest}));
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{id:uid(8),state:'received',rowsCount:2});
+ assert.deepEqual(writes[0].body.workerIds,workerIds);
+ rowsCount=0;assert.equal((await run(req('send',{...body,workerIds,expectedDigest}))).status,503);
+});

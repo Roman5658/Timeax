@@ -11,6 +11,9 @@ type FactoryStaffReportOptions={
  title:string;
  siteId?:string;
  workerMembershipId?:string;
+ workerMembershipIds?:readonly string[];
+ agencyId?:string;
+ range?:{from:string;to:string};
  resolveWorkerName:(id:string)=>string|undefined;
 };
 
@@ -18,9 +21,9 @@ type FactoryStaffReportOptions={
  * Archive receipts can include workers no longer on the current roster. The
  * server, not a client roster or label list, authorizes receipt and shift rows. */
 export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,options:FactoryStaffReportOptions):FactoryMonthlyReport|undefined{
- const {role,organizationId,membershipId,month,title,siteId,workerMembershipId,resolveWorkerName}=options;
- const bounds=factoryMonthBounds(month);
- if(!bounds||(role!=='factory_admin'&&role!=='team_leader')||context.role!==role||
+ const {role,organizationId,membershipId,month,title,siteId,workerMembershipId,workerMembershipIds,agencyId,range,resolveWorkerName}=options;
+ const monthBounds=factoryMonthBounds(month),bounds=range??monthBounds;
+ if(!monthBounds||!bounds||bounds.from<monthBounds.from||bounds.to>monthBounds.to||bounds.from>bounds.to||(role!=='factory_admin'&&role!=='team_leader')||context.role!==role||
   context.organizationId!==organizationId||context.membershipId!==membershipId||
   role==='factory_admin'&&context.factoryAdminRead!==true)return;
 
@@ -29,8 +32,9 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
  // The factory-admin response has no agency directory; each row is scoped by
  // the server's own-site, active agency grant and worker history constraints.
  const leaderAgencies=new Set(role==='team_leader'?context.agencies.map(agency=>agency.worksiteId+':'+agency.id):[]);
- const canView=(site:string,agency:string)=>sites.has(site)&&(role==='factory_admin'||leaderAgencies.has(site+':'+agency));
- const matches=(day:string,worker:string)=>day>=bounds.from&&day<=bounds.to&&(!workerMembershipId||worker===workerMembershipId);
+ const canView=(site:string,agency:string)=>sites.has(site)&&(!agencyId||agencyId===agency)&&(role==='factory_admin'||leaderAgencies.has(site+':'+agency));
+ const selected=workerMembershipIds&&new Set(workerMembershipIds);
+ const matches=(day:string,worker:string)=>day>=bounds.from&&day<=bounds.to&&(!workerMembershipId||worker===workerMembershipId)&&(!selected||selected.has(worker));
  const names=new Map<string,WorkerLabel|undefined>();
  const getLabel=(id:string)=>{
   if(!names.has(id)){
@@ -48,7 +52,7 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
 
  for(const receipt of context.archive){
   const snapshot=receipt.snapshot;
-  const ownHistorical=role==='team_leader'&&receipt.leaderMembershipId===membershipId&&sites.has(receipt.worksiteId);
+  const ownHistorical=role==='team_leader'&&receipt.leaderMembershipId===membershipId&&sites.has(receipt.worksiteId)&&(!agencyId||agencyId===receipt.agencyId);
   if(!ownHistorical&&!canView(receipt.worksiteId,receipt.agencyId)||snapshot.factoryId!==organizationId||
    snapshot.source!=='connected-factory'||snapshot.status!=='received'||snapshot.organizationId!==receipt.agencyId||
    snapshot.worksiteId!==receipt.worksiteId||snapshot.dateFrom!==receipt.dateFrom||

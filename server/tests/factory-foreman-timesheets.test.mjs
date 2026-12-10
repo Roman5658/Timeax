@@ -80,6 +80,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   await db.exec((await readFile(new URL('../operator/factory-worker-early-entry.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
   await db.exec((await readFile(new URL('../operator/foreman-worker-placement.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
   await db.exec((await readFile(new URL('../operator/factory-worker-nfc-review.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+  await db.exec((await readFile(new URL('../operator/foreman-timesheet-exact-send.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
   await db.exec(`CREATE FUNCTION timeax_api.fixture_lock(uuid,uuid,date,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT timeax_core.factory_receipt_locks_shift($1,$2,$3,$4)';
    CREATE FUNCTION timeax_api.fixture_shift_flag(p_org uuid,p_member uuid,p_shift uuid,p_flag text)
    RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $flag$
@@ -106,6 +107,9 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
     INSERT INTO timeax_core.factory_timecard_events(worksite_id,shift_id,actor_identity,action,input)
      VALUES(p_site,p_shift,p_identity,'create','{"source":"nfc-stationary-web"}');
    END $nfc$;
+   CREATE FUNCTION timeax_api.fixture_reteam(p_site uuid,p_worker uuid,p_leader uuid)
+   RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
+   AS 'UPDATE timeax_core.leader_team_assignments SET leader_id=p_leader WHERE worksite_id=p_site AND worker_id=p_worker';
    CREATE FUNCTION timeax_api.fixture_grant_start(uuid,uuid) RETURNS timestamptz LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
     AS 'SELECT valid_from FROM timeax_core.worksite_membership_grants WHERE membership_id=$1 AND worksite_id=$2';`);
   await db.query("INSERT INTO timeax_core.received_factory_timecards(worksite_id,agency_id,date_from,date_to,created_by,snapshot) VALUES($1,$2,$3,$3,$4,'{}')",[site,foreign,historical,principal(leaderA)]);
@@ -280,6 +284,30 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
   assert.equal(adjusted.state,'needs-confirmation');
   assert.equal(adjusted.revision,2);
   assert.equal((await invoke(workerB,agency,'context')).shifts.find(s=>s.id===late.id).data.entryTiming,'backdated');
+
+  // A single foreman sends two disjoint workers to the same agency in the same month,
+  // then sends the remaining ready entries without duplicating either receipt.
+  const [pickedA,pickedB,afterSelection]=[uuid(300),uuid(301),uuid(302)];
+  const leg=(day)=>shifted(Date.parse(day+'T08:00:00Z'),Date.parse(day+'T16:00:00Z'));
+  const readyShift=(id,person,day)=>db.query('SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)',[site,agency,person,principal(person),id,leg(day)]);
+  await readyShift(pickedA,workerA,'2026-11-03');await readyShift(pickedB,workerB,'2026-11-03');
+  await db.query('SELECT timeax_api.fixture_reteam($1,$2,$3)',[site,workerB,leaderA]);
+  const digest=(...rows)=>createHash('sha256').update(rows.sort().join(',')).digest('hex');
+  const exactScope={worksiteId:site,agencyId:agency,dateFrom:'2026-11-01',dateTo:'2026-11-30',confirmed:true};
+  await assert.rejects(invoke(leaderA,factory,'send',{...exactScope,workerIds:[workerA],operationId:uuid(303)}),{code:'22023'});
+  await assert.rejects(invoke(leaderA,factory,'send',{...exactScope,workerIds:[workerA],expectedDigest:digest(pickedA+':2'),operationId:uuid(303)}),{code:'23505'});
+  await assert.rejects(invoke(leaderA,factory,'send',{...exactScope,workerIds:[workerA,workerB],expectedDigest:digest(pickedA+':1'),operationId:uuid(303)}),{code:'23505'});
+  const selectedA=await invoke(leaderA,factory,'send',{...exactScope,workerIds:[workerA],expectedDigest:digest(pickedA+':1'),operationId:uuid(303)});
+  const selectedB=await invoke(leaderA,factory,'send',{...exactScope,workerIds:[workerB],expectedDigest:digest(pickedB+':1'),operationId:uuid(304)});
+  assert.equal(selectedA.rowsCount,1);assert.equal(selectedB.rowsCount,1);
+  assert.notEqual(selectedA.id,selectedB.id);
+  assert.deepEqual((await invoke(leaderA,factory,'read',{id:selectedA.id})).snapshot.rows.map(row=>row.id),[pickedA]);
+  assert.deepEqual((await invoke(leaderA,factory,'read',{id:selectedB.id})).snapshot.rows.map(row=>row.id),[pickedB]);
+  await readyShift(afterSelection,workerA,'2026-11-04');
+  const remainder=await invoke(leaderA,factory,'send',{...exactScope,expectedDigest:digest(afterSelection+':1'),operationId:uuid(305)});
+  assert.equal(remainder.rowsCount,1);
+  assert.deepEqual((await invoke(agencyAdmin,agency,'read',{id:remainder.id})).snapshot.rows.map(row=>row.id),[afterSelection]);
+  await db.query('SELECT timeax_api.fixture_reteam($1,$2,$3)',[site,workerB,leaderB]);
 
   const revoke={worksiteId:site,id:placementB,operationId:uuid(221),confirmed:true};
   await assert.rejects(invoke(leaderA,factory,'revoke-placement',revoke),{code:'42501'});

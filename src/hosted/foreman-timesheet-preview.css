@@ -1,0 +1,7 @@
+.foreman-timesheet-controls{display:grid;gap:.55rem;margin-bottom:.75rem}
+.foreman-timesheet-controls p{margin-block:.2rem}
+.foreman-timesheet-controls summary{cursor:pointer}
+.foreman-timesheet-workers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.25rem .75rem;max-height:14rem;overflow:auto;margin-top:.5rem;border:0;padding:0}
+.foreman-timesheet-workers label{min-width:0;overflow-wrap:anywhere}
+.foreman-timesheet-row-actions{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-top:.35rem}
+.foreman-timesheet-row-actions p,.foreman-timesheet-row-actions small{flex:1 0 100%;margin:0;white-space:normal;overflow-wrap:anywhere}
