@@ -87,19 +87,43 @@ test('a stopped worker lets a claimed job finish without rearming',async t=>{
  }finally{service.stop()}
 });
 
-test('failed claims after idle are retried on the original cadence, not counted as empty',async t=>{
+test('failed claims back off independently, cap at 120s, and recover to healthy idle polling',async t=>{
  const advance=clock(t),claims=[],events=[];
  const service=createPushService({origin,publicKey:'fixture',report:e=>events.push(e),send:async()=> 'delivered',lane:{async query(_sql,args){
   assert.equal(args[2],'claim');
   claims.push(Date.now()-t0);
-  if(claims.length===2)throw Error('fixture failure');
+  if(claims.length>1&&claims.length<7)throw Error('fixture failure');
   return result([]);
  }}});
  try{
   service.start();
-  await advance(10_000);await advance(20_000);
+  for(const ms of [10_000,20_000,20_000,40_000,80_000,120_000,120_000,30_000])await advance(ms);
+  assert.deepEqual(claims,[10_000,30_000,50_000,90_000,170_000,290_000,410_000,440_000]);
+  assert.ok(events.length>0&&events.every(({phase,outcome})=>phase==='claim'&&outcome==='queue-error'));
+ }finally{service.stop()}
+});
+
+test('a failed lease completion backs off after settling and resumes the normal cadence on recovery',async t=>{
+ const advance=clock(t),finish=Promise.withResolvers(),claims=[],delivered=[];
+ const service=createPushService({origin,publicKey:'fixture',lane:{async query(_sql,args){
+  if(args[2]==='claim'){
+   claims.push(Date.now()-t0);
+   return result(claims.length<=2?[job]:[]);
+  }
+  if(claims.length===1)return finish.promise;
+  return result({finished:true});
+ }},async send(value){
+  delivered.push(value.id);
+  return 'delivered';
+ }});
+ try{
+  service.start();await advance(10_000);
+  await advance(7_000);assert.deepEqual(claims,[10_000]);
+  finish.reject(Error('fixture finish timeout'));await advance(0);
+  await advance(19_999);assert.deepEqual(claims,[10_000]);
+  await advance(1);assert.deepEqual(claims,[10_000,37_000]);
+  assert.deepEqual(delivered,[id,id]);
   await advance(9_999);assert.equal(claims.length,2);
-  await advance(1);assert.deepEqual(claims,[10_000,30_000,40_000]);
-  assert.deepEqual(events.map(({phase,outcome})=>({phase,outcome})),[{phase:'claim',outcome:'queue-error'}]);
+  await advance(1);assert.deepEqual(claims,[10_000,37_000,47_000]);
  }finally{service.stop()}
 });
