@@ -29,7 +29,7 @@ export function parseFactoryHours(v:unknown,org:string):FactoryHoursContext{
   const seen=new Set<string>(),day=(value:string)=>/^20\d\d-\d\d-\d\d$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
   for(const item of c.returnedReceipts){
    if(!item||!uuid(item.id)||!uuid(item.worksiteId)||!uuid(item.agencyId)||seen.has(item.id)||!day(item.dateFrom)||!day(item.dateTo)||item.dateFrom>item.dateTo||
-    typeof item.returnReason!=='string'||item.returnReason.trim().length<2||item.returnReason.length>500||!Number.isFinite(Date.parse(item.returnedAt))||
+    typeof item.returnReason!=='string'||item.returnReason.trim().length<1||item.returnReason.length>500||!Number.isFinite(Date.parse(item.returnedAt))||
     !c.sites.some(site=>site.id===item.worksiteId&&site.factoryId===org))throw Error('unavailable');
    seen.add(item.id);
   }

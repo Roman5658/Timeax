@@ -16,7 +16,7 @@ const label=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=
 
 function returnMeta(row:{agencyApproval?:unknown;returnReason?:unknown;returnedAt?:unknown}){
  if(row.agencyApproval!=='returned')return row.returnReason==null&&row.returnedAt==null;
- return typeof row.returnReason==='string'&&row.returnReason.trim().length>=2&&row.returnReason.length<=500&&timestamp(row.returnedAt);
+ return typeof row.returnReason==='string'&&row.returnReason.trim().length>=1&&row.returnReason.length<=500&&timestamp(row.returnedAt);
 }
 
 export function parseFactoryReceiptHistoryPage(value:unknown,organizationId:string,role:FactoryReceiptHistoryPage['role'],filters:FactoryReceiptHistoryFilters={}):FactoryReceiptHistoryPage{
