@@ -1,0 +1,5 @@
+.factory-report-production-filter{margin-bottom:.65rem}
+.factory-report-production-filter summary{cursor:pointer;font-weight:650}
+.factory-report-production-filter .form-actions{margin-top:.65rem}
+.factory-report-production-filter fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.3rem .7rem;max-height:14rem;overflow:auto;min-width:0;margin:.5rem 0 0;padding:.1rem;border:0}
+.factory-report-production-filter label{min-width:0;overflow-wrap:anywhere}
