@@ -59,8 +59,8 @@ export function PublicWorkerEntry(){
 }
 
 function WorkerConnectionChoice(props:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){
- const {i18n}=useTranslation(),c=directFactoryWords(i18n.language);
- const [ready,setReady]=useState(false),[section,S]=useState<'agency'|'factory'>('agency');
+ const {i18n}=useTranslation(),c=directFactoryWords(i18n.language),{search}=useLocation();
+ const [ready,setReady]=useState(false),[section,S]=useState<'agency'|'factory'>(()=>!props.initialInvite&&new URLSearchParams(search).get('target')==='factory'?'factory':'agency');
  useEffect(()=>{
   if(props.initialInvite)return;
   const ctrl=new AbortController();
