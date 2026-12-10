@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createPushService} from '../lib/web-push.server.mjs';
+
+const origin='https://timeax.example.test',t0=Date.UTC(2026,0,1);
+const result=value=>({rows:[{value}]});
+const id='12345678-1234-4123-8123-000000000001';
+const job={id};
+function clock(t){
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:t0});
+ return async ms=>{t.mock.timers.tick(ms);await new Promise(setImmediate)};
+}
+
+test('empty polls slow to 20s then 30s; real work immediately restores the 10s start-to-start cadence',async t=>{
+ const advance=clock(t),claims=[],finishes=[],slow=Promise.withResolvers();
+ let pending=[],sending=0;
+ const service=createPushService({origin,publicKey:'fixture',lane:{async query(_sql,args){
+  const [issuer,subject,action,input]=args;
+  assert.equal(issuer,null);assert.equal(subject,null);
+  if(action==='claim'){
+   claims.push({ms:Date.now()-t0,lease:JSON.parse(input).lease});
+   const batch=pending;pending=[];return result(batch);
+  }
+  assert.equal(action,'finish');
+  finishes.push(JSON.parse(input));return result({finished:true});
+ }},async send(value){
+  assert.deepEqual(value,job);
+  if(++sending===1)await slow.promise;
+  return 'delivered';
+ }});
+ try{
+  service.start();service.start();
+  for(const ms of [10_000,20_000,30_000])await advance(ms);
+  assert.deepEqual(claims.map(x=>x.ms),[10_000,30_000,60_000]);
+  pending=[job];
+  await advance(29_999);assert.equal(claims.length,3);
+  await advance(1);assert.equal(claims.at(-1).ms,90_000);
+  await advance(6_000);assert.equal(finishes.length,0);
+  slow.resolve();await advance(0);
+  assert.deepEqual(finishes,[{id,lease:claims.at(-1).lease,outcome:'delivered'}]);
+  pending=[job];
+  await advance(3_999);assert.equal(claims.length,4);
+  await advance(1);assert.equal(claims.at(-1).ms,100_000);
+  assert.equal(finishes.length,2);
+  await advance(10_000);assert.equal(claims.at(-1).ms,110_000);
+  await advance(19_999);assert.equal(claims.length,6);
+  await advance(1);assert.equal(claims.at(-1).ms,130_000);
+ }finally{service.stop()}
+});
+
+test('stop and restart during an in-flight claim schedule no overlapping loop and finish the original lease once',async t=>{
+ const advance=clock(t),blocked=Promise.withResolvers(),claims=[],finished=[];
+ const service=createPushService({origin,publicKey:'fixture',send:async()=> 'delivered',lane:{async query(_sql,args){
+  const [, ,action,input]=args;
+  if(action==='claim'){
+   claims.push(JSON.parse(input).lease);
+   return claims.length===1?blocked.promise:result([]);
+  }
+  finished.push(JSON.parse(input));return result({finished:true});
+ }}});
+ try{
+  service.start();
+  await advance(10_000);assert.equal(claims.length,1);
+  service.stop();await advance(60_000);assert.equal(claims.length,1);
+  service.start();service.start();await advance(60_000);assert.equal(claims.length,1);
+  blocked.resolve(result([job]));await advance(0);
+  assert.deepEqual(finished,[{id,lease:claims[0],outcome:'delivered'}]);
+  await advance(9_999);assert.equal(claims.length,1);
+  await advance(1);assert.equal(claims.length,2);
+  service.stop();service.stop();await advance(120_000);assert.equal(claims.length,2);
+  service.start();await advance(10_000);assert.equal(claims.length,3);
+  service.stop();await advance(60_000);assert.equal(claims.length,3);
+ }finally{service.stop()}
+});
+
+test('a stopped worker lets a claimed job finish without rearming',async t=>{
+ const advance=clock(t),delivery=Promise.withResolvers();let claims=0,finishes=0;
+ const service=createPushService({origin,publicKey:'fixture',send:()=>delivery.promise,lane:{async query(_sql,args){
+  if(args[2]==='claim'){claims++;return result([job])}
+  finishes++;return result({finished:true});
+ }}});
+ try{
+  service.start();await advance(10_000);assert.equal(claims,1);
+  service.stop();
+  delivery.resolve('delivered');await advance(0);assert.equal(finishes,1);
+  await advance(100_000);assert.equal(claims,1);
+ }finally{service.stop()}
+});
+
+test('failed claims after idle are retried on the original cadence, not counted as empty',async t=>{
+ const advance=clock(t),claims=[],events=[];
+ const service=createPushService({origin,publicKey:'fixture',report:e=>events.push(e),send:async()=> 'delivered',lane:{async query(_sql,args){
+  assert.equal(args[2],'claim');
+  claims.push(Date.now()-t0);
+  if(claims.length===2)throw Error('fixture failure');
+  return result([]);
+ }}});
+ try{
+  service.start();
+  await advance(10_000);await advance(20_000);
+  await advance(9_999);assert.equal(claims.length,2);
+  await advance(1);assert.deepEqual(claims,[10_000,30_000,40_000]);
+  assert.deepEqual(events.map(({phase,outcome})=>({phase,outcome})),[{phase:'claim',outcome:'queue-error'}]);
+ }finally{service.stop()}
+});

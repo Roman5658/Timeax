@@ -88,28 +88,49 @@ export function createPushService({origin,lane,publicKey,send,interval=10000,rep
   if(r.rows?.length!==1||!r.rows[0]?.value)throw Error('Push operation unavailable');
   return r.rows[0].value;
  };
- let timer,busy=false;
+ const idleCeiling=Math.max(interval,Math.min(interval*3,30_000));
+ let timer,run,busy=false,idleDelay=interval;
+ function schedule(delay){
+  if(!run||busy||timer!==undefined)return;
+  timer=setTimeout(()=>{timer=undefined;void tick()},delay);
+  timer.unref();
+ }
  const lastQueueError={claim:0,finish:0};
  function queueError(phase){
   if(Date.now()-lastQueueError[phase]<60_000)return;
   lastQueueError[phase]=Date.now();diagnostic(report,{phase,outcome:'queue-error'});
  }
  async function tick(){
-  if(busy)return;busy=true;
+  if(!run||busy)return;
+  const generation=run,started=Date.now();busy=true;
+  let nextDelay=interval;
   try{
    const lease=randomUUID(),jobs=await call('claim',{lease});
    if(!Array.isArray(jobs)||jobs.length>12){queueError('claim');return}
+   if(jobs.length===0){nextDelay=Math.min(idleCeiling,idleDelay*2);return}
    const results=await Promise.allSettled(jobs.filter(j=>uuid(j?.id)).map(async job=>{
     let outcome;try{outcome=await send(job)}catch{outcome='retry'}
     await call('finish',{id:job.id,lease,outcome});
    }));
    if(results.some(result=>result.status==='rejected'))queueError('finish');
-  }catch{queueError('claim')}finally{busy=false}
+  }catch{queueError('claim')}finally{
+   busy=false;
+   // Always finish a claimed lease. A stopped generation cannot rearm itself;
+   // if a new run already started, it can schedule now without overlap.
+   if(generation!==run)schedule(interval);
+   else{
+    idleDelay=nextDelay;
+    // Keep the original start-to-start cadence for active work, skipping
+    // missed slots while a claim or delivery is still running.
+    const elapsed=Math.max(0,Date.now()-started);
+    schedule(nextDelay-elapsed%nextDelay);
+   }
+  }
  }
  const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store',Vary:'Cookie'}});
  return {
-  start(){if(!timer){timer=setInterval(()=>void tick(),interval);timer.unref()}},
-  stop(){clearInterval(timer);timer=undefined},
+  start(){if(!run){run=Symbol();idleDelay=interval;schedule(interval)}},
+  stop(){run=undefined;clearTimeout(timer);timer=undefined},
   routes(resolve){return async request=>{
    const u=new URL(request.url),write=request.method==='POST';
    if(u.origin!==origin||u.pathname!=='/api/web-push'||u.search||u.hash||!['GET','POST'].includes(request.method)||
