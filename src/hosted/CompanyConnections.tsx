@@ -10,6 +10,12 @@ const copy={
  uk:{title:'Зв’язок з іншою організацією',nip:'NIP організації',find:'Знайти за NIP',empty:'Нічого не знайдено. Якщо шукаєш завод, перевір, що він додав адресу та увімкнув показ у пошуку.',declared:'Дані вказані організацією',send:'Надіслати заявку',choose:'Обери майданчик',incoming:'Вхідні заявки',outgoing:'Надіслані заявки',accept:'Прийняти заявку',reject:'Відхилити',withdraw:'Відкликати',error:'Не вдалося виконати дію. Перевір кабінет і майданчик або спробуй пізніше.',sent:'Заявку надіслано. Інша сторона побачить її у своєму кабінеті.',accepted:'Зв’язок встановлено.',checked:'Я звірив дані організації.',consent:'Підтверджую зв’язок з цією організацією.',load:'Перевіряємо заявки…',refresh:'Оновити заявки'},
  en:{title:'Connect to another organisation',nip:'Organisation NIP',find:'Find by NIP',empty:'No results. If you are looking for a factory, check that it entered its address and enabled search visibility.',declared:'Details supplied by the organisation',send:'Send request',choose:'Choose worksite',incoming:'Incoming requests',outgoing:'Sent requests',accept:'Accept request',reject:'Decline',withdraw:'Withdraw',error:'The action could not be completed. Check the account and worksite, or try again later.',sent:'Request sent. The other party can see it in their workspace.',accepted:'Connection active.',checked:'I checked the organisation details.',consent:'I confirm the connection with this organisation.',load:'Checking requests…',refresh:'Refresh requests'},
 };
+const reconnectCopy={
+ ru:{open:'На площадке осталась открытая NFC-смена этого агентства. Связь пока не восстановлена.',fresh:'Эта заявка была отправлена до отключения. Отправьте новую заявку по NIP.'},
+ pl:{open:'W tej lokalizacji pozostała otwarta zmiana NFC tej agencji. Połączenie nie zostało przywrócone.',fresh:'Ten wniosek wysłano przed rozłączeniem. Wyślij nowy wniosek po NIP.'},
+ uk:{open:'На майданчику ще відкрита NFC-зміна цієї агенції. Звʼязок поки не відновлено.',fresh:'Цю заявку надіслано до відключення. Надішліть нову заявку за NIP.'},
+ en:{open:'This agency still has an open NFC shift at the worksite. The connection was not restored.',fresh:'This request was sent before disconnection. Send a new request using the NIP.'},
+};
 type Site={id:string;name:string};
 type Match={id:string;name:string;address:string|null;declared:boolean};
 type Offer={id:string;name:string;incoming:boolean;siteName:string|null};
@@ -23,7 +29,8 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
  const {i18n}=useTranslation();const c=copy[i18n.resolvedLanguage?.split('-')[0] as keyof typeof copy]??copy.en;
  const [nip,setNip]=useState(''),[found,setFound]=useState<Match[]>(),[selected,setSelected]=useState<Match>(),[site,setSite]=useState(''),[decisionSite,setDecisionSite]=useState('');
  const [offers,setOffers]=useState<Offer[]|null>(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false),[notice,setNotice]=useState<'sent'|'accepted'>(),[checked,setChecked]=useState(false),[review,setReview]=useState<string>(),[refresh,refreshOffers]=useState(0);
- const pending=useRef(false);
+ const pending=useRef(false),[reconnectError,setReconnectError]=useState<'open'|'fresh'>();
+ const reconnect=reconnectCopy[i18n.resolvedLanguage?.split('-')[0] as keyof typeof reconnectCopy]??reconnectCopy.en;
  useEffect(()=>{
   if(mode==='search')return;
   const controller=new AbortController();
@@ -34,8 +41,8 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
   return()=>controller.abort();
  },[organizationId,refresh,mode,revision]);
  async function run(fn:()=>Promise<void>){
-  if(pending.current)return;pending.current=true;setBusy(true);setFailed(false);setNotice(undefined);
-  try{await fn()}catch{setFailed(true)}finally{pending.current=false;setBusy(false)}
+  if(pending.current)return;pending.current=true;setBusy(true);setFailed(false);setNotice(undefined);setReconnectError(undefined);
+  try{await fn()}catch(e){if(e instanceof Error&&e.message==='open-nfc-shift')setReconnectError('open');else if(e instanceof Error&&e.message==='new-reconnect-offer-required')setReconnectError('fresh');else setFailed(true)}finally{pending.current=false;setBusy(false)}
  }
  async function lookup(){
   const raw=await factoryCall('company-connection-search',{organizationId,nip:normalized(nip)}) as {matches?:Match[]};
@@ -74,6 +81,6 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
     {incoming?<><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReview(o.id);setDecisionSite('')}}>{c.accept}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'reject'))}>{c.reject}</button>
      {review===o.id&&<div>{kind==='factory'&&pick(decisionSite,setDecisionSite)}<button type="button" className="button button--primary" disabled={busy||kind==='factory'&&!decisionSite} onClick={()=>void run(()=>decide(o.id,'accept'))}>{c.consent}</button></div>}</>:<button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'withdraw'))}>{c.withdraw}</button>}
    </li>)}</ul></div>)}
-  {failed&&<p role="alert">{c.error}</p>}{notice&&<p role="status">{c[notice]}</p>}
+  {reconnectError&&<p role="alert">{reconnect[reconnectError]}</p>}{failed&&<p role="alert">{c.error}</p>}{notice&&<p role="status">{c[notice]}</p>}
  </section>;
 }
