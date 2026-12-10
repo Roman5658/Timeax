@@ -210,6 +210,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
    </section>
    <nav className="workflow-stat-grid" aria-label={sectionTitle}>
      {stat(UsersRound,'mint',directoryCopy.own,actionReady?countPeople(direct):null,'own-workers')}
+     {stat(Clock3,'mint',t('nav.timekeeping')+' · '+directoryCopy.own,actionReady?countPeople(direct):null,'own-workers',base+'/own-workers?view=hours')}
      <button type="button" className="workflow-stat-card workflow-stat-link" aria-haspopup="dialog" onClick={()=>setWorkerOverview(true)}>
       <span className="stat-icon stat-icon--blue"><UsersRound size={18} aria-hidden="true"/></span><span>{c.agencyWorkers}</span><strong>{readyHours?agencyWorkerCount:'—'}</strong>
      </button>
@@ -275,7 +276,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
   </>}
   {section==='own-workers'&&admin&&<>
    <div className="factory-worker-directory__actions"> <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.create}</h3><FactoryNamedWorkerInvites key={org} organizationId={org} sites={sites} revision={refresh}/></section>
-   <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.requests}</h3>{setup.value?.factoryWorkerApplications===true&&<FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/>}</section></div>
+   {setup.value?.factoryWorkerApplications===true&&<section className="dashboard-panel workflow-stack"><FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/></section>}</div>
    <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.assigned}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">{(()=>{
     const current=leaderAdmin.value?.ownStaffTeamAssignments?.find(a=>a.workerId===x.membershipId&&a.worksiteId===x.worksiteId);
     if(current)return <span>{assignmentCopy.already}: {foremanName(current.leaderId)}</span>;

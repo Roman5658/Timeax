@@ -217,6 +217,9 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
  const route=(id:Section)=>root+(id==='home'?'':'/'+id);
  const {i18n}=useTranslation();
  const home=t(menu[0].label),ownCopy=ownStaffCopy(i18n.resolvedLanguage);
+ const staffViewParam=new URLSearchParams(where.search).get('view');
+ const staffAdminView=factoryAdmin&&section==='own-workers'&&(staffViewParam==='hours'||staffViewParam==='pays'||staffViewParam==='nfc')?staffViewParam:undefined;
+ const ownStaffViewLink=(view?:'hours'|'pays'|'nfc')=>route('own-workers')+(view?'?view='+view:'');
  const foremanAttendance=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='attendance';
  const leaderAttendanceLink=access.membership.role==='team_leader'?foremanHomeLinks(access,new URLSearchParams(where.search).get('site')??undefined).attendance:undefined;
  const foremanReview=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='review';
@@ -336,8 +339,14 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,r
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<HostedLoading compact/>}>
     {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'}/>}
-    {production&&section!=='subscription'&&!communication&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
-    {access.organization.kind==='factory'&&(section==='own-workers'||ownForeman&&section==='home')&&<OwnStaffPanel key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'}/>}
+    {factoryAdmin&&section==='own-workers'&&<nav className="form-actions" aria-label={ownCopy.title}>
+     <Link className={'button '+(!staffAdminView?'button--primary':'button--outline')} aria-current={!staffAdminView?'page':undefined} to={ownStaffViewLink()}>{t('nav.workers')}</Link>
+     <Link className={'button '+(staffAdminView==='hours'?'button--primary':'button--outline')} aria-current={staffAdminView==='hours'?'page':undefined} to={ownStaffViewLink('hours')}>{t('nav.timekeeping')}</Link>
+     <Link className={'button '+(staffAdminView==='pays'?'button--primary':'button--outline')} aria-current={staffAdminView==='pays'?'page':undefined} to={ownStaffViewLink('pays')}>{ownCopy.pays}</Link>
+     <Link className={'button '+(staffAdminView==='nfc'?'button--primary':'button--outline')} aria-current={staffAdminView==='nfc'?'page':undefined} to={ownStaffViewLink('nfc')}>{ownCopy.nfc}</Link>
+    </nav>}
+    {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
+    {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home')&&<OwnStaffPanel key={org+access.membership.id+(staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={staffAdminView}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}

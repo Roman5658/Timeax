@@ -9,10 +9,11 @@ import {WORKER_TERMS_ROLE,WORKER_TERMS_SHA256,WORKER_TERMS_VERSION} from '../lib
 import {ownStaffAllowed,ownStaffInput} from '../lib/factory-own-staff.server.mjs';
 
 const id=n=>'90000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const factory=id(1),agency=id(2),external=id(3),site=id(4),siteB=id(5),otherSite=id(6),admin=id(7),foreman=id(8),connectedForeman=id(9),worker=id(10),workerB=id(11),agencyWorker=id(12),externalAdmin=id(13);
+const factory=id(1),agency=id(2),external=id(3),site=id(4),siteB=id(5),otherSite=id(6),admin=id(7),foreman=id(8),connectedForeman=id(9),worker=id(10),workerB=id(11),agencyWorker=id(12),externalAdmin=id(13),foremanB=id(14);
 const origin='https://timeax.example.test',month='2025-11';
 const identities={
  admin:{tenant:factory,kind:'factory',role:'factory_admin',member:admin},leader:{tenant:factory,kind:'factory',role:'team_leader',member:foreman},
+ leaderB:{tenant:factory,kind:'factory',role:'team_leader',member:foremanB},
  connected:{tenant:factory,kind:'factory',role:'team_leader',member:connectedForeman},worker:{tenant:factory,kind:'factory',role:'worker',member:worker},
  coworker:{tenant:factory,kind:'factory',role:'worker',member:workerB},agency:{tenant:agency,kind:'agency',role:'worker',member:agencyWorker},
  external:{tenant:external,kind:'factory',role:'factory_admin',member:externalAdmin}
@@ -77,8 +78,9 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
    'CREATE TABLE timeax_core.received_factory_timecards(id uuid PRIMARY KEY)',
    'CREATE TABLE timeax_core.payroll_drafts(id uuid PRIMARY KEY)',
    'CREATE TABLE timeax_core.payroll_publications(id uuid PRIMARY KEY)',
-   "CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT $1=''"+foreman+"''::uuid'",
-   "CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT $1=''"+foreman+"''::uuid AND $2=''"+worker+"''::uuid AND $3=''"+site+"''::uuid'",
+   "CREATE FUNCTION timeax_core.leader_is_own_staff(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT $1 IN (''"+foreman+"''::uuid,''"+foremanB+"''::uuid)'",
+   "CREATE FUNCTION timeax_core.leader_team_has_worker(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS 'SELECT (($1=''"+foreman+"''::uuid AND $2=''"+worker+"''::uuid) OR ($1=''"+foremanB+"''::uuid AND $2=''"+workerB+"''::uuid)) AND $3=''"+site+"''::uuid'",
+   "CREATE FUNCTION timeax_core.leader_team_for_worker(uuid,uuid) RETURNS uuid LANGUAGE sql AS 'SELECT NULL::uuid'",
    'GRANT USAGE ON SCHEMA timeax_core,timeax_api TO timeax_factory_timecards_owner,timeax_factory_timecards_login',
    'GRANT SELECT, UPDATE ON ALL TABLES IN SCHEMA timeax_core TO timeax_factory_timecards_owner'
   ].join(';\n')+';');
@@ -93,7 +95,7 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
    await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,$4,'active',$5)",[member,tenant,principal,role,kind]);
    await db.query("INSERT INTO timeax_core.member_display_names VALUES($1,$2,$3)",[tenant,member,subject]);
   }
-  for(const [siteId,member,tenant] of [[site,foreman,factory],[site,connectedForeman,factory],[site,worker,factory],[siteB,worker,factory],[site,workerB,factory],[site,agencyWorker,agency]])
+  for(const [siteId,member,tenant] of [[site,foreman,factory],[site,foremanB,factory],[site,connectedForeman,factory],[site,worker,factory],[siteB,worker,factory],[site,workerB,factory],[site,agencyWorker,agency]])
    await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active','2025-01-01',NULL)",[siteId,tenant,member]);
   if(before){
    await db.exec(readFileSync(before,'utf8'));
@@ -132,6 +134,27 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
   const second=await result('own-staff-send-sheet',{...pick,expectedDigest:preview2.digest,operationId:id(27)},'leader');
   const approved=await result('own-staff-approve-delivery',{id:second.id,revision:1,operationId:id(28)});
   assert.equal(approved.state,'approved');assert.equal(approved.rows[0].revision,2); // archived delivery unchanged
+
+  const shiftB=await result('own-staff-record',{...manual(id(120),site,'2025-11-04'),workerId:workerB},'leaderB');
+  assert.equal((await route('own-staff-record',{...manual(id(121),site,'2025-11-06'),workerId:workerB},'leader')).status,403);
+  const reviewB=await result('own-staff-delivery-preview',{month,worksiteId:site},'leaderB');
+  assert.deepEqual(reviewB.rows.map(row=>row.id),[shiftB.id]);
+  const sentB=await result('own-staff-send-sheet',{month,worksiteId:site,expectedDigest:reviewB.digest,operationId:id(122)},'leaderB');
+  const incoming=await result('own-staff-context',{month});
+  assert.equal(incoming.deliveries.some(d=>d.id===sentB.id&&d.state==='pending'),true);
+  assert.equal((await result('own-staff-context',{month},'leader')).deliveries.some(d=>d.id===sentB.id),false);
+  const beforeApproval=await result('own-staff-sheet-preview',{month});
+  assert.equal(beforeApproval.paidMinutes,480);
+  assert.equal(beforeApproval.pendingCount,1);
+  assert.notEqual((await route('own-staff-save-sheet',{month,expectedDigest:beforeApproval.digest,operationId:id(123)})).status,200);
+  assert.equal((await result('own-staff-approve-delivery',{id:sentB.id,revision:1,operationId:id(124)})).state,'approved');
+  const combined=await result('own-staff-sheet-preview',{month});
+  assert.deepEqual(combined.workerIds.sort(),[worker,workerB].sort());
+  assert.equal(combined.paidMinutes,960);
+  assert.equal(combined.pendingCount,0);
+  const allStaff=await result('own-staff-save-sheet',{month,expectedDigest:combined.digest,operationId:id(125)});
+  assert.equal(allStaff.rows.length,2);
+  assert.deepEqual(allStaff.workerIds.sort(),[worker,workerB].sort());
   const another=await result('own-staff-record',{...manual(id(29),siteB,'2025-11-05'),startTime:'06:00',endTime:'12:00',workerId:worker});
   await result('own-staff-approve',{id:another.id,revision:1,operationId:id(30)});
   const current=await result('own-staff-sheet-preview',{month,workerIds:[worker]});
@@ -144,8 +167,15 @@ test('factory direct lifecycle with real gateway and disposable PostgreSQL: reco
  const datedMigration=readFileSync(new URL('../operator/factory-own-staff-dated-rates.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  const rpcDefinition=async()=>(await db.query("SELECT pg_get_functiondef('timeax_api.factory_timecards(text,text,text,jsonb)'::regprocedure) AS d")).rows[0].d;
  const predecessor=await rpcDefinition();
+ if(before){
+  const projection=readFileSync(new URL('../operator/factory-admin-worker-foreman-read.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+  await db.exec(projection);await db.exec(projection);
+  assert.match(await rpcDefinition(),/jsonb_build_object\('leaderId',timeax_core\.leader_team_for_worker\(m\.id,g\.worksite_id\)\)/);
+ }
+ const payrollBaseline=await rpcDefinition();
  await db.exec(datedMigration);
- assert.equal(await rpcDefinition(),predecessor);
+ assert.equal(await rpcDefinition(),payrollBaseline);
+ if(before)assert.notEqual(payrollBaseline,predecessor);
  assert.equal((await result('own-staff-context',{month})).datedRatesEnabled,true);
  assert.deepEqual((await result('own-staff-context',{month})).drafts,[draft]);
  assert.equal((await result('own-staff-context',{month},'worker')).datedRatesEnabled,undefined);

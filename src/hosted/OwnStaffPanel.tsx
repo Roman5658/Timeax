@@ -10,6 +10,7 @@ import {StationaryCardSettings} from './StationaryCardSettings';
 import {OwnNfcOverdue} from './OwnNfcOverdue';
 
 import {ownStaffCopy} from './own-staff-copy';
+import {useLeaderTeamAdmin} from './LeaderTeamPanel';
 import {MonthlyTimecardTable} from './MonthlyTimecardTable';
 import {ownFactoryTimecard} from './own-staff-timecard';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
@@ -23,19 +24,21 @@ const shiftDay=(month:string)=>warsawTeamDay().startsWith(month)?warsawTeamDay()
 type Mode='hours'|'sheets'|'pays'|'nfc';
 type Edit={row?:OwnShift;workerId:string;worksiteId:string;localDate:string;startTime:string;endTime:string;breakStatus:'not-reported'|'not-taken'|'taken';breakMinutes:number;breakTreatment:'paid'|'unpaid';comment:string;reason:string};
 type PayEdit={sheet:OwnSheet;workerId:string;rate:string;ranges:DraftRateRange[];deductions:{name:string;cents:string}[];revision:number};
-type Props={organizationId:string;membershipId:string;role:OwnRole};
+type Props={organizationId:string;membershipId:string;role:OwnRole;initialMode?:'hours'|'pays'|'nfc'};
 
-export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Props){
+export function OwnStaffPanel({organizationId:org,membershipId:member,role,initialMode}:Props){
  const {t,i18n}=useTranslation(),lang=i18n.resolvedLanguage??'pl',c=ownStaffCopy(lang);
  const money=new Intl.NumberFormat(lang,{style:'currency',currency:'PLN'});
  const admin=role==='factory_admin',foreman=role==='team_leader',worker=role==='worker';
- const [month,Month]=useState(()=>warsawTeamDay().slice(0,7)),[mode,Mode]=useState<Mode>('hours'),[revision,R]=useState(0);
+ const [month,Month]=useState(()=>warsawTeamDay().slice(0,7)),[mode,Mode]=useState<Mode>(role==='factory_admin'?initialMode??'hours':'hours'),[revision,R]=useState(0);
  const [scope,C]=useState<OwnContext>(),[status,S]=useState<'loading'|'ready'|'unavailable'>('loading');
  const [busy,B]=useState(false),[notice,N]=useState<{error:boolean;text:string}>();
  const [filter,F]=useState(''),[site,X]=useState(''),[edit,E]=useState<Edit>(),[preview,P]=useState<OwnPreview>();
  const [sheet,H]=useState<OwnSheet>(),[delivery,D]=useState<OwnDelivery>(),[returnReason,Y]=useState<string>(),[pay,Q]=useState<PayEdit>(),[slip,J]=useState<OwnPayslip>(),[issueConfirm,I]=useState(false);
  const [pages,A]=useState<{kind:OwnHistoryKind;before:{createdAt:string;id:string}[];data?:OwnPage}>(),[rowPage,Z]=useState(0);
  const locked=useRef(false),attempt=useRef<{signature:string;id:string}|undefined>(undefined);
+ const foremen=useLeaderTeamAdmin(org,member,admin&&mode==='hours'&&!!scope?.deliveries.length,revision);
+ const sender=(id:string)=>{const person=foremen.value?.names.find(n=>n.membershipId===id);return person?[person.firstName,person.lastName].join(' '):''};
  const wk=(id:string)=>scope?.workers.find(x=>x.id===id)?.name??c.name;
  const place=(id:string)=>scope?.sites.find(x=>x.id===id)?.name??c.site;
  useEffect(()=>{
@@ -164,8 +167,8 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
  const tab=(v:Mode,label:string)=><button type="button" className="button button--outline" aria-pressed={mode===v} onClick={()=>{Mode(v);A(undefined);N(undefined)}} disabled={busy}>{label}</button>;
  return <section className="workflow-stack" aria-busy={busy}>
   <p>{c.scope}</p>
-  <div className="form-actions" aria-label={c.title}>{tab('hours',c.hours)}{foreman&&tab('sheets',c.sheets)}{!foreman&&tab('pays',c.pays)}{admin&&factoryNfc&&tab('nfc',c.nfc)}</div>
-  {status!=='ready'&&mode!=='nfc'?<p role="status">{status==='loading'?t('timecards.checking'):c.unavailable} <button type="button" className="button button--outline" disabled={status==='loading'} onClick={()=>R(r=>r+1)}>{t('timecards.refresh')}</button></p>:<>
+  {(!admin||!initialMode)&&<div className="form-actions" aria-label={c.title}>{tab('hours',c.hours)}{foreman&&tab('sheets',c.sheets)}{!foreman&&tab('pays',c.pays)}{admin&&factoryNfc&&tab('nfc',c.nfc)}</div>}
+  {status!=='ready'?<p role="status">{status==='loading'?t('timecards.checking'):c.unavailable} <button type="button" className="button button--outline" disabled={status==='loading'} onClick={()=>R(r=>r+1)}>{t('timecards.refresh')}</button></p>:<>
    {mode!=='nfc'&&<div className="form-actions"><label className="field-label">{c.month}<input type="month" value={month} disabled={busy} onChange={e=>clearPeriod(e.target.value)}/></label>
     {!worker&&mode!=='pays'&&<label className="field-label">{c.name}<select value={filter} disabled={busy} onChange={e=>{F(e.target.value);Z(0);P(undefined)}}><option value="">{c.all}</option>{scope?.workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
     {foreman&&mode==='sheets'&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{X(e.target.value);P(undefined)}}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
@@ -173,16 +176,16 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
    {mode==='hours'&&<section className="dashboard-panel"><h2>{c.hours}</h2><button type="button" className="button button--primary" disabled={busy||!scope?.sites.length||!scope?.workers.length||worker&&!workerCanRecord} onClick={()=>openShift()}>{c.record}</button>{worker&&scope?.sites.some(s=>s.nfc)&&!workerCanRecord&&<p>{nfcOnly}</p>}{rowTable(rows.slice(rowPage*10,rowPage*10+10),true)}
     {rows.length>10&&<div className="form-actions"><button type="button" className="button button--outline" disabled={rowPage===0} onClick={()=>Z(p=>p-1)}>{c.last}</button><button type="button" className="button button--outline" disabled={(rowPage+1)*10>=rows.length} onClick={()=>Z(p=>p+1)}>{c.next}</button></div>}</section>}
    {(foreman&&mode==='sheets'||admin&&mode==='hours')&&<section className="dashboard-panel"><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||foreman&&!site} onClick={requestPreview}>{c.preview}</button>
-    <h3>{c.inbox}</h3>{(scope?.deliveries??[]).map(d=><div className="notice-box" key={d.id}><span>{place(d.worksiteId)} · {d.month} · {c[d.state]}</span> <button type="button" className="button button--outline" disabled={busy} onClick={()=>exact('deliveries',d.id,d.month)}>{c.file}</button></div>)}
+    <h3>{c.inbox}</h3>{(scope?.deliveries??[]).map(d=><div className="notice-box" key={d.id}><span>{[place(d.worksiteId),sender(d.leaderId),d.month,c[d.state]].filter(Boolean).join(' · ')}</span> <button type="button" className="button button--outline" disabled={busy} onClick={()=>exact('deliveries',d.id,d.month)}>{c.file}</button></div>)}
     <div className="form-actions"><button type="button" className="button button--outline" disabled={busy} onClick={()=>page('deliveries')}>{c.history}: {c.inbox}</button>{admin&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>page('timesheets')}>{c.history}: {c.sheets}</button>}</div>
    </section>}
    {mode==='pays'&&!foreman&&<section className="dashboard-panel"><h2>{c.pays}</h2>{(scope?.drafts??[]).map(p=><div className="notice-box" key={p.id}>{wk(p.workerId)} · {money.format(p.netCents/100)} <button type="button" className="button button--outline" onClick={()=>{J(p);I(false)}} disabled={busy}>{c.file}</button></div>)}<div className="form-actions">
     {admin&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>page('timesheets')}>{c.sheets}</button>}
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>page('payslips')}>{c.history}: {c.pays}</button>
    </div></section>}
-   {mode==='nfc'&&admin&&factoryNfc&&<section className="dashboard-panel"><h2>{c.nfc}</h2><label className="field-label">{c.site}<select value={site} onChange={e=>X(e.target.value)}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   {mode==='nfc'&&admin&&<section className="dashboard-panel workflow-stack"><h2>{c.nfc}</h2><p>{c.nfcHelp}</p>{!factoryNfc?<p role="status">{c.nfcUnavailable}</p>:!scope?.sites.length?<p>{t('workspaceRead.empty')}</p>:<><label className="field-label">{c.site}<select value={site} onChange={e=>X(e.target.value)}>{scope?.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     {site&&<StationaryCardSettings key={site} ownerKind="factory" organizationId={org} worksiteId={site} language={lang.split('-')[0]} showSetup onMode={()=>R(r=>r+1)}/>}
-    {site&&<OwnNfcOverdue key={'overdue-'+site} org={org} site={site} language={lang.split('-')[0]} workerLabel={wk} onCleared={()=>R(r=>r+1)}/>}</section>}
+    {site&&<OwnNfcOverdue key={'overdue-'+site} org={org} site={site} language={lang.split('-')[0]} workerLabel={wk} onCleared={()=>R(r=>r+1)}/>}</>}</section>}
   </>}
   {pages?.data&&mode!=='nfc'&&<section className="notice-box"><h3>{c.history}</h3>{pages.data.items.length?<ul>{pages.data.items.map(x=><li key={x.id}>{x.month} · {minutesLabel(x.paidMinutes)}{x.workerId?' · '+wk(x.workerId):''} <button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>exact(pages.kind,x.id,x.month)}>{c.file}</button></li>)}</ul>:<p>{c.empty}</p>}
    <div className="form-actions"><button type="button" className="button button--outline" disabled={busy||!pages.before.length} onClick={()=>page(pages.kind,pages.before.slice(0,-1))}>{c.last}</button>
@@ -193,7 +196,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role}:Prop
    const draft=scope?.drafts.find(p=>p.workerId===id&&p.month===sheet.month);
    return <div key={id}>{wk(id)} <button type="button" className="button button--outline" disabled={busy||draft?.state==='issued'||sheet.month!==month} onClick={()=>{openPay(id,sheet,draft);H(undefined)}}>{c.saveDraft}</button></div>
   })}</AgencyBookDrawer>}
-  {delivery&&<AgencyBookDrawer centered title={c.inbox+' · '+delivery.month} closeLabel={t('common.close')} busy={busy} onClose={()=>D(undefined)}>{rowTable(delivery.rows)}<p>{c[delivery.state]}</p>{delivery.reason&&<p>{delivery.reason}</p>}
+  {delivery&&<AgencyBookDrawer centered title={c.inbox+' · '+delivery.month} closeLabel={t('common.close')} busy={busy} onClose={()=>D(undefined)}><p>{[place(delivery.worksiteId),sender(delivery.leaderId),c[delivery.state]].filter(Boolean).join(' · ')}</p>{rowTable(delivery.rows)}{delivery.reason&&<p>{delivery.reason}</p>}
    {admin&&delivery.state==='pending'&&(returnReason===undefined?<div className="form-actions"><button type="button" className="button button--primary" disabled={busy} onClick={()=>decide(false)}>{c.approve}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>Y('')}>{c.return}</button></div>:<form className="auth-form" onSubmit={e=>{e.preventDefault();if(returnReason.trim())decide(true)}}><label className="field-label">{c.reason}<textarea required maxLength={500} value={returnReason} onChange={e=>Y(e.target.value)}/></label><button className="button button--primary" disabled={busy||!returnReason.trim()}>{c.return}</button></form>)}
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}</AgencyBookDrawer>}
   {pay&&<AgencyBookDrawer centered className="payroll-book" title={wk(pay.workerId)} closeLabel={t('common.close')} busy={busy} onClose={()=>Q(undefined)}>
