@@ -2,7 +2,7 @@ import {useEffect} from 'react';
 import {useLocation} from 'react-router-dom';
 import {factoryShiftDay} from './factory-worker-notice-domain.ts';
 export type BellPreview={anchor:string;title:string;summary:string;at:string;unread:boolean;day?:string;factoryReview?:{siteId:string;workerId:string}};
-const known=/^(team-message|team-notice|agency-join|agency-application|earlier-shift|payslip|backdated-internal|backdated-factory|company-connection|factory-placement|factory-shift|factory-review|factory-presence|factory-receipt)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const known=/^(nfc-missing-end|team-message|team-notice|agency-join|agency-application|earlier-shift|payslip|backdated-internal|backdated-factory|company-connection|factory-placement|factory-shift|factory-review|factory-presence|factory-receipt)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isActionNotice=(anchor:string)=>anchor.startsWith('earlier-shift-')||anchor.startsWith('agency-application-')||anchor.startsWith('company-connection-')||anchor.startsWith('factory-placement-')||anchor.startsWith('factory-shift-')||anchor.startsWith('factory-review-')||anchor.startsWith('factory-receipt-');
 const writableKinds=new Set(['team-message','team-notice','agency-join','backdated-internal','backdated-factory']);
 export function canSetInboxDisposition(anchor:string,hasPresenceActions=false){

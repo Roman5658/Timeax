@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 
 export const CLOCK_PAGE='/nfc/stationary-clock';
 export const CLOCK_CLAIM='/api/nfc/stationary-clock/claim';
+export const CLOCK_MISSING_END='/api/nfc/stationary-clock/missing-end';
 export const CLOCK_RECORD='/api/nfc/stationary-clock/record';
 const paths=new Map([
  [CLOCK_PAGE, {file:'index.html',type:'text/html; charset=utf-8'}],

@@ -8,6 +8,7 @@ export const SHARED_NFC_SQL='SELECT timeax_api.stationary_bridge($1::text,$2::te
 const id=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
 const allowed=Object.freeze({
  calendar:new Set(['reserve','record']),
+ 'missing-end':new Set(['list','report','approve','reject','seen']),
  settings:new Set(['status','activate','disable']),
  pair:new Set(['prepare','pending','evidence']),
 });
@@ -19,13 +20,14 @@ export function createSharedStationaryStore(lane){
   }else if(!Object.hasOwn(allowed,kind)||!allowed[kind].has(cmd)||!id(actor?.subject)||
    typeof actor.issuer!=='string'||!actor.issuer.length||actor.issuer.length>150||
    !/^[a-f0-9]{64}$/.test(actor.sessionDigest??actor.dbSessionDigest??'')||
-   kind!=='calendar'&&(!id(scope?.organizationId)||!id(scope?.worksiteId)))return null;
+   kind!=='calendar'&&(!id(scope?.organizationId)||kind!=='missing-end'&&!id(scope?.worksiteId)))return null;
   const r=await lane.query(SHARED_NFC_SQL,[kind,actor?.issuer??null,actor?.subject??null,
    actor?.sessionDigest??actor?.dbSessionDigest??null,scope?.organizationId??null,scope?.worksiteId??null,cmd,JSON.stringify(scope?.factoryOwn===true?{...body,factoryOwn:true}:body)]);
   if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],'result'))throw Error('Invalid NFC bridge response');
   return r.rows[0].result;
  }
  return Object.freeze({
+  missingEnd:(actor,organizationId,action,input)=>send('missing-end',actor,{organizationId},action,input),
   calendar:Object.freeze({policy:'direct-calendar',
    reserve:({actor,cardId,counter,offerDigest})=>send('calendar',actor,null,'reserve',{cardId,counter,offerDigest}),
    record:({actor,action,offerDigest})=>send('calendar',actor,null,'record',{action,offerDigest})}),

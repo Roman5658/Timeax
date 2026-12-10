@@ -19,6 +19,7 @@ import {WorkerTemplateShortcuts} from './WorkerTemplateShortcuts';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {shiftDayCopy,shiftDayMarks} from './shift-day-marks';
 import {WorkerShiftRows} from './WorkerShiftRows';
+import {MissingNfcEndPanel,missingEndCopy,type MissingEnd} from './MissingNfcEnd';
 import {WorkerMonthlySummary} from './WorkerMonthlySummary';
 import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
 import {RightDrawer} from '../modules/workflows/components/RightDrawer';
@@ -28,7 +29,7 @@ const weekdays=['mon','tue','wed','thu','fri','sat','sun'];
 const wardate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const monthOf=(s:string)=>new Date(s.slice(0,7)+'-01T12:00:00Z');
 function dateKey(d:Date){return d.toISOString().slice(0,10)}
-export function WorkerCalendar({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true,personalRate}:{organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;personalRate?:PersonalHourlyRate}){
+export function WorkerCalendar({organizationId,membershipId,enableInternal=true,enableFactory=true,enableTeam=true,personalRate,missingEnds=[],refreshMissingEnds=()=>{}}:{organizationId:string;membershipId:string;enableInternal?:boolean;enableFactory?:boolean;enableTeam?:boolean;personalRate?:PersonalHourlyRate;missingEnds?:MissingEnd[];refreshMissingEnds?:()=>void}){
  const {t,i18n}=useTranslation(),c=workerCalendarCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language),modeCopy=connectedTimeCopy(i18n.language);
  const lang=(i18n.resolvedLanguage??'en').split('-')[0],saveCopy=workerSaveStatus(lang);
  const planLabel=lang==='ru'?'Смена по графику':lang==='pl'?'Zmiana w grafiku':lang==='uk'?'Запланована зміна':'Scheduled shift';
@@ -71,6 +72,17 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
  const dayReviews=ownReviews.filter(r=>r.day===selected);
  const detailRecords=calendarDayRecords(selected,records);
+ const missingWords=missingEndCopy(i18n.resolvedLanguage);
+ const missingDays=useMemo(()=>{
+  const byDay=new Map<string,MissingEnd[]>();
+  const warsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'});
+  for(const row of missingEnds){
+   if(!['open','needs-end','submitted'].includes(row.status)||row.memberId!==membershipId)continue;
+   const day=warsaw.format(new Date(row.start));const group=byDay.get(day)??[];group.push(row);byDay.set(day,group);
+  }
+  return byDay;
+ },[missingEnds,membershipId]);
+ const dayMissing=missingDays.get(selected)??[];
  const assignment=resolveWorkerShiftAssignment({organizationId,membershipId,internal,factory,internalKnown:!enableInternal||!!internal,factoryKnown:!enableFactory||!!factory});
  function openShift(template?:QuickTemplate){if(!loading&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setConnectedSaved(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
  const dateText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{dateStyle:'full',timeZone:'UTC'});
@@ -109,13 +121,15 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {Array.from({length:(month.getUTCDay()+6)%7},(_,i)=><span key={'blank-'+i} aria-hidden="true"/>)}
    {Array.from({length:count},(_,i)=>{
     const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=calendarDayRecords(day,records);
+    const missingEnd=missingDays.has(day);
     const pendingDay=ownReviews.some(r=>r.day===day&&r.state==='pending');
     const marks=shiftDayMarks(entry.shifts,()=>'',row=>row.source+'-'+row.id);
     const kind=[...marks.values()].some(mark=>mark.kind==='duplicate')?'duplicate':[...marks.values()].some(mark=>mark.kind==='overlap')?'overlap':'check';
     const shiftLabel=marks.size?shiftDayCopy(i18n.resolvedLanguage)[kind]:'';
-    const name=[shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
-    return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
+    const name=[missingEnd?missingWords[0]:'',shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
+    return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')+(missingEnd?' has-missing-clock-out':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
      <span>{i+1}</span><span className="worker-hosted-calendar__daymarks" aria-hidden="true">
+      {missingEnd&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--missing-end"/>}
       {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--review"/>}
       {marks.size>0?<small className="shift-day-count" data-review={kind!=='check'||undefined}>{entry.shifts.length}</small>:entry.shifts.length>0&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
       {!!entry.absences.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
@@ -124,8 +138,12 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
     </button>;
    })}
   </div>
-  <p className="worker-hosted-calendar__legend"><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift" aria-hidden="true"/>{c.work}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence" aria-hidden="true"/>{c.absence}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned" aria-hidden="true"/>{c.scheduledLegend}</span></p></>}
+  <p className="worker-hosted-calendar__legend"><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift" aria-hidden="true"/>{c.work}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence" aria-hidden="true"/>{c.absence}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned" aria-hidden="true"/>{c.scheduledLegend}</span>{missingDays.size>0&&<span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--missing-end" aria-hidden="true"/>{missingWords[0]}</span>}</p></>}
  </section>
+ {missingDays.size>0&&!dayMissing.length&&<div className="form-actions">
+  {[...missingDays.keys()].slice(0,3).map(day=><button type="button" className="button button--outline button--small" key={day}
+   onClick={()=>{setMonth(monthOf(day));setSelected(day)}}>{missingWords[0]} · {dateText.format(new Date(day+'T12:00:00Z'))}</button>)}
+ </div>}
  {enableTeam&&<WorkerTemplateShortcuts key={orgShortcutKey} scope={orgShortcutKey} organizationId={organizationId} templates={templates} canApply={!loading&&assignment.state==='ready'} loading={loading} showEmpty={!!team} hideFloat={!!(entry||absenceDay||templateOpen)} onApply={openShift} onAdd={()=>setTemplateOpen(true)}/>}
 
  <section className="dashboard-panel worker-day-panel" aria-labelledby={detail+'-heading'} aria-busy={loading}>
@@ -140,7 +158,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
    {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+' · '+t('factoryHours.needs-review')+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
-   {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
+   {!loading&&!dayMissing.length&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
+   <MissingNfcEndPanel org={organizationId} agency={false} rows={dayMissing} refresh={refreshMissingEnds}/>
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
    {detailRecords.absences.map(a=><p key={a.id}>{c.absence}{a.site?' · '+a.site:''}{a.to!==a.from?' · '+a.from+' – '+a.to:''}</p>)}

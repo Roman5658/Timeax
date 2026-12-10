@@ -31,6 +31,7 @@ import {foremanTimesheetCopy,foremanTimesheetDestination} from './foreman-timesh
 import {foremanReviewPath} from './foreman-review-queue';
 import {ForemanAttendanceLink,ForemanAttendanceProvider} from './ForemanAttendanceDialog';
 import {companyConnectionAnchor,companyConnectionNoticeText,placementRequestAnchor,placementNoticeText,useCompanyConnectionNotices} from './company-connection-notices';
+import {MissingNfcEndPanel,missingEndAnchor,missingEndCopy,useMissingNfcEnds} from './MissingNfcEnd';
 import {TeamBell,TeamPanel,type TeamSection} from './TeamWorkflow';
 import {TeamContextProvider} from './team-workflow';
 import {readWithRetry,TemporaryReadError} from './retry-read.ts';
@@ -278,7 +279,13 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const receiptWords=factoryReceiptNoticeCopy(i18n.resolvedLanguage);
  const receiptBell=publicAgency?(teamInbox.data?.factoryReceipts??[]).map(n=>({anchor:factoryReceiptAnchor(n.id),title:receiptWords.title,
   summary:[n.site,n.from===n.to?n.from:n.from+' – '+n.to].filter(Boolean).join(' · '),at:n.receivedAt,unread:!n.read})):[];
- const extraUnread=receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.filter(n=>inbox.state(n.anchor)==='active').length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
+ const nfcEnds=useMissingNfcEnds((publicAgency||agencyWorker)&&uses('timecards')?org:undefined,!!publicAgency);
+ const missingWords=missingEndCopy(i18n.resolvedLanguage);
+ const missingBell=nfcEnds.rows.filter(n=>!!n.noticeAt&&(publicAgency||n.status==='approved'||n.status==='rejected')).map(n=>({
+  anchor:missingEndAnchor(n.id),title:publicAgency?missingWords[n.status==='submitted'?14:15]:missingWords[n.status==='approved'?9:10],
+  summary:n.site,at:n.noticeAt!,unread:true,
+ }));
+ const extraUnread=(publicAgency?nfcEnds.pendingCount:missingBell.length)+receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.filter(n=>inbox.state(n.anchor)==='active').length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
  const externalNotices=notices?[...receiptBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{receiptWords.open}</Link></>})),...foremanReviewBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{t('timecards.open')}</Link></>})),...workerFactoryBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+noticeDestination(n.anchor,n.day)+'#'+n.anchor}>{t('timecards.open')}</Link></>})),...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
   ...shiftEntries.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,at:e.submittedAt,card:()=>shiftCards.card(e)})),
   ...connectionBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={route('setup')+'#'+n.anchor}>{connectionWords.open}</Link></>})),
@@ -343,7 +350,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
      <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{foremanName||agencyName||home}</div>
     </div>
-    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
+    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...missingBell,...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">
@@ -370,6 +377,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home'||foremanTimesheets&&timesheetDestination==='own')&&<OwnStaffPanel key={org+access.membership.id+(foremanTimesheets?'timesheets':staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={foremanTimesheets?'sheets':staffAdminView}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
+    {(notices&&(publicAgency||agencyWorker))&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
+      rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
@@ -383,12 +392,15 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
      {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link></section>}
-     {agencyWorker&&<WorkerCalendar key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} personalRate={payRate}/>}
+     {agencyWorker&&<WorkerCalendar key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} personalRate={payRate} missingEnds={nfcEnds.rows} refreshMissingEnds={nfcEnds.refresh}/>}
      <section className="dashboard-panel">
       <div className="panel-heading"><h2>{t('workspaceRead.worksites')}</h2></div>
       {access.worksites.length?<ul className="factory-summary-list hosted-site-list">{access.worksites.map(site=><li className="factory-summary-row" key={site.id}><span className="factory-summary-icon"><Building2 size={16} aria-hidden="true"/></span><strong>{publicAgency?<button type="button" className="hosted-site-overview-button" aria-haspopup="dialog" onClick={()=>setOverviewSite(site.id)}>{site.name}</button>:site.name}</strong></li>)}</ul>:<p>{t('workspaceRead.empty')}</p>}
      </section>
-     {publicAgency&&<Suspense fallback={null}><AgencyOverview key={org+access.membership.id} org={org} member={access.membership.id} sites={access.worksites}
+     {publicAgency&&nfcEnds.pendingCount>0&&<section className="dashboard-panel">
+     <Link className="button button--outline" to={route('notifications')}>{missingWords[0]} <span className="timeax-review-count">{nfcEnds.pendingCount}</span></Link>
+    </section>}
+    {publicAgency&&<Suspense fallback={null}><AgencyOverview key={org+access.membership.id} org={org} member={access.membership.id} sites={access.worksites}
       productions={agencyProfile?.productions===true} names={uses('names')} internal={uses('timecards')} factory={uses('factoryTimecards')}
       teamEnabled={uses('team')} reviews={requests} reviewsReady={!!(inbox.data||backdated.feed)} messageStates={inbox.data?.states} selectedSite={overviewSite} onSelectSite={setOverviewSite}/></Suspense>}
      <div className="form-actions agency-overview-actions">{menu.filter(x=>x.section==='timecards'||x.section==='payslips'||x.section==='workers').map(x=><Link key={x.section} className="button button--outline button--small" to={route(x.section)}>{t(x.label)}</Link>)}</div>

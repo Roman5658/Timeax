@@ -4,7 +4,7 @@ import {createDirectCalendarPgStore,NFC_CALENDAR_PG_ROLE,NFC_CALENDAR_PG_SIGNATU
 
 export const calendarPaths=new Set([
  '/nfc/stationary-clock','/nfc/stationary-clock/panel.mjs','/nfc/stationary-clock/panel.css',
- '/api/nfc/stationary-clock/claim','/api/nfc/stationary-clock/record',
+ '/api/nfc/stationary-clock/claim','/api/nfc/stationary-clock/record','/api/nfc/stationary-clock/missing-end',
 ]);
 
 // Single-card deployment envelope. Secrets remain server-only; no UID or keys

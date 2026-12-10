@@ -1,6 +1,7 @@
 // Detached hosted handlers for the shared timecards transport. The production
 // caller must provide only the fingerprint-pinned, allowlisted timecards lane.
-import {createStationaryWeb} from './server.mjs';
+import {CLOCK_MISSING_END,createStationaryWeb} from './server.mjs';
+import {createMissingEndHandler} from './missing-end-http.mjs';
 import {createCardKeyVault,createScopedCardLoader} from './card-key-vault.mjs';
 import {createStationaryAgencyHandler,matchesStationaryAgencyPath,matchesStationaryFactoryPath} from './registry-http.mjs';
 import {createSdmCalendarVerifier} from './sdm-verifier.mjs';
@@ -45,6 +46,7 @@ export async function assembleSharedStationary({origin,issuer,resolveManagedSess
   const recovery=createOwnedCardRecovery({configuration:recoveryConfig,store:store.registry,vault,now});
   const agency=createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now,recovery});
   const factory=factoryOwnEnabled?createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now,factoryOwn:true}):null;
-  return Object.freeze({calendar,agency,factory,matchesAgency:matchesStationaryAgencyPath,matchesFactory:matchesStationaryFactoryPath});
+  const missingEnd=createMissingEndHandler({origin,resolveManagedSession,run:store.missingEnd,now});
+  return Object.freeze({calendar:request=>new URL(request.url).pathname===CLOCK_MISSING_END?missingEnd(request):calendar(request),agency,factory,matchesAgency:matchesStationaryAgencyPath,matchesFactory:matchesStationaryFactoryPath});
  }catch{return null}
 }

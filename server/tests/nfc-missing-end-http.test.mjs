@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMissingEndHandler} from '../../tools/nfc-stationary-web/missing-end-http.mjs';
+import {createSharedStationaryStore} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
+const origin='https://timeax.test';
+const actor='10000000-0000-4000-8000-000000000001',org='10000000-0000-4000-8000-000000000002',id='10000000-0000-4000-8000-000000000003';
+const stamp='a'.repeat(64),path='/api/nfc/stationary-clock/missing-end';
+const req=(data,from=origin)=>new Request(origin+path,{method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(data)});
+test('missing-end HTTP requires a verified session and exact company action input',async()=>{
+ const calls=[];const s={state:'verified',issuer:'issuer',subject:actor,pushSessionKey:stamp,emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true};
+ const make=resolveManagedSession=>createMissingEndHandler({origin,resolveManagedSession,run:async(...a)=>{calls.push(a);return {id,state:'submitted'}},now:()=>1});
+ const h=make(async()=>s),forward={organizationId:org,action:'report',input:{id,endLocal:'2026-12-10T14:00',comment:'Б'.repeat(500)}};
+ assert.equal((await h(req(forward,'https://other.invalid'))).status,403);
+ assert.equal((await make(async()=>({...s,emailConfirmed:false}))(req(forward))).status,401);
+ assert.equal((await h(req({...forward,input:{...forward.input,workerId:actor}}))).status,400);
+ assert.equal((await h(req({...forward,input:{...forward.input,endLocal:'tomorrow'}}))).status,400);
+ assert.equal((await h(req({...forward,input:{...forward.input,comment:'b'.repeat(501)}}))).status,400);
+ assert.deepEqual(calls,[]);
+ assert.equal((await h(req(forward))).status,200);
+ assert.equal(calls[0][0].dbSessionDigest,stamp);
+ assert.deepEqual(calls[0].slice(1),[org,'report',forward.input]);
+});
+test('reviewing a missing end passes the company scope, not a caller selected worker or card',async()=>{
+ const ops=[];
+ const store=createSharedStationaryStore({query:async(sql,args)=>{ops.push(args);return {rows:[{result:{state:'approved',id}}]}}});
+ assert.equal(await store.missingEnd({issuer:'issuer',subject:actor,dbSessionDigest:stamp},'not-an-id','list',{}),null);
+ assert.equal(await store.missingEnd({issuer:'issuer',subject:actor,dbSessionDigest:stamp},org,'delete',{}),null);
+ const result=await store.missingEnd({issuer:'issuer',subject:actor,dbSessionDigest:stamp},org,'approve',{id,endLocal:'2026-12-10T14:00'});
+ assert.equal(result.state,'approved');
+ assert.deepEqual(ops[0].slice(0,7),['missing-end','issuer',actor,stamp,org,null,'approve']);
+});
