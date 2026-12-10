@@ -37,3 +37,18 @@ test('receipt read is a dedicated inbox action, never an archive or confirmation
  assert.deepEqual(await response.json(),{state:'read'});
  assert.deepEqual(calls,[[s,'set',{...receipt,organizationId:org}]]);
 });
+
+test('worker can dismiss a factory decision but not mutate an actionable notification',async()=>{
+ const calls=[];
+ const s={issuer:ISSUER,subject:'fixture-worker',workspaceRole:'worker',state:'verified',emailConfirmed:true,isAnonymous:false,expiresAt:10,isActive:async()=>true};
+ const handle=createInboxHandler({origin,now:()=>0,resolveSession:async()=>s,store:{invoke:async(...args)=>{calls.push(args);return {state:args[2].state}}}});
+ for(const kind of ['factory-shift','factory-review','earlier-shift'])assert.equal((await handle(request('set',{...body,kind}))).status,400);
+ assert.equal(calls.length,0);
+ for(const state of ['archived','active','deleted']){
+  const data={...body,kind:'factory-presence',state};
+  const response=await handle(request('set',data));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{state});
+  assert.deepEqual(calls.at(-1),[s,'set',{...data,organizationId:org}]);
+ }
+});

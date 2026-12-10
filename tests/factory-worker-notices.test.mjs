@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pendingFactoryWorkerNotices,pendingForemanShiftNotices} from '../src/hosted/factory-worker-notice-domain.ts';
-import {bellPreviewDestination,noticeDestination,isActionNotice,latestBellPreviews} from '../src/hosted/notification-navigation.ts';
+import {bellPreviewDestination,canSetInboxDisposition,noticeDestination,isActionNotice,latestBellPreviews} from '../src/hosted/notification-navigation.ts';
 const uid=n=>'12345678-1234-4123-8123-'+String(n).padStart(12,'0');
 const org=uid(1),worker=uid(2),shift=uid(3);
 const event={id:shift,membership_id:worker,agency_id:org,state:'needs-confirmation',sent:false,revision:2,
@@ -58,4 +58,13 @@ test('worker review decisions distinguish estimates and rejection without invent
  assert.deepEqual(pendingFactoryWorkerNotices(input,org,worker,{...titles,language:'en'}).map(n=>[n.title,n.summary]),[
   ['Estimated hours saved','2026-12-10'],['Review request declined','2026-12-10 · Leave actual hours'],['Shift reviewed','2026-12-10']]);
  assert.deepEqual(pendingFactoryWorkerNotices(input,org,uid(41),titles),[]);
+});
+
+test('archive/delete controls reflect supported inbox actions and never hide actionable shifts',()=>{
+ const anchor=kind=>kind+'-'+shift;
+ for(const kind of ['team-notice','team-message'])assert.equal(canSetInboxDisposition(anchor(kind)),true);
+ assert.equal(canSetInboxDisposition(anchor('factory-presence')),false);
+ assert.equal(canSetInboxDisposition(anchor('factory-presence'),true),true);
+ for(const kind of ['factory-shift','factory-review','factory-receipt','agency-application','payslip'])
+  assert.equal(canSetInboxDisposition(anchor(kind),true),false);
 });

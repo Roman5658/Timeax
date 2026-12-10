@@ -214,6 +214,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const payBell=pay.rows.map(n=>({anchor:'payslip-'+n.id,title:pc.title,summary:pc.summary,at:n.at,unread:!n.read}));
  const inbox={...teamInbox,enabled:teamInbox.enabled||canonical&&!agencyProfile,busy:teamInbox.busy||pay.busy,failure:teamInbox.failure||pay.error,
   refresh:()=>{teamInbox.refresh();pay.refresh()},
+  canSet:(anchor:string)=>anchor.startsWith('payslip-')?pay.rows.some(n=>'payslip-'+n.id===anchor):teamInbox.canSet(anchor),
   set:(anchor:string,state:Parameters<typeof teamInbox.set>[1])=>anchor.startsWith('payslip-')?pay.setState(anchor.slice(8),state):teamInbox.set(anchor,state),
   state:(anchor:string)=>anchor.startsWith('payslip-')?pay.rows.find(n=>'payslip-'+n.id===anchor)?.state??'active':teamInbox.state(anchor)};
  const needsLegacyFeeds=!teamInbox.enabled||teamInbox.loadFailed&&!teamInbox.data;
@@ -246,7 +247,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const receiptWords=factoryReceiptNoticeCopy(i18n.resolvedLanguage);
  const receiptBell=publicAgency?(teamInbox.data?.factoryReceipts??[]).map(n=>({anchor:factoryReceiptAnchor(n.id),title:receiptWords.title,
   summary:[n.site,n.from===n.to?n.from:n.from+' – '+n.to].filter(Boolean).join(' · '),at:n.receivedAt,unread:!n.read})):[];
- const extraUnread=receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
+ const extraUnread=receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.filter(n=>inbox.state(n.anchor)==='active').length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
  const externalNotices=notices?[...receiptBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{receiptWords.open}</Link></>})),...foremanReviewBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{t('timecards.open')}</Link></>})),...workerFactoryBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+noticeDestination(n.anchor,n.day)+'#'+n.anchor}>{t('timecards.open')}</Link></>})),...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
   ...shiftEntries.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,at:e.submittedAt,card:()=>shiftCards.card(e)})),
   ...connectionBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={route('setup')+'#'+n.anchor}>{connectionWords.open}</Link></>})),

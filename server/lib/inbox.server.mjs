@@ -6,7 +6,7 @@ export const INBOX_ROLE='timeax_inbox_login';
 const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const inboxRoute=new RegExp('^/api/inbox/('+uuid+')/(context|set)$');
 const id=new RegExp('^'+uuid+'$');
-const kinds=['team-message','team-notice','agency-join','backdated-internal','backdated-factory','factory-receipt'];
+const kinds=['team-message','team-notice','agency-join','backdated-internal','backdated-factory','factory-receipt','factory-presence'];
 export const createInboxStore=lane=>({async invoke(s,action,body){
  const r=await lane.query(INBOX_SQL,[s.issuer,s.subject,action,JSON.stringify(body)]);
  if(r.rows?.length!==1||!r.rows[0].value)throw Error('Inbox unavailable');

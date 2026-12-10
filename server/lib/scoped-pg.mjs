@@ -139,6 +139,9 @@ function rpcFingerprintMatches(expected,definition){
  };
  if(expected.signature===PUSH_SIGNATURE&&transitions[PUSH_SIGNATURE].includes(expected.sha256)
     &&digest==='9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5')return true;
+ // The worker disposition migration only enables inbox state for the member's own completed factory notices.
+ if(expected.signature===INBOX_SIGNATURE&&transitions[INBOX_SIGNATURE].concat('22dece66b9ca28a0afcc34761ff171114ec0e3ee261cf0211392df0adf7ee650').includes(expected.sha256)
+    &&digest==='fc9b452130e42612e9dc5d5434db9fa534dcb62e5f99f66cf742283940659a3c')return true;
  if(expected.signature===INBOX_SIGNATURE&&transitions[INBOX_SIGNATURE].includes(expected.sha256)
     &&digest==='9e69b5a6d99a7feec166205950b28ea70a1f2063bcfd0cc55529fde14a36db50')return true;
  if(expected.signature===PUSH_SIGNATURE&&[...transitions[PUSH_SIGNATURE],'9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5'].includes(expected.sha256)

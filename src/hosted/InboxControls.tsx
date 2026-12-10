@@ -12,7 +12,7 @@ export function useInboxCopy(){
 }
 export function InboxActions({inbox,anchor}:{inbox?:Inbox;anchor:string}){
  const c=useInboxCopy();
- if(!inbox?.data)return null;
+ if(!inbox?.canSet(anchor))return null;
  const archived=inbox.state(anchor)==='archived';
  return <div className="form-actions inbox-actions">
   <button className="button button--outline button--small" type="button" disabled={inbox.busy} onClick={()=>void inbox.set(anchor,archived?'active':'archived')}>{archived?c.restore:c.archive}</button>

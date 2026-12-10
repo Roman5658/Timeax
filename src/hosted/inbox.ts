@@ -1,12 +1,12 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
-import {bellTarget,isActionNotice} from './notification-navigation.ts';
+import {canSetInboxDisposition} from './notification-navigation.ts';
 import type {JoinEvent} from './AgencyJoinNotifications';
 import {factoryReceiptTarget,validFactoryReceiptNotice,type FactoryReceiptNotice} from './factory-receipt-notice.ts';
 import type {Notice as ShiftNotice,Request as ShiftRequest} from './AgencyBackdatedShifts';
 export type Disposition='active'|'archived'|'deleted';
 type States=Record<string,Exclude<Disposition,'active'>>;
-type InboxData={membershipId:string;states:States;joins:JoinEvent[];backdated:ShiftNotice[];requests:ShiftRequest[];factoryReceipts?:FactoryReceiptNotice[]};
+type InboxData={membershipId:string;states:States;joins:JoinEvent[];backdated:ShiftNotice[];requests:ShiftRequest[];factoryReceipts?:FactoryReceiptNotice[];factoryPresenceActions?:boolean};
 const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const day=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -38,9 +38,10 @@ export function useInbox(org:string,membershipId:string,enabled:boolean){
   const c=new AbortController(),version=updated.current;reading.current=true;
   void readWithRetry(signal=>request(org,undefined,signal),c.signal,1).then((v:InboxData)=>{
    if(v?.membershipId!==membershipId||!v.states||Array.isArray(v.states)||typeof v.states!=='object'||
-    Object.entries(v.states).some(([k,s])=>!bellTarget('#'+k)||isActionNotice(k)||k.startsWith('payslip-')||s!=='archived'&&s!=='deleted')||
+    Object.entries(v.states).some(([k,s])=>!canSetInboxDisposition(k,v.factoryPresenceActions)||s!=='archived'&&s!=='deleted')||
     !Array.isArray(v.joins)||!v.joins.every(e=>uuid(e?.id)&&date(e.joinedAt)&&nullable(e.name)&&nullable(e.reference)&&typeof e.read==='boolean')||
     !Array.isArray(v.requests)||!v.requests.every(e=>uuid(e?.id)&&uuid(e.workerId)&&day(e.day)&&date(e.submittedAt)&&typeof e.site==='string'&&['pending','approved','rejected'].includes(e.state)&&/^\d{2}:\d{2}$/.test(e.startTime)&&/^\d{2}:\d{2}$/.test(e.endTime))||
+    v.factoryPresenceActions!==undefined&&typeof v.factoryPresenceActions!=='boolean'||
     v.factoryReceipts!==undefined&&(!Array.isArray(v.factoryReceipts)||v.factoryReceipts.length>100||!v.factoryReceipts.every(validFactoryReceiptNotice))||
     !Array.isArray(v.backdated)||!v.backdated.every(e=>uuid(e?.id)&&uuid(e.workerId)&&['internal','factory'].includes(e.source)&&day(e.day)&&date(e.submittedAt)&&typeof e.read==='boolean'))throw Error();
    if(!c.signal.aborted&&updated.current===version){setData(v);setLoadFailed(false)}
@@ -55,7 +56,7 @@ export function useInbox(org:string,membershipId:string,enabled:boolean){
  },[enabled,refresh]);
  const current=enabled&&data?.membershipId===membershipId?data:undefined;
  async function set(anchor:string,state:Disposition){
-  if(!current||pending.current||!bellTarget('#'+anchor)||isActionNotice(anchor)||anchor.startsWith('payslip-'))return;
+  if(!current||pending.current||!canSetInboxDisposition(anchor,current.factoryPresenceActions))return;
   pending.current=true;setBusy(true);setFailure(false);updated.current++;
   try{
    const r=await request(org,{kind:anchor.slice(0,-37),id:anchor.slice(-36),state});
@@ -79,6 +80,6 @@ export function useInbox(org:string,membershipId:string,enabled:boolean){
   }catch{ /* The document still opened; do not turn a read-marker error into a payroll error. */ }
   finally{receiptWrites.current.delete(writeKey);if(scope.current===key)refresh()}
  },[enabled,current,key,org,membershipId,refresh]);
- return {data:current,markFactoryReceiptRead,busy,failure:failure||loadFailed,loadFailed,enabled,set,refresh,state:(anchor:string):Disposition=>current?.states[anchor]??'active'};
+ return {data:current,canSet:(anchor:string)=>!!current&&canSetInboxDisposition(anchor,current.factoryPresenceActions),markFactoryReceiptRead,busy,failure:failure||loadFailed,loadFailed,enabled,set,refresh,state:(anchor:string):Disposition=>current?.states[anchor]??'active'};
 }
 export type Inbox=ReturnType<typeof useInbox>;
