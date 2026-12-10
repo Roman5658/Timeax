@@ -20,6 +20,19 @@ function validLeaderTeam(action,b){
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==keys.length||keys.some(k=>!Object.hasOwn(b,k)))return false;
  return keys.every(k=>k==='confirmed'?b[k]===true:k==='name'?teamName(b[k],80):k==='firstName'||k==='lastName'?teamName(b[k],60):k==='folderId'&&b[k]===null||uuid(b[k]));
 }
+const applicationFields={
+ 'worker-factory-search':['nip'],'worker-factory-apply':['nip','factoryId','firstName','lastName'],'worker-factory-status':[],
+ 'factory-worker-applications':['organizationId'],'factory-worker-decide':['organizationId','id','decision','worksiteId','confirmed'],
+};
+function validApplication(action,b){
+ const keys=applicationFields[action];
+ if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==keys.length||keys.some(k=>!Object.hasOwn(b,k)))return false;
+ if(action==='worker-factory-status')return true;
+ if(action==='worker-factory-search')return validNip(b.nip);
+ if(action==='worker-factory-apply')return validNip(b.nip)&&uuid(b.factoryId)&&teamName(b.firstName,80)&&teamName(b.lastName,80);
+ if(action==='factory-worker-applications')return uuid(b.organizationId);
+ return uuid(b.organizationId)&&uuid(b.id)&&b.confirmed===true&&(b.decision==='approve'&&uuid(b.worksiteId)||b.decision==='reject'&&b.worksiteId===null);
+}
 const rosterFields={
  'factory-roster':['organizationId','worksiteId'],
  'factory-unit-save':['organizationId','worksiteId','id','revision','kind','name','departmentId','leaderId','workers'],
@@ -77,11 +90,12 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
    const url=new URL(request.url),match=url.pathname.match(/^\/api\/factory-setup\/([a-z-]+)$/);
    if(url.origin!==origin||url.search||url.hash||!match)return reply(404,{error:'not-found'});
    const action=match[1],write=action!=='context';
+   const applicationAction=Object.hasOwn(applicationFields,action);
    const rosterAction=Object.hasOwn(rosterFields,action), companyAction=Object.hasOwn(companyFields,action), leaderTeamAction=Object.hasOwn(leaderTeamFields,action);
    if((companyAction||action==='factory-revoke-connection')&&!productionRoles)return reply(404,{error:'not-found'});
-   if((rosterAction||leaderTeamAction)&&!productionRoles)return reply(404,{error:'not-found'});
+   if((rosterAction||leaderTeamAction||applicationAction)&&!productionRoles)return reply(404,{error:'not-found'});
    if(agencyOnly&&!productionRoles&&!['context','create-site','approve-connection','decline-connection','revoke-connection','assign-internal','revoke-assignment','transfer-internal','rename-site'].includes(action))return reply(404,{error:'not-found'});
-   if(productionRoles&&action!=='context'&&!rosterAction&&!companyAction&&!leaderTeamAction&&!Object.hasOwn(fields,action))return reply(404,{error:'not-found'});
+   if(productionRoles&&action!=='context'&&!rosterAction&&!companyAction&&!leaderTeamAction&&!applicationAction&&!Object.hasOwn(fields,action))return reply(404,{error:'not-found'});
    if(request.method!==(write?'POST':'GET'))return reply(405,{error:'not-allowed'});
    const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
    if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'not-permitted'});
@@ -96,7 +110,7 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     const reader=request.body?.getReader();if(!reader)return reply(400,{error:'invalid-request'});
     let size=0,parts=[],timer;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2500)});
     try{for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;size+=r.value.length;if(size>(action==='factory-unit-save'?10_240:2048))return reply(400,{error:'invalid-request'});parts.push(r.value)}input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
-    if(!(rosterAction?validRoster(action,input):companyAction?validCompany(action,input):leaderTeamAction?validLeaderTeam(action,input):valid(action,input))||!agencyOnly&&!productionRoles&&['transfer-internal','rename-site'].includes(action))return reply(400,{error:'invalid-request'});
+    if(!(applicationAction?validApplication(action,input):rosterAction?validRoster(action,input):companyAction?validCompany(action,input):leaderTeamAction?validLeaderTeam(action,input):valid(action,input))||!agencyOnly&&!productionRoles&&['transfer-internal','rename-site'].includes(action))return reply(400,{error:'invalid-request'});
    }
    const actor={issuer:s.issuer,subject:s.subject};
    let value;
@@ -124,6 +138,10 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     }
    }else value=await store.invoke(actor,action,input);
    if(!await active())return reply(401,{error:'valid-session-required'});
+   if(applicationAction&&((action==='worker-factory-apply'&&(!uuid(value?.id)||value.state!=='pending'))
+    ||(action==='factory-worker-decide'&&(value?.id!==input.id||value.state!==(input.decision==='approve'?'approved':'rejected')))
+    ||(action==='factory-worker-applications'&&value?.organizationId!==input.organizationId)))
+    return reply(503,{error:'factory-unavailable'});
    if(action==='factory-revoke-connection'&&(value?.id!==input.id||value.state!=='revoked'))
     return reply(503,{error:'factory-unavailable'});
    if(action==='leader-team-assign-own'&&(value?.state!=='assigned'||['organizationId','worksiteId','leaderId','workerId','folderId'].some(key=>value[key]!==input[key])))

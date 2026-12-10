@@ -4,7 +4,7 @@ export type SetupSite={id:string;name:string;ownerId:string;ownerKind:'agency'|'
 export type SetupConnection={id:string;factoryId:string;factoryName:string;agencyId:string;agencyName:string;worksiteId:string;worksiteName:string;state:'pending'|'active'|'rejected'|'revoked'};
 export type SetupInvitation={id:string;factoryId:string;worksiteId:string;expiresAt:string;state:string};
 export type SetupAssignment={membershipId:string;worksiteId:string;organizationId:string;startsAt:string;endsAt?:string|null;state:string;role:string};
-export type SetupContext={factoryConnectionDisconnect?:boolean;memberships:SetupMembership[];worksites:SetupSite[];connections:SetupConnection[];workers:{id:string;organizationId:string}[];invitations:SetupInvitation[];assignments:SetupAssignment[]};
+export type SetupContext={factoryConnectionDisconnect?:boolean;factoryWorkerApplications?:boolean;memberships:SetupMembership[];worksites:SetupSite[];connections:SetupConnection[];workers:{id:string;organizationId:string}[];invitations:SetupInvitation[];assignments:SetupAssignment[]};
 export async function factoryCall(action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/factory-setup/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -18,6 +18,7 @@ export async function factoryCall(action:string,body?:unknown,signal?:AbortSigna
 }
 export function parseSetupContext(v:unknown):SetupContext{
  const c=v as SetupContext;
+ if(c?.factoryWorkerApplications!==undefined&&typeof c.factoryWorkerApplications!=='boolean')throw Error('unavailable');
  for(const k of ['memberships','worksites','connections','workers','invitations','assignments'] as const)if(!Array.isArray(c?.[k]))throw Error('unavailable');
  const id=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
  for(const m of c.memberships)if(!id(m.id)||!id(m.organizationId)||!['agency','factory'].includes(m.kind)||!['agency_admin','factory_admin','worker','team_leader','accountant'].includes(m.role)||typeof m.name!=='string')throw Error('unavailable');

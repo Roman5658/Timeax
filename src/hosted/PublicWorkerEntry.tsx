@@ -7,6 +7,7 @@ import {createWorkingRegistrationClient,type AccessContext} from '../modules/aut
 import {emailInvitations,enrollmentContext,workerCall,type EmailInvitation,type EnrollmentContext} from './worker-enrollment';
 import {workerProvisionCopy} from './worker-provisioning-copy';
 import {WorkerTermsGate} from './WorkerTermsGate';
+import {WorkerFactoryApplication,directFactoryWords,factoryApplicationAvailable} from './FactoryWorkerApplications';
 import {ApplicationNameFields} from './ApplicationNameFields';
 import {workerRegistrationCopy} from './worker-registration-copy';
 
@@ -48,13 +49,29 @@ export function PublicWorkerEntry(){
   <ol className="enrollment-progress"><li aria-current={!confirmed?'step':undefined} className={confirmed?'complete':undefined}>{copy.account}</li><li aria-current={confirmed?'step':undefined}>{copy.connect}</li></ol>
   {!scope&&checking?<p role="status">{t('closedHosted.checking')}</p>:!ready?
    <div role="status" className="notice-box"><p>{copy.unavailable}</p><button className="button button--outline" type="button" onClick={()=>R(n=>n+1)}>{copy.retry}</button></div>:
-   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerAgencyConnection provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
+   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
    :<>
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
     <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>
     <p><Link to="/login">{copy.loginRoute}</Link></p>
    </>}
  </RegistrationFrame>;
+}
+
+function WorkerConnectionChoice(props:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){
+ const {i18n}=useTranslation(),c=directFactoryWords(i18n.language);
+ const [ready,setReady]=useState(false),[section,S]=useState<'agency'|'factory'>('agency');
+ useEffect(()=>{
+  if(props.initialInvite)return;
+  const ctrl=new AbortController();
+  void factoryApplicationAvailable(ctrl.signal).then(value=>{if(!ctrl.signal.aborted)setReady(value)}).catch(()=>{});
+  return()=>ctrl.abort();
+ },[props.initialInvite]);
+ return <>
+  {ready&&<div className="form-actions"><button type="button" className={'button '+(section==='agency'?'button--primary':'button--outline')} aria-pressed={section==='agency'} onClick={()=>S('agency')}>{c.agency}</button>
+   <button type="button" className={'button '+(section==='factory'?'button--primary':'button--outline')} aria-pressed={section==='factory'} onClick={()=>S('factory')}>{c.factory}</button></div>}
+  {section==='factory'&&ready?<WorkerFactoryApplication onSessionExpired={props.onSessionExpired}/>:<WorkerAgencyConnection {...props}/>}
+ </>;
 }
 
 function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){

@@ -294,6 +294,9 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
     &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c','e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946','441ceb6f9dbabc408feb07743f901d190c6c9d46292be0cd4e0a3a96f0ccd80d','d39873bf995423dd18e3678df97f0a83d3f1c638bdcff8422ced1560b9952cd3'].includes(expected.sha256)
     &&digest==='852c22b19a51573a275fdc9a0d700a356d631c945fabb214256bf76fa03a5e7c')return true;
+ if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
+    &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c','e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946','441ceb6f9dbabc408feb07743f901d190c6c9d46292be0cd4e0a3a96f0ccd80d','d39873bf995423dd18e3678df97f0a83d3f1c638bdcff8422ced1560b9952cd3','852c22b19a51573a275fdc9a0d700a356d631c945fabb214256bf76fa03a5e7c'].includes(expected.sha256)
+    &&digest==='fba15cd02b34954d416921fde082397cf740291d4fef8a9185095a1d4deceece')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)
