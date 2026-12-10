@@ -22,3 +22,18 @@ test('inbox uses verified session and pathname, rejects foreign-origin and inval
  assert.equal((await handle(request())).status,401);
  assert.equal(calls.length,1);
 });
+
+
+test('receipt read is a dedicated inbox action, never an archive or confirmation',async()=>{
+ const calls=[];
+ const s={issuer:ISSUER,subject:'fixture-actor',state:'verified',emailConfirmed:true,isAnonymous:false,expiresAt:10,isActive:async()=>true};
+ const handle=createInboxHandler({origin,now:()=>0,resolveSession:async()=>s,store:{invoke:async(...args)=>{calls.push(args);return {state:'read'}}}});
+ const receipt={id,kind:'factory-receipt',state:'read'};
+ for(const value of [{...receipt,state:'archived'},{...receipt,state:'active'},{...receipt,state:'deleted'},{...receipt,state:'approved'},{...receipt,kind:'team-message'}])
+  assert.equal((await handle(request('set',value))).status,400);
+ assert.deepEqual(calls,[]);
+ const response=await handle(request('set',receipt));
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{state:'read'});
+ assert.deepEqual(calls,[[s,'set',{...receipt,organizationId:org}]]);
+});

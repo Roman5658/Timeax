@@ -2,7 +2,8 @@ import {ShiftEntryTiming} from './ShiftEntryTiming';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
+import {factoryReceiptTarget} from './factory-receipt-notice.ts';
 import {useTranslation} from 'react-i18next';
 import {useMemberNames} from './MemberNames';
 import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGroups,weekdays,type AgencyPeriodKind} from './agency-hours-scope';
@@ -34,8 +35,8 @@ type Copy=ReturnType<typeof agencyTimecardsCopy>;
 type CloseTarget={worksiteId:string;name:string;dateFrom:string;dateTo:string};
 type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
-export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false}:{
-  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;
+export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false,onFactoryReceiptOpened}:{
+  organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;
 }){
   const {t,i18n}=useTranslation(),c=agencyTimecardsCopy(i18n.language);
   const [selected,setSelected]=useState<Source>(initialSource);
@@ -48,12 +49,13 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
       <button type="button" className={'button '+(source==='internal'?'button--primary':'button--outline')} aria-pressed={source==='internal'} disabled={!internalEnabled} onClick={()=>setSelected('internal')}>{c.internal}</button>
       <button type="button" className={'button '+(source==='factory'?'button--primary':'button--outline')} aria-pressed={source==='factory'} disabled={!factoryEnabled} onClick={()=>setSelected('factory')}>{c.factory}</button>
     </div>
-    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled}/>
+    <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled} onFactoryReceiptOpened={onFactoryReceiptOpened}/>
   </section>;
 }
 
-function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean}){
+function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled,onFactoryReceiptOpened}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k);
+ const {hash,key:routeKey}=useLocation(),openedAt=useRef('');
   const {value:team}=useTeam(organizationId);
   const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
   const wageCopy=payEstimateCopy(i18n.resolvedLanguage||i18n.language||'pl');
@@ -226,7 +228,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       const expected=id?documents.find(d=>d.id===id):undefined;
       if(id&&!expected)throw Error('denied');
       const saved=await readDocument(documentId,controller,expected);
-      if(!controller.signal.aborted){setSnapshotId(documentId);setSnapshot(saved)}
+      if(!controller.signal.aborted){setSnapshotId(documentId);setSnapshot(saved);if(saved.source==='connected-factory')void onFactoryReceiptOpened?.(documentId)}
     }catch(error){
       if(!controller.signal.aborted&&!closed){
         const key=(error as Error).message;
@@ -237,6 +239,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       if(!controller.signal.aborted)setBusy(false);
     }
   }
+  useEffect(()=>{
+    const id=source==='factory'?factoryReceiptTarget(hash):undefined;
+    if(!id||status!=='ready'||busy||!documents.some(row=>row.id===id))return;
+    const targetKey=routeKey+'/'+organizationId+'/'+id;
+    if(openedAt.current===targetKey)return;
+    openedAt.current=targetKey;void act(id);
+  },[source,hash,routeKey,organizationId,status,busy,documents]);
   async function readHistory(id:string){
     if(pending.current||!uuid(id))return;
     const controller=new AbortController();pending.current=controller;setBusy(true);setNotice('');setHistory(undefined);

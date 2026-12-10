@@ -6,11 +6,11 @@ export const PUSH_ROLE='timeax_web_push_login';
 export const PUSH_SIGNATURE='timeax_api.web_push(text,text,text,jsonb)';
 export const PUSH_SQL='SELECT timeax_api.web_push($1::text,$2::text,$3::text,$4::jsonb) AS value';
 const uuid=v=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
-export function pushDestination(organizationId,payslipId,hoursReminder=false){
+export function pushDestination(organizationId,payslipId,hoursReminder=false,notificationOnly=false){
  const workspace='/workspace/'+organizationId;
  return uuid(payslipId)
   ?{path:workspace+'/payslips#payslip-'+payslipId,topic:createHash('sha256').update(workspace+':'+payslipId).digest('base64url').slice(0,32)}
-  :hoursReminder===true?{path:workspace+'/notifications',topic:createHash('sha256').update(workspace+':hours-reminder').digest('base64url').slice(0,32)}:{path:workspace+'/messages',topic:'timeax-bell'};
+  :hoursReminder===true?{path:workspace+'/notifications',topic:createHash('sha256').update(workspace+':hours-reminder').digest('base64url').slice(0,32)}:notificationOnly===true?{path:workspace+'/notifications',topic:createHash('sha256').update(workspace+':bell').digest('base64url').slice(0,32)}:{path:workspace+'/messages',topic:'timeax-bell'};
 }
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const bytes=(s,len)=>{
@@ -69,7 +69,7 @@ export function createPushSender({publicKey,privateKey,subject='mailto:push@time
   let r;
   try{
    const reminder=job.hoursReminder===true&&!uuid(job.payslipId),copy=reminder?reminderLabels:labels;
-   const {path,topic}=pushDestination(job.organizationId,job.payslipId,reminder);
+   const {path,topic}=pushDestination(job.organizationId,job.payslipId,reminder,job.notificationOnly===true);
    const details=webPush.generateRequestDetails(job.subscription,JSON.stringify({
     body:copy[job.language]??copy.en,path
    }),{TTL:3600,urgency:'normal',topic,vapidDetails:{subject,publicKey,privateKey}});

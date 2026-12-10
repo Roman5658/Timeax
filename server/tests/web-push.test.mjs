@@ -268,3 +268,13 @@ test('Apple failures record a known reason but never an arbitrary provider respo
  assert.equal(events[1].reason,undefined);
  assert.equal(JSON.stringify(events).includes(apple.endpoint),false);
 });
+
+
+test('generic notification-center push has a distinct topic and keeps message, reminder and payslip destinations unchanged',()=>{
+ const org=id(1),notice=pushDestination(org,undefined,false,true);
+ assert.equal(notice.path,'/workspace/'+org+'/notifications');
+ assert.match(notice.topic,/^[\w-]{32}$/);
+ assert.notEqual(notice.topic,pushDestination(org,undefined,true).topic);
+ assert.equal(pushDestination(org).path,'/workspace/'+org+'/messages');
+ assert.equal(pushDestination(org,id(2),false,true).path,'/workspace/'+org+'/payslips#payslip-'+id(2));
+});

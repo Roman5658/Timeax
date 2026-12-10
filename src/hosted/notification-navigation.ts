@@ -2,8 +2,8 @@ import {useEffect} from 'react';
 import {useLocation} from 'react-router-dom';
 import {factoryShiftDay} from './factory-worker-notice-domain.ts';
 export type BellPreview={anchor:string;title:string;summary:string;at:string;unread:boolean;day?:string;factoryReview?:{siteId:string;workerId:string}};
-const known=/^(team-message|team-notice|agency-join|agency-application|earlier-shift|payslip|backdated-internal|backdated-factory|company-connection|factory-placement|factory-shift|factory-review|factory-presence)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-export const isActionNotice=(anchor:string)=>anchor.startsWith('earlier-shift-')||anchor.startsWith('agency-application-')||anchor.startsWith('company-connection-')||anchor.startsWith('factory-placement-')||anchor.startsWith('factory-shift-')||anchor.startsWith('factory-review-');
+const known=/^(team-message|team-notice|agency-join|agency-application|earlier-shift|payslip|backdated-internal|backdated-factory|company-connection|factory-placement|factory-shift|factory-review|factory-presence|factory-receipt)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const isActionNotice=(anchor:string)=>anchor.startsWith('earlier-shift-')||anchor.startsWith('agency-application-')||anchor.startsWith('company-connection-')||anchor.startsWith('factory-placement-')||anchor.startsWith('factory-shift-')||anchor.startsWith('factory-review-')||anchor.startsWith('factory-receipt-');
 export function bellTarget(hash:string){
  const id=hash.slice(1);return hash.startsWith('#')&&known.test(id)?id:undefined;
 }
@@ -38,7 +38,7 @@ export function useBellAnchor(enabled:boolean){
   return()=>{observer.disconnect();cancelAnimationFrame(check);cancelAnimationFrame(frame);clear()};
  },[enabled,target,key]);
 }
-export const noticeDestination=(anchor:string,day?:string)=>anchor.startsWith('factory-shift-')?(factoryShiftDay(day)?'timecards?month='+day.slice(0,7)+'&date='+day:'timecards'):anchor.startsWith('company-connection-')?'setup':anchor.startsWith('factory-placement-')?'workers':anchor.startsWith('agency-application-')?'workers?tab=applications':anchor.startsWith('earlier-shift-')?'timecards':anchor.startsWith('payslip-')?'payslips':anchor.startsWith('team-message-')?'messages':'notifications';
+export const noticeDestination=(anchor:string,day?:string)=>anchor.startsWith('factory-receipt-')?'factory-timecards':anchor.startsWith('factory-shift-')?(factoryShiftDay(day)?'timecards?month='+day.slice(0,7)+'&date='+day:'timecards'):anchor.startsWith('company-connection-')?'setup':anchor.startsWith('factory-placement-')?'workers':anchor.startsWith('agency-application-')?'workers?tab=applications':anchor.startsWith('earlier-shift-')?'timecards':anchor.startsWith('payslip-')?'payslips':anchor.startsWith('team-message-')?'messages':'notifications';
 export function bellPreviewDestination(p:Pick<BellPreview,'anchor'|'day'|'factoryReview'>){
  const review=p.factoryReview,uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
  if(p.anchor.startsWith('factory-review-')&&bellTarget('#'+p.anchor)&&review&&uuid.test(review.siteId)&&uuid.test(review.workerId))

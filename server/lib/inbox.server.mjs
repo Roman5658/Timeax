@@ -6,7 +6,7 @@ export const INBOX_ROLE='timeax_inbox_login';
 const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const inboxRoute=new RegExp('^/api/inbox/('+uuid+')/(context|set)$');
 const id=new RegExp('^'+uuid+'$');
-const kinds=['team-message','team-notice','agency-join','backdated-internal','backdated-factory'];
+const kinds=['team-message','team-notice','agency-join','backdated-internal','backdated-factory','factory-receipt'];
 export const createInboxStore=lane=>({async invoke(s,action,body){
  const r=await lane.query(INBOX_SQL,[s.issuer,s.subject,action,JSON.stringify(body)]);
  if(r.rows?.length!==1||!r.rows[0].value)throw Error('Inbox unavailable');
@@ -29,7 +29,7 @@ export function createInboxHandler({origin,resolveSession,store,now=Date.now}){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return respond(400,{error:'invalid'});
    const raw=await readBody(request,1024);
    try{data=JSON.parse(raw??'')}catch{return respond(400,{error:'invalid'})}
-   if(!data||Object.keys(data).length!==3||!kinds.includes(data.kind)||typeof data.id!=='string'||!id.test(data.id)||!['archived','active','deleted'].includes(data.state))return respond(400,{error:'invalid'});
+   if(!data||Object.keys(data).length!==3||!kinds.includes(data.kind)||typeof data.id!=='string'||!id.test(data.id)||!(data.kind==='factory-receipt'?data.state==='read':['archived','active','deleted'].includes(data.state)))return respond(400,{error:'invalid'});
   }
   const value=await store.invoke(s,action,{...data,organizationId});
   return await active()?respond(200,value):respond(401,{error:'login'});

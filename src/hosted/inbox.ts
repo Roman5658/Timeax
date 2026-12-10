@@ -2,10 +2,11 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
 import {bellTarget,isActionNotice} from './notification-navigation.ts';
 import type {JoinEvent} from './AgencyJoinNotifications';
+import {factoryReceiptTarget,validFactoryReceiptNotice,type FactoryReceiptNotice} from './factory-receipt-notice.ts';
 import type {Notice as ShiftNotice,Request as ShiftRequest} from './AgencyBackdatedShifts';
 export type Disposition='active'|'archived'|'deleted';
 type States=Record<string,Exclude<Disposition,'active'>>;
-type InboxData={membershipId:string;states:States;joins:JoinEvent[];backdated:ShiftNotice[];requests:ShiftRequest[]};
+type InboxData={membershipId:string;states:States;joins:JoinEvent[];backdated:ShiftNotice[];requests:ShiftRequest[];factoryReceipts?:FactoryReceiptNotice[]};
 const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const day=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -28,7 +29,7 @@ export function inboxPage<T>(rows:readonly T[],requested:number){
 }
 export function useInbox(org:string,membershipId:string,enabled:boolean){
  const [data,setData]=useState<InboxData>(),[revision,R]=useState(0),[failure,setFailure]=useState(false),[loadFailed,setLoadFailed]=useState(false);
- const [busy,setBusy]=useState(false),scope=useRef<string|undefined>(undefined),pending=useRef(false),reading=useRef(false),updated=useRef(0);
+ const [busy,setBusy]=useState(false),scope=useRef<string|undefined>(undefined),pending=useRef(false),reading=useRef(false),updated=useRef(0),receiptWrites=useRef(new Set<string>());
  const refresh=useCallback(()=>R(n=>n+1),[]);
  const key=org+'/'+membershipId;
  useEffect(()=>{scope.current=key;pending.current=false;setBusy(false);setFailure(false);setLoadFailed(false);return()=>{scope.current=undefined}},[key]);
@@ -40,6 +41,7 @@ export function useInbox(org:string,membershipId:string,enabled:boolean){
     Object.entries(v.states).some(([k,s])=>!bellTarget('#'+k)||isActionNotice(k)||k.startsWith('payslip-')||s!=='archived'&&s!=='deleted')||
     !Array.isArray(v.joins)||!v.joins.every(e=>uuid(e?.id)&&date(e.joinedAt)&&nullable(e.name)&&nullable(e.reference)&&typeof e.read==='boolean')||
     !Array.isArray(v.requests)||!v.requests.every(e=>uuid(e?.id)&&uuid(e.workerId)&&day(e.day)&&date(e.submittedAt)&&typeof e.site==='string'&&['pending','approved','rejected'].includes(e.state)&&/^\d{2}:\d{2}$/.test(e.startTime)&&/^\d{2}:\d{2}$/.test(e.endTime))||
+    v.factoryReceipts!==undefined&&(!Array.isArray(v.factoryReceipts)||v.factoryReceipts.length>100||!v.factoryReceipts.every(validFactoryReceiptNotice))||
     !Array.isArray(v.backdated)||!v.backdated.every(e=>uuid(e?.id)&&uuid(e.workerId)&&['internal','factory'].includes(e.source)&&day(e.day)&&date(e.submittedAt)&&typeof e.read==='boolean'))throw Error();
    if(!c.signal.aborted&&updated.current===version){setData(v);setLoadFailed(false)}
   }).catch(error=>{if(!c.signal.aborted&&updated.current===version){if(error.message==='denied')setData(undefined);setLoadFailed(true)}}).finally(()=>{if(!c.signal.aborted)reading.current=false});
@@ -67,6 +69,16 @@ export function useInbox(org:string,membershipId:string,enabled:boolean){
   }catch{if(scope.current===key)setFailure(true)}
   finally{if(scope.current===key){pending.current=false;setBusy(false);refresh()}}
  }
- return {data:current,busy,failure:failure||loadFailed,loadFailed,enabled,set,refresh,state:(anchor:string):Disposition=>current?.states[anchor]??'active'};
+ const markFactoryReceiptRead=useCallback(async (id:string)=>{
+  if(!enabled||!current?.factoryReceipts?.some(n=>n.id===id&&!n.read)||!factoryReceiptTarget('#factory-receipt-'+id))return;
+  const writeKey=key+'/'+id;if(receiptWrites.current.has(writeKey))return;
+  receiptWrites.current.add(writeKey);updated.current++;
+  try{
+   const result=await request(org,{kind:'factory-receipt',id,state:'read'});
+   if(result?.state==='read'&&scope.current===key)setData(v=>v?.membershipId===membershipId?{...v,factoryReceipts:v.factoryReceipts?.map(n=>n.id===id?{...n,read:true}:n)}:v);
+  }catch{ /* The document still opened; do not turn a read-marker error into a payroll error. */ }
+  finally{receiptWrites.current.delete(writeKey);if(scope.current===key)refresh()}
+ },[enabled,current,key,org,membershipId,refresh]);
+ return {data:current,markFactoryReceiptRead,busy,failure:failure||loadFailed,loadFailed,enabled,set,refresh,state:(anchor:string):Disposition=>current?.states[anchor]??'active'};
 }
 export type Inbox=ReturnType<typeof useInbox>;
