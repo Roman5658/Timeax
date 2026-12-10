@@ -280,7 +280,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  </section>;
  if(removed)return <section className="worker-enrollment timecards"><p role="status">{removalCopy.removed}</p>{onWorkerClose?<button type="button" className="button button--outline" onClick={onWorkerClose}>{t('common.close')}</button>:<Link className="button button--outline" to={teamHome}>{t('nav.teams')}</Link>}</section>;
  if(context&&focusWorkerId&&!focus)return <section className="worker-enrollment timecards"><p role="status">{tt('noAssignment')}</p>{!embeddedWorker&&<Link to={teamHome}>{t('nav.teams')}</Link>}</section>;
- return <section className="worker-enrollment timecards" aria-busy={busy}>{!embeddedWorker&&<h2>{focus?label(focus.membershipId):leaderSection==='timesheets'?t('workflow.factory.sections.timesheets'):tx(archiveOnly?'received':'title')}</h2>}
+ return <section className="worker-enrollment timecards" aria-busy={busy}>{!embeddedWorker&&<h2>{focus?label(focus.membershipId,false):leaderSection==='timesheets'?t('workflow.factory.sections.timesheets'):tx(archiveOnly?'received':'title')}</h2>}
  {foremanSentMessage&&<p className="notice-box" role="status">{foremanSentMessage}</p>}
  {!context?<p role="status">{tt(status)}</p>:factoryAdmin&&context.factoryAdminRead!==true?<p role="status">{tt('unavailable')}</p>:<>
  {focus&&<section className="notice-box"><p>{focus.agencyName}{chosen?.name?' · '+chosen.name:''}</p>

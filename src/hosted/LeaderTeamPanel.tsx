@@ -187,7 +187,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
     <div className="workflow-stack">{team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}</div>
    </details>
    {value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
-   {workerCard&&<AgencyBookDrawer centered className="foreman-worker-drawer" title={label(workerCard.membershipId)} closeLabel={t('common.close')} onClose={()=>setOpenedWorker(undefined)}>
+   {workerCard&&<AgencyBookDrawer centered className="foreman-worker-drawer" title={label(workerCard.membershipId,false)} closeLabel={t('common.close')} onClose={()=>setOpenedWorker(undefined)}>
     <Suspense fallback={<p role="status">{t('timecards.checking')}</p>}><WorkerHours key={site+':'+workerCard.membershipId} organizationId={org} initialSiteId={site} focusWorkerId={workerCard.membershipId} expectedRole="team_leader" expectedMembershipId={member} leaderSection="hours" embeddedWorker onWorkerClose={()=>{setOpenedWorker(undefined);Q(n=>n+1)}}/></Suspense>
    </AgencyBookDrawer>}
    {canConfigure&&!manual&&<details className="leader-team__person-actions"><summary>{manage}</summary><Link to={entry}>{siteSettings}</Link></details>}

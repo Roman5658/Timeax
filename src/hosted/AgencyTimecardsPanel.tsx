@@ -564,7 +564,7 @@ if(updated)setSnapshot(updated);
            <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setDetail(group.id);setHistory(undefined)}}>{tt('open')}</button>
           </li>)}
         </ul>
-        {detailGroup&&workerReport&&<TimecardReportDrawer key={detailGroup.id} title={detailGroup.name} snapshot={workerReport}
+        {detailGroup&&workerReport&&<TimecardReportDrawer key={detailGroup.id} title={label(detailGroup.id,false)} snapshot={workerReport}
           lockedWorker={detailGroup.id} pay={pay} shiftMarks={shiftMarks}
           reportAction={report&&payslipsEnabled?<button type="button" className="button button--outline" disabled={busy}
            onClick={()=>{setDetail(undefined);setHistory(undefined);openPreview(report)}}>{tt('openFullTimecard')}</button>:null}

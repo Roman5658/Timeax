@@ -53,7 +53,7 @@ export function useMemberNames(org:string|undefined,revision=0){
   if(before.org===org&&before.revision!==revision)refresh();else ensure();
  },[org,revision,ensure,refresh]);
  const byId=useMemo(()=>new Map(context?.workers.map(w=>[w.membershipId,w])),[context]);
- const label=(id:string)=>{const w=byId.get(id);return workerLabelText(w?{...w,source:'current'}:undefined,t('memberNames.missing'),t('memberNames.reference'))};
+ const label=(id:string,includeReference=true)=>{const w=byId.get(id);return workerLabelText(w?{...w,source:'current'}:undefined,t('memberNames.missing'),includeReference?t('memberNames.reference'):undefined)};
  const organizationLabel=(id:string)=>byId.get(id)?.organizationName??'';
  return {context,state,label,organizationLabel};
 }

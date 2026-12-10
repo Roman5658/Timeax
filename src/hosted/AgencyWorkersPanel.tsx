@@ -309,7 +309,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   </section>}
   </div>
   {!drawer&&status}
-  {activityId&&<AgencyBookDrawer key={'activity/'+activityId} centered title={displayName(activityId)} closeLabel={copy('close')} onClose={dismiss}>
+  {activityId&&<AgencyBookDrawer key={'activity/'+activityId} centered title={entries.has(activityId)?label(activityId,false):displayName(activityId)} closeLabel={copy('close')} onClose={dismiss}>
    {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId:hoursSite}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled} sharedInternal={{context:scopedInternal,loading:!scopedHours,retry:retryHours}} sharedFactory={{context:factoryHoursFailed?undefined:scopedFactory,loading:!scopedFactory&&!factoryHoursFailed,retry:retryFactoryHours}} initialMonth={month} onMonthChange={setSelectedMonth}/>
     :<p role="status">{copy('rosterUnavailable')}</p>}
   </AgencyBookDrawer>}

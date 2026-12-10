@@ -140,7 +140,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
     {provisional.length>0&&<FactoryProvisionalRows rows={provisional} renderActions={renderProvisionalActions}/>}
     {!canExport&&<p role="status">{factoryCopy.noFinished}</p>}
     {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={productionNarrowed?undefined:shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
-      scopeManaged={scopeManaged} renderRowActions={renderRowActions} onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,name,month)=>setEditing({workerId,name,month}):undefined} actionBusy={busy||actionBusy||paySaving}/>}
+      scopeManaged={scopeManaged} renderRowActions={renderRowActions} onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,_name,month)=>setEditing({workerId,name:workerLabelText(snapshot.rows.filter(row=>row.membershipId===workerId&&row.workerLabel?.name).at(-1)?.workerLabel,t('memberNames.historicalMissing')),month}):undefined} actionBusy={busy||actionBusy||paySaving}/>}
     {!narrowed&&extra}
     {editing&&pay?.settings&&<AgencyBookDrawer centered title={editing.name} closeLabel={tt('close')} busy={paySaving} onClose={()=>setEditing(undefined)}>
      <WorkerPayEstimateSettings key={editing.workerId+':'+editing.month} organizationId={snapshot.organizationId} workerId={editing.workerId}

@@ -87,7 +87,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  });
  const named=memberNames.context?.workers.filter(w=>w.organizationId===org);
  const roster=(named?named.filter(w=>w.state==='active').map(w=>w.membershipId):setup.data?.workers.filter(w=>w.organizationId===org).map(w=>w.id)??[]);
- const workers=[...new Set(roster)].map(id=>({id,label:memberNames.label(id)})).sort((a,b)=>a.label.localeCompare(b.label,lang));
+ const workers=[...new Set(roster)].map(id=>({id,label:memberNames.label(id,false)})).sort((a,b)=>a.label.localeCompare(b.label,lang));
  const active=workers.find(w=>w.id===worker);
  const summary=useMemo(()=>agencyOverview({org,member,month,initialSites:sites,setup:setup.data,internal:internalRead.data,factory:factoryRead.data,team:teamEnabled?team.value:undefined,requests:reviews,messageStates,now:Date.now()}),
   [org,member,month,sites,setup.data,internalRead.data,factoryRead.data,team.value,teamEnabled,reviews,messageStates]);
@@ -114,7 +114,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const production=useMemo(()=>site?productionOverview(site.id,site.workers,summary.shifts):undefined,[site,summary.shifts]);
  const [productionWorkerLimit,setProductionWorkerLimit]=useState(12);
  useEffect(()=>setProductionWorkerLimit(12),[selectedSite,month]);
- const productionWorkers=production?.workers.map(row=>({...row,label:memberNames.label(row.id)}))
+ const productionWorkers=production?.workers.map(row=>({...row,label:memberNames.label(row.id,false)}))
   .sort((a,b)=>Number(b.assigned)-Number(a.assigned)||a.label.localeCompare(b.label,lang));
  const sortedSites=[...summary.sites].sort((a,b)=>a.name.localeCompare(b.name,lang));
  const absencesByWorker=new Map(workers.map(w=>{
@@ -194,7 +194,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
     <p><Link to={root+'/setup?site='+site.id}>{pc.open}</Link></p>
    </section>
   </AgencyBookDrawer>}
-  {active&&<AgencyBookDrawer title={active.label+' · '+c[12]} closeLabel={c[13]} centered onClose={()=>open(undefined)}>
+  {active&&<AgencyBookDrawer title={active.label} closeLabel={c[13]} centered onClose={()=>open(undefined)}>
    {pager}
    <div className="agency-overview__legend">{legend.map(k=><span key={k} data-kind={k}>{kinds[k]}</span>)}</div>
    <div className="agency-overview__calendar">
