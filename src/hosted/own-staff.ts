@@ -3,7 +3,7 @@ import type {ShiftData} from './timecards';
 
 export type OwnRole='factory_admin'|'team_leader'|'worker';
 export type OwnWorker={id:string;name:string;worksiteIds:string[]};
-export type OwnShift={id:string;worksiteId:string;membershipId:string;revision:number;source:'manual'|'nfc';status:'pending'|'approved'|'cancelled';data:ShiftData};
+export type OwnShift={organizationId:string;id:string;worksiteId:string;membershipId:string;revision:number;source:'manual'|'nfc';status:'pending'|'approved'|'cancelled';data:ShiftData};
 export type OwnPreview={organizationId:string;month:string;workerIds:string[];rows:OwnShift[];paidMinutes:number;grossMinutes:number;pendingCount:number;digest:string};
 export type OwnSheet=OwnPreview&{id:string;createdAt:string;state:'saved'};
 export type OwnDelivery=OwnPreview&{id:string;worksiteId:string;leaderId:string;createdAt:string;state:'pending'|'approved'|'returned';revision:number;reason:string|null};
@@ -17,14 +17,14 @@ const jsDate=(x:string)=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 const int=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
 const clock=(x:unknown)=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
 const minutesOf=(x:OwnShift)=>int(x?.data?.paidMinutes)&&int(x.data.grossMinutes)&&int(x.data.breakMinutes)&&x.data.paidMinutes<=x.data.grossMinutes;
-function shift(x:OwnShift,month:string){
- return x&&id(x.id)&&id(x.worksiteId)&&id(x.membershipId)&&int(x.revision)&&x.revision>=1&&['manual','nfc'].includes(x.source)&&['approved','cancelled','pending'].includes(x.status)&&minutesOf(x)&&
+function shift(x:OwnShift,month:string,org:string){
+ return x&&x.organizationId===org&&id(x.id)&&id(x.worksiteId)&&id(x.membershipId)&&int(x.revision)&&x.revision>=1&&['manual','nfc'].includes(x.source)&&['approved','cancelled','pending'].includes(x.status)&&minutesOf(x)&&
   typeof x.data.localDate==='string'&&x.data.localDate.slice(0,7)===month&&clock(x.data.startTime)&&clock(x.data.endTime);
 }
 export function parseOwnPreview(value:unknown,org:string,month:string){
  const v=value as OwnPreview;
  if(v?.organizationId!==org||v.month!==month||!Array.isArray(v.workerIds)||!v.workerIds.every(id)||new Set(v.workerIds).size!==v.workerIds.length||
-  !Array.isArray(v.rows)||!v.rows.every(row=>shift(row,month)&&v.workerIds.includes(row.membershipId))||
+  !Array.isArray(v.rows)||!v.rows.every(row=>shift(row,month,org)&&v.workerIds.includes(row.membershipId))||
   !int(v.paidMinutes)||!int(v.grossMinutes)||!int(v.pendingCount)||v.paidMinutes>v.grossMinutes||typeof v.digest!=='string'||!v.digest)return;
  return v;
 }
@@ -53,7 +53,7 @@ export function parseOwnContext(value:unknown,org:string,member:string,role:OwnR
   !Array.isArray(v.sites)||!v.sites.every(s=>id(s?.id)&&typeof s.name==='string'&&(s.nfc===undefined||typeof s.nfc==='boolean'))||
   !Array.isArray(v.workers)||!v.workers.every(w=>id(w?.id)&&typeof w.name==='string'&&Array.isArray(w.worksiteIds)&&w.worksiteIds.every(id))||
   role==='worker'&&v.workers.some(w=>w.id!==member)||
-  !Array.isArray(v.shifts)||!v.shifts.every(s=>shift(s,month)&&(role!=='worker'||s.membershipId===member))||
+  !Array.isArray(v.shifts)||!v.shifts.every(s=>shift(s,month,org)&&(role!=='worker'||s.membershipId===member))||
   !Array.isArray(v.drafts)||role!=='factory_admin'&&v.drafts.length>0||v.drafts.some(d=>!parseOwnPayslip(d,org,month))||
   !Array.isArray(v.deliveries)||v.deliveries.length>10||v.deliveries.some(d=>!id(d.id)||!id(d.worksiteId)||d.month!==month||!['pending','approved','returned'].includes(d.state)))return;
  return v;

@@ -96,11 +96,12 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  const received=snapshot.source==='connected-factory';
  const monthly=snapshot.source==='factory-monthly',review=factoryMonthlyCopy(c.locale);
  const reviewStatus=(rows:readonly ReportRow[])=>factoryReviewLabel(rows,review);
- const preview=snapshot.source==='internal-live';
+ const own=snapshot.source==='factory-own';
+ const preview=snapshot.status==='preview';
  if(preview&&!c.preview)throw Error('Missing preview labels');
- const from=preview?c.preview!.source:received||monthly?c.factorySource:c.internal,status=monthly?reviewStatus(picked.rows):preview?c.preview!.status:received?c.received:c.archived;
+ const from=own||received||monthly?c.factorySource:preview?c.preview!.source:c.internal,status=monthly?reviewStatus(picked.rows):preview?c.preview!.status:received?c.received:c.archived;
  const totalLabel=preview?c.preview!.total:c.total;
- const wageLabels=preview?c.wages:undefined;
+ const wageLabels=preview&&!own?c.wages:undefined;
  const allowedWages=wageLabels&&estimates?estimatesForRows(picked.rows,estimates,membershipId):[];
  const estimatesByWorker=new Map(allowedWages.map(item=>[item.workerId,item]));
  const wageNames=new Map(group.map(person=>[person.id,person.name]));
@@ -114,8 +115,8 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  summary.addRow([c.source,from,c.status,status]);
  if(received)summary.addRow([c.factory,snapshot.factoryName,c.agency,snapshot.agencyName]);
  if(membershipId)summary.addRow([c.scope,c.workerExtract,group[0]?.name??absences?.find(a=>a.membershipId===membershipId)?.name]);
- banner(summary,monthly?review.hint:preview?c.preview!.notice:c.notInSnapshot,7,'sub');
- if(preview&&absences===undefined&&c.preview!.absenceUnavailable)banner(summary,c.preview!.absenceUnavailable,7,'sub');
+ banner(summary,monthly?review.hint:preview&&!own?c.preview!.notice:c.notInSnapshot,7,'sub');
+ if(preview&&!own&&absences===undefined&&c.preview!.absenceUnavailable)banner(summary,c.preview!.absenceUnavailable,7,'sub');
  const wageShortcut=wageLabels&&allowedWages.length?summary.addRow([wageLabels.title]):undefined;
  const top=headers(summary,[c.site,c.worker,c.shifts,c.gross,c.break,c.paid,preview?c.preview!.absences??c.absences:c.absences,...(monthly?[c.status]:[])]);
  const remaining=new Map<string,NonNullable<typeof absences>>();

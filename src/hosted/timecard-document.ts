@@ -34,7 +34,8 @@ export type LiveTimekeepingReport={
  exportRoster?:ReadonlyArray<{id:string;name:string}>;
 };
 export type FactoryMonthlyReport=Omit<LiveTimekeepingReport,'source'>&{source:'factory-monthly';checkedCount:number;provisionalRows:readonly ReportRow[]};
-export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport|FactoryMonthlyReport;
+export type OwnFactoryTimecardReport=Omit<LiveTimekeepingReport,'source'|'status'|'absences'|'exportRoster'>&{source:'factory-own';status:'preview'|'archived';absences?:never;exportRoster?:never};
+export type TimecardReport=AgencyTimecardSnapshot|LiveTimekeepingReport|FactoryMonthlyReport|OwnFactoryTimecardReport;
 type Row=ReportRow;
 
 export function liveTimekeepingReport(scope:TimecardContext,matching:ReadonlyArray<{id:string;rows:TimecardShift[]}>,bounds:AgencyBounds|undefined,allSitesLabel:string,label:(id:string)=>WorkerLabel|undefined,absences?:LiveTimekeepingReport['absences']):LiveTimekeepingReport|undefined{
