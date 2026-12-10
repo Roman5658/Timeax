@@ -16,7 +16,7 @@ const words=(locale:string)=>translations[locale.split('-')[0] as keyof typeof t
 export function SaveAgencySiteSheet({organizationId,scope,workerIds,showRates,busy,onSaved,onBusyChange}:{organizationId:string;scope:AgencySiteScope;workerIds:readonly string[];showRates:boolean;busy:boolean;onSaved:(id:string)=>void;onBusyChange:(value:boolean)=>void}){
  const {t,i18n}=useTranslation(),locale=i18n.resolvedLanguage||i18n.language||'pl',w=words(locale);
  const [data,setData]=useState<AgencySitePreview>(),[notice,setNotice]=useState<number>(),[checking,setChecking]=useState(false),[saving,setSaving]=useState(false);
- const request=useRef<AbortController|null>(null),operation=useRef<string>();
+ const request=useRef<AbortController|null>(null),operation=useRef<string|undefined>(undefined);
  useEffect(()=>()=>{request.current?.abort();request.current=null},[]);
  async function preview(){
   if(request.current||busy)return;
