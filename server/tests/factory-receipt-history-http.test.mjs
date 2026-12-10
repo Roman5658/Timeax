@@ -66,3 +66,18 @@ test('verified full-month view retains overlapping receipts and all month shifts
  const lean=await (await noArchive(new Request(url('context?archive=none')))).json();
  assert.ok(lean.archiveOmitted);assert.equal(lean.archive.length,0);assert.equal(lean.shifts.length,1);
 });
+
+test('installed app agency membership gets its monthly hours and receipt history without relaxing role checks', async()=>{
+ const session={...validSession,workspaceRole:'agency_admin',workspaceMembershipId:member};
+ const run=handler(async(_actor,action)=>action==='receipt-history'?result:{organizationId:org,membershipId:member,role:'agency_admin',archive:[],scopeMonth:'2026-12',archiveOmitted:false},session);
+ for(const path of ['context?month=2026-12','receipt-history']) {
+  assert.equal((await run(new Request(url(path)))).status,200,path);
+  for(const role of ['worker','factory_admin']){
+   const denied=handler(async()=>assert.fail('wrong role must not query'),{...session,workspaceRole:role});
+   assert.equal((await denied(new Request(url(path)))).status,403,path);
+  }
+  const mismatch=handler(async()=>({...result,membershipId:other,archive:[],scopeMonth:'2026-12'}),session);
+  assert.equal((await mismatch(new Request(url(path)))).status,503,path);
+ }
+ assert.equal((await run(new Request(url('context?archive=none')))).status,403);
+});

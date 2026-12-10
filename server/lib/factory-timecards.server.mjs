@@ -28,8 +28,8 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(action==='approve-receipt'&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
   if(['presence-create','presence-observe','presence-select-nfc','presence-select-foreman'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   if(['review-request-confirm','review-request-correct','review-request-reject'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
-  if(action==='receipt-history'&&s.workspaceRole!==undefined&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
-  if(action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&s.workspaceRole!=='team_leader')||
+  if(action==='receipt-history'&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
+  if(action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
     query.archive!==undefined&&s.workspaceRole!=='team_leader'))return reply(403,{error:'denied'});
   let value=query;
   if(write){
