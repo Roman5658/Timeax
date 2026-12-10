@@ -141,6 +141,10 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&(transitions[expected.signature].includes(expected.sha256)||expected.sha256==='6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d')
     &&digest==='b0e7acd39fbd31bf737ddc558dfcb03621c98da570f37c7ab0368d2ee969a168')return true;
+ // Staff page summaries and the exact selected-period read retain the existing payroll write lane.
+ if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
+    &&[...transitions[expected.signature],'6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d','b0e7acd39fbd31bf737ddc558dfcb03621c98da570f37c7ab0368d2ee969a168'].includes(expected.sha256)
+    &&digest==='e609fcbc212532dbbdb6b540fef39f6bde35f05643794f5a617cc02aa394e091')return true;
  // Worker publication paging preserves the exact payroll authorization and write paths.
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&transitions[expected.signature].includes(expected.sha256)

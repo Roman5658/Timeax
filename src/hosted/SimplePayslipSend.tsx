@@ -6,7 +6,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
-import {payslipsCall,parsePayslips,parsePublication,type PayContext} from './payslips';
+import {payslipsCall,parsePayslips,parsePublication,type PayContext,type PayPublication} from './payslips';
 import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,MAX_SIMPLE_PAYSLIPS,simplePayValues,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,scopeSimplePayslipGroups,type SimpleIssueResult,type SimplePayInput,type SimpleTarget} from './payslips-send';
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 import {payslipIssueMessage} from './payslip-issue-copy';
@@ -14,6 +14,7 @@ import {getSiteSheetPayrollCopy,scopeCanonicalMonthPayroll,scopedPayrollWorkerId
 import {getDraftRatePeriodCopy,monthlyDraftRateWindow} from './draft-rate-period-editor';
 import {datedRatesFromRanges,rangesFromDatedRates,type DraftRateRange} from './draft-rate-overrides';
 import {PayslipDatedRateFields} from './PayslipDatedRateFields';
+import {loadStaffPublicationPeriod} from './staff-payslip-history';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
@@ -57,7 +58,20 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  },[context.groupAssignments,group]);
  const inGroup=(id:string)=>!payGroup||(workerGroups.get(id)?.group_id??'-')===payGroup;
  const groupName=(id:string)=>context.groups.find(g=>g.id===workerGroups.get(id)?.group_id)?.name??words.ungrouped;
- const sent=context.published.filter(p=>group&&(!scopedWorkers||scopedWorkers.has(p.document.source.workerKey))&&(requestedId===null||p.document.source.sourceId===requestedId)&&(group.factoryMonthly?p.document.source.kind==='factory':p.document.source.siteId===group.siteId)&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
+ const selectedPeriodKey=group&&context.staffPublicationArchive===true?context.membershipId+':'+group.key+':'+(requestedId??'all'):undefined;
+ const [periodDocuments,PeriodDocuments]=useState<{key:string;rows:PayPublication[]|null}>();
+ const [periodVersion,ReloadPeriod]=useState(0);
+ const periodResult=periodDocuments?.key===selectedPeriodKey?periodDocuments?.rows:undefined;
+ useEffect(()=>{
+  if(!selectedPeriodKey||!group)return;
+  const abort=new AbortController();
+  PeriodDocuments(undefined);
+  void loadStaffPublicationPeriod(context,{...group,exactSource:requestedId!==null},AbortSignal.any([abort.signal,AbortSignal.timeout(10000)]))
+   .then(rows=>{if(!abort.signal.aborted)PeriodDocuments({key:selectedPeriodKey,rows})})
+   .catch(()=>{if(!abort.signal.aborted)PeriodDocuments({key:selectedPeriodKey,rows:null})});
+  return()=>abort.abort();
+ },[context,group,selectedPeriodKey,requestedId,periodVersion]);
+ const sent=(selectedPeriodKey?periodResult??[]:context.published).filter(p=>group&&(!scopedWorkers||scopedWorkers.has(p.document.source.workerKey))&&(requestedId===null||p.document.source.sourceId===requestedId)&&(group.factoryMonthly?p.document.source.kind==='factory':p.document.source.siteId===group.siteId)&&p.document.source.dateFrom<=group.dateTo&&group.dateFrom<=p.document.source.dateTo);
  const baseByWorker=useMemo(()=>{
   const index=new Map<string,PayEstimateSetting[]>();
   for(const b of base){const prior=index.get(b.workerId);if(prior)prior.push(b);else index.set(b.workerId,[b])}
@@ -241,7 +255,10 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
       </div>
      </div>}
     </section>
-    <section className="payroll-flow-panel"><h4>{words.sent} ({sent.filter(p=>inGroup(p.document.source.workerKey)).length})</h4>
+    <section className="payroll-flow-panel">
+     {selectedPeriodKey&&!periodResult&&<p role={periodResult===null?'alert':'status'}>{t('timecards.'+(periodResult===null?'unavailable':'checking'))}{periodResult===null&&
+      <> <button type="button" className="button button--outline button--small" onClick={()=>ReloadPeriod(n=>n+1)}>{k('refresh')}</button></>}</p>}
+     <h4>{words.sent} ({sent.filter(p=>inGroup(p.document.source.workerKey)).length})</h4>
      <ul className="payroll-flow-list">{sent.filter(p=>inGroup(p.document.source.workerKey)).map(p=>{
       const source=p.document.source;
       return <li key={p.id}><button type="button" className="monthly-worker-toggle" aria-pressed={focusedSent===p.id} onClick={()=>{Focus('');FocusSent(p.id);requestAnimationFrame(()=>previewCard.current?.focus({preventScroll:true}))}}>{source.workerLabel?.name||label(source.workerKey)}</button><span>{groupName(source.workerKey)} · {payslipMoney(p.document.calculation.netCents)} · {new Date(p.issued_at).toLocaleDateString(i18n.language)}</span></li>;

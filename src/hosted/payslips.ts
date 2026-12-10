@@ -8,7 +8,8 @@ export type PayValues={mode:'saved-rates'|'gross-rate'|'gross-total'|'net-total'
 export type PayCalculation=PayValues&{paidMinutes:number;grossCents:number;netCents:number;deductionCents:number;currency:'PLN';method:'actual-canonical-v1';rateSnapshot:RateLine[]};
 export type PayDraft={id:string;agency_id:string;member_id:string;kind:'internal'|'factory';source_id:string;source:PaySource;source_sha256:string;rate_snapshot:RateLine[];assignee_id:string|null;calculation:PayCalculation|null;prior_monthly_calculation?:PayCalculation|null;revision:number};
 export type PayPublication={id:string;sha256:string;issued_at:string;delivery:'cabinet';notification:'disabled';document:{id:string;version:1;source:PaySource;sourceSha256:string;calculation:PayCalculation;checkedAt:string;issuedAt:string;notice:string}};
-export type PayContext={organizationId:string;membershipId:string;role:'agency_admin'|'accountant'|'worker';notification:'disabled';settings:{enabled:boolean;auto_draft:boolean;revision:number}|null;workers:{id:string}[];accountants:{id:string}[];groups:{id:string;name:string}[];rates:{id:string;group_id:string|null;member_id:string|null;effective_on:string;basis:string;cents:number}[];groupAssignments:{group_id:string;member_id:string;effective_on:string}[];sources:PaySource[];drafts:PayDraft[];published:PayPublication[];workerPublicationPage?:{next:string|null};factoryRatePeriodsEnabled?:boolean};
+export type IssuedPayrollSource={kind:PaySource['kind'];sourceId:string;workerKey:string};
+export type PayContext={organizationId:string;membershipId:string;role:'agency_admin'|'accountant'|'worker';notification:'disabled';settings:{enabled:boolean;auto_draft:boolean;revision:number}|null;workers:{id:string}[];accountants:{id:string}[];groups:{id:string;name:string}[];rates:{id:string;group_id:string|null;member_id:string|null;effective_on:string;basis:string;cents:number}[];groupAssignments:{group_id:string;member_id:string;effective_on:string}[];sources:PaySource[];drafts:PayDraft[];published:PayPublication[];workerPublicationPage?:{next:string|null};factoryRatePeriodsEnabled?:boolean;staffPublicationArchive?:true;issuedSources?:IssuedPayrollSource[]};
 export async function payslipsCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/payslips/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -33,6 +34,13 @@ export function parsePublication(v:unknown,org:string):PayPublication{const p=v 
 }
 export function parsePayslips(v:unknown,org:string):PayContext{const c=v as PayContext;if(!c||c.organizationId!==org||!uuid(c.membershipId)||!['agency_admin','accountant','worker'].includes(c.role)||c.notification!=='disabled')throw Error('unavailable');
  for(const k of ['workers','accountants','groups','rates','groupAssignments','sources','drafts','published'] as const)if(!Array.isArray(c[k]))throw Error('unavailable');
+ if(c.staffPublicationArchive!==undefined){
+  if(c.staffPublicationArchive!==true||c.role==='worker'||c.published.length||!Array.isArray(c.issuedSources)||
+    c.role==='accountant'&&c.issuedSources.length)throw Error('unavailable');
+  const sourceKeys=new Set(c.sources.map(s=>s.kind+':'+s.sourceId+':'+s.workerKey));
+  const supplied=c.issuedSources.map(s=>s&&['internal','factory'].includes(s.kind)&&uuid(s.sourceId)&&uuid(s.workerKey)?s.kind+':'+s.sourceId+':'+s.workerKey:'');
+  if(new Set(supplied).size!==supplied.length||supplied.some(key=>!sourceKeys.has(key)))throw Error('unavailable');
+ }
  for(const p of c.published){parsePublication(p,org);if(c.role==='worker'&&p.document.source.workerKey!==c.membershipId)throw Error('unavailable')}
  for(const d of c.drafts)if(d.agency_id!==org||d.source.agencyId!==org||d.member_id!==d.source.workerKey||!Array.isArray(d.rate_snapshot)||d.calculation?.mode==='gross-periods'&&!validDatedCalculation(d.calculation,d.source)||c.role==='accountant'&&d.assignee_id!==c.membershipId)throw Error('unavailable');
  if(c.role!=='agency_admin'&&(c.settings||c.sources.length||c.groups.length||c.rates.length||c.workers.length||c.accountants.length||c.groupAssignments.length))throw Error('unavailable');

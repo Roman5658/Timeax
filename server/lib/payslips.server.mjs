@@ -15,7 +15,17 @@ function validDatedValues(x){
    exact(r,['effectiveOn','cents'])&&periodDate(r.effectiveOn)&&cash(r.cents)&&r.cents>0&&r.cents<=1000000&&
    (i===0||x.ratePeriods[i-1].effectiveOn<r.effectiveOn));
 }
+const staffHistoryAction='staff-publication-history',staffPeriodAction='staff-publication-period';
+const byKind=x=>x==='internal'||x==='factory';
+const staffScope=(r,organizationId,session)=>r?.organizationId===organizationId&&id(r.membershipId)&&
+ (r.role==='agency_admin'||r.role==='accountant')&&(!session.workspaceRole||session.workspaceRole===r.role)&&
+ (!session.workspaceMembershipId||session.workspaceMembershipId===r.membershipId);
+const validHistoryItem=v=>id(v?.id)&&id(v.workerKey)&&typeof v.issuedAt==='string'&&Number.isFinite(Date.parse(v.issuedAt))&&
+ typeof v.siteName==='string'&&v.siteName.length<=250&&date(v.dateFrom)&&date(v.dateTo)&&v.dateFrom<=v.dateTo&&
+ Number.isSafeInteger(v.paidMinutes)&&v.paidMinutes>0&&cash(v.netCents);
 export function validCanonicalPayslipInput(a,v){
+ if(a===staffHistoryAction)return exact(v,[])||exact(v,['before'])&&typeof v.before==='string'&&publicationCursor.test(v.before);
+ if(a===staffPeriodAction)return exact(v,['kind','sourceId','exactSource'])&&byKind(v.kind)&&id(v.sourceId)&&typeof v.exactSource==='boolean';
  const fields={settings:['operationId','revision','enabled','autoDraft'],group:['operationId','name'],'group-member':['operationId','memberId','groupId','effectiveOn'],rate:['operationId','memberId','groupId','effectiveOn','basis','cents'],create:['operationId','kind','sourceId','memberId'],assign:['operationId','id','revision','accountantId'],save:['operationId','id','revision','values'],'delete-draft':['operationId','id','revision'],issue:['operationId','id','revision','confirmed']}[a];
  if(!fields||!exact(v,fields)||!id(v.operationId))return false;
  if('revision' in v&&(!Number.isSafeInteger(v.revision)||v.revision<(a==='settings'?0:1)))return false;
@@ -43,7 +53,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{let requestedAction;try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -59,7 +69,9 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(action==='delete-draft'&&(s.workspaceRole==='worker'||s.workspaceRole==='accountant'))return reply(403,{error:'denied'});
   if(search.length&&s.workspaceRole!=='worker')return reply(403,{error:'denied'});
-  let value=action==='context'&&s.workspaceRole==='worker'?{workerPublicationPage:search[0]?.[1]??'first'}:{};
+  const staffRead=action===staffHistoryAction||action===staffPeriodAction;
+  if(staffRead&&s.workspaceRole==='worker'||action===staffPeriodAction&&s.workspaceRole==='accountant')return reply(403,{error:'denied'});
+  let value=action==='context'?(s.workspaceRole==='worker'?{workerPublicationPage:search[0]?.[1]??'first'}:{staffArchive:true}):{};
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer;
@@ -84,6 +96,13 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
     ['workers','accountants','groups','rates','groupAssignments','sources','drafts'].some(k=>!Array.isArray(result[k])||result[k].length!==0))
     return reply(503,{error:'unavailable'});
   }
+  if(action===staffHistoryAction&&(!staffScope(result,organizationId,s)||!Array.isArray(result.items)||result.items.length>10||
+    !result.items.every(validHistoryItem)||new Set(result.items.map(x=>x.id)).size!==result.items.length||
+    result.next!==null&&(typeof result.next!=='string'||!publicationCursor.test(result.next)||result.items.length!==10||
+      result.next.split('~')[1]!==result.items.at(-1)?.id)))return reply(503,{error:'unavailable'});
+  if(action===staffPeriodAction&&(!staffScope(result,organizationId,s)||result.role!=='agency_admin'||result.sourceId!==value.sourceId||
+    result.kind!==value.kind||!Array.isArray(result.documents)||result.documents.some(x=>!id(x?.id)||x.document?.source?.agencyId!==organizationId)))
+    return reply(503,{error:'unavailable'});
   return reply(200,result);
  }catch(e){const code=e?.code;const specific=requestedAction==='issue'&&code==='23505'?factoryIssueErrors.get(e.message):undefined;if(specific)return reply(409,{error:specific});return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

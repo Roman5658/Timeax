@@ -13,6 +13,7 @@ import {PayslipAmounts} from './PayslipAmounts';
 import {SimplePayslipSend} from './SimplePayslipSend';
 import {readWithRetry} from './retry-read';
 import {loadedWorkerPayslip} from './worker-payslip-open';
+import {StaffPayslipHistory} from './StaffPayslipHistory';
 import {useInboxCopy} from './InboxControls';
 import {loadAgencySiteSheet} from './agency-site-sheets';
 import {getSiteSheetPayrollCopy,siteSheetPayrollRequest,siteSheetPayrollWorkers,type SiteSheetPayrollWorkers} from './site-sheet-payroll-scope';
@@ -47,7 +48,7 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   if(pending.current)return;
   const readId=action.startsWith('read/')?action.slice(5):undefined;
   const scope=c?.organizationId===organizationId?c:undefined;
-  if(readId&&(!scope||scope.role!=='worker'&&!scope.published.some(p=>p.id===readId)))return;
+  if(readId&&(!scope||scope.role!=='worker'&&scope.staffPublicationArchive!==true&&!scope.published.some(p=>p.id===readId)))return;
   if(readId&&scope?.role==='worker'){
    const receipt=loadedWorkerPayslip(scope,organizationId,readId);
    if(receipt){N('');openPublication(scope,receipt);return;}
@@ -104,14 +105,16 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  {c.role==='agency_admin'&&(sitePayroll===undefined||savedPayroll)&&<SimplePayslipSend key={c.organizationId+':'+c.membershipId+':'+(requestedMonth??requestedId??'all')+':'+(siteKey??'')}
   requestedId={requestedId} requestedMonth={requestedMonth} siteSheet={savedPayroll??undefined} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
  {(c.role==='accountant'||c.role==='agency_admin'&&sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&remainingDrafts.length>0)&&<details className="notice-box" open={c.role==='accountant'?true:undefined}><summary>{tx('drafts')} ({remainingDrafts.length})</summary>{!remainingDrafts.length&&<p>{tx('noDrafts')}</p>}{remainingDrafts.map(d=><PayslipDraftEditor key={d.id+':'+d.revision} draft={d} context={c} busy={busy} act={act} onDeleteDraft={deleteDraft} label={id=>c.accountants.findIndex(a=>a.id===id)>=0?t('canonicalPayslips.accountantNumber',{number:c.accountants.findIndex(a=>a.id===id)+1}):label(id)}><Source s={d.source}/></PayslipDraftEditor>)}</details>}
- {sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')}{c.role==='worker'?'':` (${c.published.length})`} </summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}{c.role==='worker'&&c.workerPublicationPage&&(cursors.length>0||c.workerPublicationPage.next)&&
+ {sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&(c.staffPublicationArchive===true
+ ?<StaffPayslipHistory key={organizationId+':'+c.membershipId} context={c} busy={busy} onOpen={id=>void act('read/'+id)}/>
+ :<details className="notice-box payslip-publications" open={c.role==='agency_admin'?undefined:true}><summary>{tx('published')}{c.role==='worker'?'':` (${c.published.length})`} </summary>{!c.published.length&&<p>{tx('nonePublished')}</p>}{c.published.map(p=><article key={p.id} className="notice-box"><Source s={p.document.source}/><p>{tx('issued')}: {new Date(p.issued_at).toLocaleString()}</p><PayslipAmounts value={p.document.calculation}/><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+p.id)}>{tx('open')}</button>{c.role==='worker'&&document?.id!==p.id&&<PayslipPdfButton publication={p} disabled={busy}/>}</article>)}{c.role==='worker'&&c.workerPublicationPage&&(cursors.length>0||c.workerPublicationPage.next)&&
   <div className="form-actions inbox-pagination" role="group" aria-label={paging.page}>
    <button type="button" className="button button--outline button--small" disabled={busy||!cursors.length}
     onClick={()=>W({organizationId,cursors:cursors.slice(0,-1)})}>{paging.previous}</button>
    <span aria-live="polite">{paging.page} {cursors.length+1}</span>
    <button type="button" className="button button--outline button--small" disabled={busy||!c.workerPublicationPage.next}
     onClick={()=>{const next=c.workerPublicationPage?.next;if(next)W({organizationId,cursors:[...cursors,next]})}}>{paging.next}</button>
-  </div>}</details>}
+  </div>}</details>)}
  {document&&document.document.source.agencyId===organizationId&&<AgencyBookDrawer id={'payslip-'+document.id} centered title={tx('document')} closeLabel={tt('close')} busy={busy} onClose={closeDocument} className="payslip-receipt"><Source s={document.document.source}/><PayslipAmounts value={document.document.calculation}/><p>{tx('immutable')}</p><PayslipPdfButton key={document.id} publication={document} disabled={busy}/></AgencyBookDrawer>}
  {c.role==='worker'&&<Preliminary/>}</>}</>}{notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):tt(notice)}</p>}<button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={()=>{deepLink.current='';W({organizationId,cursors:[]});R(n=>n+1)}}>{tx('refresh')}</button></section>
 }

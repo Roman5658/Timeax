@@ -250,3 +250,14 @@ test('recognized month readiness conflict survives the send workflow',async()=>{
  const out=await issueSimplePlans([ready],async()=>{throw Error('factory-timesheet-not-ready')},x=>x,undefined,'publish');
  assert.deepEqual(out,[{memberId:one,status:'conflict',reason:'factory-timesheet-not-ready'}]);
 });
+
+
+test('compact staff context retains exact prior-issued guard with no documents loaded',()=>{
+ const sourceContext=context();
+ const issued={document:{source:{...a,sourceId:id(97),kind:'internal'}}};
+ const legacy={...sourceContext,published:[issued]};
+ const compact={...sourceContext,published:[],staffPublicationArchive:true,issuedSources:[{kind:a.kind,sourceId:a.sourceId,workerKey:a.workerKey}]};
+ assert.deepEqual(simpleSourceGroups(compact,true),simpleSourceGroups(legacy,true));
+ assert.equal(buildSimpleIssuePlan(chosen(sourceContext),compact,new Map([[a.workerKey,deductions]])),undefined);
+ assert.ok(buildSimpleIssuePlan(chosen(compact),compact,new Map([[b.workerKey,blankSimplePay()]])));
+});

@@ -117,13 +117,15 @@ export function simpleSourceGroups(context:PayContext,retainSent=false):SimpleSo
  if(context.role!=='agency_admin')return [];
  const groups=new Map<string,SimpleSourceGroup>(),duplicates=new Set<string>(),seen=new Set<string>();
  const published=context.published.map(p=>p.document.source);
+ const issuedKeys=context.staffPublicationArchive===true?new Set(context.issuedSources?.map(s=>s.kind+':'+s.sourceId+':'+s.workerKey)):undefined;
  for(const source of context.sources){
   if(source.agencyId!==context.organizationId||!uuid(source.sourceId)||!uuid(source.siteId)||!uuid(source.workerKey)||
    !['internal','factory'].includes(source.kind)||!date(source.dateFrom)||!date(source.dateTo)||source.dateFrom>source.dateTo||!rowFingerprint(source))continue;
   const key=groupKey(source),personal=documentScope(source);
   if(seen.has(personal)){duplicates.add(key);continue}
   seen.add(personal);
-  if(published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&(source.factoryMonthly===true?issued.kind==='factory':issued.siteId===source.siteId)&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo)){
+  if(issuedKeys?issuedKeys.has(source.kind+':'+source.sourceId+':'+source.workerKey):
+    published.some(issued=>issued.agencyId===source.agencyId&&issued.workerKey===source.workerKey&&(source.factoryMonthly===true?issued.kind==='factory':issued.siteId===source.siteId)&&issued.dateFrom<=source.dateTo&&source.dateFrom<=issued.dateTo)){
    if(retainSent&&!groups.has(key))groups.set(key,{key,sourceId:source.sourceId,kind:source.kind,siteName:source.siteName,factoryMonthly:source.factoryMonthly===true,siteId:source.siteId,dateFrom:source.dateFrom,dateTo:source.dateTo,targets:[]});
    continue;
   }
