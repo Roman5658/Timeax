@@ -48,9 +48,9 @@ test('worker sees their recorded hours and estimate without changing confirmed h
  assert.equal(row('planned').provisional,true);
  assert.equal(row('planned').selfRecorded,true);
  assert.equal(row('unchecked').selfRecorded,true);
- assert.equal(row('nfc').selfRecorded,undefined);
+ assert.equal(row('nfc').selfRecorded,true);
  assert.equal(row('attendance').selfRecorded,undefined);
- assert.deepEqual(workerCalendarTotals(all.shifts),{recorded:960,confirmed:480,estimated:240});
+ assert.deepEqual(workerCalendarTotals(all.shifts),{recorded:1200,confirmed:480,estimated:240});
  assert.deepEqual(workerCalendarTotals([row('planned')]),{recorded:240,confirmed:0,estimated:240});
  assert.equal(personalPayCents({basis:'net',cents:3000},workerCalendarTotals([row('planned')]).recorded),12000);
  assert.equal(row('planned').editable,true);
@@ -59,6 +59,7 @@ test('worker sees their recorded hours and estimate without changing confirmed h
  for(const id of ['attendance','nfc','checked','sent'])assert.equal(row(id).cancellable,undefined);
  assert.equal(row('attendance').editable,undefined);
  assert.equal(row('nfc').editable,undefined);
+ assert.deepEqual(workerCalendarTotals([row('nfc')]),{recorded:240,confirmed:0,estimated:0});
  assert.equal(row('checked').editable,undefined);
  assert.equal(row('sent').editable,undefined);
  assert.deepEqual(approvedCalendarShifts(all.shifts).map(s=>s.id),['checked','sent']);

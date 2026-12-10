@@ -24,8 +24,8 @@ import {companyConnectionAnchor,companyConnectionNoticeText,placementRequestAnch
 import {TeamBell,TeamPanel,type TeamSection} from './TeamWorkflow';
 import {TeamContextProvider} from './team-workflow';
 import {readWithRetry,TemporaryReadError} from './retry-read.ts';
-import {useFactoryWorkerNotices} from './factory-worker-notices.ts';
-import {noticeDestination} from './notification-navigation.ts';
+import {useFactoryWorkerNotices,useForemanShiftNotices} from './factory-worker-notices.ts';
+import {bellPreviewDestination,noticeDestination} from './notification-navigation.ts';
 
 import { Bell, Building2, Calculator, CalendarDays, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
 import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -235,8 +235,9 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const placementBell=factoryAdmin?connectionNotices.placements.map(n=>({anchor:placementRequestAnchor(n.id),title:placementNoticeText(i18n.resolvedLanguage),summary:n.agencyName+' · '+n.siteName,at:n.createdAt,unread:true})):[];
  const connectionBell=connectionNotices.rows.map(n=>({anchor:companyConnectionAnchor(n.id),title:connectionWords.title,summary:n.siteName?n.name+' · '+n.siteName:n.name,at:n.createdAt,unread:true}));
  const workerFactoryBell=useFactoryWorkerNotices(agencyWorker&&access.worksites.length>0&&agencyProfile?.ops.includes('factoryTimecards')?org:undefined,access.membership.id,{new:t('factoryHours.needs-confirmation'),corrected:t('workflow.history.action.corrected')});
- const extraUnread=workerFactoryBell.length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
- const externalNotices=notices?[...workerFactoryBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+noticeDestination(n.anchor,n.day)+'#'+n.anchor}>{t('timecards.open')}</Link></>})),...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
+ const foremanReviewBell=useForemanShiftNotices(production&&!factoryAdmin&&access.worksites.length>0&&uses('factoryTimecards')?org:undefined,access.membership.id,t('factoryHours.needs-review'));
+ const extraUnread=foremanReviewBell.length+workerFactoryBell.length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
+ const externalNotices=notices?[...foremanReviewBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{t('timecards.open')}</Link></>})),...workerFactoryBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+noticeDestination(n.anchor,n.day)+'#'+n.anchor}>{t('timecards.open')}</Link></>})),...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
   ...shiftEntries.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,at:e.submittedAt,card:()=>shiftCards.card(e)})),
   ...connectionBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={route('setup')+'#'+n.anchor}>{connectionWords.open}</Link></>})),
  ...placementBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={route('workers')+'#'+n.anchor}>{connectionWords.open}</Link></>})),
@@ -289,7 +290,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
      <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{agencyName||home}</div>
     </div>
-    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} warmSection={warmSection} additionalUnread={extraUnread} additional={[...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {section==='home'&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
+    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} warmSection={warmSection} additionalUnread={extraUnread} additional={[...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {section==='home'&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">

@@ -46,7 +46,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
   {groups.map(group=><tbody key={group.day} ref={group.day===focusDay?focusRef:undefined} tabIndex={group.day===focusDay?-1:undefined}>
    {group.shifts.map(row=>{
     const {localDate,startTime,endTime,paidMinutes,breakStatus,breakTreatment,breakMinutes,comment}=row.data;
-    const status=row.selfRecorded?saveCopy.recorded:t((row.source==='internal'?'timecards.':'factoryHours.')+row.status);
+    const status=row.selfRecorded?saveCopy.recorded+' · '+t('factoryHours.needs-review'):t((row.source==='internal'?'timecards.':'factoryHours.')+row.status);
     const needsAttention=['needs-confirmation','disputed'].includes(row.status)||row.status==='needs-review'&&!row.selfRecorded,confirmation=row.source==='factory'&&row.status==='needs-confirmation';
     const overnight=endTime<startTime,key=row.source+'-'+row.id,isOpen=expanded===key;
     const shiftLabel=[day.format(new Date(localDate+'T12:00:00Z')),startTime+'-'+endTime,row.site].filter(Boolean).join(', ');

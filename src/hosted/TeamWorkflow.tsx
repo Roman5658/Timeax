@@ -15,7 +15,7 @@ import {SchedulePeriodForm,scheduleWords} from './SchedulePeriodForm';
 import {WorkerTemplateDrawer} from './WorkerTemplateDrawer';
 import {inboxPage,inboxPageSize,type Inbox} from './inbox';
 import {InboxActions,InboxPagination,useInboxCopy} from './InboxControls';
-import {bellTarget,isActionNotice,latestBellPreviews,noticeDestination,previewText,useBellAnchor,type BellPreview} from './notification-navigation';
+import {bellPreviewDestination,bellTarget,isActionNotice,latestBellPreviews,previewText,useBellAnchor,type BellPreview} from './notification-navigation';
 import {isShiftReminder,reminderCopy} from './shift-reminder';
 import '../styles/team-workflow.css';
 export type TeamSection='messages'|'notifications'|'schedule'|'templates'|'absence'|'accountants';
@@ -54,7 +54,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
    if(!value)refresh();
    if(inboxLoading)inboxState?.refresh();
    const sections=new Set([...additional,...teamRows.map(e=>({anchor:teamEntryAnchor(e),at:e.createdAt,title:'',summary:'',unread:!e.read,day:undefined}))]
-    .filter(p=>isVisible(p.anchor)).map(p=>noticeDestination(p.anchor,p.day).split('?')[0]));
+    .filter(p=>isVisible(p.anchor)).map(p=>bellPreviewDestination(p).split(/[?#]/)[0]));
    sections.forEach(s=>warmSection?.(s));
   }
   setExpanded(!expanded);
@@ -73,8 +73,8 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  {expanded&&<section className="team-bell-popover" id={panelId} aria-label={t('workflow.notifications.title')}>
   <h2>{t('workflow.notifications.title')}</h2>
   {previews.length>0?<ul>{currentPage.rows.map(p=><li key={p.anchor}><Link className="team-bell-preview" data-unread={p.unread}
-   to={root+noticeDestination(p.anchor,p.day)+'#'+p.anchor} onPointerEnter={()=>warmSection?.(noticeDestination(p.anchor,p.day).split('?')[0])} onFocus={()=>warmSection?.(noticeDestination(p.anchor,p.day).split('?')[0])} onClick={()=>setExpanded(false)}>
-   <strong>{p.title}</strong>{p.summary&&<span className="team-bell-summary">{previewText(p.summary)}</span>}
+   to={root+bellPreviewDestination(p)} onPointerEnter={()=>warmSection?.(bellPreviewDestination(p).split(/[?#]/)[0])} onFocus={()=>warmSection?.(bellPreviewDestination(p).split(/[?#]/)[0])} onClick={()=>setExpanded(false)}>
+   <strong>{p.title}</strong>{p.summary&&<span className="team-bell-summary">{previewText(p.factoryReview?[label(p.factoryReview.workerId),p.summary].filter(Boolean).join(" · "):p.summary)}</span>}
    <time dateTime={p.at}>{new Date(p.at).toLocaleString(i18n.resolvedLanguage)}</time>
   </Link></li>)}</ul>:<p role="status">{t(!value&&error==='unavailable'||inboxLoading&&inboxState?.failure?'team.unavailable':!value||inboxLoading?'team.loading':'workflow.notifications.empty')}</p>}
   <InboxPagination page={currentPage.page} pages={currentPage.pages} onPage={setPage}/>

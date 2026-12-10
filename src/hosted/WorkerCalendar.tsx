@@ -58,7 +58,15 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   ]).then(()=>{if(!ctl.signal.aborted)setLoading(false)});
   return()=>ctl.abort();
  },[organizationId,membershipId,revision,enableInternal,enableFactory]);
- useEffect(()=>{const update=()=>{setConnectedSaved(undefined);refresh(n=>n+1)};window.addEventListener('timeax-timecards-changed',update);return()=>{window.removeEventListener('timeax-timecards-changed',update)}},[]);
+ useEffect(()=>{
+  let last=0;
+  const update=()=>{last=Date.now();refresh(n=>n+1)};
+  const onReturn=()=>{if(document.visibilityState==='visible'&&Date.now()-last>3000)update()};
+  window.addEventListener('timeax-timecards-changed',update);window.addEventListener('focus',onReturn);
+  document.addEventListener('visibilitychange',onReturn);
+  return()=>{window.removeEventListener('timeax-timecards-changed',update);window.removeEventListener('focus',onReturn);
+   document.removeEventListener('visibilitychange',onReturn)};
+ },[]);
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
  const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
  const dayReviews=ownReviews.filter(r=>r.day===selected);
@@ -131,7 +139,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {!loading&&assignment.state!=='ready'&&(assignment.state==='disabled'&&assignment.sites.some(s=>s.disabledReason)?<ul className="notice-box">{assignment.sites.map(s=><li key={s.id}><strong>{s.name}</strong>: {s.disabledReason==='attendance'?modeCopy.leader:s.disabledReason==='nfc'?modeCopy.nfc:s.disabledReason==='unset'?modeCopy.unset:shiftCopy.disabled}</li>)}</ul>:<p className="muted-copy">{shiftCopy[assignment.state]}</p>)}
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
-   {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
+   {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+' · '+t('factoryHours.needs-review')+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
    {!loading&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||internal||factory)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
