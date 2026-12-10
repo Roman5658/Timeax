@@ -8,6 +8,7 @@ import {useMemberNames} from './MemberNames';
 import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGroups,weekdays,type AgencyPeriodKind} from './agency-hours-scope';
 import {readWithRetry} from './retry-read';
 import {AgencyReceiptReconciliation,receiptReconcileWords} from './AgencyReceiptReconciliation';
+import {FactoryReceiptPayrollRatePanel} from './FactoryReceiptPayrollRatePanel';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
@@ -77,6 +78,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [exportSite,setExportSite]=useState(''),[siteExporting,setSiteExporting]=useState(false),[siteExportError,setSiteExportError]=useState('');
   const pending=useRef<AbortController|null>(null);
   const [approvalError,setApprovalError]=useState(false);
+  const [rateSaving,setRateSaving]=useState(false);
   const approvalWords=receiptApprovalCopy(i18n.resolvedLanguage||i18n.language);
   const [snapshotId,setSnapshotId]=useState<string>();
   const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
@@ -426,7 +428,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
          <button type="button" className="button button--outline" disabled={busy} onClick={()=>void exportExcel(record)}><FileSpreadsheet size={17} aria-hidden="true"/>{c.exportDocument}</button>
         </div>
       </article>)}</div>
-      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy} onClose={()=>setSnapshot(undefined)}
+      {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||rateSaving} onClose={()=>{if(!rateSaving)setSnapshot(undefined)}}
+        filters={payslipsEnabled&&snapshot.source==='connected-factory'&&openReceipt?<FactoryReceiptPayrollRatePanel key={openReceipt.id} organizationId={organizationId}
+          receiptId={openReceipt.id} snapshot={snapshot} agencyApproval={openReceipt.agencyApproval} language={i18n.language} busy={busy} onSavingChange={setRateSaving}/>:undefined}
         pay={snapshot.source==='internal-live'?pay:undefined}
         reportAction={snapshot.source==='internal-live'?saveButton??(payslipsEnabled?<small>{tt('saveTimecardScope')}</small>:null):
          snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='pending'?<section className="timecards-row">
