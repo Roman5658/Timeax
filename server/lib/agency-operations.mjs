@@ -201,7 +201,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
        ||role==='team_leader'&&(name==='team'&&leaderTeamActions.has(action)||name==='names'&&context
         ||name==='factoryTimecards'&&(context||method==='GET'&&(action==='receipt-history'||new RegExp('/read/'+id+'$').test(pathname))||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryChatActions.has(action)&&await workerTerms?.accepted(session)===true;
-      return (allowed||workerChat)&&await session.isActive()?{...session,workspaceRole:role,workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
+      return (allowed||workerChat)&&await session.isActive()?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      }
      if(scope?.organization.kind!=='agency')return {state:'anonymous'};
      if(scope.membership.role==='agency_admin')return (name!=='team'||agencyTeamActions.has(action))
