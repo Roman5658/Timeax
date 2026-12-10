@@ -26,6 +26,8 @@ import {useMemberNames} from './MemberNames';
 import type {WorkspaceAccess} from './workspace-access';
 
 import {ownStaffCopy} from './own-staff-copy';
+import {FactoryWorkerDirectory,factoryDirectoryCopy} from './FactoryWorkerDirectory';
+import {groupFactoryAgencyWorkers} from './factory-worker-directory';
 
 export type FactoryRoleSection='home'|'setup'|'workers'|'own-workers'|'teams'|'factory-timecards'|'timesheets'|'settings'|'schedule';
 type Action='create'|'connect'|'claim'|'leader'|'provision'|'worker';
@@ -65,6 +67,7 @@ export function FactoryRolePanel({access,section,ownForeman=false}:{access:Works
 function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;section:FactoryRoleSection;ownForeman:boolean}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),v=overviewCopy[i18n.language.split('-')[0] as keyof typeof overviewCopy]??overviewCopy.pl,f=(name:string)=>t('factoryEnrollment.'+name),ind=(name:string)=>t('factoryIndependent.'+name),h=(name:string)=>t('factoryHours.'+name);
  const lc=useLeaderAccessCopy(),tc=leaderTeamCopy(i18n.language),ownCopy=ownStaffCopy(i18n.language);
+ const directoryCopy=factoryDirectoryCopy(i18n.language),[workerOverview,setWorkerOverview]=useState(false);
  const [workerScope,setWorkerScope]=useState<'own'|'agency'|'default'>('default');
  const [leaderEnabled,setLeaderEnabled]=useState(false),[initial,setInitial]=useState(''),[prepared,setPrepared]=useState(false);
  const org=access.organization.id,admin=access.membership.role==='factory_admin',base='/workspace/'+org;
@@ -72,7 +75,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  const [refresh,reload]=useState(0),[selected,setSelected]=useState(''),[modal,setModal]=useState<Action>(),[formSite,setFormSite]=useState('');
  const [renameLeader,setRenameLeader]=useState<string>(),[transferLeader,setTransferLeader]=useState<{leaderId:string;worksiteId:string}>();
  const [assignOwn,setAssignOwn]=useState<{workerId:string;worksiteId:string;leaderId:string}>();
- const leaderAdmin=useLeaderTeamAdmin(org,access.membership.id,admin&&(section==='teams'||section==='own-workers'),refresh);
+ const leaderAdmin=useLeaderTeamAdmin(org,access.membership.id,admin&&(section==='teams'||section==='own-workers'||section==='workers'||workerOverview),refresh);
  useEffect(()=>{
   if(!admin||section!=='teams')return;
   const refreshOnFocus=()=>{if(document.visibilityState==='visible')reload(n=>n+1)};
@@ -86,7 +89,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  const [initialAgencyInvite,setInitialAgencyInvite]=useState(()=>section==='setup'?new URLSearchParams(window.location.hash.slice(1)).get('agencyInvite')??'':'');
  const [invite,setInvite]=useState<{url:string;expiresAt:string}>(),[confirm,setConfirm]=useState<{label:string;detail?:string;run:()=>Promise<unknown>}>(),pending=useRef(false),operation=useRef(crypto.randomUUID());
  const listPeople=section==='workers'||section==='teams';
- const needSetup=admin,needHours=admin?section==='workers':(!ownForeman&&(listPeople||section==='home')),needInvites=admin&&section==='own-workers';
+ const needSetup=admin,needHours=admin?(section==='workers'||section==='home'):(!ownForeman&&(listPeople||section==='home')),needInvites=admin&&section==='own-workers';
  const {label}=useMemberNames(org,refresh);
  useEffect(()=>{
   if(admin||!needHours)return;
@@ -99,7 +102,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
   const a=new AbortController();
   function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
   if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
-  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal).then(v=>parseFactoryHours(v,org)):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
+  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal,{month:warsawDay().slice(0,7)}).then(v=>parseFactoryHours(v,org)):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
   if(admin&&section==='teams')void leaderAccessStatus(a.signal).then(result=>{if(!a.signal.aborted)setLeaderEnabled(result?.enabled===true)});
   if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
   return()=>a.abort();
@@ -112,7 +115,8 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  const ownWorkers=(setup.value?.assignments??[]).filter(s=>s.organizationId===org&&s.role==='worker'&&s.state==='active'&&siteIds.has(s.worksiteId)&&(!s.endsAt||Date.parse(s.endsAt)>Date.now()));
  const direct=ownWorkers.filter(s=>scoped(s.worksiteId));
  const placements=(hours.value?.placements??[]).filter(p=>uuid(p.id)&&scoped(p.worksiteId));
- const assigned=(hours.value?.assignments??[]).filter(p=>uuid(p.membershipId)&&scoped(p.worksiteId));
+ const assigned=(hours.value?.assignments??[]).filter(p=>uuid(p.membershipId)&&uuid(p.agencyId)&&scoped(p.worksiteId));
+ const directory=groupFactoryAgencyWorkers(assigned,org,siteIds,i18n.language);
  const activeLinks=links.filter(link=>link.state==='active'),pendingLinks=links.filter(link=>link.state==='pending'),endedLinks=links.filter(link=>link.state==='rejected'||link.state==='revoked');
  const workerInvites=(independent.value?.workerInvitations??[]).filter(x=>x.factoryId===org&&scoped(x.worksiteId));
  const leaderInvites=(setup.value?.invitations??[]).filter(x=>x.factoryId===org&&x.state==='pending'&&scoped(x.worksiteId));
@@ -179,6 +183,8 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  const ownLeaders=(site:string)=>leaders.filter(l=>l.worksiteId===site&&leaderAdmin.value?.leaderScopes?.[l.membershipId]==='own');
  const foremanName=(member:string)=>{const a=leaderAdmin.value?.names.find(n=>n.membershipId===member);return a?a.firstName+' '+a.lastName:tc.nameMissing};
  const readyHours=!!hours.value&&!hours.error;
+ const agencyWorkerCount=directory.reduce((sum,g)=>sum+g.people,0);
+ const leaderAt=(id:string|undefined|null,site:string)=>id===null?directoryCopy.unassigned:id===undefined||!leaders.some(l=>l.worksiteId===site&&l.membershipId===id)?directoryCopy.unknown:leaderAdmin.value?foremanName(id):leaderAdmin.error?directoryCopy.unknown:t('timecards.checking');
  const shownShifts=hours.value?.shifts.filter(s=>scoped(s.worksite_id))??[];
  const countPeople=(rows:{membershipId:string}[])=>new Set(rows.map(m=>m.membershipId)).size;
  const foreman=foremanHomeLinks(access,filterSite),today=section==='home'&&!admin?warsawDay():'';
@@ -203,12 +209,19 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
     {locationSelect}
    </section>
    <nav className="workflow-stat-grid" aria-label={sectionTitle}>
-     {stat(UsersRound,'mint',ownCopy.title,actionReady?countPeople(direct):null,'own-workers')}
+     {stat(UsersRound,'mint',directoryCopy.own,actionReady?countPeople(direct):null,'own-workers')}
+     <button type="button" className="workflow-stat-card workflow-stat-link" aria-haspopup="dialog" onClick={()=>setWorkerOverview(true)}>
+      <span className="stat-icon stat-icon--blue"><UsersRound size={18} aria-hidden="true"/></span><span>{c.agencyWorkers}</span><strong>{readyHours?agencyWorkerCount:'—'}</strong>
+     </button>
      {stat(UsersRound,'blue',t('workflow.factory.leaders'),actionReady?countPeople(leaders):null,'teams')}
      {stat(Link2,'blue',v.linked,actionReady?activeLinks.length:null,'setup')}
      {stat(Building2,'peach',v.pending,actionReady?pendingLinks.length:null,'setup')}
    </nav>
    {setup.error&&<p className="muted-copy" role="status">{c.resourceError}</p>}
+   {workerOverview&&<AgencyBookDrawer title={c.workers} closeLabel={c.close} centered className="factory-worker-directory__dialog" onClose={()=>setWorkerOverview(false)}>
+    <div className="form-actions"><Link className="button button--outline" to={base+'/own-workers'}>{directoryCopy.manageOwn}</Link><Link className="button button--outline" to={base+'/workers'}>{directoryCopy.manage}</Link></div>
+    <h3>{c.agencyWorkers}</h3>{body(hours,()=> <FactoryWorkerDirectory key={filterSite} groups={directory} workerName={label} siteName={siteLabel} leaderName={leaderAt}/>)}
+   </AgencyBookDrawer>}
   </>}
   {section==='home'&&!admin&&<>
    <section className="dashboard-panel leader-context-panel">
@@ -261,9 +274,9 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
    {leaderInvites.map(x=>row(f('leaderInvite'),siteLabel(x.worksiteId)+' · '+dateText(x.expiresAt),x.id,revoke(f('revokeInvite'),()=>factoryCall('revoke-invitation',{id:x.id}))))}
   </>}
   {section==='own-workers'&&admin&&<>
-   {setup.value?.factoryWorkerApplications===true&&<FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/>}
-   <FactoryNamedWorkerInvites key={org} organizationId={org} sites={sites} revision={refresh}/>
-   <h3>{c.directWorkers}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">{(()=>{
+   <div className="factory-worker-directory__actions"> <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.create}</h3><FactoryNamedWorkerInvites key={org} organizationId={org} sites={sites} revision={refresh}/></section>
+   <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.requests}</h3>{setup.value?.factoryWorkerApplications===true&&<FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/>}</section></div>
+   <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.assigned}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">{(()=>{
     const current=leaderAdmin.value?.ownStaffTeamAssignments?.find(a=>a.workerId===x.membershipId&&a.worksiteId===x.worksiteId);
     if(current)return <span>{assignmentCopy.already}: {foremanName(current.leaderId)}</span>;
     const candidates=ownLeaders(x.worksiteId);
@@ -271,12 +284,19 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
      setNotice({text:'',error:false});setAssignOwn({workerId:x.membershipId,worksiteId:x.worksiteId,leaderId:candidates.length===1?candidates[0].membershipId:''});
     });
    })()}{claim&&revoke(ind('revokeWorker'),()=>independenceCall('revoke-worker',{id:claim.id}))}</div>)}):<p>{c.noWorkers}</p>)}
+   </section><details className="dashboard-panel"><summary>{directoryCopy.legacy}</summary>
    {button(actionLabel('worker'),()=>open('worker'),!actionReady||!sites.length||!independent.value||independent.error)}
    {body(independent,()=>workerInvites.filter(x=>x.state==='pending').map(x=>row(ind('invitationPending'),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.id,revoke(ind('revokeWorker'),()=>independenceCall('revoke-worker',{id:x.id})))))}
+   </details>
   </>}
+
   {section==='workers'&&admin&&<>
-   <h3>{c.newRequests}</h3>{body(hours,()=>placements.some(p=>p.state==='pending')?placements.filter(p=>p.state==='pending').map(p=>row(label(p.membershipId),siteLabel(p.worksiteId)+' · '+dateText(p.startsAt),p.id,button(h('approvePlacement'),()=>void change(async()=>{const result=await factoryHoursCall(org,'approve-placement',{worksiteId:p.worksiteId,id:p.id,operationId:crypto.randomUUID(),confirmed:true});announceCompanyConnectionChange(org);return result}),!actionReady),placementRequestAnchor(p.id))):<p>{c.emptyRequests}</p>)}
-   <h3>{c.agencyWorkers}</h3>{body(hours,()=>assigned.length?assigned.map(x=>{const placement=placements.find(p=>p.membershipId===x.membershipId&&p.agencyId===x.agencyId&&p.worksiteId===x.worksiteId&&p.state==='approved');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+x.agencyName,x.worksiteId+':'+x.membershipId,placement&&revoke(h('revoke'),()=>factoryHoursCall(org,'revoke-placement',{worksiteId:x.worksiteId,id:placement.id,operationId:crypto.randomUUID()})))}):<p>{c.noWorkers}</p>)}
+   <div className="form-actions"><Link className="button button--outline" to={base+'/own-workers'}>{directoryCopy.manageOwn}</Link></div>
+   <section className="dashboard-panel workflow-stack"><h3>{c.newRequests}</h3>{body(hours,()=>placements.some(p=>p.state==='pending')?placements.filter(p=>p.state==='pending').map(p=>row(label(p.membershipId),[siteLabel(p.worksiteId),hours.value?.agencies.find(a=>a.id===p.agencyId&&a.worksiteId===p.worksiteId)?.name,dateText(p.startsAt)].filter(Boolean).join(' · '),p.id,button(h('approvePlacement'),()=>void change(async()=>{const result=await factoryHoursCall(org,'approve-placement',{worksiteId:p.worksiteId,id:p.id,operationId:crypto.randomUUID(),confirmed:true});announceCompanyConnectionChange(org);return result}),!actionReady),placementRequestAnchor(p.id))):<p>{c.emptyRequests}</p>)}</section>
+   <section className="dashboard-panel workflow-stack"><h3>{c.agencyWorkers}</h3>{body(hours,()=> <FactoryWorkerDirectory key={filterSite} groups={directory} workerName={label} siteName={siteLabel} leaderName={leaderAt} action={x=>{
+    const placement=placements.find(p=>p.membershipId===x.membershipId&&p.agencyId===x.agencyId&&p.worksiteId===x.worksiteId&&p.state==='approved');
+    return placement?revoke(h('revoke'),()=>factoryHoursCall(org,'revoke-placement',{worksiteId:x.worksiteId,id:placement.id,operationId:crypto.randomUUID()})):null;
+   }}/>)}</section>
   </>}
   {!modal&&!confirm&&notice.text&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   {assignOwn&&<AgencyBookDrawer title={assignmentCopy.assign} closeLabel={c.close} busy={busy} onClose={()=>setAssignOwn(undefined)}>

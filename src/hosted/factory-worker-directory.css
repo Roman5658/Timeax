@@ -1,0 +1,14 @@
+.factory-worker-directory,.factory-worker-directory__group{display:grid;gap:.65rem;min-width:0}
+.factory-worker-directory__group{padding:.75rem 1rem;border:1px solid var(--line);border-radius:1rem}
+.factory-worker-directory__group h3{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.25rem 0}
+.factory-worker-directory__group h3 span{font-size:.875rem;border:1px solid var(--line);border-radius:999px;padding:.2rem .65rem}
+.factory-worker-directory__group ul{margin:0;padding:0;list-style:none}
+.factory-worker-directory__group li{padding:.65rem 0;border-top:1px solid var(--line);display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:.65rem;overflow-wrap:anywhere}
+.factory-worker-directory__group dl{margin:.25rem 0 0;display:flex;gap:.35rem 1.25rem;flex-wrap:wrap;font-size:.875rem}
+.factory-worker-directory__group dl div{display:flex;gap:.35rem;flex-wrap:wrap}
+.factory-worker-directory__group dt{color:var(--muted-strong)}
+.factory-worker-directory__group dd{margin:0}
+.factory-worker-directory__dialog{width:min(54rem,calc(100vw - 1.5rem))}
+.factory-worker-directory__actions{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))}
+.factory-worker-directory__actions > section{min-width:0;align-content:start}
+button.workflow-stat-link{text-align:start;cursor:pointer;font:inherit;color:inherit}
