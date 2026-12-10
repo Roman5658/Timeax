@@ -10,7 +10,7 @@ const org=id(1), otherOrg=id(2), worker=id(3), otherWorker=id(4), admin=id(5);
 const read=name=>readFile(new URL('../operator/'+name,import.meta.url),'utf8').then(s=>s.replaceAll('\r\n','\n'));
 const defSql="select pg_get_functiondef('timeax_api.inbox(text,text,text,jsonb)'::regprocedure) as definition";
 const sha=s=>createHash('sha256').update(s).digest('hex');
-test('real inbox migration archives and dismisses only a worker’s own delivered factory notices',async()=>{
+test('real inbox migration keeps schedule dispositions private and restricts factory notices to their worker',async()=>{
  const db=new PGlite();await db.waitReady;
  try{
   await db.exec([
@@ -65,10 +65,20 @@ test('real inbox migration archives and dismisses only a worker’s own delivere
    [id(27),'presence-select-foreman',worker,org,0,{hoursChanged:true}],
   ])await db.query("insert into timeax_core.factory_timecard_events values ($1,$2,$3,$4,now()-($5::int*interval '1 day'))",
     [event,kind,{membership_id:member,agency_id:scope},result,offset]);
+  const schedule=id(30),otherSchedule=id(31);
+  await db.query("insert into timeax_team.entries values ($1,'schedule', $3),($2,'schedule', $3)",[schedule,otherSchedule,admin]);
+  await db.query('insert into timeax_team.deliveries values ($1,$3),($1,$4),($2,$4)',[schedule,otherSchedule,worker,otherWorker]);
   await db.exec('SET SESSION AUTHORIZATION timeax_inbox_login');
   const invoke=async (subject='worker',action='context',extra={})=>(await db.query('select timeax_api.inbox($1,$2,$3,$4) value',
     [ISSUER,subject,action,{...extra,organizationId:org}])).rows[0].value;
   const set=(event=id(21),state='archived',subject='worker',kind='factory-presence')=>invoke(subject,'set',{id:event,state,kind});
+  await assert.rejects(set(otherSchedule,'archived','worker','team-notice'),{code:'42501'});
+  assert.equal((await set(schedule,'archived','worker','team-notice')).state,'archived');
+  assert.equal((await invoke()).states['team-notice-'+schedule],'archived');
+  assert.equal((await invoke('other')).states['team-notice-'+schedule],undefined);
+  assert.equal((await set(schedule,'active','worker','team-notice')).state,'active');
+  assert.equal((await set(schedule,'deleted','worker','team-notice')).state,'deleted');
+  assert.equal((await invoke('other')).states['team-notice-'+schedule],undefined);
   assert.equal((await invoke()).factoryPresenceActions,true);
   assert.equal((await invoke('admin')).factoryPresenceActions,false);
   for(const event of [id(22),id(23),id(24),id(25),id(26),id(28)])await assert.rejects(set(event),{code:'42501'});
@@ -85,5 +95,7 @@ test('real inbox migration archives and dismisses only a worker’s own delivere
   assert.equal((await invoke()).states['factory-presence-'+id(21)],'deleted');
   await db.exec('SET SESSION AUTHORIZATION postgres');
   assert.equal((await db.query('select count(*)::int as total from timeax_core.factory_timecard_events')).rows[0].total,7);
+  assert.equal((await db.query('select count(*)::int as total from timeax_team.entries')).rows[0].total,2);
+  assert.equal((await db.query('select count(*)::int as total from timeax_team.deliveries')).rows[0].total,3);
  }finally{await db.close()}
 });
