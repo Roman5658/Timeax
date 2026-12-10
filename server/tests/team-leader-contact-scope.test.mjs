@@ -7,7 +7,7 @@ import {ISSUER} from '../lib/provider-adapters.mjs';
 
 const id=n=>'12345678-1200-4200-8200-'+String(n).padStart(12,'0');
 const factory=id(1),a=id(2),b=id(3),c=id(4),site=id(5),otherSite=id(6);
-const leader=id(10),otherLeader=id(11),a1=id(12),b1=id(13),a2=id(14),c1=id(15),aAdmin=id(16),bAdmin=id(17),cAdmin=id(18);
+const leader=id(10),otherLeader=id(11),a1=id(12),b1=id(13),a2=id(14),c1=id(15),aAdmin=id(16),bAdmin=id(17),cAdmin=id(18),factoryAdmin=id(19);
 const exactTeamHash='3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc';
 const exactLiveHash='2fd7b34a0f51def037689a63dd2cf46995658e358a32e0e7ff7448852fc5b5e6';
 test('leader chat restricts shared-site workers and agencies to their actual assigned foreman',async()=>{
@@ -52,6 +52,50 @@ test('leader chat restricts shared-site workers and agencies to their actual ass
   await db.exec(migration.replace(exactLiveHash,fixtureHash).replaceAll(exactTeamHash,initialTeamHash));
   assert.notEqual(await hash(teamFn),initialTeamHash,'the name projection changes the exact public RPC pin');
   assert.notEqual(await hash(contactFn),fixtureHash);
+  const grouping=process.env.TIMEAX_TEST_TEAM_GROUPING_BASE;
+  if(grouping){
+   // Use the exact deployed code with its original line endings, but no real data.
+   await db.exec(JSON.parse(await readFile(grouping,'utf8')));
+   const migration=(await readFile(new URL('../operator/keep-schedule-save-batches.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+   const parts=migration.split('DO $schedule$');assert.equal(parts.length,3);
+   await db.exec(parts[0]+'DO $schedule$'+parts[1]+'\nCOMMIT;');
+   if(process.env.TIMEAX_TEST_FACTORY_GROUPING_BASE){
+    await db.exec(`
+     CREATE ROLE timeax_factory_setup_owner NOLOGIN;
+     CREATE ROLE timeax_factory_setup_login LOGIN NOINHERIT;
+     GRANT USAGE,CREATE ON SCHEMA timeax_api TO timeax_factory_setup_owner;
+     GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_setup_login;
+     GRANT USAGE ON SCHEMA timeax_core,timeax_team TO timeax_factory_setup_owner;
+     GRANT SELECT ON timeax_team.entries,timeax_team.deliveries,timeax_core.memberships,timeax_core.identities,timeax_core.identity_issuers,timeax_core.organizations,timeax_core.worksite_membership_grants,timeax_core.worksite_organization_grants,timeax_core.factory_worker_placements TO timeax_factory_setup_owner;
+     GRANT SELECT,UPDATE ON timeax_core.worksites TO timeax_factory_setup_owner;
+     CREATE POLICY fixture_factory_entries ON timeax_team.entries FOR SELECT TO timeax_factory_setup_owner USING(true);
+     CREATE POLICY fixture_factory_deliveries ON timeax_team.deliveries FOR SELECT TO timeax_factory_setup_owner USING(true);
+     GRANT EXECUTE ON FUNCTION timeax_team.assigned(uuid,uuid,timestamptz,timestamptz) TO timeax_factory_setup_owner;
+     CREATE FUNCTION timeax_api.fixture_factory_schedule_row(uuid,uuid,uuid,jsonb) RETURNS uuid SECURITY DEFINER LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $f$
+     DECLARE created uuid;
+     BEGIN
+      INSERT INTO timeax_team.entries(sender,site_id,kind,payload) VALUES($1,$2,'schedule',$4) RETURNING id INTO created;
+      INSERT INTO timeax_team.deliveries(entry_id,recipient) VALUES(created,$3);
+      RETURN created;
+     END $f$;
+     CREATE TABLE timeax_core.factory_connection_requests(id uuid);
+     CREATE TABLE timeax_core.factory_leader_invitations(id uuid);
+     CREATE TABLE timeax_core.worksite_setup_operations(id uuid);
+     CREATE TABLE timeax_core.factory_roster_units(id uuid);
+     CREATE FUNCTION timeax_core.check_worker_principal(text,text) RETURNS void LANGUAGE plpgsql AS $f$ BEGIN RETURN; END $f$;
+     CREATE FUNCTION timeax_core.setup_admin(text,text,uuid,text) RETURNS uuid LANGUAGE plpgsql AS $f$
+     DECLARE selected uuid;
+     BEGIN
+      SELECT m.id INTO selected FROM timeax_core.memberships m WHERE m.identity_id=$2::uuid AND m.organization_id=$3 AND m.role='factory_admin';
+      IF selected IS NULL THEN RAISE EXCEPTION 'wrong role' USING ERRCODE='42501';END IF;
+      RETURN selected;
+     END $f$;
+    `);
+    await db.exec(JSON.parse(await readFile(process.env.TIMEAX_TEST_FACTORY_GROUPING_BASE,'utf8')));
+    await db.exec("ALTER FUNCTION timeax_api.factory_setup(text,text,text,jsonb) OWNER TO timeax_factory_setup_owner; GRANT EXECUTE ON FUNCTION timeax_api.factory_setup(text,text,text,jsonb) TO timeax_factory_setup_login;");
+    await db.exec(parts[0]+'DO $schedule$'+parts[2]);
+   }
+  }
   for(const [org,name,kind] of [[factory,'Factory','factory'],[a,'Agency A','agency'],[b,'Agency B','agency'],[c,'Agency C','agency']]){
    await db.query('INSERT INTO timeax_core.organizations(id,name,kind) VALUES($1,$2,$3)',[org,name,kind]);
   }
@@ -60,7 +104,7 @@ test('leader chat restricts shared-site workers and agencies to their actual ass
   for(const [who,org,kind,role,location] of [
    [leader,factory,'factory','team_leader',site],[otherLeader,factory,'factory','team_leader',site],
    [a1,a,'agency','worker',site],[a2,a,'agency','worker',site],[b1,b,'agency','worker',site],[c1,c,'agency','worker',site],
-   [aAdmin,a,'agency','agency_admin'],[bAdmin,b,'agency','agency_admin'],[cAdmin,c,'agency','agency_admin']]){
+   [factoryAdmin,factory,'factory','factory_admin'],[aAdmin,a,'agency','agency_admin'],[bAdmin,b,'agency','agency_admin'],[cAdmin,c,'agency','agency_admin']]){
    await db.query("INSERT INTO timeax_core.identities(id,issuer,subject) VALUES($1,'fixture',$1::uuid::text)",[who]);
    await db.query('INSERT INTO timeax_core.memberships(id,organization_id,organization_kind,identity_id,role) VALUES($1,$2,$3,$1,$4)',[who,org,kind,role]);
    if(location)await db.query('INSERT INTO timeax_core.worksite_membership_grants(worksite_id,organization_id,membership_id) VALUES($1,$2,$3)',[location,org,who]);
@@ -117,6 +161,40 @@ test('leader chat restricts shared-site workers and agencies to their actual ass
   const groupMessage=await handle(leader,factory,'message',{operationId:id(++n),siteId:site,recipients:[a1,b1],payload:{text:'Group fixture'}});
   const schedulePayload={startAt:'2035-09-11T09:00:00Z',endAt:'2035-09-11T17:00:00Z'};
   const schedule=await handle(leader,factory,'schedule',{operationId:id(++n),siteId:site,recipients:[a1,b1],payload:schedulePayload});
+  if(grouping){
+   const sameBatch=id(++n),plan1={...schedulePayload,localDate:'2035-09-11',startTime:'11:00',endTime:'19:00',planBatchId:sameBatch};
+   const plan2={...plan1,localDate:'2035-09-12',startAt:'2035-09-12T09:00:00Z',endAt:'2035-09-12T17:00:00Z'};
+   const save=(plan,targets=[a1],actor=leader)=>handle(actor,factory,'schedule',{operationId:id(++n),siteId:site,recipients:targets,payload:plan});
+   const first=await save(plan1),second=await save(plan2);
+   const other=await save({...plan2,planBatchId:id(++n)});
+   const foreignSaved=await save(plan1,[a2],otherLeader);
+   const visible=(await context(a1,a)).entries;
+   const byId=item=>visible.find(e=>e.id===item.id)?.payload?.planBatchId;
+   const firstBatch=byId(first);
+   assert.match(firstBatch,/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+   assert.equal(firstBatch,byId(second));
+   assert.notEqual(firstBatch,byId(other));
+   assert.equal(byId(foreignSaved),undefined);
+   const agencyPlans=(await context(aAdmin,a)).agencySchedule;
+   const projected=item=>agencyPlans.find(e=>e.id===item.id)?.planBatchId;
+   assert.equal(projected(first),firstBatch);
+   assert.notEqual(projected(foreignSaved),firstBatch,'same client token cannot fuse plans from two foremen');
+   const fixed=await handle(leader,factory,'update-plan',{operationId:id(++n),id:first.id,revision:first.revision,payload:{...plan1,planBatchId:id(++n),startAt:'2035-09-11T08:30:00Z',startTime:'10:30'}});
+   assert.equal(fixed.id,first.id);
+   assert.equal((await context(a1,a)).entries.find(e=>e.id===first.id).payload.planBatchId,firstBatch);
+   if(process.env.TIMEAX_TEST_FACTORY_GROUPING_BASE){
+    // Exercise the new read projection independently of the older fixture's contact helper.
+    const fromFactory=(await db.query('SELECT timeax_api.fixture_factory_schedule_row($1,$2,$3,$4) AS id',[factoryAdmin,site,a1,JSON.stringify(plan2)])).rows[0];
+    const open=(actor,organizationId)=>db.transaction(async transaction=>{
+     await transaction.exec('SET LOCAL SESSION AUTHORIZATION timeax_factory_setup_login');
+     return (await transaction.query("SELECT timeax_api.factory_setup('fixture',$1,'factory-schedule',$2::jsonb) AS result",[actor,JSON.stringify({organizationId,worksiteId:site,dateFrom:'2035-09-10',dateTo:'2035-09-16'})])).rows[0].result;
+    });
+    const planned=(await open(factoryAdmin,factory)).plans;
+    assert.equal(planned.find(e=>e.id===first.id)?.planBatchId,firstBatch);
+    assert.ok(planned.some(e=>e.id===fromFactory.id&&e.membershipId===a1), 'factory-authored plan included without separate leader assignment');
+    await assert.rejects(open(aAdmin,a),{code:'42501'});
+   }
+  }
   const full=(await context(leader,factory)).entries.find(e=>e.id===schedule.id);
   assert.equal(full.canManage,true);
   assert.equal(full.recipientCount,2);

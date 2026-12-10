@@ -37,7 +37,7 @@ export function expandScheduleRange({operationId,siteId,recipients,payload,organ
   const rowOperation=bytes.toString('hex').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
   const normalized=normalizeTimecard({worksiteId:siteId,operationId:rowOperation,localDate,startTime:payload.startTime,endTime:payload.endTime,breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''});
   if(!normalized)return;
-  rows.push({organizationId,siteId,recipients:targets,operationId:rowOperation,payload:normalized.data});
+  rows.push({organizationId,siteId,recipients:targets,operationId:rowOperation,payload:{...normalized.data,planBatchId:operationId}});
  }
  return rows.length?rows:undefined;
 }
@@ -100,7 +100,7 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     if(!exact(b.payload,['localDate','startTime','endTime']))return reply(400,{error:'invalid'});
     const normalized=normalizeTimecard({...b.payload,worksiteId:b.siteId??b.id,operationId:b.operationId,breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''});
     if(!normalized)return reply(400,{error:'invalid'});
-    b.payload=normalized.data;
+    b.payload=action==='schedule'?{...normalized.data,planBatchId:b.operationId}:normalized.data;
    }
    if(action==='save-template'){
     if(!text(b.name,80)||!exact(b.data,['startTime','endTime','breakMinutes','breakTreatment'])

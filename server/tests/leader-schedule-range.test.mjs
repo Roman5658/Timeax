@@ -13,6 +13,8 @@ test('range creates only requested local weekdays with deterministic distinct id
  const rows=expandScheduleRange(input);
  assert.deepEqual(rows.map(r=>r.payload.localDate),['2026-12-07','2026-12-09','2026-12-11']);
  assert.equal(new Set(rows.map(r=>r.operationId)).size,3);
+ assert.deepEqual([...new Set(rows.map(r=>r.payload.planBatchId))],[operationId]);
+ assert.ok(expandScheduleRange({...input,operationId:uuid(98)}).every(row=>row.payload.planBatchId===uuid(98)));
  assert.deepEqual(rows,expandScheduleRange(input));
  assert.equal(rows[1].payload.startAt,'2026-12-09T21:00:00.000Z');
  assert.equal(rows[1].payload.endAt,'2026-12-10T05:00:00.000Z');
@@ -57,5 +59,5 @@ test('range HTTP requires signed-in foreman and keeps recipient scope through th
  assert.equal(calls.length,0);
  session=actor;const response=await handle(request());
  assert.equal(response.status,200);assert.equal((await response.json()).shifts.length,3);
- assert(calls[0].rows.every(r=>r.organizationId===organizationId&&r.siteId===siteId&&r.recipients[0]===worker));
+ assert(calls[0].rows.every(r=>r.organizationId===organizationId&&r.siteId===siteId&&r.recipients[0]===worker&&r.payload.planBatchId===operationId));
 });

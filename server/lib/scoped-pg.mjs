@@ -224,6 +224,13 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&digest==='6e6a748e3bf9a329d3bb1f0ddfa79e9c52125b22471bfaeec4b22625eec9e818'
     &&['7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f','c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951','70564b20084aa03df868197683e7c60a725eb55fecb25bc5819c87cf1f66f235','eee01e3ddbff2dd8563b110fce6a269342ee89c170e417fe21dbc40602a21a63','b35b4de51123724c966b5017b5f63be9aff4f131025b3d9692fe9b430e3c2e47','5060c0ca4c37855c0bc49e36565162d55dcaf71b2d2b0679bd00c4073d8daabd','70ec534258e2817006c93f83d1667ae936131bf4f431ba3b9e79714a862f99d4','7fe96ed64909af88bdf9a18cea7ffccd41e23554be43be26c09a91e3e2017353'].includes(expected.sha256))return true;
+ // Grouped scheduling adds metadata to owned plans and their existing role-scoped reads.
+ if(expected.signature===TEAM_FUNCTION.signature
+    &&(transitions[expected.signature].includes(expected.sha256)||['2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc','3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc','4be7389f767d3f50e1ccc362461f25d3b4d142fe90041212408c66cef3908f32'].includes(expected.sha256))
+    &&digest==='902a87b644ea3c0a9819a32efc92e0029fb39834a70e489a993f0289374622b4')return true;
+ if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
+    &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c','e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946'].includes(expected.sha256)
+    &&digest==='441ceb6f9dbabc408feb07743f901d190c6c9d46292be0cd4e0a3a96f0ccd80d')return true;
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)
