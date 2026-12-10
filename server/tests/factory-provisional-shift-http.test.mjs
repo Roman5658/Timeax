@@ -21,3 +21,24 @@ test('review may carry explicit foreman confirmation and cannot carry a false co
  assert.equal((await run(req('review',{...body,confirmed:true}))).status,200);assert.equal(writes[0].confirmed,true);
  assert.equal((await run(req('review',{...body,confirmed:false}))).status,400);
 });
+test('confirmed placement release propagates only a verified receipt and gives a clear open-NFC result',async()=>{
+ const writes=[];
+ let state='revoked';
+ const run=createFactoryTimecardsHandler({origin,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:uid(7),emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true,workspaceRole:'team_leader'}),store:{async invoke(actor,action,body){
+  writes.push({action,body});
+  if(state==='active-shift')throw Object.assign(Error('Open NFC shift at this site'),{code:'P0002'});
+  return {id:body.id,state};
+ }}});
+ const body={worksiteId:site,operationId:uid(5),id:uid(6)};
+ assert.equal((await run(req('revoke-placement',{...body,confirmed:false}))).status,400);
+ assert.equal(writes.length,0);
+ const confirmed={...body,confirmed:true};
+ const saved=await run(req('revoke-placement',confirmed));
+ assert.equal(saved.status,200);assert.equal(writes[0].body.confirmed,true);
+ assert.deepEqual(await saved.json(),{id:body.id,state:'revoked'});
+ state='active-shift';
+ const blocked=await run(req('revoke-placement',confirmed));
+ assert.equal(blocked.status,409);assert.deepEqual(await blocked.json(),{error:'active-shift'});
+ state='unknown';
+ assert.equal((await run(req('revoke-placement',confirmed))).status,503);
+});

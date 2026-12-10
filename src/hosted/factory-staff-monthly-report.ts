@@ -48,7 +48,8 @@ export function buildFactoryStaffMonthlyReport(context:FactoryHoursContext,optio
 
  for(const receipt of context.archive){
   const snapshot=receipt.snapshot;
-  if(!canView(receipt.worksiteId,receipt.agencyId)||snapshot.factoryId!==organizationId||
+  const ownHistorical=role==='team_leader'&&receipt.leaderMembershipId===membershipId&&sites.has(receipt.worksiteId);
+  if(!ownHistorical&&!canView(receipt.worksiteId,receipt.agencyId)||snapshot.factoryId!==organizationId||
    snapshot.source!=='connected-factory'||snapshot.status!=='received'||snapshot.organizationId!==receipt.agencyId||
    snapshot.worksiteId!==receipt.worksiteId||snapshot.dateFrom!==receipt.dateFrom||
    snapshot.dateTo!==receipt.dateTo||snapshot.dateFrom>bounds.to||snapshot.dateTo<bounds.from)continue;

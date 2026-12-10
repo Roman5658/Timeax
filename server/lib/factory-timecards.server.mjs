@@ -47,7 +47,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
       'set-mode':['worksiteId','operationId','revision','mode'],
       'worker-cancel':['worksiteId','operationId','id','revision','confirmed'],
       'propose-placement':['worksiteId','operationId','membershipId','startsAt'],
-      'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id'],
+      'approve-placement':['worksiteId','operationId','id','confirmed'],'revoke-placement':['worksiteId','operationId','id',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],
       'review':['worksiteId','operationId','id','revision',...(Object.hasOwn(body??{},'confirmed')?['confirmed']:[])],'confirm':['worksiteId','operationId','id','revision'],
       'dispute':['worksiteId','operationId','id','revision','note'],
       'send':['worksiteId','operationId','agencyId','dateFrom','dateTo','confirmed'],
@@ -65,6 +65,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(action==='revoke-placement'&&value.confirmed===true&&(result?.id!==value.id||result?.state!=='revoked'))return reply(503,{error:'unavailable'});
   if(action==='worker-cancel'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.cancelled!==true)return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,cancelled:true});
@@ -76,5 +77,5 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    return reply(200,{id:result.id,revision:result.revision,saved:true,...(value.allowProvisional===true?{tentative:result.tentative}:{})});
   }
   return reply(200,result);
- }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;return reply(code==='42501'?403:code==='23505'||code==='P0001'||code==='P0002'?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='42501'&&e.message==='Shift outside assignment'?'outside-assignment-period':code==='42501'&&['Entry mode does not permit actor','Leader must select mode','NFC time entry is enabled'].includes(e.message)?'entry-mode':code==='P0002'&&e.message==='Open NFC shift at this site'?'active-shift':code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

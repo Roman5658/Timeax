@@ -65,6 +65,15 @@ test('foreman cannot mix sessions, organization role, mismatched snapshots, or l
  assert.equal(buildFactoryStaffMonthlyReport(c,options({month:'2028-13'})),undefined);
 });
 
+test('a foreman retains their explicitly scoped receipt after all workers have left the current roster',()=>{
+ const history=archive(125,[row(78,formerWorker)],{agencyId:anotherAgency,leaderMembershipId:foreman});
+ const sibling=archive(126,[row(79,formerWorker)],{agencyId:anotherAgency,leaderMembershipId:admin});
+ const foreignOwned=archive(127,[row(80)],{worksiteId:foreignSite,leaderMembershipId:foreman});
+ const report=buildFactoryStaffMonthlyReport(context({agencies:[],archive:[history,sibling,foreignOwned]}),options());
+ assert.deepEqual(report.rows.map(r=>r.id),[id(78)]);
+ assert.equal(report.rows[0].factoryReview,'checked');
+});
+
 test('authorized factory owner uses its factory-scoped response with no agency directory; a provisional-only worker cannot export',()=>{
  const c=context({role:'factory_admin',membershipId:admin,factoryAdminRead:true,agencies:[],
   archive:[archive(120,[row(70,formerWorker)],{agencyId:anotherAgency}),archive(121,[row(71)],{worksiteId:foreignSite})],
