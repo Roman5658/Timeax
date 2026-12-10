@@ -28,6 +28,12 @@ const assignmentError={
  uk:'Не вдалося зберегти зміну: цей час поза періодом призначення працівника на майданчик. Перевір дату й години.',
  en:'The shift was not saved: these hours fall outside the worker’s assignment at this worksite. Check the date and times.'
 } as const;
+const hoursChoiceCopy={
+ pl:{legend:'Które godziny wpisać do ewidencji?',nfc:'Odczyt NFC',foreman:'Wpis brygadzisty',saved:'Wybrano godziny do ewidencji.'},
+ ru:{legend:'Какие часы оставить в табеле?',nfc:'С карты',foreman:'От бригадира',saved:'Выбранное время сохранено в табеле.'},
+ uk:{legend:'Які години залишити в табелі?',nfc:'З картки',foreman:'Від бригадира',saved:'Вибраний час збережено в табелі.'},
+ en:{legend:'Which hours should the timesheet use?',nfc:'NFC scan',foreman:'Foreman entry',saved:'The selected hours were saved to the timesheet.'},
+} as const;
 const shiftUUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,label,onClose}:{
@@ -36,6 +42,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  const navigate=useNavigate(),openAttendance=useOpenForemanAttendance();
  const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),tx=(k:string)=>t('factoryHours.'+k);
  const lang=i18n.resolvedLanguage||'pl',c=copies[lang.split('-')[0] as keyof typeof copies]??copies.en;
+ const choiceCopy=hoursChoiceCopy[lang.split('-')[0] as keyof typeof hoursChoiceCopy]??hoursChoiceCopy.en;
  const org=initial.organizationId,member=initial.membershipId,affected=useRef(false),pending=useRef(false);
  const [context,load]=useState(initial),[month,M]=useState(initialMonth),[site,S]=useState(siteId),[agency,A]=useState('');
  const [selection,W]=useState<string[]|null>(workerId?[workerId]:null),[query,Q]=useState(''),[from,F]=useState(''),[to,T]=useState('');
@@ -84,19 +91,20 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
   pending.current=true;B(true);
   try{await refresh()}finally{pending.current=false;B(false)}
  }
- async function write(action:'send'|'correct'|'review',body:Record<string,unknown>,rowsCount?:number){
+ async function write(action:'send'|'correct'|'review'|'presence-select-nfc'|'presence-select-foreman',body:Record<string,unknown>,rowsCount?:number){
   if(pending.current||stale)throw Error('unavailable');
   pending.current=true;B(true);H(undefined);affected.current=true;
   let refreshAfter=true;
   try{
-   const response=await factoryHoursCall(org,action,{...body,operationId:body.operationId??crypto.randomUUID()}) as {id?:string;state?:string;revision?:number;rowsCount?:number};
+   const response=await factoryHoursCall(org,action,{...body,operationId:body.operationId??crypto.randomUUID()}) as {id?:string;state?:string;revision?:number;rowsCount?:number;selectedSource?:'nfc'|'foreman'};
    if(action==='send'){
     if(typeof response?.id!=='string'||!shiftUUID.test(response.id)||response.state!=='received'||response.rowsCount!==rowsCount)throw Error('uncertain');
     H({text:c.sent+': '+rowsCount,send:true});
    }else{
+    const isChoice=action==='presence-select-nfc'||action==='presence-select-foreman';
     if(response?.id!==body.id||typeof body.revision!=='number'||response.revision!==body.revision+1||
-     response.state!==(action==='review'?'ready':'needs-confirmation'))throw Error('uncertain');
-    E(undefined);H({text:action==='correct'?factoryMonthlyCopy(lang).workerCorrection:tx('saved')});
+     response.state!==(action==='review'||isChoice?'ready':'needs-confirmation')||isChoice&&response.selectedSource!==(action==='presence-select-nfc'?'nfc':'foreman'))throw Error('uncertain');
+    E(undefined);H({text:action==='correct'?factoryMonthlyCopy(lang).workerCorrection:isChoice?choiceCopy.saved:tx('saved')});
    }
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));
@@ -114,6 +122,15 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
  function actions(id:string){
   const shift=byId.get(id);
   if(!shift)return null;
+  const proposal=shift.data.nfcForemanProposal;
+  if(proposal&&shift.data.nfcPresence==='pending'&&shift.data.nfcTaps&&[proposal.data?.startTime,proposal.data?.endTime,proposal.nfc?.startTime,proposal.nfc?.endTime].every(time=>typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){
+   const pick=(action:'presence-select-nfc'|'presence-select-foreman')=>void write(action,{worksiteId:shift.worksite_id,id:shift.id,revision:shift.revision});
+   return <fieldset className="foreman-timesheet-row-actions foreman-timesheet-choice" disabled={busy||stale||editingActive}>
+    <legend>{choiceCopy.legend}</legend>
+    <button type="button" className="button button--outline button--small" onClick={()=>pick('presence-select-nfc')}>{choiceCopy.nfc}: {proposal.nfc.startTime}–{proposal.nfc.endTime}</button>
+    <button type="button" className="button button--outline button--small" onClick={()=>pick('presence-select-foreman')}>{choiceCopy.foreman}: {proposal.data.startTime}–{proposal.data.endTime}</button>
+   </fieldset>;
+  }
   if(shift.data.nfcPresence==='pending')return <button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
    const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
    if(!openAttendance?.(url)){onClose(affected.current);navigate(url);}
