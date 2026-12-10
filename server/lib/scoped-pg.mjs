@@ -137,6 +137,10 @@ function rpcFingerprintMatches(expected,definition){
   'timeax_api.account_lifecycle(text,text,text,jsonb)':['185ca20355303ae01801381d4e5a41e255991120625bf92debf17050e293326f','32b4f1d0453723efc0da00786e95447317e22ee4099b8a0716fad85834d0f065'],
   'timeax_api.admin_accounts(text,uuid,text)':['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'],
  };
+ // Worker publication paging preserves the exact payroll authorization and write paths.
+ if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
+    &&transitions[expected.signature].includes(expected.sha256)
+    &&digest==='6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d')return true;
  if(expected.signature===PUSH_SIGNATURE&&transitions[PUSH_SIGNATURE].includes(expected.sha256)
     &&digest==='9ad305c01ce277602f8ebf62aad5e2ff8611fc580f5ea0c64715cc1fc56b2fd5')return true;
  // The worker disposition migration only enables inbox state for the member's own completed factory notices.
@@ -243,6 +247,11 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
     &&digest==='a0ef0a0f389c337b91433611ce32c7bf34b02bef44d0f91ae92cc70775d9ae21'
     &&['6720a9df655e7ffbf9754a540097337aa4fcfc5585fa1aa621cdd09b16c52a93','1b673cd4d1070db4c556586476adc01fe74abb73601b0b1376c9befb6c37b0e6','c0425eb248196e698d06d413381a499cc4df625b279e03f597b69114aff80835','6e6a748e3bf9a329d3bb1f0ddfa79e9c52125b22471bfaeec4b22625eec9e818','7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f','c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951','70564b20084aa03df868197683e7c60a725eb55fecb25bc5819c87cf1f66f235','eee01e3ddbff2dd8563b110fce6a269342ee89c170e417fe21dbc40602a21a63','b35b4de51123724c966b5017b5f63be9aff4f131025b3d9692fe9b430e3c2e47','5060c0ca4c37855c0bc49e36565162d55dcaf71b2d2b0679bd00c4073d8daabd','70ec534258e2817006c93f83d1667ae936131bf4f431ba3b9e79714a862f99d4','7fe96ed64909af88bdf9a18cea7ffccd41e23554be43be26c09a91e3e2017353'].includes(expected.sha256))return true;
+ const factoryHistoryOldFps=['a0ef0a0f389c337b91433611ce32c7bf34b02bef44d0f91ae92cc70775d9ae21','6720a9df655e7ffbf9754a540097337aa4fcfc5585fa1aa621cdd09b16c52a93','1b673cd4d1070db4c556586476adc01fe74abb73601b0b1376c9befb6c37b0e6','c0425eb248196e698d06d413381a499cc4df625b279e03f597b69114aff80835','6e6a748e3bf9a329d3bb1f0ddfa79e9c52125b22471bfaeec4b22625eec9e818','7cdb3a7a23d9ef27e97215f4ecbc22c9f1009dd2c5a97b38a5200ddb43a6ef1e','cff4375b875872e62c8095e19474838cbb86f92240bf9d7e72054b6723d1bd5b','b219845771a5070c01660eb1eec8776d6a82a0c35dfba7843ec7936521f78d34','30407f1c43f0fa16a40abc88204c6fcb2037fb969baae712ea0823b029cf3d6f','c631e34d438f9e3b160592cecd94d1482b2cd0fb0ba731f1c4635ccdddc5d951','70564b20084aa03df868197683e7c60a725eb55fecb25bc5819c87cf1f66f235','eee01e3ddbff2dd8563b110fce6a269342ee89c170e417fe21dbc40602a21a63','b35b4de51123724c966b5017b5f63be9aff4f131025b3d9692fe9b430e3c2e47','5060c0ca4c37855c0bc49e36565162d55dcaf71b2d2b0679bd00c4073d8daabd','70ec534258e2817006c93f83d1667ae936131bf4f431ba3b9e79714a862f99d4','7fe96ed64909af88bdf9a18cea7ffccd41e23554be43be26c09a91e3e2017353'];
+ // Fixed-page factory receipt history/complete month, followed by own-worker shift history.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'
+    &&((digest==='3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda'&&factoryHistoryOldFps.includes(expected.sha256))
+      ||(digest==='e42dda16f6ab043fbb3a9ca70c703ed5875a85a52565878465c5fca19dee2e99'&&[...factoryHistoryOldFps,'3ab06d9fac7358ce9cd1c3abb75272fd55014a9ff52d510567a58be113a5cfda'].includes(expected.sha256))))return true;
  // Grouped scheduling adds metadata to owned plans and their existing role-scoped reads.
  if(expected.signature===TEAM_FUNCTION.signature
     &&(transitions[expected.signature].includes(expected.sha256)||['2fbd0a0d6df84fbf5c2e6a6332e1398d9ca23df5d2ff560fb40822388c2982cc','3e1de17cad9d2b41a0e18928d1fe76e12589034cffcc80eea06458c8404afdbc','4be7389f767d3f50e1ccc362461f25d3b4d142fe90041212408c66cef3908f32'].includes(expected.sha256))

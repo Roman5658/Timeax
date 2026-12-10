@@ -27,7 +27,7 @@ const specs={
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
  timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
- factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
+ factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
@@ -36,7 +36,7 @@ const specs={
 };
 const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
-const agencyFactoryActions=new Set(['context','propose-placement','revoke-placement','approve-receipt']);
+const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
 const factoryChatActions=new Set(['context','read','message']);
 const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','schedule-range','update-plan','cancel']);
@@ -44,7 +44,7 @@ const leaderTeamActions=new Set(['context','read','message','schedule','schedule
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
  // active placement, connection and exact existing factory self-entry policy.
- if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|worker-cancel|worker-request-review|confirm|dispute|history)$/.test(pathname);
+ if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|worker-cancel|worker-request-review|worker-shift-page|confirm|dispute|history)$/.test(pathname);
  if(method!=='GET')return false;
  return name==='timecards'&&new RegExp('/(?:context|history/'+id+')$').test(pathname)
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')
@@ -183,7 +183,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
       const allowed=role==='factory_admin'&&(name==='factoryTimecards'&&(context||method==='GET'&&new RegExp('/read/'+id+'$').test(pathname)||method==='POST'&&['approve-placement','revoke-placement'].includes(action))
        ||name==='names'&&(context||method==='POST'&&action==='set')||name==='team'&&factoryAdminTeamActions.has(action))
        ||role==='team_leader'&&(name==='team'&&leaderTeamActions.has(action)||name==='names'&&context
-        ||name==='factoryTimecards'&&(context||method==='GET'&&new RegExp('/read/'+id+'$').test(pathname)||method==='POST'&&leaderFactoryWrites.has(action)));
+        ||name==='factoryTimecards'&&(context||method==='GET'&&(action==='receipt-history'||new RegExp('/read/'+id+'$').test(pathname))||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryChatActions.has(action)&&await workerTerms?.accepted(session)===true;
       return (allowed||workerChat)&&await session.isActive()?{...session,workspaceRole:role,workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      }

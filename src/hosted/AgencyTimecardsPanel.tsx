@@ -3,6 +3,7 @@ import {useEffect,useId,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
 import {Link,useLocation} from 'react-router-dom';
 import {factoryReceiptTarget} from './factory-receipt-notice.ts';
+import {loadFactoryReceiptPage,parseAgencyReceiptDetail,type FactoryReceiptCursor,type FactoryReceiptHistoryPage} from './factory-receipt-history.ts';
 import {useTranslation} from 'react-i18next';
 import {useMemberNames} from './MemberNames';
 import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGroups,weekdays,type AgencyPeriodKind} from './agency-hours-scope';
@@ -33,6 +34,12 @@ import '../styles/timecards.css';
 import '../styles/agency-hours.css';
 
 const factoryAttentionText={"ru":["Что требует внимания","Бригадир ещё не отправил табель","Смены требуют проверки на производстве","Табели ждут подтверждения агентства","Требуется сверка перед расчётом","Нет действий на этот период","Открыть и проверить"],"pl":["Wymaga uwagi","Brygadzista jeszcze nie wysłał ewidencji","Zmiany do sprawdzenia w zakładzie","Ewidencje czekają na zatwierdzenie agencji","Wymagana weryfikacja przed rozliczeniem","Brak działań w tym okresie","Otwórz i sprawdź"],"uk":["Потребує уваги","Бригадир ще не надіслав табель","Зміни потребують перевірки на виробництві","Табелі очікують підтвердження агенції","Потрібна звірка перед розрахунком","Немає дій за цей період","Відкрити й перевірити"],"en":["Needs attention","Foreman hasn’t sent the timesheet yet","Shifts to check at the factory","Timesheets awaiting agency approval","Check actual hours before payroll","Nothing to do for this period","Open and review"]} as const;
+const factoryReceiptPageText={
+ pl:['Poprzednie 10','Następne 10','Nie udało się wczytać historii przekazań.'],
+ ru:['Предыдущие 10','Следующие 10','Не удалось загрузить историю поступлений.'],
+ uk:['Попередні 10','Наступні 10','Не вдалося завантажити історію надходжень.'],
+ en:['Previous 10','Next 10','Could not load receipt history.'],
+} as const;
 const monthlyAgencyCopy={
  pl:['Zbiorcza ewidencja miesięczna','Jedno zestawienie ze wszystkich połączonych zakładów w wybranym miesiącu. Przekazania z zakładów są w historii.','Otwórz zbiorczą ewidencję','Przekazania z zakładów i historia','Tutaj sprawdzisz przekazane ewidencje, potwierdzisz godziny i pobierzesz dokumenty źródłowe. Filtry poniżej nie zmieniają zbiorczej ewidencji.','Sprawdź przekazania','Brak zmian w wybranym miesiącu.'],
  ru:['Общий месячный табель','Все подключённые производства за выбранный месяц в одном табеле. Отдельные документы бригадиров остаются в истории.','Открыть общий табель','Поступления от заводов и история','Здесь можно проверить полученные документы, подтвердить часы и скачать исходные табели. Фильтры ниже не меняют общий табель.','Проверить поступления','За выбранный месяц пока нет смен.'],
@@ -73,7 +80,7 @@ function receiptApprovalCopy(language:string){
   en:{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save. Check the timesheet status before trying again.'}
  } as const)[language.split('-')[0] as 'pl'|'ru'|'uk'|'en']??{pending:'Awaiting agency approval',approved:'Approved by agency',hint:'Review and approve the received hours for the consolidated monthly timesheet.',confirm:'Approve timesheet',error:'Could not confirm the save.'};
 }
-type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string;agencyApproval?:'pending'|'approved'|null;reconcileRows?:string[]};
+type DocumentRow={id:string;name:string;worksiteId:string;dateFrom:string;dateTo:string;paidMinutes:number;factoryName?:string;factoryId?:string;agencyApproval?:'pending'|'approved'|null;reconcileRows?:string[];needsReconciliation?:boolean};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnabled,initialSource='internal',reviewPanel,estimatesEnabled=false,payslipsEnabled=false,onFactoryReceiptOpened,renderFactoryMonthlyActions}:{
   organizationId:string; internalEnabled:boolean; factoryEnabled:boolean; initialSource?:Source;reviewPanel?:ReactNode; estimatesEnabled?:boolean;payslipsEnabled?:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;renderFactoryMonthlyActions?:RenderFactoryMonthlyActions;
@@ -109,7 +116,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const [approvalError,setApprovalError]=useState(false);
   const [deliveriesOpen,setDeliveriesOpen]=useState(false),deliveriesId=useId();
   const approvalWords=receiptApprovalCopy(i18n.resolvedLanguage||i18n.language);
-  const [snapshotId,setSnapshotId]=useState<string>();
+  const [snapshotId,setSnapshotId]=useState<string>(),[openFactoryDocument,setOpenFactoryDocument]=useState<DocumentRow>();
   const openPreview=(value:TimecardReport)=>{setSnapshotId(undefined);setSnapshot(value)};
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
   const {label,context:names}=useMemberNames(organizationId,revision);
@@ -119,7 +126,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     // A cold or restarting server can briefly return 502/503. Retry only the read, never a write.
     const promise=readWithRetry<TimecardContext|FactoryHoursContext>(signal=>source==='internal'
       ?timecardCall(organizationId,'context',undefined,signal).then(v=>parseTimecards(v,organizationId))
-      :factoryHoursCall(organizationId,'context',undefined,signal).then(v=>parseFactoryHours(v,organizationId)),controller.signal,1);
+      :factoryHoursCall(organizationId,'context',undefined,signal,{month:period.month}).then(v=>{
+       const monthly=parseFactoryHours(v,organizationId);if(monthly.scopeMonth!==period.month)throw Error('unavailable');return monthly;
+      }),controller.signal,1);
     void promise.then(result=>{
       if(result.role!=='agency_admin')throw Error('denied');
       if(!controller.signal.aborted){setData(result);setStatus('ready')}
@@ -127,7 +136,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       if(!controller.signal.aborted){setData(undefined);setSnapshot(undefined);setStatus(['login','denied'].includes(error.message)?error.message:'unavailable')}
     });
     return ()=>controller.abort();
-  },[organizationId,source,revision]);
+  },[organizationId,source,revision,source==='factory'?period.month:'']);
   useEffect(()=>()=>pending.current?.abort(),[]);
 
   const bounds=agencyPeriodBounds(period);
@@ -156,31 +165,56 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const shiftMarks=useMemo(()=>shiftDayMarks(internal?.shifts??[],row=>row.membershipId),[internal?.shifts]);
   const documents:DocumentRow[]=internal?internal.archive.map(row=>({...row,name:row.worksiteName})):
     (factory?.archive??[]).map(row=>({id:row.id,name:row.snapshot.worksiteName,worksiteId:row.worksiteId,dateFrom:row.dateFrom,dateTo:row.dateTo,paidMinutes:row.snapshot.paidMinutes,factoryName:row.snapshot.factoryName,factoryId:row.snapshot.factoryId,agencyApproval:row.agencyApproval,reconcileRows:row.reconcileRows}));
-  const openReceipt=snapshotId?documents.find(r=>r.id===snapshotId):undefined;
-  const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const)]);
+  const receiptDateFrom=bounds?.from,receiptDateTo=bounds?.to;
+  const receiptFiltersKey=JSON.stringify([organizationId,site,receiptDateFrom,receiptDateTo]);
+  const [receiptNav,setReceiptNav]=useState<{key:string;cursors:(FactoryReceiptCursor|null)[]}>({key:'',cursors:[null]});
+  const cursorPath=receiptNav.key===receiptFiltersKey?receiptNav.cursors:[null];
+  const receiptCursor=cursorPath.at(-1)??null;
+  const receiptRequestKey=JSON.stringify([receiptFiltersKey,receiptCursor]);
+  const [receiptPage,setReceiptPage]=useState<{key:string;value:FactoryReceiptHistoryPage}>();
+  const [receiptError,setReceiptError]=useState(false),[receiptRevision,setReceiptRevision]=useState(0);
+  const page=receiptPage?.key===receiptRequestKey?receiptPage.value:undefined;
+  const expectedAgencyMembership=factory?.membershipId;
+  useEffect(()=>{
+   if(source!=='factory'||!deliveriesOpen||!periodValid||!expectedAgencyMembership)return;
+   const controller=new AbortController();
+   setReceiptError(false);setReceiptPage(undefined);
+   const filters={...(site?{worksiteId:site}:{}),...(receiptDateFrom&&receiptDateTo?{dateFrom:receiptDateFrom,dateTo:receiptDateTo}:{})};
+   void readWithRetry(signal=>loadFactoryReceiptPage(organizationId,'agency_admin',filters,receiptCursor,signal),controller.signal,1).then(value=>{
+    if(value.membershipId!==expectedAgencyMembership)throw Error('denied');
+    if(!controller.signal.aborted)setReceiptPage({key:receiptRequestKey,value});
+   }).catch(()=>{if(!controller.signal.aborted)setReceiptError(true)});
+   return()=>controller.abort();
+  },[organizationId,source,deliveriesOpen,periodValid,expectedAgencyMembership,site,receiptDateFrom,receiptDateTo,receiptRequestKey,receiptRevision]);
+  const historyDocuments:DocumentRow[]=page?.items.map(r=>({id:r.id,name:r.worksiteName,worksiteId:r.worksiteId,dateFrom:r.dateFrom,
+   dateTo:r.dateTo,paidMinutes:r.paidMinutes,factoryName:r.factoryName,factoryId:r.factoryId,agencyApproval:r.agencyApproval,
+   needsReconciliation:r.needsReconciliation}))??[];
+  const openReceipt=openFactoryDocument?.id===snapshotId?openFactoryDocument:undefined;
+  const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const),...historyDocuments.map(d=>[d.worksiteId,d.name] as const)]);
   const liveFactory=(factory?.liveAgencyShifts??[]).filter(row=>(!site||row.worksite_id===site)&&
     agencyPeriodOverlaps(row.data.localDate,row.data.localDate,bounds)).sort((a,b)=>b.data.localDate.localeCompare(a.data.localDate)||
     b.data.startTime.localeCompare(a.data.startTime)||a.id.localeCompare(b.id));
   const factoryWorkers=[...new Set(liveFactory.map(row=>row.membership_id))].sort((a,b)=>label(a).localeCompare(label(b),i18n.language));
   const visibleFactory=worker?liveFactory.filter(row=>row.membership_id===worker):liveFactory;
-  const filteredDocuments=documents.filter(row=>(!site||row.worksiteId===site)&&agencyPeriodOverlaps(row.dateFrom,row.dateTo,bounds))
+  const filteredDocuments=source==='factory'?historyDocuments:documents.filter(row=>(!site||row.worksiteId===site)&&agencyPeriodOverlaps(row.dateFrom,row.dateTo,bounds))
     .sort((a,b)=>b.dateTo.localeCompare(a.dateTo)||a.name.localeCompare(b.name,i18n.language));
   const factoryAttention=factoryAttentionText[i18n.language.split('-')[0] as keyof typeof factoryAttentionText]??factoryAttentionText.en;
   const waitingForForeman=visibleFactory.filter(s=>factoryShiftReview(s)==='checked-unsent').length;
   const pendingAtFactory=visibleFactory.length-waitingForForeman;
-  const pendingAgencyReceipts=filteredDocuments.filter(doc=>doc.agencyApproval==='pending').length;
-  const checkBeforePayroll=filteredDocuments.filter(doc=>doc.agencyApproval==='pending'&&doc.reconcileRows?.length).length;
   const scopedNames=useMemo(()=>new Map(names?.workers.filter(w=>w.organizationId===organizationId).map(w=>[w.membershipId,w])),[names,organizationId]);
   const absences=internal?scopedReportedAbsences(team,{organizationId,membershipId:internal.membershipId,site,worker,bounds,days,search,label,language:i18n.language})?.map(a=>({...a,name:label(a.membershipId)})):undefined;
   const reportLabel=(id:string)=>{
    const entry=scopedNames.get(id);return entry?{...entry,source:'current' as const}:undefined;
   };
   const locale=i18n.resolvedLanguage||i18n.language||'pl';
+  const receiptPageWords=factoryReceiptPageText[locale.split('-')[0] as keyof typeof factoryReceiptPageText]??factoryReceiptPageText.en;
   const factoryCopy=factoryMonthlyCopy(locale);
   const [monthTitle,monthHint,openMonth,deliveriesTitle,deliveriesHint,checkDeliveries,emptyMonth]=monthlyAgencyCopy[locale.split('-')[0] as keyof typeof monthlyAgencyCopy]??monthlyAgencyCopy.en;
   const monthBounds=agencyPeriodBounds({...period,kind:'month'});
   const monthDocuments=source==='factory'&&monthBounds?documents.filter(d=>agencyPeriodOverlaps(d.dateFrom,d.dateTo,monthBounds)):[];
   const pendingMonthDocuments=monthDocuments.filter(d=>d.agencyApproval==='pending');
+  const pendingAgencyReceipts=pendingMonthDocuments.length;
+  const checkBeforePayroll=pendingMonthDocuments.filter(d=>d.reconcileRows?.length).length;
   const unsubmittedShiftCount=(factory?.liveAgencyShifts??[]).filter(s=>!s.sent&&s.data.localDate.startsWith(period.month+'-')).length;
   const monthlyFactoryReport=factory?factoryMonthlyReport(factory,organizationId,period.month,monthTitle,reportLabel):undefined;
   const showDeliveries=()=>{
@@ -226,30 +260,40 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const payslipLink=(id:string)=>'/workspace/'+organizationId+'/payslips?timecard='+encodeURIComponent(id);
 
   async function approveReceipt(id:string,actualEnds?:Record<string,string>){
-   if(pending.current||source!=='factory'||!factory||factory.archive.find(r=>r.id===id)?.agencyApproval!=='pending')return;
+   if(pending.current||source!=='factory'||!factory||openReceipt?.id!==id||openReceipt.agencyApproval!=='pending')return;
    const controller=new AbortController();pending.current=controller;setBusy(true);setApprovalError(false);
    try{
     const result=await factoryHoursCall(organizationId,'approve-receipt',{id,confirmed:true,...(actualEnds?{actualEnds}:{})},controller.signal) as {id?:string;state?:string;approvedAt?:string;snapshot?:unknown};
     if(result?.id!==id||result.state!=='approved'||!Number.isFinite(Date.parse(result.approvedAt??'')))throw Error('uncertain');
     const updated=result.snapshot===undefined&&!actualEnds?undefined:parseFactorySnapshot(result.snapshot);
-    const previous=factory.archive.find(r=>r.id===id)!;
+    const previous=openReceipt;
     if(updated&&(updated.organizationId!==organizationId||updated.worksiteId!==previous.worksiteId||updated.dateFrom!==previous.dateFrom||updated.dateTo!==previous.dateTo))throw Error('uncertain');
     if(!controller.signal.aborted){
      setData(current=>current&&'sites' in current&&current.role==='agency_admin'?{...current,archive:current.archive.map(r=>r.id!==id?r:{...r,reconcileRows:[],agencyApproval:'approved' as const,...(updated?{snapshot:updated}:{})})}:current);
-     if(updated)setSnapshot(updated);
+           setOpenFactoryDocument({...previous,agencyApproval:'approved',reconcileRows:[],paidMinutes:updated?.paidMinutes??previous.paidMinutes});
+      setReceiptRevision(n=>n+1);
+if(updated)setSnapshot(updated);
     }
    }catch{if(!controller.signal.aborted)setApprovalError(true)}
    finally{if(pending.current===controller)pending.current=null;if(!controller.signal.aborted)setBusy(false)}
   }
+  async function readFactoryReceipt(id:string,controller:AbortController,expected?:DocumentRow){
+    if(!uuid(id))throw Error('invalid');
+    const cached=source==='factory'&&factory?.role==='agency_admin'&&factory.organizationId===organizationId
+      ?factory.archive.find(row=>row.id===id&&row.agencyId===organizationId):undefined;
+    const raw=cached?undefined:await factoryHoursCall(organizationId,'read/'+id,undefined,controller.signal);
+    const detail=parseAgencyReceiptDetail(cached?{id,snapshot:cached.snapshot,agencyApproval:cached.agencyApproval??null,reconcileRows:cached.reconcileRows??[]}:raw,organizationId,id);
+    const saved=detail.snapshot;
+    if(expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||
+     saved.dateTo!==expected.dateTo||saved.factoryId!==expected.factoryId))throw Error('denied');
+    return detail;
+  }
   async function readDocument(id:string,controller:AbortController,expected?:DocumentRow):Promise<AgencyTimecardSnapshot>{
     if(!uuid(id))throw Error('invalid');
-    // Factory context includes the full received snapshot; internal context only lists metadata.
-    const cached=source==='factory'&&factory?.role==='agency_admin'&&factory.organizationId===organizationId
-      ?factory.archive.find(row=>row.id===id&&row.agencyId===organizationId)?.snapshot:undefined;
-    const raw=cached?undefined:await (source==='internal'?timecardCall:factoryHoursCall)(organizationId,'read/'+id,undefined,controller.signal);
-    const saved=cached??(source==='internal'?parseSnapshot(raw,organizationId):parseFactorySnapshot((raw as {snapshot?:unknown})?.snapshot));
-    if(saved.organizationId!==organizationId||expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||
-     saved.dateTo!==expected.dateTo||saved.paidMinutes!==expected.paidMinutes||saved.source==='connected-factory'&&saved.factoryId!==expected.factoryId))throw Error('denied');
+    if(source==='factory')return (await readFactoryReceipt(id,controller,expected)).snapshot;
+    const saved=parseSnapshot(await timecardCall(organizationId,'read/'+id,undefined,controller.signal),organizationId);
+    if(expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||saved.dateTo!==expected.dateTo||
+     saved.paidMinutes!==expected.paidMinutes))throw Error('denied');
     return saved;
   }
   async function exportExcel(target:TimecardReport|DocumentRow){
@@ -305,10 +349,16 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
         closed=true;
         if(!controller.signal.aborted){setCloseTarget(undefined);setNotice('closedNotice');setRevision(n=>n+1)}
       }
-      const expected=id?documents.find(d=>d.id===id):undefined;
-      if(id&&!expected)throw Error('denied');
-      const saved=await readDocument(documentId,controller,expected);
-      if(!controller.signal.aborted){setApprovalError(false);setSnapshotId(documentId);setSnapshot(saved);if(saved.source==='connected-factory')void onFactoryReceiptOpened?.(documentId)}
+      const expected=id?(source==='factory'?historyDocuments:documents).find(d=>d.id===id):undefined;
+      if(id&&!expected&&source==='internal')throw Error('denied');
+      const detail=source==='factory'?await readFactoryReceipt(documentId,controller,expected):undefined;
+      const saved=detail?.snapshot??await readDocument(documentId,controller,expected);
+      if(!controller.signal.aborted){
+       setApprovalError(false);setSnapshotId(documentId);setSnapshot(saved);
+       if(detail){const s=detail.snapshot;setOpenFactoryDocument({id:detail.id,name:s.worksiteName,worksiteId:s.worksiteId,
+        dateFrom:s.dateFrom,dateTo:s.dateTo,paidMinutes:s.paidMinutes,factoryName:s.factoryName,factoryId:s.factoryId,
+        agencyApproval:detail.agencyApproval,reconcileRows:detail.reconcileRows});void onFactoryReceiptOpened?.(documentId)}
+      }
     }catch(error){
       if(!controller.signal.aborted&&!closed){
         const key=(error as Error).message;
@@ -321,11 +371,11 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   }
   useEffect(()=>{
     const id=source==='factory'?factoryReceiptTarget(hash):undefined;
-    if(!id||status!=='ready'||busy||!documents.some(row=>row.id===id))return;
+    if(!id||status!=='ready'||busy)return;
     const targetKey=routeKey+'/'+organizationId+'/'+id;
     if(openedAt.current===targetKey)return;
     openedAt.current=targetKey;setDeliveriesOpen(true);void act(id);
-  },[source,hash,routeKey,organizationId,status,busy,documents]);
+  },[source,hash,routeKey,organizationId,status,busy]);
   async function readHistory(id:string){
     if(pending.current||!uuid(id))return;
     const controller=new AbortController();pending.current=controller;setBusy(true);setNotice('');setHistory(undefined);
@@ -398,7 +448,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       <div className="agency-hours__rows">{filteredDocuments.map(record=><article className="notice-box timecards-row" key={record.id}>
         <strong>{record.factoryName&&record.factoryName+' · '}{record.name}</strong>
         {source==='factory'&&<span className="monthly-record-tag monthly-record-tag--ready">{factoryCopy.checked}</span>}
-        {!!record.reconcileRows?.length&&<span className="monthly-record-tag monthly-record-tag--check">{receiptReconcileWords(i18n.language)[6]}</span>}
+        {!!(record.needsReconciliation||record.reconcileRows?.length)&&<span className="monthly-record-tag monthly-record-tag--check">{receiptReconcileWords(i18n.language)[6]}</span>}
         {record.agencyApproval&&<span className={'monthly-record-tag monthly-record-tag--'+(record.agencyApproval==='approved'?'ready':'check')}>{record.agencyApproval==='approved'?approvalWords.approved:approvalWords.pending}</span>}
         <p>{record.dateFrom} – {record.dateTo} · {tt('counted')}: <strong>{minutesLabel(record.paidMinutes)}</strong></p>
         <div className="form-actions">
@@ -414,7 +464,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
        <div className="agency-hours__heading">
         <h2 id={deliveriesId+'-month'}>{monthTitle}</h2>
         <label className="field-label">{t('exports.periodMonth')}<input type="month" value={period.month} disabled={busy}
-         onChange={e=>{setPeriod({...period,kind:'month',month:e.target.value});updateFilters()}}/></label>
+         onChange={e=>{if(/^20\d\d-(0[1-9]|1[0-2])$/.test(e.target.value)){setPeriod({...period,kind:'month',month:e.target.value});updateFilters()}}}/></label>
        </div>
        <p>{monthHint}</p>
        {!monthBounds?<p role="alert">{c.invalidRange}</p>:!monthlyFactoryReport?<p>{emptyMonth}</p>:<>
@@ -487,12 +537,22 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       </>}
       {source==='factory'&&<section id={deliveriesId} className="dashboard-panel agency-hours__deliveries">
        <h2><button type="button" className="button button--outline" aria-expanded={deliveriesOpen} aria-controls={deliveriesId+'-content'}
-         onClick={()=>setDeliveriesOpen(open=>!open)}>{deliveriesTitle} ({documents.length})</button></h2>
+         onClick={()=>setDeliveriesOpen(open=>!open)}>{deliveriesTitle}</button></h2>
        <div id={deliveriesId+'-content'} hidden={!deliveriesOpen}>{deliveriesOpen&&<>
         <p>{deliveriesHint}</p>
         {filterControls}
         {factoryAttentionPanel}
-        {documentHistory}
+        {periodValid&&!page&&!receiptError&&<p role="status">{tt('checking')}</p>}
+        {receiptError&&<><p role="alert">{receiptPageWords[2]}</p><button type="button" className="button button--outline" disabled={busy} onClick={()=>setReceiptRevision(n=>n+1)}>{tt('refresh')}</button></>}
+        {page&&<>
+         {documentHistory}
+         {(cursorPath.length>1||page.next)&&<nav className="form-actions" aria-label={deliveriesTitle}>
+          <button type="button" className="button button--outline" disabled={busy||cursorPath.length<=1}
+           onClick={()=>setReceiptNav({key:receiptFiltersKey,cursors:cursorPath.slice(0,-1)})}>{receiptPageWords[0]}</button>
+          <button type="button" className="button button--outline" disabled={busy||!page.next}
+           onClick={()=>{if(page.next)setReceiptNav({key:receiptFiltersKey,cursors:[...cursorPath,page.next]})}}>{receiptPageWords[1]}</button>
+         </nav>}
+        </>}
        </>}</div>
       </section>}
       {source==='internal'&&<>
