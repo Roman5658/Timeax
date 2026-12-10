@@ -20,6 +20,7 @@ import {useBackdatedCards} from './BackdatedNoticeCard';
 import {AgencyBackdatedShifts,agencyShiftPreviews,useBackdatedShifts} from './AgencyBackdatedShifts';
 import {agencyJoinPreviews,useAgencyJoinCards,useAgencyJoinNotifications} from './AgencyJoinNotifications';
 import type {FactoryRoleSection} from './FactoryRolePanel';
+import {foremanHomeLinks} from './foreman-home-navigation';
 import {companyConnectionAnchor,companyConnectionNoticeText,placementRequestAnchor,placementNoticeText,useCompanyConnectionNotices} from './company-connection-notices';
 import {TeamBell,TeamPanel,type TeamSection} from './TeamWorkflow';
 import {TeamContextProvider} from './team-workflow';
@@ -27,7 +28,7 @@ import {readWithRetry,TemporaryReadError} from './retry-read.ts';
 import {useFactoryWorkerNotices,useForemanShiftNotices} from './factory-worker-notices.ts';
 import {bellPreviewDestination,noticeDestination} from './notification-navigation.ts';
 
-import { Bell, Building2, Calculator, CalendarDays, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
+import { Bell, Building2, Calculator, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, Menu, MessageCircle, Settings2, UsersRound, X } from 'lucide-react';
 import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -93,8 +94,9 @@ const workerMenu = [
 const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),...communications];
 const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),item('setup','workflow.factory.sections.agencies','people',Building2),
  item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.sections.teams','people',UsersRound),item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
-const leaderMenu=[item('home','nav.teams','workspace',UsersRound),item('timesheets','nav.monthlyTimesheets','operations',ClipboardList),
- item('schedule','nav.schedule','operations',CalendarDays),...communications];
+const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.workers','people',UsersRound),
+ item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
+ ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
  const navigate=useNavigate(),{t}=useTranslation();
@@ -188,7 +190,9 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const root='/workspace/'+access.organization.id;
  const route=(id:Section)=>root+(id==='home'?'':'/'+id);
  const home=t(menu[0].label);
- const heading=menu.find(entry=>entry.section===section)?.label??(section==='templates'?'team.templates':section==='absence'?'team.absence':menu[0].label);
+ const foremanAttendance=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='attendance';
+ const leaderAttendanceLink=access.membership.role==='team_leader'?foremanHomeLinks(access,new URLSearchParams(where.search).get('site')??undefined).attendance:undefined;
+ const heading=foremanAttendance?'nav.attendanceSheet':menu.find(entry=>entry.section===section)?.label??(section==='templates'?'team.templates':section==='absence'?'team.absence':menu[0].label);
  const org=access.organization.id;
  const applications=useAgencyApplications(publicAgency&&uses('worker')?org:undefined);
  const applicationBell=(applications.rows??[]).map(a=>({anchor:'agency-application-'+a.application_id,title:t('workerEnrollment.newApplication'),summary:t('workerEnrollment.queue'),at:a.claimed_at,unread:true}));
@@ -274,8 +278,10 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
    <nav className="portal-nav" aria-label={home}>
     {visibleMenu.map(({section:id,label,group,Icon},index)=><Fragment key={id}>
      {group!==visibleMenu[index-1]?.group&&<div className="portal-nav-group-label">{t('nav.groups.'+group)}</div>}
-     <Link className={'portal-nav-link'+(id===section||unifiedHours&&id==='timecards'?' is-active':'')} aria-current={id===section||unifiedHours&&id==='timecards'?'page':undefined} to={route(id)} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><Icon size={17} aria-hidden="true"/><span>{id==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:t(label)}</span>{publicAgency&&id==='timecards'&&needsReview>0&&<span className="timeax-review-count" aria-label={t('team.notifications',{count:needsReview})}>{needsReview}</span>}{publicAgency&&id==='workers'&&applicationBell.length>0&&<span className="timeax-review-count" aria-label={t('workerEnrollment.queue')}>{applicationBell.length}</span>}{factoryAdmin&&id==='workers'&&placementBell.length>0&&<span className="timeax-review-count" aria-label={placementNoticeText(i18n.resolvedLanguage)}>{placementBell.length}</span>}</Link>
-    </Fragment>)}
+     <Link className={'portal-nav-link'+(id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?' is-active':'')} aria-current={id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?'page':undefined} to={route(id)} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><Icon size={17} aria-hidden="true"/><span>{id==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:t(label)}</span>{publicAgency&&id==='timecards'&&needsReview>0&&<span className="timeax-review-count" aria-label={t('team.notifications',{count:needsReview})}>{needsReview}</span>}{publicAgency&&id==='workers'&&applicationBell.length>0&&<span className="timeax-review-count" aria-label={t('workerEnrollment.queue')}>{applicationBell.length}</span>}{factoryAdmin&&id==='workers'&&placementBell.length>0&&<span className="timeax-review-count" aria-label={placementNoticeText(i18n.resolvedLanguage)}>{placementBell.length}</span>}</Link>
+      {id==='factory-timecards'&&leaderAttendanceLink&&<Link className={'portal-nav-link'+(foremanAttendance?' is-active':'')} aria-current={foremanAttendance?'page':undefined}
+       to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></Link>}
+      </Fragment>)}
     {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}</>}
    </nav>
    <div className="sidebar-spacer"/>
