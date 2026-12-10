@@ -27,7 +27,7 @@ const specs={
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
  timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
- factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|worker-cancel|worker-request-review|set-nfc-presence|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
+ factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
@@ -37,7 +37,7 @@ const specs={
 const agencyTeamActions=new Set(['context','read','message','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
 const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
 const agencyFactoryActions=new Set(['context','propose-placement','revoke-placement','approve-receipt']);
-const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','set-nfc-presence','presence-confirm','presence-cancel','presence-restore','presence-correct']);
+const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
 const factoryChatActions=new Set(['context','read','message']);
 const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','schedule-range','update-plan','cancel']);
 const leaderTeamActions=new Set(['context','read','message','schedule','schedule-range','update-plan','cancel']);

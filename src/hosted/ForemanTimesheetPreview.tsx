@@ -103,8 +103,8 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,la
    }else{
     const isChoice=action==='presence-select-nfc'||action==='presence-select-foreman';
     if(response?.id!==body.id||typeof body.revision!=='number'||response.revision!==body.revision+1||
-     response.state!==(action==='review'||isChoice?'ready':'needs-confirmation')||isChoice&&response.selectedSource!==(action==='presence-select-nfc'?'nfc':'foreman'))throw Error('uncertain');
-    E(undefined);H({text:action==='correct'?factoryMonthlyCopy(lang).workerCorrection:isChoice?choiceCopy.saved:tx('saved')});
+     response.state!==(action==='review'||isChoice||action==='correct'&&byId.get(String(body.id))?.data.foremanRecorded===true?'ready':'needs-confirmation')||isChoice&&response.selectedSource!==(action==='presence-select-nfc'?'nfc':'foreman'))throw Error('uncertain');
+    E(undefined);H({text:action==='correct'&&response.state==='needs-confirmation'?factoryMonthlyCopy(lang).workerCorrection:isChoice?choiceCopy.saved:tx('saved')});
    }
    affected.current=true;
    window.dispatchEvent(new Event('timeax-timecards-changed'));

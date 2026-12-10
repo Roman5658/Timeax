@@ -26,6 +26,10 @@ async function setup(role,accepted=false,kind='factory'){
   if(lane===factoryTimecards.role&&args[2]==='revoke-placement')return {rows:[{value:{id:entry,state:'revoked'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-request-review')return {rows:[{value:{id:entry,revision:2,state:'needs-review'}}]};
   if(lane===factoryTimecards.role&&args[2]==='worker-cancel')return {rows:[{value:{id:entry,revision:2,cancelled:true}}]};
+  if(lane===factoryTimecards.role&&['presence-create','review-request-correct','review-request-confirm','review-request-reject','presence-observe','presence-select-foreman','presence-select-nfc'].includes(args[2])){
+   const b=JSON.parse(args[3]),a=args[2],revision=b.revision?b.revision+1:1;
+   return {rows:[{value:{id:entry,revision,state:'ready',tentative:false,...(a==='review-request-reject'?{reviewRequestDeclined:true}:a==='presence-observe'?{proposalPending:true}:a.startsWith('presence-select-')?{selectedSource:a.endsWith('nfc')?'nfc':'foreman',hoursChanged:true}:{})}}]};
+  }
   const input=JSON.parse(args[3]);if(Array.isArray(input))return {rows:[{value:{shifts:input.map(item=>({id:item.operationId,revision:1,state:'active'}))}}]};
   return {rows:[{value:{id:entry,revision:1,state:'active'}}]};
  }}),{now:()=>1});
@@ -102,4 +106,23 @@ test('only the verified agency worker may request review of a completed NFC shif
  assert.equal((await unaccepted.req(action,body)).status,401);
  assert.equal((await notWorker.req(action,body)).status,401);
  assert.equal((await authorized.req('/api/factory-timecards/'+other+'/worker-request-review',body)).status,401);
+});
+
+test('the hosted dispatcher reaches authorized foreman presence and review routes',async()=>{
+ const leader=await setup('team_leader'),factory=await setup('factory_admin'),worker=await setup('worker',true,'agency');
+ const root='/api/factory-timecards/'+org+'/';
+ const base={worksiteId:site,operationId:uuid(72)},ref={...base,id:entry,revision:1};
+ const date={localDate:'2026-12-10',startTime:'06:00',endTime:'14:00',breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''};
+ const create={...base,...date,membershipId:uuid(8)},corr={...create,id:entry,revision:1,reason:'Correct recorded hours'};
+ const operations={'presence-create':create,'review-request-correct':corr,'review-request-confirm':{...ref,confirmed:true},
+  'review-request-reject':{...ref,reason:'Scan was correct'},'presence-observe':corr,'presence-select-nfc':ref,'presence-select-foreman':ref};
+ for(const [action,body] of Object.entries(operations)){
+  assert.equal((await leader.req(root+action,body)).status,200,action);
+  assert.equal((await factory.req(root+action,body)).status,401,action);
+  assert.equal((await worker.req(root+action,body)).status,401,action);
+  assert.equal((await leader.req('/api/factory-timecards/'+other+'/'+action,body)).status,401,action);
+ }
+ assert.equal((await leader.req(root+'presence-create',{...create,foremanRecorded:true})).status,400);
+ assert.deepEqual(leader.calls.map(a=>a[2]),Object.keys(operations));
+ assert.ok(leader.calls.every(a=>JSON.parse(a[3]).organizationId===org));
 });

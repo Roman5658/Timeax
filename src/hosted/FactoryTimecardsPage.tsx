@@ -13,7 +13,7 @@ import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
 import {ForemanWorkerCalendar} from './ForemanWorkerCalendar';
 import {ForemanNfcAttendance,foremanNfcAttendanceHint} from './ForemanNfcAttendance';
 import {ForemanAttendanceEntry} from './ForemanAttendanceEntry';
-import {hasForemanObservation,hasNfcObservationPermission} from './foreman-attendance-plan';
+import {attendanceIssue,attendanceToday,hasForemanObservation,hasNfcObservationPermission} from './foreman-attendance-plan';
 import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {connectedTimeCopy} from './connected-time-copy';
 import {connectedShiftDefaults,connectedShiftIssue} from './connected-shift-window';
@@ -42,7 +42,7 @@ const staffClockCopy={
 } as const;
 export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=false,placementOnly=false,placementSiteId,readOnlyWorker=false,expectedRole,expectedMembershipId,leaderSection,initialSiteId,focusWorkerId,initialMonth,reviewOnly=false,embeddedWorker=false,onWorkerClose,embeddedAttendance=false,initialAttendanceDay,onAttendanceBusy}:{organizationId:string;revision?:number;archiveOnly?:boolean;placementOnly?:boolean;placementSiteId?:string;readOnlyWorker?:boolean;allowWorkerCreate?:boolean;expectedRole?:FactoryHoursContext['role'];expectedMembershipId?:string;leaderSection?:'hours'|'timesheets';initialSiteId?:string;focusWorkerId?:string;initialMonth?:string;reviewOnly?:boolean;embeddedWorker?:boolean;onWorkerClose?:()=>void;embeddedAttendance?:boolean;initialAttendanceDay?:string;onAttendanceBusy?:(busy:boolean)=>void}){
  const {hash,search}=useLocation();
- const attendanceView=embeddedAttendance||expectedRole==='team_leader'&&new URLSearchParams(search).get('view')==='attendance';
+ const attendanceView=embeddedAttendance||!embeddedWorker&&!placementOnly&&expectedRole==='team_leader'&&new URLSearchParams(search).get('view')==='attendance';
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('factoryHours.'+k),tt=(k:string)=>t('timecards.'+k),copy=connectedTimeCopy(i18n.language);
  const [context,setContext]=useState<FactoryHoursContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [focusedDay,setFocusedDay]=useState('');
@@ -79,7 +79,10 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const pendingPresence=(s:FactoryShift)=>embeddedWorker&&!s.sent&&!hasForemanObservation(s)&&s.data.nfcPresence==='pending';
  const canWrite=leader&&(editing?(correctable(editing)||pendingPresence(editing)):canCreate&&attendanceOpen);
  const entryRows=editing?rows:currentManualRows;
- const dateIssue=canWrite?connectedShiftIssue({localDate:date,startTime:start,endTime:end},entryRows.find(a=>a.membershipId===worker)??{}):'';
+ const editingAssignment=entryRows.find(a=>a.membershipId===worker);
+ const editingPresence=!!editing&&editing.source==='attendance'&&'foremanRecorded' in editing.data&&editing.data.foremanRecorded===true;
+ const clockDraft={localDate:date,startTime:start,endTime:end};
+ const dateIssue=!canWrite?'':editingPresence&&editingAssignment?attendanceIssue(clockDraft,{person:editingAssignment}):connectedShiftIssue(clockDraft,editingAssignment??{});
  const monitoredShifts=leader||factoryAdmin?administrationRows.filter(s=>!workerFilter||s.membership_id===workerFilter):context?.shifts.filter(s=>!site||s.worksite_id===site)??[];
  const visibleShifts=embeddedWorker&&focusedDay?monitoredShifts.filter(s=>s.data.localDate===focusedDay):monitoredShifts;
  const dayMarks=shiftDayMarks(monitoredShifts,s=>s.membership_id);
@@ -176,7 +179,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
     <div className="foreman-attendance-sheet__filters">
      {context.sites.length>1&&chooseSite}
      {context.sites.length===1&&chosen&&<p><strong>{chosen.name}</strong></p>}
-     <label className="field-label">{tt('date')}<input type="date" required value={attendanceDay} disabled={!chosen||busy||presenceBusy||bulkAttendanceOpen||!!editing} onChange={e=>{setAttendanceDay(e.target.value);setAttendanceOpen(false);setPresenceFeedback(undefined);dirty()}}/></label>
+     <label className="field-label">{tt('date')}<input type="date" required value={attendanceDay} max={attendanceToday()} disabled={!chosen||busy||presenceBusy||!!editing} onChange={e=>{setAttendanceDay(e.target.value);setAttendanceOpen(false);setPresenceFeedback(undefined);dirty()}}/></label>
     </div>
     {notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='saved'?tx('saved'):notice==='outside-assignment-period'?workerShiftCopy(i18n.language).outsideAssignment:notice==='entry-mode'?copy.modeHelp:tt(['login','denied','invalid','conflict','period-closed'].includes(notice)?notice:'uncertain')}</p>}
     {presenceFeedback&&<p role={presenceFeedback.error?'alert':'status'}>{presenceFeedback.message}</p>}
@@ -189,7 +192,7 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
         void (nfcTeam?act('set-nfc-presence',{worksiteId:site,enabled}):act('set-mode',{worksiteId:site,mode:enabled?'attendance':'self',revision:chosen.modeRevision}));
        }}/>
      </label>
-     {showBulk&&!editing&&<ForemanAttendanceEntry key={site+':'+attendanceDay} organizationId={organizationId} site={chosen} day={attendanceDay}
+     {showBulk&&!editing&&<ForemanAttendanceEntry key={site} organizationId={organizationId} site={chosen} day={attendanceDay} open={bulkAttendanceOpen}
       assignments={rows} shifts={allShifts} label={label} locked={presenceBusy||busy||attendanceOpen} onVisible={setBulkAttendanceOpen} onBusy={presenceLock} onRefresh={attendanceFeedback}/>}
      {editor}
      {attendanceDay&&<ForemanNfcAttendance key={site+':'+attendanceDay} organizationId={organizationId} site={chosen} day={attendanceDay} assignments={rows} shifts={allShifts} label={label}

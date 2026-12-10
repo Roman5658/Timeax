@@ -5,7 +5,7 @@ import {X} from 'lucide-react';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useMemberNames} from './MemberNames';
 import type {WorkspaceAccess} from './workspace-access';
-import {foremanMayConfirmReview,foremanPlannedCorrection,foremanReviewPath,foremanReviewQueue,reviewRequestOpen,reviewTarget,type ForemanReviewRow} from './foreman-review-queue';
+import {foremanMayConfirmReview,foremanReviewPath,foremanReviewQueue,reviewRequestOpen,reviewTarget,type ForemanReviewRow} from './foreman-review-queue';
 import {ForemanShiftInlineEditor} from './ForemanShiftInlineEditor';
 import './foreman-review.css';
 
@@ -53,17 +53,16 @@ export function ForemanReviewPanel({access,preview=false,initial,initialError=fa
   pending.current=true;setBusy(true);N(undefined);
   const fields={worksiteId:shift.worksite_id,id:shift.id,revision:shift.revision,operationId:crypto.randomUUID()};
   const action=kind==='decline'?'review-request-reject':kind==='correct'?(requested?'review-request-correct':'correct'):requested?'review-request-confirm':'review';
-  const provisional=kind==='correct'&&draft?.allowProvisional===true;
   try{
    const body=kind==='correct'?{...draft,...fields,membershipId:shift.membership_id}:kind==='decline'?{...fields,reason:draft?.reason}:
     requested||shift.tentative?{...fields,confirmed:true}:fields;
    const receipt=await factoryHoursCall(org,action,body) as {id?:string;revision?:number;state?:string;tentative?:boolean;reviewRequestDeclined?:boolean};
-   const expected=kind==='confirm'?'ready':provisional?'needs-review':'needs-confirmation';
+   const expected=kind==='confirm'||requested||shift.data.foremanRecorded===true?'ready':'needs-confirmation';
    const stateValid=kind==='decline'?(receipt?.state==='ready'||receipt?.state===shift.state)&&receipt?.reviewRequestDeclined===true:receipt?.state===expected;
-   if(receipt?.id!==shift.id||receipt?.revision!==shift.revision+1||!stateValid||kind==='correct'&&requested&&receipt.tentative!==provisional)throw Error('uncertain');
-   N({text:provisional?copy.draft:kind==='decline'?copy.rejected:copy.saved});
-   if(!provisional){O(undefined);if(target)D(locationKey)}
-  }catch{N({text:copy.uncertain,error:true})}
+   if(receipt?.id!==shift.id||receipt?.revision!==shift.revision+1||!stateValid||kind==='correct'&&requested&&receipt.tentative!==false)throw Error('uncertain');
+   N({text:kind==='decline'?copy.rejected:copy.saved});
+   O(undefined);if(target)D(locationKey);
+  }catch(e){const code=(e as Error).message;N({text:['invalid','conflict','period-closed','denied'].includes(code)?t('timecards.'+code):copy.uncertain,error:true})}
   finally{
    try{const value=await read();setRemote({status:'ready',value});setNow(Date.now())}
    catch(e){setRemote({status:e instanceof Error&&['login','denied'].includes(e.message)?e.message:'unavailable'})}
@@ -113,7 +112,7 @@ function ForemanReviewDialog({row,name,busy,now,notice,words:copy,onClose,onChan
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
    {!canConfirm&&<p>{copy.notFinished}</p>}
    {mode==='edit'?<ForemanShiftInlineEditor key={shift.id+':'+shift.revision} shift={shift} name={name} assignment={assignment} busy={busy}
-     lockDate={requested} allowPlannedEnd={foremanPlannedCorrection(shift)} plannedHint={copy.planned} onCancel={()=>M(undefined)}
+     lockDate={requested} confirmImmediately={requested} onCancel={()=>M(undefined)}
      onSave={draft=>onChange('correct',draft)}/>:
     mode==='decline'?<form className="auth-form" onSubmit={event=>{event.preventDefault();if(!busy&&reason.trim().length>=2)onChange('decline',{reason:reason.trim()})}}>
      <p>{copy.kept}</p><label className="field-label">{copy.reason}<input value={reason} onChange={event=>R(event.target.value)} minLength={2} maxLength={500} required disabled={busy}/></label>

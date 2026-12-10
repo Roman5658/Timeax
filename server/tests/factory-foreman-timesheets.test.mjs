@@ -142,6 +142,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
      IF $2='pending' THEN UPDATE timeax_core.factory_timecard_shifts SET state='needs-review' WHERE id=$1;
      ELSE DELETE FROM timeax_core.factory_timecard_events WHERE shift_id=$1; DELETE FROM timeax_core.factory_timecard_shifts WHERE id=$1;END IF;
     END $fixture$;
+    CREATE FUNCTION timeax_api.fixture_enable_nfc(uuid,uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'INSERT INTO timeax_core.fixture_nfc VALUES($1,$2) ON CONFLICT DO NOTHING';
     CREATE FUNCTION timeax_api.fixture_presence_pushes() RETURNS uuid[] LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS 'SELECT array_agg(member) FROM timeax_push.presence_fixture_jobs';`);
    const migration=(await readFile(new URL('../operator/foreman-nfc-presence.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
    await db.exec(migration);
@@ -167,6 +168,50 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
    const startAt=new Date(at).toISOString(),endAt=new Date(at+60_000).toISOString();
    const presenceId=uuid(248),draft={...workerData(),localDate:day,startAt,endAt,startTime,endTime,grossMinutes:1,paidMinutes:1,nfcPresence:'pending',nfcTaps:{startAt,endAt}};
    const setting={worksiteId:site,operationId:uuid(250),enabled:true};
+     if(process.env.TIMEAX_TEST_CONFIRMED_ATTENDANCE==='1'){
+      await db.exec((await readFile(new URL('../operator/foreman-confirmed-attendance.sql',import.meta.url),'utf8')).replace(/\r\n/g,'\n'));
+     const anchor=Math.floor(Date.now()/60_000)*60_000, began=anchor-40*60_000, scanned=anchor-20*60_000, expected=anchor+25*60_000;
+     const span=(from,to)=>({localDate:local(from).split(' ')[0],startTime:local(from).split(' ')[1],endTime:local(to).split(' ')[1],
+      startAt:new Date(from).toISOString(),endAt:new Date(to).toISOString(),grossMinutes:(to-from)/60_000,paidMinutes:(to-from)/60_000,
+      breakMinutes:0,breakTreatment:'unpaid',breakStatus:'not-reported',comment:''});
+     const seen=span(began,scanned),forecast=span(began,expected),shiftId=uuid(910),reviewRaw={startAt:seen.startAt,endAt:seen.endAt};
+     const made=async()=>db.query("SELECT timeax_api.fixture_completed_nfc($1,$2,$3,$4,$5,$6)",[site,agency,workerA,principal(workerA),shiftId,{...seen,nfcTaps:reviewRaw}]);
+     const clearReview=async()=>db.query("SELECT timeax_api.fixture_presence($1,'clear')",[shiftId]);
+     const workerRequest=op=>invoke(workerA,agency,'worker-request-review',{worksiteId:site,id:shiftId,revision:1,reason:'I stayed until checkout',operationId:uuid(op)});
+     const scope={worksiteId:site,id:shiftId,revision:2};
+      const expectedCorrection={...scope,membershipId:workerA,reason:'Verified hours',data:forecast};
+      await invoke(leaderA,factory,'set-nfc-presence',setting);
+      await made();
+      await workerRequest(930);
+      const reviewed=await invoke(leaderA,factory,'review-request-correct',{...expectedCorrection,allowProvisional:undefined,operationId:uuid(931)});
+      assert.deepEqual({state:reviewed.state,tentative:reviewed.tentative},{state:'ready',tentative:false});
+      const worker=(await invoke(workerA,agency,'context')).shifts.find(s=>s.id===shiftId);
+      assert.equal(worker.data.endAt,forecast.endAt);assert.equal(worker.state,'ready');assert.equal(worker.tentative,false);
+      assert.deepEqual(worker.data.nfcTaps,reviewRaw);assert.equal(worker.reviewRequestOpen,false);
+      assert.ok((await invoke(agencyAdmin,agency,'context')).liveAgencyShifts.some(s=>s.id===shiftId&&s.state==='ready'&&!s.tentative));
+      const fixed=await invoke(leaderA,factory,'correct',{...expectedCorrection,allowProvisional:undefined,revision:3,operationId:uuid(932),data:span(began,expected+60_000)});
+      assert.equal(fixed.state,'ready');
+      await clearReview();
+      const prior=span(Date.parse('2026-09-11T04:00:00Z'),Date.parse('2026-09-11T12:00:00Z'));
+      const attendance={worksiteId:site,membershipId:workerA,operationId:uuid(933),data:prior};
+      await assert.rejects(invoke(leaderB,factory,'presence-create',attendance),{code:'42501'});
+      await assert.rejects(invoke(workerA,agency,'presence-create',attendance),{code:'42501'});
+      await db.query("SELECT timeax_api.fixture_enable_nfc($1,$2)",[site,agency]);
+      const historicalSave=await invoke(leaderA,factory,'presence-create',attendance);
+      assert.equal(historicalSave.state,'ready');
+      assert.deepEqual(await invoke(leaderA,factory,'presence-create',attendance),historicalSave);
+      for(const [member,orgName,rows] of [[workerA,agency,'shifts'],[leaderA,factory,'shifts'],[owner,factory,'shifts'],[agencyAdmin,agency,'liveAgencyShifts']])
+       assert.ok((await invoke(member,orgName,'context'))[rows].some(s=>s.id===historicalSave.id&&s.state==='ready'&&!s.tentative),rows);
+      await assert.rejects(invoke(leaderA,factory,'presence-create',{...attendance,operationId:uuid(934)}),{code:'23505'});
+      await db.query("SELECT timeax_api.fixture_presence($1,'clear')",[historicalSave.id]);
+      const current=await invoke(leaderA,factory,'presence-create',{...attendance,operationId:uuid(935),data:forecast});
+      assert.equal(current.state,'ready');assert.equal(current.tentative,false);
+      const sheet=await invoke(leaderA,factory,'send',{worksiteId:site,agencyId:agency,dateFrom:forecast.localDate,dateTo:forecast.localDate,confirmed:true,operationId:uuid(936)});
+      assert.equal(sheet.state,'received');
+      // The confirmed-attendance fixture ends here; the legacy assertions below retain their original dataset.
+      return;
+     }
+
    assert.equal((await invoke(leaderA,factory,'context')).sites[0].nfcPresenceRequired,false);
    await assert.rejects(invoke(workerA,agency,'set-nfc-presence',setting),{code:'42501'});
    assert.equal((await invoke(leaderA,factory,'set-nfc-presence',setting)).enabled,true);
@@ -288,6 +333,7 @@ test('scoped PostgreSQL receipts allow two foremen to send the same month withou
      assert.equal((await invoke(workerA,agency,'worker-request-review',note)).state,'needs-review');
      assert.equal((await invoke(leaderA,factory,'context')).shifts.find(s=>s.id===manualId).reviewRequest,note.reason);
      await db.query("SELECT timeax_api.fixture_presence($1,'clear')",[manualId]);await db.query('SELECT timeax_api.fixture_clear_choice_pushes()');
+
 
     }
 

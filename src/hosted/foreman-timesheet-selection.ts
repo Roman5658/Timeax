@@ -10,7 +10,7 @@ export function selectForemanSendRows(context:FactoryHoursContext,scope:ForemanS
   ?context.shifts.filter(s=>s.worksite_id===scope.worksiteId&&s.agency_id===scope.agencyId&&!s.sent&&
     (!selected||selected.has(s.membership_id))&&s.data.localDate>=scope.dateFrom&&s.data.localDate<=scope.dateTo)
   :[];
- const pending=rows.filter(s=>s.state!=='ready'||s.tentative===true||s.data.nfcPresence==='pending'||!!s.data.nfcForemanProposal||!(Date.parse(s.data.endAt)<=now));
+ const pending=rows.filter(s=>s.state!=='ready'||s.tentative===true||s.data.nfcPresence==='pending'||!!s.data.nfcForemanProposal||!(s.data.foremanRecorded===true||Date.parse(s.data.endAt)<=now));
  const blocked=new Set(pending.map(s=>s.id));
  return {rows,pending,ready:rows.filter(s=>!blocked.has(s.id))};
 }

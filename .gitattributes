@@ -5,3 +5,4 @@
 /server/operator/factory-worker-shift-management.sql text eol=lf
 /tools/nfc-stationary-web/connected-factory-scope.sql text eol=lf
 /tools/nfc-stationary-web/connected-factory-recording.sql text eol=lf
+/server/operator/foreman-confirmed-attendance.sql text eol=lf
