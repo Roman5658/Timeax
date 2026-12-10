@@ -12,6 +12,7 @@ const leaderTeamFields={
  'leader-team-name':['organizationId','leaderId','firstName','lastName'],
  'leader-team-disable':['organizationId','leaderId','confirmed'],
  'leader-team-transfer':['organizationId','worksiteId','leaderId','replacementId','confirmed'],
+ 'leader-team-assign-own':['organizationId','worksiteId','leaderId','workerId','folderId','confirmed'],
 };
 const teamName=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(s);
 function validLeaderTeam(action,b){
@@ -124,6 +125,8 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
    }else value=await store.invoke(actor,action,input);
    if(!await active())return reply(401,{error:'valid-session-required'});
    if(action==='factory-revoke-connection'&&(value?.id!==input.id||value.state!=='revoked'))
+    return reply(503,{error:'factory-unavailable'});
+   if(action==='leader-team-assign-own'&&(value?.state!=='assigned'||['organizationId','worksiteId','leaderId','workerId','folderId'].some(key=>value[key]!==input[key])))
     return reply(503,{error:'factory-unavailable'});
    return reply(200,value);
   }catch(e){

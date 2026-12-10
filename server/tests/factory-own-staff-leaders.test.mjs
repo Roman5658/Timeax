@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {createFactorySetupHandler} from '../lib/factory-enrollment.server.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {createLeaderAccess} from '../lib/leader-access.server.mjs';
 import {ISSUER} from '../lib/provider-adapters.mjs';
@@ -29,6 +31,22 @@ test('own prepare is explicitly routed, cannot accidentally prepare an agency in
  assert.doesNotMatch(JSON.stringify(calls),/fixture-only|example\.test|workerScope/);
 });
 
+test('admin assignment HTTP requires strict DTO and same scoped worker/leader/folder write receipt',async()=>{
+ const input={...org,leaderId:leadA,workerId:ownWorker,folderId:null,confirmed:true};
+ const receipt={...input,state:'assigned'};delete receipt.confirmed;
+ let result={...receipt,workerId:agencyWorker};
+ const h=createFactorySetupHandler({origin,productionRoles:true,now:()=>1,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject:admin,
+  emailConfirmed:true,isAnonymous:false,expiresAt:100,isActive:async()=>true}),store:{invoke:async(actor,action,body)=>{
+  assert.deepEqual(actor,{issuer:ISSUER,subject:admin});assert.equal(action,'leader-team-assign-own');assert.deepEqual(body,input);return result;
+ }}});
+ const send=b=>h(new Request(origin+'/api/factory-setup/leader-team-assign-own',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(b)}));
+ assert.equal((await send({...input,confirmed:false})).status,400);
+ assert.equal((await send({...input,role:'factory_admin'})).status,400);
+ assert.equal((await send(input)).status,503);
+ result=receipt;
+ assert.deepEqual(await (await send(input)).json(),receipt);
+});
+
 test('canonical own foreman SQL activates without agency link, isolates teams and follows roster permission for schedules',async()=>{
  const db=new PGlite();await db.waitReady;
  try{
@@ -49,6 +67,10 @@ test('canonical own foreman SQL activates without agency link, isolates teams an
    'CREATE TABLE timeax_core.leader_team_assignments(worksite_id uuid,worker_id uuid,leader_id uuid,folder_id uuid,accepted_at timestamptz DEFAULT now(),PRIMARY KEY(worksite_id,worker_id));',
    'CREATE TABLE timeax_core.leader_display_names(membership_id uuid PRIMARY KEY,first_name text,last_name text);',
    'GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA timeax_core TO timeax_factory_setup_owner;',
+   'ALTER TABLE timeax_core.memberships ENABLE ROW LEVEL SECURITY;',
+   'CREATE POLICY factory_setup_read ON timeax_core.memberships FOR SELECT TO timeax_factory_setup_owner USING(true);',
+   'CREATE POLICY factory_setup_lock ON timeax_core.memberships FOR UPDATE TO timeax_factory_setup_owner USING(true) WITH CHECK(false);',
+   "CREATE POLICY factory_leader_member_insert ON timeax_core.memberships FOR INSERT TO timeax_factory_setup_owner WITH CHECK(role=''team_leader'' AND organization_kind=''factory'');",
    'CREATE FUNCTION timeax_core.check_worker_principal(text,text) RETURNS void LANGUAGE sql AS $$ SELECT NULL::void $$;',
    "CREATE FUNCTION timeax_core.setup_admin(text,text,uuid,text) RETURNS uuid LANGUAGE sql AS $$ SELECT m.id FROM timeax_core.memberships m JOIN timeax_core.identities i ON i.id=m.identity_id WHERE i.issuer=$1 AND i.subject=$2 AND m.organization_id=$3 AND m.organization_kind=$4 AND m.role=''factory_admin'' AND m.state=''active'' AND i.active $$;",
   ].join('\n').replaceAll("''","'"));
@@ -101,11 +123,19 @@ test('canonical own foreman SQL activates without agency link, isolates teams an
   await add(leadB,factory,'factory','team_leader',site);
   await db.query("INSERT INTO timeax_core.worksite_organization_grants VALUES ($1,$2,$3,'active')",[site,factory,agency]);
   await db.query("INSERT INTO timeax_core.factory_worker_placements VALUES ($1,$2,$3,'2026-01-01','approved')",[site,agencyWorker,agency]);
+  const beforeActions="'leader-team-admin','leader-team-name','leader-team-disable','leader-team-transfer') THEN";
   await db.exec(
-   "CREATE FUNCTION timeax_api.fixture_leader_team(issuer text,subject text,action text,body jsonb) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$ SELECT timeax_core.leader_team_operation(issuer,subject,action,body) $$;"+
-   "ALTER FUNCTION timeax_api.fixture_leader_team(text,text,text,jsonb) OWNER TO timeax_factory_setup_owner;"+
+   "CREATE FUNCTION timeax_api.factory_setup(issuer text,subject text,action text,body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$ BEGIN IF action IN ('leader-team-roster','leader-team-folder','leader-team-claim',"+beforeActions+" RETURN timeax_core.leader_team_operation(issuer,subject,action,body); END IF; RAISE EXCEPTION 'Action unavailable' USING ERRCODE='22023'; END $$;"+
+   "ALTER FUNCTION timeax_api.factory_setup(text,text,text,jsonb) OWNER TO timeax_factory_setup_owner;"+
    "GRANT USAGE ON SCHEMA timeax_api TO timeax_factory_setup_login;");
-  const roster=(actor,action,body=org)=>call('timeax_factory_setup_login','timeax_api.fixture_leader_team',actor,action,body);
+  const getDef=async()=>(await db.query("SELECT pg_get_functiondef('timeax_api.factory_setup(text,text,text,jsonb)'::regprocedure) AS d")).rows[0].d;
+  const sha=d=>createHash('sha256').update(d).digest('hex');
+  const currentDef=await getDef(),expectedDef=currentDef.replace(beforeActions,beforeActions.replace("') THEN","','leader-team-assign-own') THEN"));
+  const assignMigration=await file('factory-admin-assign-own-staff-team.sql');
+  // Change only the disposable public dispatcher's two pins. The private roster and write use the exact deployed plan and pins.
+  await db.exec(assignMigration.replace('d39873bf995423dd18e3678df97f0a83d3f1c638bdcff8422ced1560b9952cd3',sha(currentDef))
+    .replace('852c22b19a51573a275fdc9a0d700a356d631c945fabb214256bf76fa03a5e7c',sha(expectedDef)));
+  const roster=(actor,action,body=org)=>call('timeax_factory_setup_login','timeax_api.factory_setup',actor,action,body);
   const a=await roster(leadA,'leader-team-roster'),b=await roster(leadB,'leader-team-roster');
   assert.equal(a.workerScope,'own');assert.equal(b.workerScope,'agency');
   assert.deepEqual(a.workers.map(w=>w.membershipId),[ownWorker]);
@@ -113,8 +143,29 @@ test('canonical own foreman SQL activates without agency link, isolates teams an
   const claim=(leader,workerId)=>roster(leader,'leader-team-claim',{...org,workerId});
   for(const [leader,worker] of [[leadA,agencyWorker],[leadA,foreignWorker],[leadB,ownWorker]])
    await assert.rejects(claim(leader,worker),/Worker unavailable/);
-  assert.deepEqual(await claim(leadA,ownWorker),{state:'accepted'});
   assert.deepEqual(await claim(leadB,agencyWorker),{state:'accepted'});
+  const assignBody={...org,leaderId:own.membershipId,workerId:ownWorker,confirmed:true,folderId:null};
+  const assign=(subject=admin,overrides={})=>roster(subject,'leader-team-assign-own',{...assignBody,...overrides});
+  await assert.rejects(assign(leadA),/Factory admin required/);
+  await assert.rejects(assign(admin,{workerId:agencyWorker}),/direct worker/);
+  await assert.rejects(assign(admin,{workerId:foreignWorker}),/direct worker/);
+  await assert.rejects(assign(admin,{leaderId:leadB}),/own-staff foreman/);
+  await assert.rejects(assign(admin,{worksiteId:remote}),/Owned worksite/);
+  await assert.rejects(assign(admin,{folderId:uid(200)}),/Foreman folder at this worksite/);
+  const ownFolder=await roster(leadA,'leader-team-folder',{...org,name:'Own team'});
+  const assigned={state:'assigned',...org,leaderId:own.membershipId,workerId:ownWorker,folderId:ownFolder.folderId};
+  assert.deepEqual(await assign(admin,{folderId:ownFolder.folderId}),assigned);
+  // Same target and folder is idempotent and only the authorized foreman receives the worker.
+  assert.deepEqual(await assign(admin,{folderId:ownFolder.folderId}),assigned);
+  const current=await roster(leadA,'leader-team-roster');
+  assert.equal(current.workers[0].accepted,true);assert.equal(current.workers[0].folderId,ownFolder.folderId);
+  const management=await roster(admin,'leader-team-admin',{organizationId:factory});
+  assert.equal(management.canAssignOwnStaff,true);
+  assert.deepEqual(management.ownStaffTeamAssignments,[{worksiteId:site,leaderId:own.membershipId,workerId:ownWorker,folderId:ownFolder.folderId}]);
+  await access(admin,'prepare-own',{...org,...tags(5),startsAt:'2026-01-01'});
+  const second=await access(uid(25),'activate',tags(5));
+  await assert.rejects(assign(admin,{leaderId:second.membershipId}),/already in another team/);
+  assert.deepEqual((await roster(uid(25),'leader-team-roster')).workers,[]);
   await assert.rejects(roster(admin,'leader-team-transfer',{...org,leaderId:own.membershipId,replacementId:leadB,confirmed:true}),/Two active verified foremen at this worksite required/);
   const canSchedule=async (leader,worker)=>{
    return (await db.query('SELECT timeax_team.can_contact($1,$2,$3) AS v',[leader,worker,site])).rows[0].v;
