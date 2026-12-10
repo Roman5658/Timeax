@@ -275,7 +275,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
     </fieldset>}
    {value.messageThreads&&<label className="field-label">{t('workflow.messagesCenter.subject')}<input maxLength={120} value={subject} disabled={busy} onChange={e=>{Subject(e.target.value);dirty()}}/></label>}
    <label className="field-label">{tx('message')}<textarea required maxLength={2000} rows={4} value={body} disabled={busy} onChange={e=>{T(e.target.value);dirty()}}/></label>
-   <small>{tx('noSensitive')}</small><button type="submit" className="button button--primary" disabled={busy||!recipients.length||recipients.length>100||!body.trim()}>{tx('send')}</button>
+   <button type="submit" className="button button--primary" disabled={busy||!recipients.length||recipients.length>100||!body.trim()}>{tx('send')}</button>
    {notice&&<p role="alert">{tx(notice)}</p>}
   </form>
  </AgencyBookDrawer>}

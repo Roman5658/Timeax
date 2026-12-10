@@ -116,7 +116,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
     const name=[shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
     return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
      <span>{i+1}</span><span className="worker-hosted-calendar__daymarks" aria-hidden="true">
-      {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
+      {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--review"/>}
       {marks.size>0?<small className="shift-day-count" data-review={kind!=='check'||undefined}>{entry.shifts.length}</small>:entry.shifts.length>0&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
       {!!entry.absences.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
       {!!entry.plans.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
@@ -124,7 +124,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
     </button>;
    })}
   </div>
-  <p className="worker-hosted-calendar__legend"><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift" aria-hidden="true"/>{c.work}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence" aria-hidden="true"/>{c.absence}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned" aria-hidden="true"/>{planLabel}</span></p></>}
+  <p className="worker-hosted-calendar__legend"><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift" aria-hidden="true"/>{c.work}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence" aria-hidden="true"/>{c.absence}</span><span><i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned" aria-hidden="true"/>{c.scheduledLegend}</span></p></>}
  </section>
  {enableTeam&&<WorkerTemplateShortcuts key={orgShortcutKey} scope={orgShortcutKey} organizationId={organizationId} templates={templates} canApply={!loading&&assignment.state==='ready'} loading={loading} showEmpty={!!team} hideFloat={!!(entry||absenceDay||templateOpen)} onApply={openShift} onAdd={()=>setTemplateOpen(true)}/>}
 

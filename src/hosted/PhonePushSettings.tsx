@@ -73,7 +73,7 @@ async function activePushRegistration(signal:AbortSignal){
   check();
  });
 }
-export function PhonePushSettings({namedTrigger=false}:{namedTrigger?:boolean}={}){
+export function PhonePushSettings(){
  const {i18n,t}=useTranslation(),locale=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof words,c=words[locale]??words.en;
  const prep=preparationCopy[locale]??preparationCopy.en,activation=activationCopy[locale]??activationCopy.en;
  const [key,K]=useState(''),[enabled,E]=useState(false),[busy,B]=useState(false),[notice,N]=useState(0);
@@ -170,11 +170,10 @@ export function PhonePushSettings({namedTrigger=false}:{namedTrigger?:boolean}={
  }[locale]??"The bell still shows work notifications when push is off.";
  const on=enabled&&supported&&permission==='granted';
  const indicator=prepareNow&&phase!=='ready'?'-':on?'ON':'OFF';
- const pushName=locale==='ru'?'Пуши':locale==='uk'?'Пуші':'Push';
  return <>
   <button type="button" className="button button--outline button--small phone-push-trigger" data-state={on?'on':'off'}
    aria-haspopup="dialog" aria-expanded={open} aria-label={c[0]+': '+indicator} title={c[0]} onClick={()=>setOpen(true)}>
-   <Smartphone size={13} aria-hidden="true"/><span aria-hidden="true">{namedTrigger?pushName+' · ':''}{indicator}</span>
+   <Smartphone size={13} aria-hidden="true"/><span aria-hidden="true">{indicator}</span>
   </button>
   {open&&<AgencyBookDrawer title={c[0]} closeLabel={t('common.close')} busy={busy} centered onClose={()=>setOpen(false)}>
    <div className="phone-push-options">

@@ -7,7 +7,8 @@
 .worker-hosted-calendar__detail{margin:0 0 .75rem;padding:0;border:0}
 .worker-hosted-calendar__detail h3,.worker-hosted-calendar__detail p{margin-block:.65rem}
 
-.worker-hosted-calendar__mark--planned{border:1.5px solid currentColor;background:transparent}
+.worker-hosted-calendar .worker-hosted-calendar__mark--planned{border:1px solid #337758;background:#a9edc3}
+.worker-hosted-calendar .worker-hosted-calendar__mark--review{border:1.5px solid currentColor;background:transparent}
 
 .worker-home-absence{margin-block:.75rem;flex-wrap:wrap}
 
