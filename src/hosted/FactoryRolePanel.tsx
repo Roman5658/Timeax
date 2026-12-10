@@ -5,7 +5,7 @@ import {bellTarget,useBellAnchor} from './notification-navigation';
 import {announceCompanyConnectionChange,placementRequestAnchor} from './company-connection-notices';
 import {useTranslation} from 'react-i18next';
 import {FactoryBusinessProfile} from './FactoryBusinessProfile';
-import {AlertCircle,Building2,ClipboardCheck,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
+import {Building2,ClipboardList,Clock3,Link2,UsersRound} from 'lucide-react';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPasswordOK,useLeaderAccessCopy} from './LeaderAccessProvision';
@@ -31,7 +31,6 @@ const overviewCopy={
  ru:{linked:'Активные связи',pending:'Ожидают решения агентства',past:'Завершённые связи',entriesToday:'Работники с записью за сегодня',hours:'Подтверждённое время работы',sent:'Переданные табели',waiting:'Смены на проверке или подтверждении'},
  uk:{linked:'Активні зв’язки',pending:'Очікують на рішення агентства',past:'Завершені зв’язки',entriesToday:'Працівники із записом за сьогодні',hours:'Підтверджений час роботи',sent:'Передані табелі',waiting:'Зміни на перевірці або підтвердженні'},
 };
-const warsawDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function FactoryRolePanel({access,section}:{access:WorkspaceAccess;section:FactoryRoleSection}){
  const {search}=useLocation();
  const query=new URLSearchParams(search),siteParam=query.get('site'),workerParam=query.get('worker'),monthParam=query.get('month');
@@ -151,28 +150,20 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
  return <section className="timecards workflow-stack" aria-busy={busy}>
   {section!=='home'&&<header><h2>{sectionTitle}</h2>{orgName&&<p>{orgName}</p>}</header>}
   {section!=='home'&&section!=='settings'&&(admin||!listPeople)&&locationSelect}
-  {section==='home'&&<>
-   {admin&&<SubscriptionSummary kind="factory" used={actionReady?countPeople(setup.value!.assignments.filter(s=>s.organizationId===org&&s.role==='worker'&&s.state==='active'&&siteIds.has(s.worksiteId))):null} href={base+'/subscription'}/>}
+  {section==='home'&&admin&&<>
+   <SubscriptionSummary kind="factory" used={actionReady?countPeople(setup.value!.assignments.filter(s=>s.organizationId===org&&s.role==='worker'&&s.state==='active'&&siteIds.has(s.worksiteId))):null} href={base+'/subscription'}/>
    <section className="dashboard-panel leader-context-panel">
-    <div><span className="eyebrow">{orgName||sectionTitle}</span><h2>{admin?t('workflow.factory.dailyOverview'):sectionTitle}</h2>
+    <div><span className="eyebrow">{orgName||sectionTitle}</span><h2>{t('workflow.factory.dailyOverview')}</h2>
     <p className="muted-copy">{filterSite?siteLabel(filterSite):sites.length>1?c.allSites:sites[0]?.name??c.noSites}</p></div>
     {locationSelect}
-    {!admin&&<div className="form-actions"><Link className="button button--primary" to={base+'/factory-timecards'}>{t('nav.timekeeping')}</Link><Link className="button button--outline" to={base+'/workers'}>{t('nav.teams')}</Link></div>}
    </section>
-   <nav className={'workflow-stat-grid'+(admin?'':' workflow-stat-grid--four')} aria-label={sectionTitle}>
-    {admin?<>
+   <nav className="workflow-stat-grid" aria-label={sectionTitle}>
      {stat(UsersRound,'mint',c.directWorkers,actionReady?countPeople(direct):null,'workers')}
      {stat(UsersRound,'blue',c.agencyWorkers,readyHours?countPeople(assigned):null,'workers')}
      {stat(Clock3,'violet',v.hours,fullHours?minutesLabel(shownShifts.filter(s=>s.state==='ready').reduce((n,s)=>n+s.data.paidMinutes,0)):null,'factory-timecards')}
      {stat(ClipboardList,'mint',v.sent,fullHours?hours.value!.archive.filter(a=>scoped(a.worksiteId)).length:null,'timesheets')}
      {stat(Link2,'blue',v.linked,actionReady?activeLinks.length:null,'setup')}
      {stat(Building2,'peach',v.pending,actionReady?pendingLinks.length:null,'setup')}
-    </>:<>
-     {stat(UsersRound,'mint',c.workers,readyHours?countPeople(assigned):null,'workers')}
-     {stat(ClipboardCheck,'blue',v.waiting,readyHours?shownShifts.filter(s=>s.state==='needs-review'||s.state==='needs-confirmation').length:null,'factory-timecards')}
-     {stat(AlertCircle,'peach',t('workflow.leader.disputes'),readyHours?shownShifts.filter(s=>s.state==='disputed').length:null,'factory-timecards')}
-     {stat(Clock3,'violet',v.entriesToday,readyHours?new Set(shownShifts.filter(s=>s.data.localDate===warsawDay()).map(s=>s.membership_id)).size:null,'factory-timecards')}
-    </>}
    </nav>
    {(hours.error||setup.error)&&<p className="muted-copy" role="status">{c.resourceError}</p>}
   </>}
@@ -189,7 +180,7 @@ function FactoryManagement({access,section}:{access:WorkspaceAccess;section:Fact
    <details className="dashboard-panel"><summary>{c.previousInvitation}</summary><p className="muted-copy">{c.previousInvitationHint}</p>{button(actionLabel('claim'),()=>open('claim'),!actionReady||!sites.length)}</details>
    {!sites.length&&<Link to={base+'/settings'}>{c.goSettings}</Link>}
   </>}
-  {listPeople&&!admin&&<LeaderTeamPanel access={access} hours={hours.value}/>}
+  {(section==='home'||listPeople)&&!admin&&<LeaderTeamPanel access={access} hours={hours.value}/>}
   {section==='teams'&&admin&&<>
    {leaders.length>0&&<p className="muted-copy">{tc.chooseReplacement}</p>}
    {leaderAdmin.error&&<p role="alert">{tc.freshError} <button type="button" className="button button--outline" onClick={()=>reload(n=>n+1)}>{t('timecards.refresh')}</button></p>}

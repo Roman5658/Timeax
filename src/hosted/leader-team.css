@@ -17,3 +17,13 @@
  .leader-team .leader-team__worker{align-items:flex-start;flex-direction:column}
  .leader-team__worker-actions,.leader-team__worker-actions .field-label,.leader-team__worker-actions .button{width:100%}
 }
+
+.leader-team{scroll-margin-top:6rem}
+.leader-team__header .form-actions{margin:0}
+.leader-team__folder-button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;color:inherit;background:none;border:0;text-align:left;cursor:pointer;min-height:36px}
+.leader-team__folder-button+div:not([hidden]){margin-top:8px}
+.leader-team__person-actions{align-self:flex-start}
+.leader-team__person-actions summary{cursor:pointer;min-height:28px}
+.leader-team__person-actions[open] summary{margin-bottom:4px}
+.leader-team__waiting summary{font-weight:600}
+@media(max-width:640px){.leader-team__header .form-actions{width:100%}.leader-team__person-actions{width:100%}}

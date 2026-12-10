@@ -79,7 +79,7 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
  const [requested,R]=useState(''),site=access.worksites.find(w=>w.id===requested)?.id??access.worksites[0]?.id??'';
  const [revision,Q]=useState(0),[result,V]=useState<{scope:string;revision:number;value?:LeaderRoster;error?:true}>({scope:'',revision:-1});
  const [folderName,N]=useState(''),[folderEditor,F]=useState(false),[search,S]=useState(''),[chosen,C]=useState<Record<string,string>>({});
- const [removeId,D]=useState<string>(),sectionId=useId();
+ const [removeId,D]=useState<string>(),[folderState,setFolderState]=useState<Record<string,boolean>>({}),sectionId=useId();
  const [busy,B]=useState(false),[notice,E]=useState<{text:string;error?:true}>(),pending=useRef(false);
  const {label}=useMemberNames(org,revision);
  const scope=org+':'+member+':'+site,scoped=result.scope===scope?result:undefined,value=scoped?.value,fresh=scoped?.revision===revision;
@@ -109,17 +109,21 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
  }
  if(!site)return <p role="status">{t('workspaceRead.empty')}</p>;
  const team=visibleLeaderTeam(value?.folders??[],(value?.workers??[]).slice(0,1000),search,label);
- const reviewCounts=leaderReviewCounts(hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours.shifts:[],site);
+ const scopedHours=hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours:undefined;
+ const reviewCounts=leaderReviewCounts(scopedHours?.shifts??[],site);
+ const siteLabel=access.worksites.find(w=>w.id===site)?.name;
+ const sheet='/workspace/'+org+'/timesheets?'+new URLSearchParams({site});
+ const selectedSite=scopedHours?.sites.find(w=>w.id===site),siteWorkers=scopedHours?.assignments.filter(a=>a.worksiteId===site)??[];
+ const manual=selectedSite?.mode==='attendance'&&siteWorkers.some(a=>a.nfc!==true);
+ const canConfigure=!!selectedSite&&(!siteWorkers.length||siteWorkers.some(a=>a.nfc!==true));
+ const entry='/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site});
+ const siteSettings=({pl:'Ustawienia ewidencji',en:'Timekeeping settings',ru:'Настройки учёта',uk:'Налаштування обліку'} as Record<string,string>)[i18n.language.split('-')[0]]??'Ustawienia ewidencji';
+ const manage=({pl:'Zarządzaj',en:'Manage',ru:'Действия',uk:'Дії'} as Record<string,string>)[i18n.language.split('-')[0]]??'Zarządzaj';
  const display=(w:LeaderTeamWorker)=>{
   const folder=chosen[w.membershipId]??w.folderId??'',person=label(w.membershipId),hasFolders=!!value?.folders.length;
   const changed=folder!==(w.folderId??''),count=reviewCounts.get(w.membershipId)??0;
   const profile='/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site,worker:w.membershipId});
-  return <article className="notice-box timecards-row leader-team__worker" key={w.membershipId}>
-   <div>{w.accepted?<Link className="leader-team__worker-link" to={profile}>{person}<span aria-hidden="true"> ↗</span></Link>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<Link className="button button--outline button--small" to={profile+'&review=1'}>{t('factoryHours.needs-review')} · {count}</Link>}</div>
-   {removeId===w.membershipId?<div className="leader-team__confirm">
-    <p>{c.removeConfirm}</p><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>D(undefined)} disabled={busy}>{t('common.cancel')}</button>
-    <button type="button" className="button button--primary" disabled={controlsBusy} onClick={()=>void act('leader-team-remove',{workerId:w.membershipId})}>{c.remove}</button></div>
-   </div>:<div className="form-actions leader-team__worker-actions">
+  const actions=<div className="form-actions leader-team__worker-actions">
     {hasFolders&&<label className="field-label">{w.accepted?c.moveFolder:c.folder}
      <select aria-label={c.chooseFolder+' '+person} value={folder} disabled={controlsBusy} onChange={e=>C({...chosen,[w.membershipId]:e.target.value})}>
       <option value="">{c.unfiled}</option>{value?.folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
@@ -129,14 +133,22 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
      aria-label={(w.accepted?c.move:folder?c.claimFolder:c.claimPlain)+' · '+person}
      onClick={()=>void act('leader-team-claim',{workerId:w.membershipId,folderId:folder||null})}>{w.accepted?c.move:folder?c.claimFolder:c.claimPlain}</button>}
     {w.accepted&&<button type="button" className="button button--outline" disabled={controlsBusy} aria-label={c.remove+' · '+person} onClick={()=>D(w.membershipId)}>{c.remove}</button>}
-   </div>}
+   </div>;
+  return <article className="notice-box timecards-row leader-team__worker" key={w.membershipId}>
+   <div>{w.accepted?<Link className="leader-team__worker-link" to={profile}>{person}<span aria-hidden="true"> ↗</span></Link>:<strong>{person}</strong>}<p>{w.organizationName}</p>{w.accepted&&count>0&&<Link className="button button--outline button--small" to={profile+'&review=1'}>{t('factoryHours.needs-review')} · {count}</Link>}</div>
+   {removeId===w.membershipId?<div className="leader-team__confirm">
+    <p>{c.removeConfirm}</p><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>D(undefined)} disabled={busy}>{t('common.cancel')}</button>
+    <button type="button" className="button button--primary" disabled={controlsBusy} onClick={()=>void act('leader-team-remove',{workerId:w.membershipId})}>{c.remove}</button></div>
+   </div>:w.accepted?<details className="leader-team__person-actions"><summary>{manage}</summary>{actions}</details>:actions}
   </article>;
  };
- return <section className="workflow-stack dashboard-panel leader-team" aria-busy={controlsBusy&&!!value}>
+ return <section id="leader-team" className="workflow-stack dashboard-panel leader-team" aria-busy={controlsBusy&&!!value}>
   <header className="panel-heading leader-team__header">
-   <div><h3>{c.team}{value?.name?' · '+value.name:''}</h3><p className="muted-copy">{c.accessScope}</p></div>
-   {value&&<button className="button button--primary" type="button" disabled={busy} aria-expanded={folderEditor}
-     aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}
+   <div><h3>{c.team}{value?' · '+team.ownCount:''}</h3>{access.worksites.length===1&&siteLabel&&<p className="muted-copy">{siteLabel}</p>}</div>
+   <div className="form-actions"><Link className="button button--primary" to={sheet}>{t('monthlyTimesheets.title')}</Link>
+   {manual&&<Link className="button button--outline" to={entry}>{t('workflow.worker.recordForDate')}</Link>}
+   {value&&<button className="button button--outline" type="button" disabled={busy} aria-expanded={folderEditor}
+     aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}</div>
   </header>
   {access.worksites.length>1&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{R(e.target.value);C({});S('');E(undefined);D(undefined);N('');F(false)}}>{access.worksites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
   {!value?(scoped?.error?<p role="alert">{c.freshError} <button type="button" className="button button--outline" onClick={()=>Q(n=>n+1)}>{t('timecards.refresh')}</button></p>:<p role="status">{t('timecards.checking')}</p>):<>
@@ -149,24 +161,21 @@ export function LeaderTeamPanel({access,hours}:{access:WorkspaceAccess;hours?:Fa
     <button type="button" className="button button--outline" disabled={controlsBusy} onClick={()=>Q(n=>n+1)}>{!fresh?c.refreshing:t('timecards.refresh')}</button>
    </div>
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
-   <nav className="form-actions"><Link className="button button--primary" to={'/workspace/'+org+'/timesheets?'+new URLSearchParams({site})}>{t('monthlyTimesheets.title')}</Link><Link className="button button--outline" to={'/workspace/'+org+'/factory-timecards?'+new URLSearchParams({site})}>{t('factoryHours.title')}</Link><Link className="button button--outline" to={'/workspace/'+org+'/schedule'}>{t('workflow.schedule.title')}</Link></nav>
-   <div className="leader-team__section-links form-actions">
-    <a className="button button--outline" href={'#'+sectionId+'-own'}>{c.team} · {team.ownCount}</a>
-    <a className="button button--outline" href={'#'+sectionId+'-available'}>{c.waiting} · {team.availableCount}</a>
-   </div>
-   <section id={sectionId+'-own'} className="leader-team__group workflow-stack" aria-labelledby={sectionId+'-own-label'}>
-    <h3 id={sectionId+'-own-label'}>{c.team} · {team.ownCount}</h3>
+   <section className="leader-team__group workflow-stack" aria-label={c.team}>
     {team.withoutFolder.length>0&&<section className="leader-team__group workflow-stack"><h4>{c.unfiled} · {team.withoutFolder.length}</h4>{team.withoutFolder.map(display)}</section>}
-    {team.groups.map(f=><details open className="leader-team__folder" key={f.id}><summary><strong>{f.name}</strong> · {f.workers.length}</summary>
-     <div className="workflow-stack">{f.workers.length?f.workers.map(display):<p>{c.empty}</p>}</div>
-    </details>)}
+    {team.groups.map(f=>{const open=!!search.trim()||(folderState[f.id]??team.groups.length===1);return <section className="leader-team__folder" key={f.id}>
+     <button type="button" className="leader-team__folder-button" aria-expanded={open} aria-controls={sectionId+'-folder-'+f.id} onClick={()=>setFolderState(v=>({...v,[f.id]:!open}))}>
+      <span>{open?'▾':'▸'} <strong>{f.name}</strong></span><span>{f.workers.length}</span></button>
+     <div id={sectionId+'-folder-'+f.id} hidden={!open}>{open&&<div className="workflow-stack">{f.workers.length?f.workers.map(display):<p>{c.empty}</p>}</div>}</div>
+    </section>})}
     {!team.matchesOwned&&<p>{search.trim()?c.searchEmpty:c.ownEmpty}</p>}
    </section>
-   <section id={sectionId+'-available'} className="leader-team__group workflow-stack" aria-labelledby={sectionId+'-available-label'}>
-    <h3 id={sectionId+'-available-label'}>{c.waiting} · {team.availableCount}</h3>
-    {team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}
-   </section>
+   <details className="leader-team__folder leader-team__waiting" open={!team.ownCount&&team.availableCount>0||!!search.trim()}>
+    <summary>{c.waiting} · {team.availableCount}</summary>
+    <div className="workflow-stack">{team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}</div>
+   </details>
    {value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
+   {canConfigure&&!manual&&<details className="leader-team__person-actions"><summary>{manage}</summary><Link to={entry}>{siteSettings}</Link></details>}
   </>}
  </section>;
 }

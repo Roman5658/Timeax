@@ -93,9 +93,8 @@ const workerMenu = [
 const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),...communications];
 const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),item('setup','workflow.factory.sections.agencies','people',Building2),
  item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.sections.teams','people',UsersRound),item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
-const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.teams','people',UsersRound),
- item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
- ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
+const leaderMenu=[item('home','nav.teams','workspace',UsersRound),item('timesheets','nav.monthlyTimesheets','operations',ClipboardList),
+ item('schedule','nav.schedule','operations',CalendarDays),...communications];
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
  const navigate=useNavigate(),{t}=useTranslation();
