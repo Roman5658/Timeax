@@ -11,14 +11,18 @@ import {blankSimplePay,buildSimpleIssuePlan,existingSimpleValues,issueSimplePlan
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 import {payslipIssueMessage} from './payslip-issue-copy';
 import {getSiteSheetPayrollCopy,scopeCanonicalMonthPayroll,scopedPayrollWorkerIds,type SiteSheetPayrollWorkers} from './site-sheet-payroll-scope';
+import {getDraftRatePeriodCopy,monthlyDraftRateWindow} from './draft-rate-period-editor';
+import {datedRatesFromRanges,rangesFromDatedRates,type DraftRateRange} from './draft-rate-overrides';
+import {PayslipDatedRateFields} from './PayslipDatedRateFields';
 import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
-type Edit={ids:string[];input:SimplePayInput;individual:boolean;deductionsEdited?:boolean;placement?:Placement};
+type Edit={ids:string[];input:SimplePayInput;rateRanges?:DraftRateRange[];individual:boolean;deductionsEdited?:boolean;placement?:Placement};
 export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null,siteSheet}:{requestedId:string|null;requestedMonth?:string|null;siteSheet?:SiteSheetPayrollWorkers;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
+ const datedCopy=getDraftRatePeriodCopy(i18n.resolvedLanguage??'en');
  const siteCopy=getSiteSheetPayrollCopy(i18n.resolvedLanguage??'en');
  const scopedWorkers=useMemo(()=>siteSheet?scopedPayrollWorkerIds(siteSheet.workerIds):undefined,[siteSheet]);
  const groups=useMemo(()=>scopeCanonicalMonthPayroll(scopeSimplePayslipGroups(simpleSourceGroups(context,true),requestedId),requestedMonth,siteSheet?.workerIds),[context,requestedId,requestedMonth,siteSheet]);
@@ -70,12 +74,17 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
   Confirm([]);Result([]);Notice('');
   const other=(individual?leftPanel:rightPanel).current?.getBoundingClientRect();
   const placement=other&&other.width>=270?{left:other.left,top:button.getBoundingClientRect().top-12,width:other.width,side:individual?'left' as const:'right' as const}:undefined;
-  FocusSent('');Focus(ids[0]);E({ids,individual,input:target?defaultInput(target):blankSimplePay(),placement});
+  const source=target?.source;
+  const prior=target?defaultInput(target):blankSimplePay();
+  const restored=context.factoryRatePeriodsEnabled===true&&source&&prior.datedGrossRates?rangesFromDatedRates(source.dateFrom.slice(0,7),prior.datedGrossRates):undefined;
+  const input=restored?{...prior,grossRateOverride:restored.baseRate,datedGrossRates:undefined}:prior;
+  FocusSent('');Focus(ids[0]);E({ids,individual,input,rateRanges:restored?.ranges,placement});
  }
  const name=(target:SimpleTarget)=>target.source.workerLabel?.name?target.source.workerLabel.name:label(target.source.workerKey);
  function rate(target:SimpleTarget){
   const calc=target.draft?.calculation??target.suggestedCalculation;
   const saved=simpleSavedGrossRate(target),baseTerm=baseRate(target);
+  if(calc?.mode==='gross-periods')return datedCopy.label;
   if(!calc&&baseTerm)return payslipMoney(baseTerm.rateCents)+' / h '+k(baseTerm.basis);
   return calc?.mode==='gross-rate'&&calc.amountCents!==null?payslipMoney(calc.amountCents)+' / h':saved?saved+' PLN / h':target.rates?.length?tx('savedShiftRates'):c.noRate;
  }
@@ -84,14 +93,22 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  }));
  const preparedInput=(target:SimpleTarget,current:Edit):SimplePayInput=>{
   const original=defaultInput(target);
-  return {...current.input,grossRateOverride:current.input.grossRateOverride??original.grossRateOverride,
+  const generated=current.individual&&current.rateRanges?.length
+   ?datedRatesFromRanges(target.source.dateFrom.slice(0,7),current.input.grossRateOverride??'',current.rateRanges)??[]:undefined;
+  const datedGrossRates=current.individual?(generated===undefined?current.input.datedGrossRates:generated.length===1?undefined:generated):original.datedGrossRates;
+  return {...current.input,datedGrossRates,grossRateOverride:datedGrossRates?undefined:current.input.grossRateOverride??original.grossRateOverride,
    deductions:current.individual||current.deductionsEdited?current.input.deductions:original.deductions};
  };
  const selectedPlan=new Map<string,SimplePayInput>(edit?edit.ids.flatMap(id=>{
   const target=list.find(x=>x.source.workerKey===id);return target?[[id,preparedInput(target,edit)] as const]:[];
  }):[]);
  const editTarget=edit?.individual?list.find(x=>x.source.workerKey===edit.ids[0]):undefined;
- const validEdit=!!edit&&selectedPlan.size===edit.ids.length&&[...selectedPlan].every(([id,input])=>simplePayValues(list.find(x=>x.source.workerKey===id)!,input));
+ const datedWindow=context.factoryRatePeriodsEnabled===true?monthlyDraftRateWindow(editTarget?.source):undefined;
+ const grossPlaceholder=editTarget?(baseRate(editTarget)?.basis==='gross'?(baseRate(editTarget)!.rateCents/100).toFixed(2):simpleSavedGrossRate(editTarget)):undefined;
+ const preserveBatchRates=!!edit&&!edit.individual&&edit.ids.some(id=>list.some(target=>target.source.workerKey===id&&defaultInput(target).datedGrossRates));
+ const ranges=edit?.rateRanges??[];
+ const validRanges=!ranges.length||!!datedWindow&&!!datedRatesFromRanges(datedWindow.from.slice(0,7),edit?.input.grossRateOverride??'',ranges);
+ const validEdit=!!edit&&!edit.input.datedGrossRates&&validRanges&&selectedPlan.size===edit.ids.length&&[...selectedPlan].every(([id,input])=>simplePayValues(list.find(x=>x.source.workerKey===id)!,input));
  async function execute(operation:'prepare'|'publish',plan:ReadonlyMap<string,SimplePayInput>){
   if(running.current||locked||!group||!plan.size)return;
   running.current=true;Phase(operation);onBusy(true);Result([]);Notice('');
@@ -234,9 +251,16 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
   </div>}
   {edit&&(!edit.individual||editTarget)&&<AgencyBookDrawer centered placement={edit.placement} className="payroll-book" title={editTarget?name(editTarget):c.setSelected+' ('+edit.ids.length+')'} closeLabel={t('timecards.close')} busy={locked} onClose={()=>E(undefined)}>
      <form className="auth-form" onSubmit={e=>{e.preventDefault();if(validEdit)void execute('prepare',selectedPlan)}}>
-      <label className="field-label">{tx('editableGrossRate')}<input inputMode="decimal" maxLength={10} disabled={locked} placeholder={editTarget?(baseRate(editTarget)?.basis==='gross'?(baseRate(editTarget)!.rateCents/100).toFixed(2):simpleSavedGrossRate(editTarget))??'30,00':'30,00'}
-       value={edit.input.grossRateOverride??''} onChange={e=>{const value=e.target.value;update(input=>({...input,grossRateOverride:value||undefined}))}}/></label>
-      <p className="muted-copy">{editTarget&&baseRate(editTarget)?.basis==='net'?words.netOnly:c.rateHint}</p><h3>{k('deductions')}</h3>
+      {edit.input.datedGrossRates?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:<>
+       <label className="field-label">{ranges.length?datedCopy.baseRate:tx('editableGrossRate')}<input inputMode="decimal" maxLength={10} disabled={locked} placeholder={grossPlaceholder??'30,00'}
+        value={edit.input.grossRateOverride??''} onChange={e=>{const value=e.target.value;update(input=>({...input,grossRateOverride:value||undefined}))}}/></label>
+       <p className="muted-copy">{editTarget&&baseRate(editTarget)?.basis==='net'?words.netOnly:c.rateHint}</p>
+       {datedWindow&&<PayslipDatedRateFields ranges={ranges} window={datedWindow} language={i18n.resolvedLanguage??'en'} locked={locked} valid={validRanges}
+        onChange={rateRanges=>E(previous=>previous?{...previous,rateRanges,input:{...previous.input,
+          grossRateOverride:previous.input.grossRateOverride??grossPlaceholder}}:previous)}/>}
+      </>}
+      {preserveBatchRates&&<p className="muted-copy">{datedCopy.batch}</p>}
+      <h3>{k('deductions')}</h3>
       {!edit.individual&&!edit.deductionsEdited&&<p>{payslipTimecardCopy(i18n.resolvedLanguage??'en').batchTimecardDefaults}</p>}
       {edit.ids.some(id=>list.some(x=>x.source.workerKey===id&&!x.draft?.calculation&&defaults(x).skippedDeductions))&&<p role="status">{payslipTimecardCopy(i18n.resolvedLanguage??'en').timecardDeductionScope}</p>}
       {edit.input.deductions.map((d,i)=><div key={i} className="pay-deduction">

@@ -52,3 +52,26 @@
  .payroll-book input,.payslip-receipt input{font-size:16px}
  .payroll-book .pay-deduction button{justify-self:start}
 }
+
+/* The payroll editor keeps its adjacent desktop placement; all other drawers stay unchanged. */
+@media(min-width:641px){
+ .agency-book.agency-book--center.payroll-book{width:min(calc(100% - 3rem),740px)}
+}
+@media(min-width:901px){
+ .agency-book.agency-book--adjacent.payroll-book{
+  --payroll-book-width:min(36rem,calc(var(--book-width) + 3rem),calc(100dvw - 1.5rem));
+  width:var(--payroll-book-width);
+  left:clamp(.75rem,var(--book-left),calc(100dvw - var(--payroll-book-width) - .75rem));
+ }
+}
+.payslip-dated-rates{display:grid;min-width:0;gap:.7rem}
+.payslip-dated-rates p{margin:0}
+.payslip-rate-period{min-width:0;margin:0;padding:.6rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .75rem;border:1px solid var(--line);border-radius:12px}
+.payslip-rate-period legend{padding-inline:.25rem}
+.payslip-rate-period .field-label{min-width:0;margin:0}
+.payslip-rate-period input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.payslip-rate-period button{justify-self:end}
+@media(max-width:480px){
+ .payslip-rate-period{grid-template-columns:minmax(0,1fr)}
+ .payslip-rate-period button{justify-self:start}
+}
