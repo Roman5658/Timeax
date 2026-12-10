@@ -13,6 +13,22 @@ const records=Array.from({length:10},(_,i)=>({id:id(20-i),agencyId:org,factoryId
  paidMinutes:480,dateFrom,dateTo,createdAt,agencyApproval:i===5?'pending':'approved',needsReconciliation:i===5}));
 const {id:last,dateTo:end,createdAt:stamp}=records.at(-1),next={id:last,dateTo:end,createdAt:stamp};
 const result={organizationId:org,membershipId:member,role:'agency_admin',items:records,next};
+test('factory admin can see placements but not shifts or receipt contents',async()=>{
+ const factorySession={...validSession,workspaceRole:'factory_admin',workspaceMembershipId:member};
+ const management={organizationId:org,membershipId:member,role:'factory_admin',sites:[],agencies:[],workers:[],assignments:[],placements:[{id:id(70),state:'pending'}]};
+ const calls=[];
+ const route=createFactoryTimecardsHandler({origin,resolveSession:async()=>factorySession,store:{invoke:async(_actor,action)=>{
+  calls.push(action);
+  return {...management,shifts:[{comment:'private'}],archive:[{snapshot:'private'}],liveAgencyShifts:[{comment:'private'}]};
+ }}});
+ const context=await route(new Request(url('context')));
+ assert.equal(context.status,200);
+ assert.deepEqual(await context.json(),{...management,shifts:[],archive:[]});
+ assert.equal((await route(new Request(url('read/'+id(30))))).status,403);
+ assert.equal((await route(new Request(url('receipt-history')))).status,403);
+ assert.deepEqual(calls,['context']);
+});
+
 const query=(text)=>new URLSearchParams(text);
 const handler=(fn,session=validSession)=>createFactoryTimecardsHandler({origin,resolveSession:async()=>session,store:{invoke:fn}});
 

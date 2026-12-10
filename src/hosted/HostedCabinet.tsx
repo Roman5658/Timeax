@@ -97,7 +97,7 @@ const workerMenu = [
 ];
 const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),...communications];
 const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),item('setup','workflow.factory.sections.agencies','people',Building2),
- item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.sections.teams','people',UsersRound),item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
+ item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.leaders','people',UsersRound),item('notifications','nav.notifications','communication',Bell),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
 const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.workers','people',UsersRound),
  item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
@@ -151,8 +151,9 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  if(!hasProductionRole(value)&&role!=='worker'&&!(value.organization.kind==='agency'&&role==='agency_admin'))return fallback;
  // Keep old worker bookmarks useful without exposing agency reports as worker navigation.
  if(role==='worker'&&value.organization.kind==='agency'&&section==='factory-timecards')return <Navigate replace to={'/workspace/'+organizationId+'/timecards'}/>;
+ if(role==='factory_admin'&&['factory-timecards','timecards','schedule','timesheets','payslips'].includes(section))return <Navigate replace to={'/workspace/'+organizationId}/>;
  const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?leaderMenu:value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
- if(!menu.some(entry=>entry.section===section)&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
+ if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
   prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
@@ -197,7 +198,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const foremanAttendance=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='attendance';
  const leaderAttendanceLink=access.membership.role==='team_leader'?foremanHomeLinks(access,new URLSearchParams(where.search).get('site')??undefined).attendance:undefined;
  const foremanReview=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='review';
- const heading=foremanAttendance?'nav.attendanceSheet':foremanReview?'nav.foremanReview':menu.find(entry=>entry.section===section)?.label??(section==='templates'?'team.templates':section==='absence'?'team.absence':menu[0].label);
+ const heading=foremanAttendance?'nav.attendanceSheet':foremanReview?'nav.foremanReview':menu.find(entry=>entry.section===section)?.label??(section==='templates'?'team.templates':section==='absence'?'team.absence':section==='messages'?'team.messages':menu[0].label);
  const org=access.organization.id;
  const applications=useAgencyApplications(publicAgency&&uses('worker')?org:undefined);
  const applicationBell=(applications.rows??[]).map(a=>({anchor:'agency-application-'+a.application_id,title:t('workerEnrollment.newApplication'),summary:t('workerEnrollment.queue'),at:a.claimed_at,unread:true}));
@@ -262,9 +263,9 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
    sectionId==='workers'?(publicAgency?loadWorkers:production?loadFactoryRole:undefined):
    sectionId==='setup'?(publicAgency?loadProductions:production?loadFactoryRole:loadFactorySetup):
    sectionId==='timecards'?(publicAgency?loadAgencyTimecards:worker?loadWorkerHistory:loadTimecards):
-   sectionId==='factory-timecards'?(publicAgency?loadAgencyTimecards:factoryAdmin?loadFactoryTimecards:production?loadFactoryRole:loadFactoryTimecards):
+   sectionId==='factory-timecards'?(publicAgency?loadAgencyTimecards:production?loadFactoryRole:loadFactoryTimecards):
    sectionId==='home'?(agencyWorker?loadWorkerCalendar:production?loadFactoryRole:undefined):
-   production&&['teams','settings','timesheets'].includes(sectionId)?(factoryAdmin&&sectionId==='timesheets'?loadFactoryTimecards:loadFactoryRole):undefined;
+   production&&['teams','settings','timesheets'].includes(sectionId)?loadFactoryRole:undefined;
   if(load)void load().catch(()=>{});
  };
  const [agencySearch]=useSearchParams();
@@ -314,11 +315,10 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<HostedLoading compact/>}>
     {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'}/>}
-    {production&&section!=='subscription'&&!communication&&(!['schedule','settings'].includes(section)||factoryAdmin)&&!(factoryAdmin&&['factory-timecards','timesheets'].includes(section))&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection}/>}
-    {factoryAdmin&&(section==='factory-timecards'||section==='timesheets')&&<FactoryTimecardsPanel key={org+section} organizationId={org} expectedRole='factory_admin' expectedMembershipId={access.membership.id} archiveOnly={section==='timesheets'} leaderSection={section==='timesheets'?'timesheets':'hours'}/>}
+    {production&&section!=='subscription'&&!communication&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
-    {uses('team')&&(!canonical||!!agencyProfile||!communication)&&!(factoryAdmin&&section==='schedule')&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
+    {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}

@@ -39,7 +39,7 @@ export function SubscriptionPreview({kind}:{kind:'agency'|'factory'}){
  return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
   <div className="panel-heading"><h2 id={id+'-status'}>{c.status}</h2></div>
   <p>{c.access}</p><p>{c[kind]}</p>
-  <ul><li>{c.trial}</li><li>{c.grace}</li></ul>
+  {kind==='agency'&&<ul><li>{c.trial}</li><li>{c.grace}</li></ul>}
   <p id={id+'-activation'} className="muted-copy">{labels.reason}</p>
   <button type="button" className="button button--primary" disabled aria-describedby={id+'-activation'}>{labels.activate}</button>
  </section>;

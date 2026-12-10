@@ -39,7 +39,6 @@ const workerTeamActions=new Set(['context','read','message','absence','update-pl
 const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt','return-receipt','agency-site-sheet-preview','agency-site-sheet-save','agency-site-sheet-list']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
 const factoryChatActions=new Set(['context','read','message']);
-const factoryAdminTeamActions=new Set([...factoryChatActions,'schedule','schedule-range','update-plan','cancel']);
 const leaderTeamActions=new Set(['context','read','message','schedule','schedule-range','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
@@ -180,8 +179,8 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
      if(scope?.organization.kind==='factory'){
       const role=scope.membership.role,method=request.method;
       const context=method==='GET'&&action==='context';
-      const allowed=role==='factory_admin'&&(name==='factoryTimecards'&&(context||method==='GET'&&new RegExp('/read/'+id+'$').test(pathname)||method==='POST'&&['approve-placement','revoke-placement'].includes(action))
-       ||name==='names'&&(context||method==='POST'&&action==='set')||name==='team'&&factoryAdminTeamActions.has(action))
+      const allowed=role==='factory_admin'&&(name==='factoryTimecards'&&(context||method==='POST'&&['approve-placement','revoke-placement'].includes(action))
+       ||name==='names'&&(context||method==='POST'&&action==='set')||name==='team'&&factoryChatActions.has(action))
        ||role==='team_leader'&&(name==='team'&&leaderTeamActions.has(action)||name==='names'&&context
         ||name==='factoryTimecards'&&(context||method==='GET'&&(action==='receipt-history'||new RegExp('/read/'+id+'$').test(pathname))||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryChatActions.has(action)&&await workerTerms?.accepted(session)===true;

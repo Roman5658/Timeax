@@ -29,6 +29,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if((['approve-receipt','return-receipt'].includes(action)||agencySiteSheetAction(action))&&s.workspaceRole&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
   if(['presence-create','presence-observe','presence-select-nfc','presence-select-foreman'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
   if(['review-request-confirm','review-request-correct','review-request-reject'].includes(action)&&s.workspaceRole!=='team_leader')return reply(403,{error:'denied'});
+  if(s.workspaceRole==='factory_admin'&&!['context','approve-placement','revoke-placement'].includes(action))return reply(403,{error:'denied'});
   if(action==='receipt-history'&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
   if(action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
     query.archive!==undefined&&s.workspaceRole!=='team_leader'))return reply(403,{error:'denied'});
@@ -108,6 +109,11 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(action==='context'&&s.workspaceRole==='factory_admin'){
+   if(result?.organizationId!==organizationId||result.role!=='factory_admin'||!id(result.membershipId)||result.membershipId!==s.workspaceMembershipId||!['sites','agencies','workers','assignments','placements'].every(k=>Array.isArray(result[k])))return reply(503,{error:'unavailable'});
+   const {sites,agencies,workers,assignments,placements}=result;
+   return reply(200,{organizationId,membershipId:result.membershipId,role:'factory_admin',sites,agencies,workers,assignments,placements,shifts:[],archive:[]});
+  }
   if(action==='worker-shift-page'){
    if(!validWorkerShiftPage(result,organizationId,s.workspaceMembershipId,value.month))return reply(503,{error:'unavailable'});
    return reply(200,result);

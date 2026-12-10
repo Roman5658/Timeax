@@ -21,20 +21,13 @@ function validLeaderTeam(action,b){
 }
 const rosterFields={
  'factory-roster':['organizationId','worksiteId'],
- 'factory-schedule':['organizationId','worksiteId','dateFrom','dateTo'],
  'factory-unit-save':['organizationId','worksiteId','id','revision','kind','name','departmentId','leaderId','workers'],
  'factory-unit-archive':['organizationId','worksiteId','id','revision'],
-};
-const day=value=>{
- if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
- const date=new Date(value+'T00:00:00.000Z');
- return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 };
 function validRoster(action,b){
  const keys=rosterFields[action];
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==keys.length||keys.some(k=>!Object.hasOwn(b,k))||!uuid(b.organizationId)||!uuid(b.worksiteId))return false;
  if(action==='factory-roster')return true;
- if(action==='factory-schedule')return day(b.dateFrom)&&day(b.dateTo)&&b.dateFrom<=b.dateTo&&(Date.parse(b.dateTo)-Date.parse(b.dateFrom))/86400000<=31;
  const revision=uuid(b.id)&&Number.isSafeInteger(b.revision)&&b.revision>=1&&b.revision<2_147_483_647;
  if(action==='factory-unit-archive')return revision;
  return (revision||b.id===null&&b.revision===null)&&['department','group'].includes(b.kind)&&typeof b.name==='string'&&b.name.trim().length>=1&&b.name.trim().length<=80&&!/[\p{Cc}]/u.test(b.name)

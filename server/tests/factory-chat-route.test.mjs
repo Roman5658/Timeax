@@ -42,26 +42,27 @@ async function setup(role,accepted=false,kind='factory'){
   return ops.find(path)(request);
  }};
 }
-test('factory administrators can chat and schedule in their own workspace, but never act across workspaces',async()=>{
+test('factory administrators can chat but only foremen can manage factory schedules',async()=>{
  const f=await setup('factory_admin');
  assert.equal((await f.req(root+'context')).status,200);
  assert.equal((await f.req(root+'read',{id:entry})).status,200);
  assert.equal((await f.req(root+'message',message)).status,200);
  const schedule={operationId:uuid(9),siteId:site,recipients:[uuid(8)],payload:{localDate:'2026-12-09',startTime:'08:00',endTime:'16:00'}};
- assert.equal((await f.req(root+'schedule',schedule)).status,200);
+ assert.equal((await f.req(root+'schedule',schedule)).status,401);
  const range={...schedule,operationId:uuid(10),payload:{dateFrom:'2026-12-09',dateTo:'2026-12-11',startTime:'08:00',endTime:'16:00',weekdays:[3,5]}};
- const batch=await f.req(root+'schedule-range',range);assert.equal(batch.status,200);assert.equal((await batch.json()).shifts.length,2);
+ const foreman=await setup('team_leader');
+ const batch=await foreman.req(root+'schedule-range',range);assert.equal(batch.status,200);assert.equal((await batch.json()).shifts.length,2);
  assert.equal((await f.req('/api/team/'+other+'/schedule-range',range)).status,401);
  for(const action of ['schedule','schedule-range','update-plan','cancel'])
-  assert.equal((await f.req(root+action,{})).status,400);
+  assert.equal((await f.req(root+action,{})).status,401);
  for(const action of ['absence','save-template','invite-accountant'])
   assert.equal((await f.req(root+action,{})).status,401);
  assert.equal((await f.req('/api/team/'+other+'/context')).status,401);
  assert.equal((await f.req(root+'context',undefined,false)).status,401);
  assert.equal((await f.req(root+'message',message,true,'https://elsewhere.example')).status,403);
- assert.deepEqual(f.calls.map(a=>a[2]),['context','read','message','schedule','schedule']);
+ assert.deepEqual(f.calls.map(a=>a[2]),['context','read','message']);
  assert.ok(f.calls.every(a=>a[0]===ISSUER&&a[1]===subject&&[JSON.parse(a[3])].flat().every(r=>r.organizationId===org)));
- assert.deepEqual(JSON.parse(f.calls.at(-1)[3]).map(x=>x.payload.localDate),['2026-12-09','2026-12-11']);
+ assert.deepEqual(JSON.parse(foreman.calls.at(-1)[3]).map(x=>x.payload.localDate),['2026-12-09','2026-12-11']);
 });
 test('a direct factory worker needs current terms and cannot use factory chat to reach template/scheduling writes',async()=>{
  const allowed=await setup('worker',true),notAllowed=await setup('worker');

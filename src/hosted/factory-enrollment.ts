@@ -4,7 +4,7 @@ export type SetupSite={id:string;name:string;ownerId:string;ownerKind:'agency'|'
 export type SetupConnection={id:string;factoryId:string;factoryName:string;agencyId:string;agencyName:string;worksiteId:string;worksiteName:string;state:'pending'|'active'|'rejected'|'revoked'};
 export type SetupInvitation={id:string;factoryId:string;worksiteId:string;expiresAt:string;state:string};
 export type SetupAssignment={membershipId:string;worksiteId:string;organizationId:string;startsAt:string;endsAt?:string|null;state:string;role:string};
-export type SetupContext={memberships:SetupMembership[];worksites:SetupSite[];connections:SetupConnection[];workers:{id:string;organizationId:string}[];invitations:SetupInvitation[];assignments:SetupAssignment[]};
+export type SetupContext={factoryConnectionDisconnect?:boolean;memberships:SetupMembership[];worksites:SetupSite[];connections:SetupConnection[];workers:{id:string;organizationId:string}[];invitations:SetupInvitation[];assignments:SetupAssignment[]};
 export async function factoryCall(action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/factory-setup/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
