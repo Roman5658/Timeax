@@ -1,3 +1,4 @@
+import {stationaryNavigation} from './stationary-card-navigation-copy';
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {StationaryCardSettings} from './StationaryCardSettings';
@@ -13,8 +14,8 @@ const nfcPreviewCopy={
  uk:{title:'NFC — підготовка на виробництві',terminal:'Працівник підносить свою картку до термінала та підтверджує початок або кінець зміни.',pending:'Запис годин через телефон-термінал поки недоступний. Попередній перегляд не змінює збережений спосіб.',link:'Відкрити пробу NFC (без запису годин)'},
 };
 
-export function AgencyProductionSettings({organizationId,worksiteId,connected,form,openNfc=false,suspended,onSaved,onBusy}:{
- organizationId:string;worksiteId:string;connected:boolean;form:boolean;openNfc?:boolean;suspended?:boolean;
+export function AgencyProductionSettings({organizationId,worksiteId,connected,form,suspended,onSaved,onBusy}:{
+ organizationId:string;worksiteId:string;connected:boolean;form:boolean;suspended?:boolean;
  onSaved:(name:string)=>void;onBusy:(busy:boolean)=>void;
 }){
  const {t,i18n}=useTranslation(),copy=getProductionCopy(i18n.resolvedLanguage);
@@ -37,9 +38,9 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   const c=new AbortController();setSettings(undefined);setStatus('');setModeStatus('');
   void fetch(url+'/context',{signal:c.signal,credentials:'same-origin',cache:'no-store',redirect:'error'}).then(async r=>{
    if(!r.ok)throw Error();return verify(await r.json());
-  }).then(p=>{if(!c.signal.aborted){setSettings(p);setDraft(p);setMode(openNfc?'nfc_stationary':p.plannedTimeMode)}}).catch(()=>{if(!c.signal.aborted)setStatus('error')});
+  }).then(p=>{if(!c.signal.aborted){setSettings(p);setDraft(p);setMode(p.plannedTimeMode)}}).catch(()=>{if(!c.signal.aborted)setStatus('error')});
   return()=>c.abort();
- },[url,attempt,connected,openNfc]);
+ },[url,attempt,connected]);
  const changed=!!settings&&(['name','address','description'] as const).some(key=>draft[key].trim()!==settings[key]);
  function set(key:keyof Fields,value:string){setDraft(v=>({...v,[key]:value}));setStatus('')}
  async function save(){
@@ -79,12 +80,6 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
     setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
     setModeStatus(connected&&next!==settings.plannedTimeMode&&next!=='nfc_stationary'?'nfc-paused':'');
   }}/>;
- if(openNfc)return <>
-  <p>{modeHint}</p>
-  {settings.plannedTimeMode==='nfc_stationary'&&<p role="status">{editorCopy.stationarySaved}</p>}
-  {modeStatus==='nfc-paused'&&<p role="status">{editorCopy.stationaryPaused}</p>}
-  {cardSettings}
- </>;
  const saveAction=getTimePlanSaveAction(mode,settings.plannedTimeMode);
  return <><form className="auth-form notice-box" onSubmit={e=>{e.preventDefault();void save()}} aria-busy={busy}>
   {connected&&<p className="muted-copy">{copy.connectedSettingsHint}</p>}
@@ -99,7 +94,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
    <legend>{modeCopy.title}</legend>
    <p id={modeId+'-hint'} className="muted-copy">{modeHint}{connected&&<> {modeCopy.tenant}</>}</p>
    <div className="permission-checks">
-    {plannedModes.map(option=><label className="checkbox-field" key={option}>
+    {plannedModes.filter(option=>option!=='nfc_terminal'||settings.plannedTimeMode==='nfc_terminal').map(option=><label className="checkbox-field" key={option}>
      <input type="radio" name={modeId} value={option} checked={option===mode} onChange={()=>{setMode(option);setModeStatus('')}}/>
      <span>{modeCopy[option]}<br/><small>{modeCopy[(option+'_hint') as keyof typeof modeCopy]}</small></span>
     </label>)}
@@ -114,11 +109,14 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
   </div>
   {modeStatus&&<p role={modeStatus==='error'?'alert':'status'}>{modeStatus==='nfc-paused'?editorCopy.stationaryPaused:modeStatus==='saved'?(connected?modeCopy.saved:editorCopy.worksiteSaved):copy.settingsError}</p>}
   {mode==='nfc_stationary'&&cardSettings}
-  {mode==='nfc_terminal'&&<section aria-labelledby={modeId+'-nfc-title'}>
+  <details>
+   <summary>{(stationaryNavigation[language]??stationaryNavigation.en)[1]}</summary>
+   <section aria-labelledby={modeId+'-nfc-title'}>
    <h3 id={modeId+'-nfc-title'}>{nfcCopy.title}</h3>
    <p>{nfcCopy.terminal}</p>
    <p className="muted-copy" role="status">{nfcCopy.pending}</p>
    <a className="button button--outline" href="/nfc/demo/terminal.html?mode=terminal" target="_blank" rel="noopener noreferrer">{nfcCopy.link}</a>
-  </section>}
+   </section>
+  </details>
  </form></>;
 }

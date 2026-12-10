@@ -254,3 +254,33 @@ test('deployed baseline: pair and activate a connected card, record canonical fa
  assert.equal(await lookup(binding),null);
  assert.equal((await lookup(ownBinding)).cardId,ownedCard);
 },true));
+
+const pairSource=process.env.TIMEAX_STATIONARY_PAIR_LIVE_SQL;
+test('resume has access to the pairing timestamp without disclosing keys or changing the browser requirement',{skip:!snapshot||!pairSource},()=>withDb(async db=>{
+ const exact=await readFile(pairSource,'utf8');
+ await db.exec(exact);
+ await db.exec(await local('registry-pair-resume-timestamp.sql'));
+ const browserTwo='9'.repeat(64),nextToken='d'.repeat(64);
+ await db.query("INSERT INTO timeax_core.web_sessions VALUES ($1,$2,clock_timestamp()+interval '1 hour')",[browserTwo,admin]);
+ const invoke=(actor,agency,worksite,current,action,payload)=>db.transaction(async x=>{
+  await x.exec('SET LOCAL SESSION AUTHORIZATION timeax_timecards_login');
+  const result=(await x.query('SELECT timeax_api.stationary_bridge($1,$2,$3,$4,$5,$6,$7,$8::jsonb) result',['pair',issuer,actor,current,agency,worksite,action,JSON.stringify(payload)])).rows[0].result;
+  await x.exec('RESET SESSION AUTHORIZATION');
+  return result;
+ });
+ const prepared=await invoke(admin,org,site,sessionFor(admin),'prepare',{tokenDigest,cardId:card,binding,sealed:'v1.'+'a'.repeat(100)});
+ assert.equal(prepared.cardId,card);
+ assert.deepEqual(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest,counter:11}),{state:'first-read'});
+ const resume={tokenDigest:nextToken,resume:true};
+ assert.equal(await invoke(admin,org,owned,browserTwo,'pending',resume),null);
+ assert.equal(await invoke(outsider,org,site,sessionFor(outsider),'pending',resume),null);
+ assert.equal(await invoke(admin,org,site,sessionFor(outsider),'pending',resume),null);
+ assert.equal(await invoke(admin,org,site,browserTwo,'pending',resume),null);
+ const resumed=await invoke(admin,org,site,sessionFor(admin),'pending',resume);
+ assert.deepEqual(Object.keys(resumed).sort(),['binding','expiresAt','firstRead','organizationId','worksiteId']);
+ assert.equal(resumed.expiresAt,prepared.expiresAt); assert.equal(resumed.firstRead,true);
+ assert.equal(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest,counter:12}),null);
+ assert.equal(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest:nextToken,counter:11}),null);
+ assert.deepEqual(await invoke(admin,org,site,sessionFor(admin),'evidence',{tokenDigest:nextToken,counter:12}),{state:'verified',cardId:card});
+ assert.equal(await invoke(admin,org,site,sessionFor(admin),'pending',resume),null);
+},true));

@@ -42,6 +42,7 @@ export async function assembleStationaryRegistry({origin,issuer,scoped,host,ca,e
    settings:(actor,scope,action,body)=>one(settingsLane,settingsSQL,args(actor,scope,action,body)),
    begin:(actor,scope,body)=>pair(actor,scope,'prepare',body),
    readPending:(actor,scope,tokenDigest)=>pair(actor,scope,'pending',{tokenDigest}),
+   resume:(actor,scope,tokenDigest)=>pair(actor,scope,'pending',{tokenDigest,resume:true}),
    verifyCounter:(actor,scope,tokenDigest,counter)=>pair(actor,scope,'evidence',{tokenDigest,counter}),
    loadActiveBinding:binding=>one(readLane,readStatement,[binding]),
   };

@@ -38,3 +38,26 @@ test('a missing or expired pending setup cannot be recovered',async()=>{
  }
 });
 
+
+test('standalone registry wires the same resume command and never returns card keys',async()=>{
+ const {assembleStationaryRegistry}=await import('../../tools/nfc-stationary-web/registry-hosted.mjs');
+ const calls=[];
+ const registry=await assembleStationaryRegistry({origin,issuer,scoped:({role})=>({
+  async preflight(){return true;},
+  async query(sql,args){calls.push({role,sql,args});return {rows:[{result:{organizationId:org,worksiteId:site,binding,expiresAt:expiry,firstRead:false}}]};},
+ }),env:{
+  TIMEAX_NFC_SELF_SERVICE:'agency-stationary-v1',
+  TIMEAX_NFC_CALENDAR_MODE:'verified-card-direct-calendar-v1',
+  TIMEAX_STATIONARY_CARD_VAULT:JSON.stringify({currentKeyId:'v1',keys:[{id:'v1',key:'a'.repeat(64)}]}),
+  TIMEAX_STATIONARY_SETTINGS_DB:'x'.repeat(43),TIMEAX_STATIONARY_PAIR_DB:'y'.repeat(43),TIMEAX_STATIONARY_READ_DB:'z'.repeat(43),
+  TIMEAX_STATIONARY_SETTINGS_SHA256:'1'.repeat(64),TIMEAX_STATIONARY_PAIR_SHA256:'2'.repeat(64),TIMEAX_STATIONARY_READ_SHA256:'3'.repeat(64),
+ },now:()=>Date.parse('2030-01-01T09:00:00Z')});
+ assert.ok(registry);
+ const {handle}=registry.createHandler(async()=>({state:'verified',issuer,emailConfirmed:true,isAnonymous:false,subject,pushSessionKey:session,expiresAt:Date.parse(expiry)}));
+ const response=await handle(request({action:'resume'}));
+ assert.equal(response.status,200);
+ assert.deepEqual(Object.keys(await response.json()).sort(),['cardUrl','expiresAt','firstRead','setup']);
+ assert.equal(calls[0].role,'timeax_stationary_pair_login');
+ assert.deepEqual(calls[0].args.slice(0,6),[issuer,subject,session,org,site,'pending']);
+ assert.equal(JSON.parse(calls[0].args[6]).resume,true);
+});

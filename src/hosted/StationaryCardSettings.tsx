@@ -1,3 +1,4 @@
+import {stationaryNavigation} from './stationary-card-navigation-copy';
 import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
 import {OwnedCardRecovery} from './OwnedCardRecovery';
@@ -134,13 +135,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
        result.planWindow.earlyMinutes!==planWindow.earlyMinutes||result.planWindow.lateMinutes!==planWindow.lateMinutes)throw Error();
     setSite(result);setMessage(saved);
    })}/>}
-  {!grant?<><p className="muted-copy">{help[5]}</p><label className="field-label">{c[2]}<input value={uid} autoComplete="off" maxLength={24} onChange={e=>setUid(e.target.value)} disabled={busy||disabled}/></label>
-   <button type="button" className="button button--outline" disabled={busy||disabled||!hex(normalized,14)} onClick={()=>void act(async()=>{
-    const g=await request({action:'prepare',uid:normalized}) as Grant;
-    if(!/^[A-Za-z0-9_-]{43}$/.test(g.setup)||!hex(g.metaKey,32)||!hex(g.readKey,32)||g.metaKey===g.readKey||
-       !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!stationaryCardWriteTemplate(g.cardUrl,window.location.origin))throw Error();
-    setShown(null);setGrant(g);setUid('');
-   })}>{c[1]}</button>
+  {!grant?<><p className="muted-copy">{(stationaryNavigation[language as keyof typeof stationaryNavigation]??stationaryNavigation.en)[2]}</p>
    <button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>void act(async()=>{
     try{
      const g=await request({action:'resume'}) as Grant;
@@ -149,7 +144,16 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
      setShown(null);setScan('');setGrant(g);
      if(g.firstRead)setMessage(c[9]);
     }catch{setMessage(resumeCopy[1]);}
-   })}>{resumeCopy[0]}</button></>:<>
+   })}>{resumeCopy[0]}</button>
+   <details><summary>{(stationaryNavigation[language as keyof typeof stationaryNavigation]??stationaryNavigation.en)[0]}</summary>
+<label className="field-label">{c[2]}<input value={uid} autoComplete="off" maxLength={24} onChange={e=>setUid(e.target.value)} disabled={busy||disabled}/></label>
+   <button type="button" className="button button--outline" disabled={busy||disabled||!hex(normalized,14)} onClick={()=>void act(async()=>{
+    const g=await request({action:'prepare',uid:normalized}) as Grant;
+    if(!/^[A-Za-z0-9_-]{43}$/.test(g.setup)||!hex(g.metaKey,32)||!hex(g.readKey,32)||g.metaKey===g.readKey||
+       !Number.isFinite(Date.parse(g.expiresAt))||Date.parse(g.expiresAt)<=Date.now()||!stationaryCardWriteTemplate(g.cardUrl,window.location.origin))throw Error();
+    setShown(null);setGrant(g);setUid('');
+   })}>{c[1]}</button>
+   </details></>:<>
     <p className="muted-copy">{({ru:'Настройка действует до',pl:'Konfiguracja ważna do',uk:'Налаштування діє до'} as Record<string,string>)[language]??'Setup expires at'}{' '}
      <time dateTime={grant.expiresAt}>{new Date(grant.expiresAt).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})}</time></p>
     {grant.metaKey&&grant.readKey&&<><h4>{help[0]}</h4><p>{controls[6]}</p></>}

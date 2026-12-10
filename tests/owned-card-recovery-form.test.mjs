@@ -8,7 +8,9 @@ test('card recovery embedded in settings never submits the parent form',()=>{
  const start=settings.lastIndexOf('<form');
  assert.ok(settings.slice(start,settings.indexOf('</form>',start)).includes("{mode==='nfc_stationary'&&cardSettings}"));
  assert.ok(settings.includes('const cardSettings=<StationaryCardSettings'));
- assert.ok(settings.includes('if(openNfc)return <>'));
+ assert.equal(settings.match(/<StationaryCardSettings\b/g)?.length,1);
+ assert.ok(!settings.includes('openNfc'));
+ assert.match(settings,/plannedModes\.filter\(option=>option!=='nfc_terminal'/);
  assert.ok(!panel.includes('<form'));
  const button=panel.split('\n').find(line=>line.includes('{c.retrieve}'));
  assert.ok(button.includes('type="button"')&&button.includes('void redeem()'));
