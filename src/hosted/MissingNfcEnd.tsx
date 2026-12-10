@@ -4,10 +4,10 @@ import {useMemberNames} from './MemberNames';
 import {useBellAnchor} from './notification-navigation';
 
 const labels={
- ru:['Нет отметки конца смены','Забыл отсканироваться','Начало по NFC','Фактический конец (время Варшавы)','Комментарий (необязательно)','Отправить на проверку','Подтвердить смену','Отклонить','Ожидает проверки компании','Компания подтвердила смену','Компания отклонила заявку','Прочитано','Не удалось сохранить. Проверьте время и попробуйте ещё раз.','Часы появятся в календаре и табеле после подтверждения.','Работник сообщил фактический конец','Не было скана конца смены'],
- uk:['Немає відмітки про кінець зміни','Забув відскануватися','Початок за NFC','Фактичний кінець (час Варшави)','Коментар (необов’язково)','Надіслати на перевірку','Підтвердити зміну','Відхилити','Чекає на перевірку компанії','Компанія підтвердила зміну','Компанія відхилила заявку','Прочитано','Не вдалося зберегти. Перевірте час і спробуйте ще раз.','Години з’являться в календарі й табелі після підтвердження.','Працівник повідомив фактичний кінець','Не було сканування кінця зміни'],
- pl:['Brak odbicia na koniec zmiany','Nie udało mi się odbić','Początek z NFC','Rzeczywisty koniec (czas warszawski)','Komentarz (opcjonalnie)','Wyślij do sprawdzenia','Zatwierdź zmianę','Odrzuć','Oczekuje na sprawdzenie przez firmę','Firma zatwierdziła zmianę','Firma odrzuciła zgłoszenie','Oznacz jako przeczytane','Nie udało się zapisać. Sprawdź godzinę i spróbuj ponownie.','Godziny pojawią się w kalendarzu i ewidencji po zatwierdzeniu.','Pracownik podał rzeczywisty koniec','Brak odbicia na koniec zmiany'],
- en:['Missing clock-out','I missed the clock-out','NFC clock-in','Actual end (Warsaw time)','Comment (optional)','Send for review','Approve shift','Reject','Awaiting company review','The company approved the shift','The company rejected the request','Mark as read','Could not save. Check the time and try again.','Hours appear in the calendar and timesheet after approval.','The worker reported an end time','No NFC clock-out was recorded'],
+ ru:['Нет отметки конца смены','Забыл отсканироваться','Начало по NFC','Фактический конец (время Варшавы)','Комментарий (необязательно)','Отправить на проверку','Подтвердить смену','Отклонить','Ожидает проверки компании','Компания подтвердила смену','Компания отклонила заявку','Прочитано','Не удалось сохранить. Проверьте время и попробуйте ещё раз.','Часы появятся в календаре и табеле после подтверждения.','Работник сообщил фактический конец','Не было скана конца смены','Нет смен, требующих проверки.'],
+ uk:['Немає відмітки про кінець зміни','Забув відскануватися','Початок за NFC','Фактичний кінець (час Варшави)','Коментар (необов’язково)','Надіслати на перевірку','Підтвердити зміну','Відхилити','Чекає на перевірку компанії','Компанія підтвердила зміну','Компанія відхилила заявку','Прочитано','Не вдалося зберегти. Перевірте час і спробуйте ще раз.','Години з’являться в календарі й табелі після підтвердження.','Працівник повідомив фактичний кінець','Не було сканування кінця зміни','Немає змін, які потребують перевірки.'],
+ pl:['Brak odbicia na koniec zmiany','Nie udało mi się odbić','Początek z NFC','Rzeczywisty koniec (czas warszawski)','Komentarz (opcjonalnie)','Wyślij do sprawdzenia','Zatwierdź zmianę','Odrzuć','Oczekuje na sprawdzenie przez firmę','Firma zatwierdziła zmianę','Firma odrzuciła zgłoszenie','Oznacz jako przeczytane','Nie udało się zapisać. Sprawdź godzinę i spróbuj ponownie.','Godziny pojawią się w kalendarzu i ewidencji po zatwierdzeniu.','Pracownik podał rzeczywisty koniec','Brak odbicia na koniec zmiany','Brak zmian do sprawdzenia.'],
+ en:['Missing clock-out','I missed the clock-out','NFC clock-in','Actual end (Warsaw time)','Comment (optional)','Send for review','Approve shift','Reject','Awaiting company review','The company approved the shift','The company rejected the request','Mark as read','Could not save. Check the time and try again.','Hours appear in the calendar and timesheet after approval.','The worker reported an end time','No NFC clock-out was recorded','No shifts need review.'],
 };
 export function missingEndCopy(lang?:string){return labels[lang?.split('-')[0] as keyof typeof labels]??labels.en}
 type Status='open'|'needs-end'|'submitted'|'approved'|'rejected';
@@ -20,15 +20,15 @@ async function request(org:string,action:string,input:Record<string,string>,sign
  return r.json();
 }
 export function useMissingNfcEnds(org:string|undefined,agency:boolean){
- const [rows,setRows]=useState<MissingEnd[]>([]),[version,setVersion]=useState(0),[pendingCount,setPendingCount]=useState(0);
+ const [rows,setRows]=useState<MissingEnd[]>([]),[version,setVersion]=useState(0),[pendingCount,setPendingCount]=useState(0),[readyOrg,setReadyOrg]=useState<string>();
  useEffect(()=>{
-  setRows([]);setPendingCount(0);if(!org)return;
+  setReadyOrg(undefined);setRows([]);setPendingCount(0);if(!org)return;
   const controller=new AbortController();let pending=false;
   async function load(){if(!org||pending||document.hidden)return;pending=true;
    try{const r=await request(org,'list',{},controller.signal);
     if(!controller.signal.aborted&&r.role===(agency?'agency_admin':'worker')&&Array.isArray(r.items)&&r.items.length<=30&&r.items.every((v:MissingEnd)=>
      uuid(v.id)&&uuid(v.memberId)&&uuid(v.siteId)&&typeof v.site==='string'&&Number.isFinite(Date.parse(v.start))
-     &&['open','needs-end','submitted','approved','rejected'].includes(v.status))&&Number.isSafeInteger(r.pendingCount)&&r.pendingCount>=0){setRows(r.items);setPendingCount(r.pendingCount);}
+     &&['open','needs-end','submitted','approved','rejected'].includes(v.status))&&Number.isSafeInteger(r.pendingCount)&&r.pendingCount>=0){setRows(r.items);setPendingCount(r.pendingCount);setReadyOrg(org);}
    }catch{/* Preserve the last confirmed state after a transient failure. */}
    finally{pending=false}
   }
@@ -36,15 +36,16 @@ export function useMissingNfcEnds(org:string|undefined,agency:boolean){
   window.addEventListener('focus',load);document.addEventListener('visibilitychange',load);
   return()=>{controller.abort();window.clearInterval(tick);window.removeEventListener('focus',load);document.removeEventListener('visibilitychange',load);window.removeEventListener('timeax-timecards-changed',load)};
  },[org,agency,version]);
- return {rows,pendingCount,refresh:()=>setVersion(x=>x+1)};
+ return {rows,pendingCount,ready:!!org&&readyOrg===org,refresh:()=>setVersion(x=>x+1)};
 }
 export const missingEndAnchor=(id:string)=>'nfc-missing-end-'+id;
 export function MissingNfcEndPanel({org,agency,rows,refresh,pendingCount=0}:{org:string;agency:boolean;rows:MissingEnd[];refresh:()=>void;pendingCount?:number}){
  const {i18n}=useTranslation(),c=missingEndCopy(i18n.resolvedLanguage),{label}=useMemberNames(agency&&rows.length?org:undefined);
  useBellAnchor(!!rows.length);
- if(!rows.length)return null;
+ if(!agency&&!rows.length)return null;
  return <section className="dashboard-panel">
   <h2>{c[0]} {agency&&pendingCount>0&&<span className="timeax-review-count">{pendingCount}</span>}</h2>
+  {agency&&!rows.length&&<p>{c[16]}</p>}
   {!agency&&<p className="muted-copy">{c[13]}</p>}
   {rows.map(v=><MissingEndCard key={v.id+':'+v.status} org={org} agency={agency} v={v} label={agency?label(v.memberId):undefined} refresh={refresh}/>)}
  </section>;

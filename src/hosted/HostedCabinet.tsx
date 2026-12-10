@@ -377,7 +377,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home'||foremanTimesheets&&timesheetDestination==='own')&&<OwnStaffPanel key={org+access.membership.id+(foremanTimesheets?'timesheets':staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={foremanTimesheets?'sheets':staffAdminView}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
-    {(notices&&(publicAgency||agencyWorker))&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
+    {(notices&&(publicAgency||agencyWorker)&&nfcEnds.ready)&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
       rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
