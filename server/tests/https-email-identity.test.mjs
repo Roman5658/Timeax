@@ -100,6 +100,31 @@ test('login can create a provider identity only for a prepared worker, without s
  }
 });
 
+test('hosted agency sessions can pass the private archive POST and live-context GET through the existing gateway',async()=>{
+ const {createTimecardsHandler}=await import('../lib/timecards.server.mjs');
+ const organizationId='40000000-0000-4000-8000-000000000001',membershipId='40000000-0000-4000-8000-000000000002';
+ const root='/api/timecards/'+organizationId+'/';
+ const {handler}=make({onboardingStore:{get:async()=>null,create:async()=>null},
+  agencyOperationsFactory:resolveSession=>{
+   const invoke=async(_actor,action,input)=>{
+    assert.equal(input.organizationId,organizationId);
+    return action==='context-live'?{organizationId,membershipId,role:'agency_admin',shifts:['fixture_live'],archive:[]}
+     :{organizationId,membershipId,items:[],next:null};
+   };
+   const route=createTimecardsHandler({origin,resolveSession,store:{invoke}});
+   return {enabled:['timecards'],find:p=>p.startsWith(root)?route:undefined};
+  }});
+ const start=await handler(request(api+'start',{body:{email:'agency@example.test',flow:'login'}}));
+ const challenged=start.headers.getSetCookie()[0].split(';')[0];
+ const verified=await handler(request(api+'verify',{cookie:challenged,body:{code:'12345678'}}));
+ const cookie=verified.headers.getSetCookie()[0].split(';')[0];
+ const live=await handler(request(root+'context-live',{cookie}));
+ assert.equal(live.status,200);assert.deepEqual((await live.json()).shifts,['fixture_live']);
+ assert.equal((await handler(request(root+'archive-list',{cookie,body:{}}))).status,200);
+ assert.equal((await handler(request(root+'archive-list',{body:{}}))).status,401);
+ assert.equal((await handler(request(root+'archive-list?limit=500',{cookie,body:{}}))).status,403);
+ assert.equal((await handler(request(root+'archive-list',{cookie}))).status,405);
+});
 test('hosted agency sessions can access bounded factory reads, with unrelated query parameters still rejected',async()=>{
  const organizationId='40000000-0000-4000-8000-000000000001',membershipId='40000000-0000-4000-8000-000000000002';
  const root='/api/factory-timecards/'+organizationId+'/';

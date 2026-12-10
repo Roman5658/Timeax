@@ -5,12 +5,12 @@ import {isWorkerLocal} from './worker-enrollment.ts';
 export type ShiftData={entryTiming?:'backdated'|'advance';nfcTaps?:{startAt:string;endAt:string};nfcPlanProposal?:{startAt:string;endAt:string|null};localDate:string;startTime:string;endTime:string;startAt:string;endAt:string;grossMinutes:number;paidMinutes:number;breakMinutes:number;breakStatus:'taken'|'not-taken'|'not-reported';breakTreatment:'paid'|'unpaid';comment:string;timeZone:'Europe/Warsaw'};
 export type TimecardShift={id:string;worksiteId:string;worksiteName:string;membershipId:string;revision:number;state:'recorded'|'archived';workerCanCancel?:boolean;data:ShiftData};
 export type WorkerReviewRequest={id:string;targetShiftId?:string|null;day:string;startTime:string;endTime:string;submittedAt:string;site:string;state:'pending'|'rejected';workerResponse?:'waiting'|'disputed'|null;proposalRevision?:number;proposal?:ShiftData|null;reviewComment?:string|null;disputeComment?:string|null};
-export type TimecardContext={organizationId:string;role:'worker'|'agency_admin';membershipId:string;timeZone:'Europe/Warsaw';worksites:{id:string;name:string;manualEntry?:boolean}[];shifts:TimecardShift[];reviewRequests?:WorkerReviewRequest[];workerShiftEdit?:boolean;archive:{id:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;paidMinutes:number;createdAt:string}[]};
+export type TimecardContext={organizationId:string;role:'worker'|'agency_admin';membershipId:string;timeZone:'Europe/Warsaw';worksites:{id:string;name:string;manualEntry?:boolean}[];shifts:TimecardShift[];reviewRequests?:WorkerReviewRequest[];workerShiftEdit?:boolean;archivePageEnabled?:boolean;archiveSites?:{id:string;name:string}[];archive:{id:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;paidMinutes:number;createdAt:string}[]};
 export type Snapshot={version:1;source:'internal-agency';status:'archived';organizationId:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;timeZone:'Europe/Warsaw';paidMinutes:number;grossMinutes:number;rows:{id:string;membershipId:string;revision:number;data:ShiftData;workerLabel?:WorkerLabel}[]};
 export async function timecardCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
  const r=await fetch('/api/timecards/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
- const contextRead=action==='context'&&body===undefined;
+ const contextRead=body===undefined&&['context','context-live'].includes(action)||action==='archive-list';
  if(contextRead&&retryableStatus(r.status))throw new TemporaryReadError();
  if(!r.ok){const v=await r.json().catch(()=>({}));throw Error(r.status===401?'login':r.status===403?'denied':r.status===409&&action==='create'&&v.error==='outside-assignment-period'?v.error:['invalid','conflict','period-closed','assignment-required'].includes(v.error)?v.error:'uncertain')}
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(contextRead)throw new TemporaryReadError();throw Error('unavailable')}return r.json();
@@ -22,6 +22,7 @@ export function parseTimecards(v:unknown,org:string):TimecardContext{
  if(!c||c.organizationId!==org||!id(c.membershipId)||!['worker','agency_admin'].includes(c.role)||c.timeZone!=='Europe/Warsaw'||!Array.isArray(c.worksites)||!Array.isArray(c.shifts)||!Array.isArray(c.archive))throw Error('unavailable');
  for(const w of c.worksites)if(!id(w.id)||typeof w.name!=='string'||w.manualEntry!==undefined&&typeof w.manualEntry!=='boolean')throw Error('unavailable');
  for(const s of c.shifts)if(!id(s.id)||!id(s.membershipId)||!id(s.worksiteId)||!Number.isInteger(s.revision)||!['recorded','archived'].includes(s.state)||s.workerCanCancel!==undefined&&typeof s.workerCanCancel!=='boolean'||!dataValid(s.data))throw Error('unavailable');
+ if(c.archiveSites!==undefined&&(!Array.isArray(c.archiveSites)||c.archiveSites.some(s=>!id(s?.id)||typeof s.name!=='string')||c.role==='worker'&&c.archiveSites.length))throw Error('unavailable');
  for(const a of c.archive)if(!id(a.id)||typeof a.dateFrom!=='string'||typeof a.dateTo!=='string')throw Error('unavailable');
  if(c.role==='worker'&&(c.archive.length||c.shifts.some(s=>s.membershipId!==c.membershipId)))throw Error('unavailable');
  if(c.reviewRequests!==undefined&&(!Array.isArray(c.reviewRequests)||c.reviewRequests.length>150||c.role!=='worker'&&c.reviewRequests.length>0||c.reviewRequests.some(r=>!id(r.id)||r.targetShiftId!=null&&!id(r.targetShiftId)||!/^\d{4}-\d\d-\d\d$/.test(r.day)||!/^\d\d:\d\d$/.test(r.startTime)||!/^\d\d:\d\d$/.test(r.endTime)||!['pending','rejected'].includes(r.state)||r.proposal!=null&&(!dataValid(r.proposal)||!Number.isSafeInteger(r.proposalRevision)||typeof r.reviewComment!=='string'))))throw Error('unavailable');
@@ -31,6 +32,10 @@ export function parseSnapshot(v:unknown,org:string):Snapshot{
  const s=(v as {snapshot:Snapshot})?.snapshot;
  if(!s||s.version!==1||s.organizationId!==org||s.source!=='internal-agency'||s.status!=='archived'||s.timeZone!=='Europe/Warsaw'||!Number.isInteger(s.paidMinutes)||s.paidMinutes<1||!Number.isInteger(s.grossMinutes)||s.grossMinutes<s.paidMinutes||!Array.isArray(s.rows)||typeof s.worksiteName!=='string'||!s.rows.every(r=>id(r.id)&&id(r.membershipId)&&dataValid(r.data)))throw Error('unavailable');
  return s;
+}
+export function parseExactInternalSnapshot(v:unknown,org:string,documentId:string):Snapshot{
+ if(!id(documentId)||(v as {id?:unknown})?.id!==documentId)throw Error('unavailable');
+ return parseSnapshot(v,org);
 }
 export const minutesLabel=(n:number)=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 export function snapshotCsv(s:Snapshot){

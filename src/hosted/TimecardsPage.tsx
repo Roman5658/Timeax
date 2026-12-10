@@ -4,7 +4,8 @@ import {TimecardReportDrawer} from './TimecardReportDrawer';
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {useEffect,useMemo,useRef,useState} from 'react';import {Link,useLocation} from 'react-router-dom';import {useTranslation} from 'react-i18next';
 import {RegistrationFrame} from '../components/PublicExperience';import {StagingSessionPanel} from '../modules/auth/pages/StagingSessionPanel';import {PrivateAccess} from './PrivateAccess';import {isWorkerLocal} from './worker-enrollment';
-import {timecardCall,parseTimecards,parseSnapshot,snapshotCsv,minutesLabel,type TimecardContext,type Snapshot,type ShiftData} from './timecards';
+import {timecardCall,parseExactInternalSnapshot,snapshotCsv,minutesLabel,type TimecardContext,type Snapshot,type ShiftData} from './timecards';
+import {archivePageWords,loadInternalLiveContext,useInternalArchive} from './internal-timecard-archive';
 import '../styles/worker-enrollment.css';import '../styles/timecards.css';
 const yesterday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()-86400000));
 export function TimecardsPanel({organizationId,revision=0,includeFactoryArchive=true}:{organizationId:string;revision?:number;includeFactoryArchive?:boolean;readOnlyWorker?:boolean}){
@@ -12,17 +13,19 @@ export function TimecardsPanel({organizationId,revision=0,includeFactoryArchive=
  const [context,setContext]=useState<TimecardContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const {label}=useMemberNames(organizationId,revision+refresh);
  const [site,setSite]=useState('');
+ const archive=useInternalArchive(organizationId,context?.membershipId,revision+refresh,context?.role==='agency_admin'&&context.archivePageEnabled!==false);
+ const archiveWords=archivePageWords(i18n.resolvedLanguage||i18n.language);
  const [from,setFrom]=useState(yesterday),[to,setTo]=useState(yesterday),[confirmed,setConfirmed]=useState(false),[snapshot,setSnapshot]=useState<Snapshot>(),[history,setHistory]=useState<{revision:number;data:ShiftData;reason:string;createdAt:string}[]>();
  const inflight=useRef(false);
  const reload=()=>{setContext(undefined);setRefresh(n=>n+1)};
- useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void timecardCall(organizationId,'context',undefined,c.signal).then(v=>parseTimecards(v,organizationId)).then(v=>{if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh]);
+ useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void loadInternalLiveContext(organizationId,c.signal).then(v=>{if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh]);
  useEffect(()=>{setHistory(undefined);setSnapshot(undefined)},[organizationId,revision]);
  const csvUrl=useMemo(()=>snapshot?URL.createObjectURL(new Blob([snapshotCsv(snapshot)],{type:'text/csv;charset=utf-8'})):undefined,[snapshot]);
  useEffect(()=>()=>{if(csvUrl)URL.revokeObjectURL(csvUrl)},[csvUrl]);
  async function act(action:string,body?:unknown){if(inflight.current)return;inflight.current=true;setBusy(true);setNotice('');try{
   const result=await timecardCall(organizationId,action,body);
-  if(action==='archive'){const r=result as {id:string};setSnapshot(parseSnapshot(await timecardCall(organizationId,'read/'+r.id),organizationId));setConfirmed(false);setNotice('archivedNotice');reload()}
-  else if(action.startsWith('read/'))setSnapshot(parseSnapshot(result,organizationId));
+  if(action==='archive'){const r=result as {id:string};setSnapshot(parseExactInternalSnapshot(await timecardCall(organizationId,'read/'+r.id),organizationId,r.id));setConfirmed(false);setNotice('archivedNotice');reload()}
+  else if(action.startsWith('read/'))setSnapshot(parseExactInternalSnapshot(result,organizationId,action.slice(5)));
   else if(action.startsWith('history/')){const h=result as {revisions:typeof history};if(!Array.isArray(h.revisions))throw Error('unavailable');setHistory(h.revisions)}
  }catch(e){const k=(e as Error).message;setNotice(['invalid','conflict','period-closed','denied','login'].includes(k)?k:'uncertain');reload()}finally{inflight.current=false;setBusy(false)}}
  return <section className="worker-enrollment timecards" aria-busy={busy}>
@@ -41,7 +44,13 @@ export function TimecardsPanel({organizationId,revision=0,includeFactoryArchive=
  {context.role==='agency_admin'&&<p className="muted-copy">{tx('workerRef')}: {label(s.membershipId)}</p>}
  <div className="timecards-actions"><button className="button button--outline" disabled={busy} onClick={()=>void act('history/'+s.id)}>{tx('history')}</button></div>
  </article>)}
- {context.role==='agency_admin'&&<><h2>{tx('archive')}</h2>{!context.archive.length&&<p>{tx('noArchive')}</p>}{context.archive.map(a=><article className="notice-box timecards-row" key={a.id}><h3>{a.worksiteName}</h3><p>{a.dateFrom} – {a.dateTo} · {tx('archived')}</p><p>{tx('counted')}: {minutesLabel(a.paidMinutes)}</p><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+a.id)}>{tx('open')}</button></article>)}</>}
+ {context.role==='agency_admin'&&<><h2>{tx('archive')}</h2>{context.archivePageEnabled===false?<p role="status">{archiveWords[2]}</p>:!archive.page&&!archive.error&&<p role="status">{tx('checking')}</p>}
+ {archive.error&&<><p role="alert">{archiveWords[2]}</p><button type="button" className="button button--outline" disabled={busy} onClick={archive.refresh}>{tx('refresh')}</button></>}
+ {archive.page&&!archive.page.items.length&&<p>{tx('noArchive')}</p>}{archive.page?.items.map(a=><article className="notice-box timecards-row" key={a.id}><h3>{a.worksiteName}</h3><p>{a.dateFrom} – {a.dateTo} · {tx('archived')}</p><p>{tx('counted')}: {minutesLabel(a.paidMinutes)}</p><button className="button button--outline" disabled={busy} onClick={()=>void act('read/'+a.id)}>{tx('open')}</button></article>)}
+ {archive.page&&(archive.hasPrevious||archive.page.next)&&<nav className="form-actions" aria-label={tx('archive')}>
+  <button type="button" className="button button--outline" disabled={busy||!archive.hasPrevious} onClick={archive.previous}>{archiveWords[0]}</button>
+  <button type="button" className="button button--outline" disabled={busy||!archive.page.next} onClick={archive.next}>{archiveWords[1]}</button>
+ </nav>}</>}
  </>}
  {context&&history&&<section className="notice-box"><h2>{tx('history')}</h2>{history.map(h=><p key={h.revision}>{tx('version')} {h.revision}: {h.data.localDate} {h.data.startTime}–{h.data.endTime}; {h.reason==='created'?tx('created'):h.reason}</p>)}<button className="button button--outline" onClick={()=>setHistory(undefined)}>{tx('close')}</button></section>}
  {context?.role==='agency_admin'&&snapshot?.organizationId===organizationId&&<TimecardReportDrawer snapshot={snapshot} onClose={()=>setSnapshot(undefined)}

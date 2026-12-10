@@ -26,7 +26,7 @@ const specs={
  inbox:{handler:createInboxHandler,match:inboxRoute},
  profile:{handler:createAgencyProfileHandler,match:new RegExp('^/api/agency-profile/('+id+')(?:/worksite/'+id+')?/(?:context|settings)$')},
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
- timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
+ timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|context-live|archive-list|create|worker-correct|worker-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
  factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id)},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
@@ -46,7 +46,7 @@ function workerWorkspaceAction(name,pathname,method){
  // active placement, connection and exact existing factory self-entry policy.
  if(method==='POST')return name==='timecards'&&/\/(create|worker-correct|worker-cancel|earlier-accept|earlier-dispute)$/.test(pathname)||name==='factoryTimecards'&&/\/(create|correct|worker-cancel|worker-request-review|worker-shift-page|confirm|dispute|history)$/.test(pathname);
  if(method!=='GET')return false;
- return name==='timecards'&&new RegExp('/(?:context|history/'+id+')$').test(pathname)
+ return name==='timecards'&&new RegExp('/(?:context|context-live|history/'+id+')$').test(pathname)
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')
   ||name==='payroll'&&new RegExp('/(?:context|read/'+id+')$').test(pathname);
 }
@@ -190,7 +190,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
      if(scope?.organization.kind!=='agency')return {state:'anonymous'};
      if(scope.membership.role==='agency_admin')return (name!=='team'||agencyTeamActions.has(action))
       &&!(name==='timecards'&&action==='create')&&(name!=='factoryTimecards'||agencyFactoryActions.has(action)||request.method==='GET'&&new RegExp('/read/'+id+'$').test(pathname))
-      &&await session.isActive()?session:{state:'anonymous'};
+      &&await session.isActive()?(name==='timecards'?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:session):{state:'anonymous'};
      if(scope.membership.role==='worker'&&(name==='team'?workerTeamActions.has(action):workerWorkspaceAction(name,pathname,request.method))
       &&await workerTerms?.accepted(session)===true&&await session.isActive())
        return {...session,workspaceRole:'worker',workspaceMembershipId:scope.membership.id,workspaceWorksites:scope.worksites.map(w=>w.id)};

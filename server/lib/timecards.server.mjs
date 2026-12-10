@@ -4,6 +4,17 @@ export const TIMECARDS_SQL='SELECT timeax_api.timecards($1::text,$2::text,$3::te
 export function createTimecardsStore(lane){if(typeof lane?.query!=='function')throw Error('Timecards lane required');return {async invoke(actor,action,input){const r=await lane.query(TIMECARDS_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value)throw Error('Invalid result');return r.rows[0].value}}}
 const id=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const archiveDate=x=>{
+  if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x)||x.startsWith('0000'))return false;
+  const time=Date.parse(x);return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===x;
+ };
+ export const validArchiveListInput=v=>{
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['worksiteId','dateFrom','dateTo','beforeDate','beforeId'].includes(k)))return false;
+  const has=k=>Object.hasOwn(v,k);
+  return (!has('worksiteId')||id(v.worksiteId))&&has('dateFrom')===has('dateTo')
+   &&(!has('dateFrom')||archiveDate(v.dateFrom)&&archiveDate(v.dateTo)&&v.dateFrom<=v.dateTo)
+   &&has('beforeDate')===has('beforeId')&&(!has('beforeDate')||archiveDate(v.beforeDate)&&id(v.beforeId));
+ };
 const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(x);
 const ownFields=['operationId','localDate','startTime','endTime','breakStatus','breakMinutes','breakTreatment','comment'];
 export function assignedWorkerDraft(body,session){
@@ -29,25 +40,29 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|create|correct|worker-correct|worker-cancel|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|context-live|archive-list|create|correct|worker-correct|worker-cancel|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
-  const [,organizationId,action,recordId]=m,write=['create','correct','worker-correct','worker-cancel','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
-  if(request.method!==(write?'POST':'GET')||(['read','history'].includes(action)?!recordId:!!recordId))return reply(405,{error:'unavailable'});
+  const [,organizationId,action,recordId]=m,hasBody=action==='archive-list'||['create','correct','worker-correct','worker-cancel','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
+  if(request.method!==(hasBody?'POST':'GET')||(['read','history'].includes(action)?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
-  if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
+  if((hasBody?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
   if(!store)return reply(503,{error:'not-enabled'});
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
   if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action)&&!['earlier-accept','earlier-dispute'].includes(action))return reply(403,{error:'denied'});
+  if(s.workspaceRole&&s.workspaceRole!=='agency_admin'&&action==='archive-list')return reply(403,{error:'denied'});
   let value={};
-  if(write){
+  if(hasBody){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer;
    try{let bytes=0,chunks=[];const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),2500)});
     for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>8192)return reply(400,{error:'invalid'});chunks.push(r.value)}
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-    if(action==='backdated-read'){
+    if(action==='archive-list'){
+     if(!validArchiveListInput(body))return reply(400,{error:'invalid'});
+     value=body;
+    }else if(action==='backdated-read'){
      if(!exact(body,['id','source'])||!id(body.id)||!['internal','factory'].includes(body.source))return reply(400,{error:'invalid'});
      value=body;
     }else if(['earlier-approve','earlier-reject'].includes(action)){
@@ -101,6 +116,16 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
   try {
    result=await store.invoke(actor,action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   } catch(e) {
+   // Short rollout bridge: only the exact old SQL's unsupported action errors.
+   const priorLive=action==='context-live'&&((e?.code==='22023'&&e.message==='Unknown action')
+    ||(e?.code==='42501'&&e.message==='Agency administrator required'&&s.workspaceRole==='worker'));
+   if(priorLive&&await active()){
+    const older=await store.invoke(actor,'context',{organizationId});
+    if(older?.organizationId!==organizationId||!id(older.membershipId)||!['agency_admin','worker'].includes(older.role)
+     ||s.workspaceRole&&older.role!==s.workspaceRole||s.workspaceMembershipId&&older.membershipId!==s.workspaceMembershipId
+     ||!Array.isArray(older.archive)||!await active())return reply(503,{error:'unavailable'});
+    return reply(200,{...older,archive:[],archiveSites:[],archivePageEnabled:false});
+   }
    // Translate only the known assignment guard after a verified worker create.
    // Other permission errors stay generic; no database diagnostics are sent.
    if(s.workspaceRole==='worker'&&action==='create'&&e?.code==='42501'&&e.message==='Active assignment required'&&await active())
@@ -108,6 +133,13 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
    throw e;
   }
   if(!await active())return reply(401,{error:'login'});
+  if(action==='archive-list'){
+   if(result?.organizationId!==organizationId||!id(result.membershipId)
+    ||s.workspaceMembershipId&&result.membershipId!==s.workspaceMembershipId
+    ||!Array.isArray(result.items)||result.items.length>10
+    ||result.items.some(row=>!exact(row,['id','worksiteId','worksiteName','dateFrom','dateTo','createdAt','paidMinutes'])))
+    return reply(503,{error:'unavailable'});
+  }
   if(action==='worker-cancel'&&(result?.id!==value.id||result?.revision!==value.revision+1||result?.cancelled!==true))return reply(503,{error:'unavailable'});
   if(action==='worker-correct'){
    if(id(result?.id)&&result.state==='pending'&&result.targetShiftId===value.id)return reply(202,result);

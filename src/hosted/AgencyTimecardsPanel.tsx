@@ -19,12 +19,13 @@ import {factoryMonthlyReport} from './factory-monthly-report';
 import {shiftDayMarks} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
 import {NfcTapDetails} from './NfcTapDetails';
-import {timecardCall,parseTimecards,parseSnapshot,minutesLabel,type TimecardContext,type ShiftData,type TimecardShift} from './timecards';
+import {timecardCall,parseTimecards,parseExactInternalSnapshot,minutesLabel,type TimecardContext,type ShiftData,type TimecardShift} from './timecards';
 import {factoryHoursCall,parseFactoryHours,parseFactorySnapshot,type FactoryHoursContext} from './factory-timecards';
 import {liveTimekeepingReport,type AgencyTimecardSnapshot,type FactoryMonthlyReport,type TimecardReport} from './timecard-document';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {productionTimecardExport} from './timecard-production-export';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
+import {archivePageWords,useInternalArchive} from './internal-timecard-archive';
 import {useTeam} from './team-workflow';
 import {scopedReportedAbsences} from './live-timecard-absences';
 import {agencyPayEstimates,payEstimateScopeIsFullMonth} from './agency-pay-estimate';
@@ -125,7 +126,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     setStatus('checking');setData(undefined);
     // A cold or restarting server can briefly return 502/503. Retry only the read, never a write.
     const promise=readWithRetry<TimecardContext|FactoryHoursContext>(signal=>source==='internal'
-      ?timecardCall(organizationId,'context',undefined,signal).then(v=>parseTimecards(v,organizationId))
+      ?timecardCall(organizationId,'context-live',undefined,signal).then(v=>parseTimecards(v,organizationId))
       :factoryHoursCall(organizationId,'context',undefined,signal,{month:period.month}).then(v=>{
        const monthly=parseFactoryHours(v,organizationId);if(monthly.scopeMonth!==period.month)throw Error('unavailable');return monthly;
       }),controller.signal,1);
@@ -163,7 +164,10 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const matchingWorkers=worker?workers.filter(group=>group.id===worker):workers;
   const detailGroup=matchingWorkers.find(group=>group.id===detail);
   const shiftMarks=useMemo(()=>shiftDayMarks(internal?.shifts??[],row=>row.membershipId),[internal?.shifts]);
-  const documents:DocumentRow[]=internal?internal.archive.map(row=>({...row,name:row.worksiteName})):
+  const archive=useInternalArchive(organizationId,internal?.membershipId,revision,source==='internal'&&periodValid&&internal?.archivePageEnabled!==false,
+   {site,from:bounds?.from,to:bounds?.to});
+  const archiveWords=archivePageWords(i18n.resolvedLanguage||i18n.language);
+  const documents:DocumentRow[]=internal?(archive.page?.items??[]).map(row=>({...row,name:row.worksiteName})):
     (factory?.archive??[]).map(row=>({id:row.id,name:row.snapshot.worksiteName,worksiteId:row.worksiteId,dateFrom:row.dateFrom,dateTo:row.dateTo,paidMinutes:row.snapshot.paidMinutes,factoryName:row.snapshot.factoryName,factoryId:row.snapshot.factoryId,agencyApproval:row.agencyApproval,reconcileRows:row.reconcileRows}));
   const receiptDateFrom=bounds?.from,receiptDateTo=bounds?.to;
   const receiptFiltersKey=JSON.stringify([organizationId,site,receiptDateFrom,receiptDateTo]);
@@ -190,14 +194,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
    dateTo:r.dateTo,paidMinutes:r.paidMinutes,factoryName:r.factoryName,factoryId:r.factoryId,agencyApproval:r.agencyApproval,
    needsReconciliation:r.needsReconciliation}))??[];
   const openReceipt=openFactoryDocument?.id===snapshotId?openFactoryDocument:undefined;
-  const sites=source==='internal'?new Map([...documents.map(d=>[d.worksiteId,d.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const),...historyDocuments.map(d=>[d.worksiteId,d.name] as const)]);
+  const sites=source==='internal'?new Map([...(internal?.archiveSites??[]).map(s=>[s.id,s.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const),...historyDocuments.map(d=>[d.worksiteId,d.name] as const)]);
   const liveFactory=(factory?.liveAgencyShifts??[]).filter(row=>(!site||row.worksite_id===site)&&
     agencyPeriodOverlaps(row.data.localDate,row.data.localDate,bounds)).sort((a,b)=>b.data.localDate.localeCompare(a.data.localDate)||
     b.data.startTime.localeCompare(a.data.startTime)||a.id.localeCompare(b.id));
   const factoryWorkers=[...new Set(liveFactory.map(row=>row.membership_id))].sort((a,b)=>label(a).localeCompare(label(b),i18n.language));
   const visibleFactory=worker?liveFactory.filter(row=>row.membership_id===worker):liveFactory;
-  const filteredDocuments=source==='factory'?historyDocuments:documents.filter(row=>(!site||row.worksiteId===site)&&agencyPeriodOverlaps(row.dateFrom,row.dateTo,bounds))
-    .sort((a,b)=>b.dateTo.localeCompare(a.dateTo)||a.name.localeCompare(b.name,i18n.language));
+  const filteredDocuments=source==='factory'?historyDocuments:documents;
   const factoryAttention=factoryAttentionText[i18n.language.split('-')[0] as keyof typeof factoryAttentionText]??factoryAttentionText.en;
   const waitingForForeman=visibleFactory.filter(s=>factoryShiftReview(s)==='checked-unsent').length;
   const pendingAtFactory=visibleFactory.length-waitingForForeman;
@@ -291,7 +294,7 @@ if(updated)setSnapshot(updated);
   async function readDocument(id:string,controller:AbortController,expected?:DocumentRow):Promise<AgencyTimecardSnapshot>{
     if(!uuid(id))throw Error('invalid');
     if(source==='factory')return (await readFactoryReceipt(id,controller,expected)).snapshot;
-    const saved=parseSnapshot(await timecardCall(organizationId,'read/'+id,undefined,controller.signal),organizationId);
+    const saved=parseExactInternalSnapshot(await timecardCall(organizationId,'read/'+id,undefined,controller.signal),organizationId,id);
     if(expected&&(saved.worksiteId!==expected.worksiteId||saved.dateFrom!==expected.dateFrom||saved.dateTo!==expected.dateTo||
      saved.paidMinutes!==expected.paidMinutes))throw Error('denied');
     return saved;
@@ -557,7 +560,14 @@ if(updated)setSnapshot(updated);
       </section>}
       {source==='internal'&&<>
        <div className="agency-hours__heading"><h2>{c.archive}</h2></div>
-       {documentHistory}
+       {internal?.archivePageEnabled===false?<p role="status">{archiveWords[2]}</p>:periodValid&&!archive.page&&!archive.error&&<p role="status">{tt('checking')}</p>}
+       {archive.error&&<><p role="alert">{archiveWords[2]}</p><button type="button" className="button button--outline" disabled={busy} onClick={archive.refresh}>{tt('refresh')}</button></>}
+       {archive.page&&<>{documentHistory}
+        {(archive.hasPrevious||archive.page.next)&&<nav className="form-actions" aria-label={c.archive}>
+         <button type="button" className="button button--outline" disabled={busy||!archive.hasPrevious} onClick={archive.previous}>{archiveWords[0]}</button>
+         <button type="button" className="button button--outline" disabled={busy||!archive.page.next} onClick={archive.next}>{archiveWords[1]}</button>
+        </nav>}
+       </>}
       </>}
       {snapshot&&<TimecardReportDrawer key={snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving)setSnapshot(undefined)}}
         pay={snapshot.source==='internal-live'?pay:undefined}
