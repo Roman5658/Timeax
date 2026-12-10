@@ -12,7 +12,7 @@ const clean=x=>typeof x==='string'&&x.length>=2&&x.length<=500&&!/[\p{Cc}\p{Cs}\
 
 const ownStaffHttpRoute=new RegExp('^/api/factory-timecards/([0-9a-f-]+)/('+ownStaffActions.join('|')+')(?:/([0-9a-f-]+))?$');
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
+export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now,factoryOwnNfc=false}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/)??u.pathname.match(ownStaffHttpRoute);
@@ -124,7 +124,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    if(!validWorkerShiftPage(result,organizationId,s.workspaceMembershipId,value.month))return reply(503,{error:'unavailable'});
    return reply(200,result);
   }
-  if(ownStaffAction(action))return ownStaffResult(action,result,organizationId,value,s.workspaceRole,s.workspaceMembershipId,recordId)?reply(200,result):reply(503,{error:'unavailable'});
+  if(ownStaffAction(action))return ownStaffResult(action,result,organizationId,value,s.workspaceRole,s.workspaceMembershipId,recordId)?reply(200,action==='own-staff-context'&&s.workspaceRole==='factory_admin'?{...result,factoryOwnNfc}:result):reply(503,{error:'unavailable'});
   if(agencySiteSheetAction(action))return agencySiteSheetResult(action,result,organizationId,value,recordId)?reply(200,result):reply(503,{error:'unavailable'});
   if(action==='return-receipt'){
    if(result?.ok!==true||result.receiptId!==value.receiptId||result.status!=='returned')return reply(503,{error:'unavailable'});

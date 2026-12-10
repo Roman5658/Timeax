@@ -1,6 +1,6 @@
 import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
-import {matchesStationaryAgencyPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
+import {matchesStationaryAgencyPath,matchesStationaryFactoryPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
 import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
 import {assembleAgencyOperations} from './agency-operations.mjs';
 import {createFactoryProfileHandler,FACTORY_PROFILE_ROLE,FACTORY_PROFILE_OWNER,FACTORY_PROFILE_RPC,FACTORY_PROFILE_SQL} from './factory-profile.server.mjs';
@@ -118,7 +118,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const sharedNfcSha=env.TIMEAX_NFC_SHARED_RPC_SHA256;
  const sharedNfcSelected=env.TIMEAX_NFC_CALENDAR_MODE===SHARED_NFC_MODE;
- const agencyOperationsFactory=await assembleAgencyOperations(config,scoped,{now,sharedWorkspaceStore,sharedNfcSha});
+ const agencyOperationsFactory=await assembleAgencyOperations(config,scoped,{now,sharedWorkspaceStore,sharedNfcSha,factoryOwnNfc:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1'});
  let pushService;
  const password=env.TIMEAX_WEB_PUSH_DB,sha=env.TIMEAX_WEB_PUSH_RPC_SHA256,publicKey=env.TIMEAX_WEB_PUSH_PUBLIC_KEY,privateKey=env.TIMEAX_WEB_PUSH_PRIVATE_KEY;
  if(sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(password??'')&&/^[a-f0-9]{64}$/.test(sha??'')&&
@@ -163,11 +163,13 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   ? resolveManagedSession=>{
    const live=recoverSharedStationary(()=>assembleSharedStationary({origin:config.origin,issuer:ISSUER,resolveManagedSession,
     mode:env.TIMEAX_NFC_CALENDAR_MODE,lane:agencyOperationsFactory?.sharedNfc,vaultConfig:env.TIMEAX_STATIONARY_CARD_VAULT,
-    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,now}),{now});
-   return {matches:path=>calendarPaths.has(path)||matchesStationaryAgencyPath(path),handle:async request=>{
+    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,factoryOwnEnabled:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1',now}),{now});
+   return {matches:path=>calendarPaths.has(path)||matchesStationaryAgencyPath(path)||matchesStationaryFactoryPath(path),handle:async request=>{
     const app=await live();
     if(!app)return Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}});
-    return app.matchesAgency(new URL(request.url).pathname)?app.agency(request):app.calendar(request);
+    const path=new URL(request.url).pathname;
+    if(app.matchesFactory(path))return app.factory?app.factory(request):Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}});
+    return app.matchesAgency(path)?app.agency(request):app.calendar(request);
    }};
   }
   :sessionStore&&config.webSessions?.persistent&&env.TIMEAX_NFC_CALENDAR_MODE==='verified-card-direct-calendar-v1'

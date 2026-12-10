@@ -8,6 +8,8 @@ import {WorkerTermsGate} from './WorkerTermsGate';
 import {WorkerPasswordPanel} from './WorkerPasswordPanel';
 import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
+import {ownStaffCopy} from './own-staff-copy';
+import {factoryCall} from './factory-enrollment';
 import {AgencyProfile} from './AgencyProfile';
 import {AgencyNipVisibility} from './AgencyWorkerCards';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
@@ -58,6 +60,7 @@ const loadFactorySetup=()=>import('./FactoryEnrollmentPage');
 const loadPayslips=()=>import('./PayslipsPage');
 const loadWorkerHistory=()=>import('./WorkerShiftHistory');
 const loadWorkerCalendar=()=>import('./WorkerCalendar');
+const OwnStaffPanel=lazy(()=>import('./OwnStaffPanel').then(m=>({default:m.OwnStaffPanel})));
 const loadFactoryRole=()=>import('./FactoryRolePanel');
 const AgencyProductions=lazy(()=>loadProductions().then(m=>({default:m.AgencyProductions})));
 const AgencyTimecardsPanel=lazy(()=>loadAgencyTimecards().then(m=>({default:m.AgencyTimecardsPanel})));
@@ -95,12 +98,28 @@ const workerMenu = [
  ...communications,
  item('payslips','canonicalPayslips.title','reports',ClipboardList),
 ];
-const factoryWorkerMenu=[workerMenu[0],item('schedule','team.schedule','operations',CalendarDays),...communications];
+const factoryWorkerMenu=[workerMenu[0],item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','team.schedule','operations',CalendarDays),...communications];
 const factoryMenu=[item('home','nav.factoryHome','workspace',LayoutDashboard),item('setup','workflow.factory.sections.agencies','people',Building2),
- item('workers','nav.workers','people',UsersRound),item('teams','workflow.factory.leaders','people',UsersRound),item('notifications','nav.notifications','communication',Bell),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
+ item('workers','nav.workers','people',UsersRound),item('own-workers','nav.workers','people',UsersRound),item('teams','workflow.factory.leaders','people',UsersRound),item('notifications','nav.notifications','communication',Bell),item('subscription','subscription','account',ClipboardList),item('settings','workflow.factory.sections.settings','account',Settings2)];
 const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item('workers','nav.workers','people',UsersRound),
  item('factory-timecards','nav.timekeeping','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
+const ownForemanMenu=[leaderMenu[0],item('workers','nav.workers','people',UsersRound),item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),...communications];
+function useOwnForemanScope(access:WorkspaceAccess|undefined){
+ const [resolved,R]=useState<{member:string;isOwn:boolean}>();
+ const org=access?.organization.id,member=access?.membership.id,site=access?.worksites[0]?.id;
+ const foreman=access?.organization.kind==='factory'&&access.membership.role==='team_leader';
+ useEffect(()=>{
+  if(!foreman||!org||!member||!site)return;
+  const abort=new AbortController();
+  void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site},abort.signal).then(result=>{
+   const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string};
+   if(!abort.signal.aborted)R({member,isOwn:v.organizationId===org&&v.membershipId===member&&v.worksiteId===site&&v.workerScope==='own'});
+  }).catch(()=>{if(!abort.signal.aborted)R({member,isOwn:false})});
+  return()=>abort.abort();
+ },[foreman,org,member,site]);
+ return foreman&&site?(resolved&&resolved.member===member?resolved.isOwn:undefined):false;
+}
 const hasProductionRole=(access:WorkspaceAccess)=>access.organization.kind==='factory'&&['factory_admin','team_leader'].includes(access.membership.role);
 export function HostedCabinetRoute({organizationId, section, fallback}:{organizationId:string; section:Section; fallback:ReactNode}){
  const navigate=useNavigate(),{t}=useTranslation();
@@ -144,23 +163,25 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
    if(status?.state==='login'||status?.state==='denied')writeWorkspaceHint(window.sessionStorage);
   }catch{/* Storage is optional. */}
  },[canonical,section,status,organizationId]);
- if(!status)return <HostedLoading/>;
+ const ownForeman=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
+ if(!status||ownForeman===undefined)return <HostedLoading/>;
  if(status.state==='unavailable'&&canonical)return <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={()=>retry(n=>n+1)}>{t('team.refresh')}</button></section>;
  if(status.state!=='ready')return fallback;
  const value=status.value,role=value.membership.role;
  if(!hasProductionRole(value)&&role!=='worker'&&!(value.organization.kind==='agency'&&role==='agency_admin'))return fallback;
  // Keep old worker bookmarks useful without exposing agency reports as worker navigation.
  if(role==='worker'&&value.organization.kind==='agency'&&section==='factory-timecards')return <Navigate replace to={'/workspace/'+organizationId+'/timecards'}/>;
+ if(ownForeman&&['factory-timecards','timesheets'].includes(section))return <Navigate replace to={'/workspace/'+organizationId+'/own-workers'}/>;
  if(role==='factory_admin'&&['factory-timecards','timecards','schedule','timesheets','payslips'].includes(section))return <Navigate replace to={'/workspace/'+organizationId}/>;
- const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?leaderMenu:value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
+ const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?(ownForeman?ownForemanMenu:leaderMenu):value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
  if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
-  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
+  prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
   ?<WorkerTermsGate onSessionExpired={()=>navigate('/login',{replace:true})}>{cabinet}</WorkerTermsGate>:cabinet;
 }
 
-function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;retryProfile:()=>void}){
+function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;retryProfile:()=>void}){
  const {t}=useTranslation();
  const where=useLocation(),navigate=useNavigate();
  const [menuOpen,setMenuOpen]=useState(false);
@@ -194,7 +215,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const notices=section==='notifications', communication=section==='messages'||notices;
  const root='/workspace/'+access.organization.id;
  const route=(id:Section)=>root+(id==='home'?'':'/'+id);
- const home=t(menu[0].label);
+ const {i18n}=useTranslation();
+ const home=t(menu[0].label),ownCopy=ownStaffCopy(i18n.resolvedLanguage);
  const foremanAttendance=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='attendance';
  const leaderAttendanceLink=access.membership.role==='team_leader'?foremanHomeLinks(access,new URLSearchParams(where.search).get('site')??undefined).attendance:undefined;
  const foremanReview=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='review';
@@ -203,7 +225,6 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
  const applications=useAgencyApplications(publicAgency&&uses('worker')?org:undefined);
  const applicationBell=(applications.rows??[]).map(a=>({anchor:'agency-application-'+a.application_id,title:t('workerEnrollment.newApplication'),summary:t('workerEnrollment.queue'),at:a.claimed_at,unread:true}));
  const showAgencyProfile=agency&&section==='settings'&&agencyProfile?.ops.includes('profile')===true;
- const {i18n}=useTranslation();
  const teamInbox=useInbox(org,access.membership.id,agencyProfile?.ops.includes('inbox')===true);
  const payEnabled=agencyWorker&&agencyProfile?.ops.includes('payNotices')===true;
  const pay=usePayNotices(org,access.membership.id,payEnabled);
@@ -288,7 +309,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
    <nav className="portal-nav" aria-label={home}>
     {visibleMenu.map(({section:id,label,group,Icon},index)=><Fragment key={id}>
      {group!==visibleMenu[index-1]?.group&&<div className="portal-nav-group-label">{t('nav.groups.'+group)}</div>}
-     {!(id==='factory-timecards'&&leaderAttendanceLink)&&<Link className={'portal-nav-link'+(id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?' is-active':'')} aria-current={id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?'page':undefined} to={route(id)} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><Icon size={17} aria-hidden="true"/><span>{id==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:t(label)}</span>{publicAgency&&id==='timecards'&&needsReview>0&&<span className="timeax-review-count" aria-label={t('team.notifications',{count:needsReview})}>{needsReview}</span>}{publicAgency&&id==='workers'&&applicationBell.length>0&&<span className="timeax-review-count" aria-label={t('workerEnrollment.queue')}>{applicationBell.length}</span>}{factoryAdmin&&id==='workers'&&placementBell.length>0&&<span className="timeax-review-count" aria-label={placementNoticeText(i18n.resolvedLanguage)}>{placementBell.length}</span>}</Link>}
+     {!(id==='factory-timecards'&&leaderAttendanceLink)&&<Link className={'portal-nav-link'+(id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?' is-active':'')} aria-current={id===section&&!foremanAttendance||unifiedHours&&id==='timecards'?'page':undefined} to={route(id)} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><Icon size={17} aria-hidden="true"/><span>{id==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:id==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(label)}</span>{publicAgency&&id==='timecards'&&needsReview>0&&<span className="timeax-review-count" aria-label={t('team.notifications',{count:needsReview})}>{needsReview}</span>}{publicAgency&&id==='workers'&&applicationBell.length>0&&<span className="timeax-review-count" aria-label={t('workerEnrollment.queue')}>{applicationBell.length}</span>}{factoryAdmin&&id==='workers'&&placementBell.length>0&&<span className="timeax-review-count" aria-label={placementNoticeText(i18n.resolvedLanguage)}>{placementBell.length}</span>}</Link>}
       {id==='factory-timecards'&&leaderAttendanceLink&&<ForemanAttendanceLink className={'portal-nav-link'+(foremanAttendance?' is-active':'')} aria-current={foremanAttendance?'page':undefined}
        to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></ForemanAttendanceLink>}
       {id==='factory-timecards'&&leaderAttendanceLink&&<Link className={'portal-nav-link'+(foremanReview?' is-active':'')} aria-current={foremanReview?'page':undefined} to={foremanReviewPath(access.organization.id)} onClick={()=>setMenuOpen(false)}><ClipboardList size={17} aria-hidden="true"/><span>{t('nav.foremanReview')}</span></Link>}
@@ -310,12 +331,13 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,retryProfile
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">
-    <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:t(unifiedHours?'nav.timekeeping':heading)} />
+    <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(unifiedHours?'nav.timekeeping':heading)} />
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<HostedLoading compact/>}>
     {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'}/>}
-    {production&&section!=='subscription'&&!communication&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection}/>}
+    {production&&section!=='subscription'&&!communication&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
+    {access.organization.kind==='factory'&&(section==='own-workers'||ownForeman&&section==='home')&&<OwnStaffPanel key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}

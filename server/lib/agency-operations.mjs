@@ -97,7 +97,7 @@ async function preflightAgencyLane(db){
   await db.preflight();
  }
 }
-export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null,sharedNfcSha}={}){
+export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null,sharedNfcSha,factoryOwnNfc=false}={}){
  if(!config.agencyOperations||!config.selfService)return null;
  const common={host:config.host,ca:config.ca,namespace:'timeax_api'};
  const used=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.agencyProductions?.password,config.accountAdmin?.password];
@@ -158,7 +158,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  const factory=resolveSession=>{
   const handlers=ready.map(([name,store,inviteKey])=>{
    const spec=specs[name];
-   return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
+   return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,factoryOwnNfc,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
     resolveSession:async request=>{
      const session=await resolveSession(request);
      if(session.state!=='verified')return session;

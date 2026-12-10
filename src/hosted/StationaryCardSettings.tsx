@@ -42,8 +42,8 @@ const cardLinkCopy={
 } as const;
 const readTap=(raw:string,setup:string)=>stationaryCardTapEvidence(raw,setup,window.location.origin);
 
-export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,showSetup,onMode}:{
- organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;showSetup:boolean;onMode:(mode:Mode)=>void;
+export function StationaryCardSettings({organizationId,worksiteId,language,disabled,connected,showSetup,onMode,ownerKind='agency'}:{
+ organizationId:string;worksiteId:string;language:string;disabled?:boolean;connected?:boolean;showSetup:boolean;onMode:(mode:Mode)=>void;ownerKind?:'agency'|'factory';
 }){
  const c=Object.hasOwn(labels,language)?labels[language as keyof typeof labels]:labels.en;
  const connectedCopy=Object.hasOwn(connectedLabels,language)?connectedLabels[language as keyof typeof connectedLabels]:connectedLabels.en;
@@ -52,7 +52,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  const sdm=Object.hasOwn(sdmCopy,language)?sdmCopy[language as keyof typeof sdmCopy]:sdmCopy.en;
  const controls=Object.hasOwn(transferLabels,language)?transferLabels[language as keyof typeof transferLabels]:transferLabels.en;
  const help=Object.hasOwn(setupLabels,language)?setupLabels[language as keyof typeof setupLabels]:setupLabels.en;
- const url='/api/agency-profile/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
+ const url='/api/'+(ownerKind==='factory'?'factory-profile':'agency-profile')+'/'+organizationId+'/worksite/'+worksiteId+'/stationary-card';
  const resumeCopy=language==='ru'?['Продолжить привязку','Незавершённая привязка недоступна. Проверь, что открыто то же производство и тот же аккаунт.']:
   language==='pl'?['Wznów parowanie','Nie ma dostępnego parowania. Sprawdź konto i zakład.']:
   language==='uk'?['Продовжити прив’язку','Незавершена прив’язка недоступна. Перевір обліковий запис і виробництво.']:
@@ -110,7 +110,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
   let result:Site;
   try{
    result=settings(await request({action:'disable',cardId,
-    fallback:stationaryDetachFallback(currentSite.mode,currentSite.cards.length,connected===true,fallback)}));
+    fallback:stationaryDetachFallback(currentSite.mode,currentSite.cards.length,connected===true,ownerKind==='factory'?'manual':fallback)}));
   }catch(e){
    if(e instanceof Error&&['changed','choose-fallback'].includes(e.message)){
     // Another session changed the card list/mode. Refresh, but never retry a write.
@@ -145,7 +145,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
    })}>{c[11]}</button>}
    {detachId===card.id?<div role="group" aria-label={detach.confirm}>
     <p><strong>{detach.confirm}</strong> {detach.effect}</p>
-    {lastActive&&(connected?<p>{detach.connected}</p>:<label className="field-label">{detach.internal}
+    {lastActive&&(connected?<p>{detach.connected}</p>:ownerKind==='factory'?<p>{c[17]}</p>:<label className="field-label">{detach.internal}
      <select disabled={busy||disabled} value={fallback} onChange={e=>setFallback(e.target.value==='leader'?'leader':'manual')}>
       <option value="manual">{c[17]}</option><option value="leader">{c[18]}</option>
      </select>
@@ -156,10 +156,10 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
     </div>
    </div>:<button type="button" className="button button--outline" disabled={busy||disabled} onClick={()=>{setDetachId(card.id);setFallback('manual');setMessage('');}}>{detach.open}</button>}
   </div>)}
-  {showSetup&&site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
+  {showSetup&&ownerKind==='agency'&&site.recovery&&uuid(site.recovery.cardId)&&typeof site.recovery.fresh==='boolean'&&site.cards.some(card=>card.id===site.recovery?.cardId)&&
    <OwnedCardRecovery cardId={site.recovery.cardId} fresh={site.recovery.fresh} url={url} language={language} disabled={busy||disabled}/>}
   {showSetup&&site.cards.length>0&&site.mode!=='nfc_stationary'&&<p className="muted-copy">{connected?connectedCopy[0]:c[21]}</p>}
-  {showSetup&&site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
+  {showSetup&&ownerKind==='agency'&&site.mode==='nfc_stationary'&&site.planWindow&&<NfcPlanWindow value={site.planWindow} language={language} busy={busy||disabled===true}
    onSave={(planWindow,saved)=>void act(async()=>{
     const result=settings(await request({action:'save-plan-window',planWindow}));
     if(!result.planWindow||result.planWindow.enabled!==planWindow.enabled||
