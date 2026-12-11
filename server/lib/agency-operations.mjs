@@ -88,16 +88,17 @@ export function managedAgencyOperations(env){
 }
 // Deployment overlap can briefly exhaust connections or hit the driver's
 // query deadline. Retry those failures once without weakening the DB checks.
-function temporaryAgencyLaneError(error){
+export function temporaryAgencyLaneError(error){
  const code=error?.code??'',message=error?.message??'';
  return /^08[A-Z0-9]{3}$/.test(code)||['53300','57P01','57P02','57P03','57014','ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE'].includes(code)
+  ||code==='XX000'&&/^(?:FATAL: )?\((?:ECIRCUITBREAKER\) failed to retrieve database credentials after multiple attempts, new connections are temporarily blocked|EAUTHQUERY\) auth_query secret check timed out)$/i.test(message)
   ||/^(Query read timeout|Connection terminated(?: due to connection timeout| unexpectedly)?|timeout exceeded when trying to connect)$/i.test(message);
 }
-async function preflightAgencyLane(db){
- try{await db.preflight()}catch(error){
+async function preflightAgencyLane(db,options){
+ try{await db.preflight(options)}catch(error){
   if(!temporaryAgencyLaneError(error))throw error;
   await new Promise(resolve=>setTimeout(resolve,650));
-  await db.preflight();
+  await db.preflight(options);
  }
 }
 export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null,sharedNfcSha,factoryOwnNfc=false}={}){
@@ -107,29 +108,32 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  // These configured routes can recover after a temporary deployment collision.
  // Their scoped DB operation repeats the exact TLS, role, grant and RPC
  // fingerprint checks before each read or write. All permanent denials stay closed.
- const recoverableLanes=new Set(['inbox','timecards','factoryTimecards']);
+ const recoverableLanes=new Set(['inbox','timecards','factoryTimecards','worker']);
+ // Confirm access to the worker account and attendance lanes first. Office
+ // features remain available once attested, but don't compete with this boot phase.
+ const essentialLanes=new Set(['worker','timecards','factoryTimecards','account']);
  const checkLane=async l=>{
   const entry=config.agencyOperations[l.id];
   if(!key(entry?.password)||used.includes(entry.password)||lanes.some(other=>other.id!==l.id&&config.agencyOperations[other.id]?.password===entry.password)
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
    const db=lane({...common,role:l.role,password:entry.password,...(l.id==='timecards'&&sharedNfcSha?{sharedNfcSha}:{}),functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
-   try{await preflightAgencyLane(db)}catch(error){
+   try{await preflightAgencyLane(db,{discard:!essentialLanes.has(l.id)})}catch(error){
     if(!recoverableLanes.has(l.id)||!temporaryAgencyLaneError(error))throw error;
     console.warn('[timeax-agency-ops] '+l.id+' temporarily unavailable at startup; guarded requests can recover');
    }
    return [l.id,l.create(db),entry.inviteKey,db.sharedNfc];
   }catch{return null}
  };
- // Start roster/name checks early and bound concurrent PostgreSQL boot probes.
- const ordered=[...lanes.filter(l=>l.id==='names'||l.id==='account'),...lanes.filter(l=>l.id!=='names'&&l.id!=='account')];
- const results=new Array(ordered.length);
- let cursor=0;
- await Promise.all(Array.from({length:Math.min(4,ordered.length)},async()=>{
-  while(cursor<ordered.length){const index=cursor++;results[index]=await checkLane(ordered[index])}
- }));
- const ready=results.filter(Boolean);
- if(!ready.length)return null;
+ async function bootPhase(jobs,max){
+  const results=new Array(jobs.length);
+  let cursor=0;
+  await Promise.all(Array.from({length:Math.min(max,jobs.length)},async()=>{
+   while(cursor<jobs.length){const index=cursor++;results[index]=await jobs[index]()}
+  }));
+  return results;
+ }
+ const ready=(await bootPhase(lanes.filter(l=>essentialLanes.has(l.id)).map(l=>()=>checkLane(l)),3)).filter(Boolean);
  let workerTerms;
  const terms=config.agencyOperations.workerTerms;
  if(ready.some(([id])=>id==='worker')&&key(terms?.password)&&sha(terms?.sha)
@@ -147,17 +151,22 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
    workerTerms=createWorkerTerms(db);
   }catch{}
  }
- let provisioning;
- const extra=config.agencyOperations.workerProvisioning;
- if(ready.some(([id])=>id==='worker')&&key(extra?.password)&&sha(extra?.sha)
-  &&!used.includes(extra.password)&&!Object.entries(config.agencyOperations).some(([id,value])=>id!=='workerProvisioning'&&value?.password===extra.password)){
+ const configureProvisioning=async()=>{
+  const extra=config.agencyOperations.workerProvisioning;
+  if(!ready.some(([id])=>id==='worker')||!key(extra?.password)||!sha(extra?.sha)
+   ||used.includes(extra.password)||Object.entries(config.agencyOperations).some(([id,value])=>id!=='workerProvisioning'&&value?.password===extra.password))return;
   try{
    const db=lane({...common,role:WORKER_PROVISIONING_ROLE,password:extra.password,
     functions:[{signature:WORKER_PROVISIONING_SIGNATURE,owner:'postgres',sha256:extra.sha}],statements:[WORKER_PROVISIONING_SQL]});
-   await preflightAgencyLane(db);
-   provisioning=createWorkerProvisioning(db);
+   await preflightAgencyLane(db,{discard:true});
+   return createWorkerProvisioning(db);
   }catch{}
- }
+ };
+ // Provisioning depends on the worker lane. It shares the same cap as
+ // office checks; free slots don't wait for slower tasks in the phase.
+ const [provisioning,...office]=await bootPhase([configureProvisioning,...lanes.filter(l=>!essentialLanes.has(l.id)).map(l=>()=>checkLane(l))],3);
+ ready.push(...office.filter(Boolean));
+ if(!ready.length)return null;
  const workerStore=ready.find(([id])=>id==='worker')?.[1];
  const workerSession=workerStore&&workerTerms?async actor=>{
   const rows=await workerStore.call('context',actor),memberships=rows.length===1?rows[0].value?.memberships:null;

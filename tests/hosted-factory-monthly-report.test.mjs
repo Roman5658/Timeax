@@ -13,7 +13,7 @@ const archive=(n,items,agency=org,worksiteId=site)=>({id:id(n),agencyId:agency,w
 const live=(r,agency_id=org,worksite_id=otherSite)=>({id:r.id,membership_id:r.membershipId,revision:r.revision,state:'ready',data:r.data,agency_id,worksite_id,sent:false});
 const copy={source:'Source',site:'Site',factory:'Factory',worker:'Worker',date:'Date',start:'Start',end:'End',gross:'Gross',break:'Break',paid:'Paid',comment:'Comment',total:'Total',worksheet:'Timecard',missingName:'Missing',reference:'No.',internal:'Internal',factorySource:'Factory',timeZone:'Time zone',
  locale:'en-GB',scope:'Scope',workerExtract:'Worker extract',breakState:'Break type',breakUnreported:'Not reported',breakNotTaken:'No break',breakPaid:'Paid',breakUnpaid:'Deducted',
- weekday:'Weekday',agency:'Agency',shifts:'Shifts',status:'Status',archived:'Archived',received:'Received',absences:'Absences',notInSnapshot:'Absences are not part of this timecard.',shiftLabel:'Shift'};
+ weekday:'Weekday',agency:'Agency',shifts:'Shifts',status:'Status',archived:'Archived',received:'Received',absences:'Absences',notInSnapshot:'Absences are not part of this timecard.',shiftLabel:'Shift',preview:{status:'Preview',source:'Live hours',notice:'Not finalized',total:'Site total',recorded:'Recorded'}};
 const fixture=()=>{const first=row(50,a,'2026-12-02'),second=row(51,b,'2026-12-02'),third=row(52,c,'2026-12-03');
  return {first,second,third,context:{role:'agency_admin',organizationId:org,sites:[{id:site,name:'First factory'},{id:otherSite,name:'Second factory'}],
   archive:[archive(100,[first]),archive(101,[second],org,otherSite),archive(102,[first]),archive(103,[row(55,c,'2026-12-05')],foreign)],

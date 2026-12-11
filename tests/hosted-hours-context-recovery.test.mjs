@@ -5,11 +5,13 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readWithRetry} from '../src/hosted/retry-read.ts';
 
 const dependency = new URL('../src/hosted/retry-read.ts',import.meta.url).href;
+const sender = new URL('../src/hosted/timesheet-sender.ts',import.meta.url).href;
 const stub = 'data:text/javascript,export const workerLabelText=()=>%22%22,isWorkerLocal=()=>true;';
 const paths=[['timecards','timecardCall'],['factory-timecards','factoryHoursCall']];
 for(const [file,exportName] of paths){
  const source=await readFile(new URL('../src/hosted/'+file+'.ts',import.meta.url),'utf8');
  const code=source.replace("'./retry-read.ts'","'"+dependency+"'")
+  .replace("'./timesheet-sender.ts'","'"+sender+"'")
   .replace(/from '\.\/(?:member-label|worker-enrollment)\.ts'/g,"from '"+stub+"'");
  const js=stripTypeScriptTypes(code);
  const call=(await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64')))[exportName];

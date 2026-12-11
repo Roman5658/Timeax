@@ -2,10 +2,12 @@ import {timesheetSenderName} from './timesheet-sender.ts';
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
 import {HostedLoading,WorkspaceBootReady} from "./HostedLoading";
+import {scheduleCabinetPassiveWaves} from './cabinet-startup-waves';
 import {writeWorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
+import {WorkerFactoryHoursProvider} from './WorkerFactoryHoursProvider';
 import {WorkerPasswordPanel} from './WorkerPasswordPanel';
 import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
@@ -184,7 +186,9 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
   prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} foremanName={'name' in foremanScope?foremanScope.name:undefined} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
-  ?<WorkerTermsGate onSessionExpired={()=>navigate('/login',{replace:true})}>{cabinet}</WorkerTermsGate>:cabinet;
+  ?<WorkerTermsGate key={value.organization.id+':'+value.membership.id} onSessionExpired={()=>navigate('/login',{replace:true})}>
+   <WorkerFactoryHoursProvider organizationId={value.organization.id} membershipId={value.membership.id}>{cabinet}</WorkerFactoryHoursProvider>
+  </WorkerTermsGate>:cabinet;
 }
 
 function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,foremanName,canSendOwnTimesheets,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;foremanName?:string;canSendOwnTimesheets:boolean;retryProfile:()=>void}){
@@ -231,12 +235,20 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const foremanReview=access.membership.role==='team_leader'&&section==='factory-timecards'&&new URLSearchParams(where.search).get('view')==='review';
  const heading=foremanAttendance?'nav.attendanceSheet':foremanReview?'nav.foremanReview':menu.find(entry=>entry.section===section)?.label??(section==='templates'?'team.templates':section==='absence'?'team.absence':section==='messages'?'team.messages':menu[0].label);
  const org=access.organization.id;
- const applications=useAgencyApplications(publicAgency&&uses('worker')?org:undefined);
+ const waveScope=org+'/'+access.membership.id;
+ const [passiveWave,setPassiveWave]=useState<{scope:string;value:number}>();
+ useEffect(()=>scheduleCabinetPassiveWaves(value=>{
+  setPassiveWave(current=>({scope:waveScope,value:current?.scope===waveScope?Math.max(current.value,value):value}));
+ },(callback,delay)=>window.setTimeout(callback,delay),token=>window.clearTimeout(token)),[waveScope]);
+ // An explicit visit to messages/notifications must never wait for the badge.
+ useEffect(()=>{if(communication)setPassiveWave({scope:waveScope,value:3})},[waveScope,communication]);
+ const wave=communication?3:passiveWave?.scope===waveScope?passiveWave.value:0;
+ const applications=useAgencyApplications(publicAgency&&uses('worker')&&(wave>=2||section==='workers')?org:undefined);
  const applicationBell=(applications.rows??[]).map(a=>({anchor:'agency-application-'+a.application_id,title:t('workerEnrollment.newApplication'),summary:t('workerEnrollment.queue'),at:a.claimed_at,unread:true}));
  const showAgencyProfile=agency&&section==='settings'&&agencyProfile?.ops.includes('profile')===true;
  const teamInbox=useInbox(org,access.membership.id,agencyProfile?.ops.includes('inbox')===true);
  const payEnabled=agencyWorker&&agencyProfile?.ops.includes('payNotices')===true;
- const pay=usePayNotices(org,access.membership.id,payEnabled);
+ const pay=usePayNotices(org,access.membership.id,payEnabled&&(wave>=1||section==='payslips'));
  const [openedPay,setOpenedPay]=useState<{org:string;membershipId:string;id:string}>();
  const {markRead:markPayslipRead}=pay;
  useEffect(()=>{
@@ -270,7 +282,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const needsReview=inbox.data?requests.filter(e=>e.state==='pending').length:backdated.feed?.pending??0;
  const shiftFeed={notices:shiftEntries,requests,pending:needsReview,unread:backdated.feed?.unread??0};
  const bellEntries=[...agencyJoinPreviews({entries:joinEntries,unread:0},i18n.resolvedLanguage),...agencyShiftPreviews(shiftFeed,i18n.resolvedLanguage)];
- const connectionNotices=useCompanyConnectionNotices((publicAgency||factoryAdmin)&&agencyProfile?.productions===true?org:undefined);
+ const connectionNotices=useCompanyConnectionNotices((publicAgency||factoryAdmin)&&agencyProfile?.productions===true&&(wave>=3||section==='setup'||section==='workers')?org:undefined);
  const connectionWords=companyConnectionNoticeText(i18n.resolvedLanguage);
  const placementBell=factoryAdmin?connectionNotices.placements.map(n=>({anchor:placementRequestAnchor(n.id),title:placementNoticeText(i18n.resolvedLanguage),summary:n.agencyName+' · '+n.siteName,at:n.createdAt,unread:true})):[];
  const connectionBell=connectionNotices.rows.map(n=>({anchor:companyConnectionAnchor(n.id),title:connectionWords.title,summary:n.siteName?n.name+' · '+n.siteName:n.name,at:n.createdAt,unread:true}));

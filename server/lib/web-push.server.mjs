@@ -109,9 +109,15 @@ export function createPushService({origin,lane,publicKey,send,interval=10000,rep
    const lease=randomUUID(),jobs=await call('claim',{lease});
    if(!Array.isArray(jobs)||jobs.length>12){failed=true;queueError('claim');return}
    if(jobs.length===0){nextDelay=Math.min(idleCeiling,idleDelay*2);return}
-   const results=await Promise.allSettled(jobs.filter(j=>uuid(j?.id)).map(async job=>{
+   // Deliver in parallel, but reserve DB headroom: a batch of twelve
+   // provider receipts must not open twelve concurrent PostgreSQL connections.
+   const completionQueues=[Promise.resolve(),Promise.resolve()];
+   const results=await Promise.allSettled(jobs.filter(j=>uuid(j?.id)).map(async(job,index)=>{
     let outcome;try{outcome=await send(job)}catch{outcome='retry'}
-    await call('finish',{id:job.id,lease,outcome});
+    const slot=index%completionQueues.length;
+    const completion=completionQueues[slot].then(()=>call('finish',{id:job.id,lease,outcome}));
+    completionQueues[slot]=completion.catch(()=>{});
+    await completion;
    }));
    if(results.some(result=>result.status==='rejected')){failed=true;queueError('finish')}
   }catch{failed=true;queueError('claim')}finally{
@@ -163,5 +169,40 @@ export function createPushService({origin,lane,publicKey,send,interval=10000,rep
     }finally{clearTimeout(alarm);void reader.cancel().catch(()=>{})}
    }catch(e){return reply(e?.code==='42501'?403:503,{error:'unavailable'})}
   }}
+ };
+}
+
+// Startup checks for the background worker are separate from sign-in. Do not
+// enable its real routes or deliveries until its scoped lane is attested.
+export function createDeferredPushService({initialize,recoverable,startupDelay=1500}){
+ let service=null,running=false,disabled=false,inFlight=false,timer,delay=10_000;
+ function schedule(ms){
+  if(!running||disabled||service||inFlight||timer!==undefined)return;
+  timer=setTimeout(()=>{timer=undefined;void activate()},ms);
+  timer.unref();
+ }
+ async function activate(){
+  if(!running||disabled||service||inFlight)return;
+  inFlight=true;
+  let nextDelay=delay;
+  try{
+   service=await initialize();
+   if(running)service.start();
+  }catch(error){
+   if(!recoverable(error))disabled=true;
+   else delay=Math.min(120_000,delay*2);
+  }finally{inFlight=false;schedule(nextDelay)}
+ }
+ return {
+  start(){if(running)return;running=true;if(service)service.start();else schedule(startupDelay)},
+  stop(){running=false;clearTimeout(timer);timer=undefined;service?.stop()},
+  routes(resolve){
+   let handler;
+   return async request=>{
+    if(!service)return Response.json({error:'unavailable'},{status:503,headers:{'Cache-Control':'private, no-store',Vary:'Cookie'}});
+    handler??=service.routes(resolve);
+    return handler(request);
+   };
+  }
  };
 }

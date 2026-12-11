@@ -380,11 +380,13 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const inboxLane=role===INBOX_ROLE,teamLane=role==='timeax_team_login';
  // Team role cap is 3 and inbox role cap is 6. Leave room for an overlapping deploy.
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
- const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane?1:inboxLane||interactiveLane?2:0;
+ // All push writes (polling and settings) share two slots per process.
+ const pushLane=role==='timeax_web_push_login';
+ const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane?1:inboxLane||interactiveLane||pushLane?2:0;
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;
- async function connectAndRun(operation,needsBridge=false){
+ async function connectAndRun(operation,needsBridge=false,discard=false){
   const start=performance.now();
   let acquired=start,completed=false,stage='connect';
   try{
@@ -394,7 +396,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
     try{
      if(!verified.has(client))throw Error('DB TLS identity not verified');
      const value=await guardedOperation(client,operation,needsBridge);completed=true;return value;
-    }catch(error){failure=error;throw error;}finally{client.release(failure);}
+    }catch(error){failure=error;throw error;}finally{client.release(failure??(discard?true:undefined));}
    }
    let tlsVerified=false;
    const client=new Client(options(()=>{tlsVerified=true}));
@@ -414,7 +416,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
   }
  }
  return Object.freeze({
-  preflight:()=>connectAndRun(async()=>true),
+  preflight:({discard=false}={})=>connectAndRun(async()=>true,false,discard===true),
   query(sql,args){if(!allowed.has(sql))return Promise.reject(Error('SQL statement denied'));return connectAndRun(client=>client.query(sql,args))},
   ...(bridge?{sharedNfc:Object.freeze({
    preflight:()=>connectAndRun(async()=>true,true),

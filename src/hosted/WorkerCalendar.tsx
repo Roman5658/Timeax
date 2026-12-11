@@ -5,6 +5,7 @@ import {Link} from 'react-router-dom';
 import {ChevronDown,ChevronUp,MessageCircleWarning,Plus} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
+import {useWorkerFactoryHoursReader} from './WorkerFactoryHoursProvider';
 import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
@@ -37,7 +38,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const [internalData,setInternal]=useState<TimecardContext>(),[factoryData,setFactory]=useState<FactoryHoursContext>();
  const internal=enableInternal&&internalData?.organizationId===organizationId&&internalData.membershipId===membershipId?internalData:undefined;
  const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId?factoryData:undefined;
- const reading=useRef(false),lastRead=useRef(0);
+ const reading=useRef(false),lastRead=useRef(0),timecardRead=useRef<AbortController|null>(null);
+ const sharedFactory=useWorkerFactoryHoursReader(organizationId,membershipId);
  const {value:teamValue,error:teamError,refresh:refreshTeam}=useTeam(organizationId);
  const team=enableTeam&&teamValue?.role==='worker'&&teamValue.membershipId===membershipId?teamValue:undefined;
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
@@ -45,7 +47,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
  const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'recorded'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
  useEffect(()=>{
-  const ctl=new AbortController();
+  const ctl=new AbortController();timecardRead.current=ctl;
   const exact=<T extends {membershipId:string;role:string;organizationId:string},>(v:T)=>{
    if(v.membershipId!==membershipId||v.role!=='worker'||v.organizationId!==organizationId)throw Error('Unavailable');
    return v;
@@ -62,18 +64,21 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   };
   void Promise.all([
    part(enableInternal,async()=>exact(parseTimecards(await readWithRetry(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal,1),organizationId)),setInternal),
-   part(enableFactory,async()=>exact(parseFactoryHours(await readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal,1),organizationId)),setFactory),
+   part(enableFactory,sharedFactory
+    ?()=>readWithRetry(signal=>sharedFactory.read(signal,'calendar'),ctl.signal,1)
+    :async()=>exact(parseFactoryHours(await readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal,1),organizationId)),setFactory),
   ]).then(()=>{if(!ctl.signal.aborted){reading.current=false;setLoading(false)}});
-  return()=>{ctl.abort();reading.current=false};
- },[organizationId,membershipId,revision,enableInternal,enableFactory]);
+  return()=>{ctl.abort();if(timecardRead.current===ctl)timecardRead.current=null;reading.current=false};
+ },[organizationId,membershipId,revision,enableInternal,enableFactory,sharedFactory]);
  useEffect(()=>{
   const update=()=>{lastRead.current=Date.now();refresh(n=>n+1)};
   const onReturn=()=>{if(document.visibilityState==='visible'&&!reading.current&&Date.now()-lastRead.current>=30000)update()};
-  window.addEventListener('timeax-timecards-changed',update);window.addEventListener('focus',onReturn);window.addEventListener('online',onReturn);
+  const changed=(event:Event)=>{sharedFactory?.invalidate(event);timecardRead.current?.abort();update()};
+  window.addEventListener('timeax-timecards-changed',changed);window.addEventListener('focus',onReturn);window.addEventListener('online',onReturn);
   document.addEventListener('visibilitychange',onReturn);
-  return()=>{window.removeEventListener('timeax-timecards-changed',update);window.removeEventListener('focus',onReturn);window.removeEventListener('online',onReturn);
+  return()=>{window.removeEventListener('timeax-timecards-changed',changed);window.removeEventListener('focus',onReturn);window.removeEventListener('online',onReturn);
    document.removeEventListener('visibilitychange',onReturn)};
- },[]);
+ },[sharedFactory]);
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
  const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
  const dayReviews=ownReviews.filter(r=>r.day===selected);
@@ -174,7 +179,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   </div>
   {loading&&<p role="status">{t('timecards.checking')}</p>}
   {(partial||enableTeam&&!team&&teamError!=='loading')&&<p role="status">{c.partial}</p>}
-  <button type="button" className="button button--outline" disabled={loading} onClick={()=>{refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
+  <button type="button" className="button button--outline" disabled={loading} onClick={()=>{sharedFactory?.invalidate();refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
  </section>
  </div>
  {templateOpen&&<WorkerTemplateDrawer organizationId={organizationId} onClose={()=>setTemplateOpen(false)}/>}

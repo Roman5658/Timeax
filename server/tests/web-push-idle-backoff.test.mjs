@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createPushService} from '../lib/web-push.server.mjs';
+import {createPushService,createDeferredPushService} from '../lib/web-push.server.mjs';
 
 const origin='https://timeax.example.test',t0=Date.UTC(2026,0,1);
 const result=value=>({rows:[{value}]});
@@ -125,5 +125,58 @@ test('a failed lease completion backs off after settling and resumes the normal 
   assert.deepEqual(delivered,[id,id]);
   await advance(9_999);assert.equal(claims.length,2);
   await advance(1);assert.deepEqual(claims,[10_000,37_000,47_000]);
+ }finally{service.stop()}
+});
+
+test('push still runs in the background; a burst of 12 receipts keep at most two completion writes in flight',async t=>{
+ const advance=clock(t),waiting=[];
+ let claims=0,sent=0,active=0,peak=0,finished=0;
+ const jobs=Array.from({length:12},(_,i)=>({id:'12345678-1234-4123-8123-'+String(i+1).padStart(12,'0')}));
+ const service=createPushService({origin,publicKey:'fixture',
+  send:async()=>{sent++;return 'delivered'},
+  lane:{async query(_sql,args){
+   if(args[2]==='claim'){claims++;return result(jobs)}
+   assert.equal(args[2],'finish');active++;peak=Math.max(active,peak);
+   const completion=Promise.withResolvers();waiting.push(completion);
+   await completion.promise;active--;finished++;return result({finished:true});
+  }},
+ });
+ try{
+  service.start();await advance(9_999);assert.equal(claims,0);
+  await advance(1);
+  assert.equal(claims,1);assert.equal(sent,12);
+  for(let i=0;i<6;i++){
+   assert.equal(waiting.length,2);
+   waiting.splice(0,2).forEach(task=>task.resolve());
+   await advance(0);
+  }
+  assert.equal(finished,12);assert.equal(peak,2);
+ }finally{service.stop()}
+});
+
+test('background push recovers from temporary startup failure without a browser visit',async t=>{
+ const advance=clock(t),checks=[],starts=[];
+ const service=createDeferredPushService({recoverable:e=>e.code==='53300',async initialize(){
+  checks.push(Date.now()-t0);
+  if(checks.length===1)throw Object.assign(Error('Database busy'),{code:'53300'});
+  return {start(){starts.push(Date.now()-t0)},stop(){},routes(){throw Error('no browser visit in this test')}};
+ }});
+ try{
+  service.start();await advance(1499);assert.deepEqual(checks,[]);
+  await advance(1);assert.deepEqual(checks,[1500]);assert.deepEqual(starts,[]);
+  await advance(10_000);assert.deepEqual(checks,[1500,11500]);assert.deepEqual(starts,[11500]);
+ }finally{service.stop()}
+});
+
+test('push never starts or mounts a privileged route after a permanent preflight denial',async t=>{
+ const advance=clock(t);let checks=0;
+ const service=createDeferredPushService({recoverable:()=>false,async initialize(){
+  checks++;throw Error('RPC fingerprint preflight denied');
+ }});
+ const route=service.routes(()=>{throw Error('never load user data if lane denied')});
+ try{
+  service.start();await advance(1500);await advance(120_000);
+  assert.equal(checks,1);
+  assert.equal((await route(new Request(origin+'/api/web-push'))).status,503);
  }finally{service.stop()}
 });

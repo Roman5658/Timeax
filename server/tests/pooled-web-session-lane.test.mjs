@@ -88,3 +88,30 @@ for(const [role,fn,statement,max,idle=30000] of [
  allowed=false;await assert.rejects(db.query(statement,[]),/role preflight/);
  assert.deepEqual({opened,rpcCalls,checks},{opened:1,rpcCalls:2,checks:4});
 });
+
+test('office preflight sheds its boot connection without weakening any later role checks',async()=>{
+ const {INBOX_ROLE,INBOX_SIGNATURE,INBOX_SQL}=await import('../lib/inbox.server.mjs');
+ let checks=0,queries=0;const releases=[];
+ class Client{
+  constructor(options){this.options=options}
+  async query(sql){
+   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{signature:INBOX_SIGNATURE,owner:'postgres',prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition:original}]}]}}
+   assert.equal(sql,INBOX_SQL);queries++;return {rows:[]};
+  }
+ }
+ class Pool{
+  constructor(options){this.Client=options.Client}
+  on(){}
+  async connect(){
+   const client=new this.Client();
+   assert.equal(client.options.ssl.checkServerIdentity(host,{subjectaltname:'DNS:'+host}),undefined);
+   client.release=remove=>releases.push(remove);
+   return client;
+  }
+ }
+ const db=createScopedPgLane({host,role:INBOX_ROLE,password:'a'.repeat(48),ca,namespace:'timeax_api',
+  functions:[{signature:INBOX_SIGNATURE,owner:'postgres',sha256:createHash('sha256').update(original).digest('hex')}],statements:[INBOX_SQL],Client,Pool});
+ await db.preflight({discard:true});await db.query(INBOX_SQL,[]);
+ assert.deepEqual(releases,[true,undefined]);
+ assert.equal(checks,2);assert.equal(queries,1);
+});

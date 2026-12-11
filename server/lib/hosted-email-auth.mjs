@@ -1,8 +1,8 @@
 import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {matchesStationaryAgencyPath,matchesStationaryFactoryPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
-import {createPushSender,createPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
-import {assembleAgencyOperations} from './agency-operations.mjs';
+import {createPushSender,createPushService,createDeferredPushService,PUSH_ROLE,PUSH_SIGNATURE,PUSH_SQL} from './web-push.server.mjs';
+import {assembleAgencyOperations,temporaryAgencyLaneError} from './agency-operations.mjs';
 import {createFactoryProfileHandler,FACTORY_PROFILE_ROLE,FACTORY_PROFILE_OWNER,FACTORY_PROFILE_RPC,FACTORY_PROFILE_SQL} from './factory-profile.server.mjs';
 import {createLeaderAccess,LEADER_ACCESS_ROLE,LEADER_ACCESS_OWNER,LEADER_ACCESS_RPC,LEADER_ACCESS_SQL} from './leader-access.server.mjs';
 import {assembleOwnerNfcCancellation} from './owner-nfc-cancellation.mjs';
@@ -60,39 +60,6 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   sessionStore=createWebSessionStore(lane,{persistent});
  }
  let onboardingStore=null,workspaceFactory=null,sharedWorkspaceStore=null,accountAdminFactory=null,agencyProductionsFactory=null;
- if(config.accountAdmin&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword].includes(config.accountAdmin.password)){
-  const {keySha,password,functionSha}=config.accountAdmin;
-  const lane=scoped({host:config.host,ca:config.ca,role:ACCOUNT_ADMIN_ROLE,password,namespace:'timeax_api',
-   functions:[{signature:ACCOUNT_ADMIN_SIGNATURE,owner:'postgres',sha256:functionSha}],statements:[ACCOUNT_ADMIN_SQL]});
-  // A missing admin migration must never take normal login or registration down.
-  if(await lane.preflight().then(()=>true,()=>false)){
-   let supportLane=null;
-   const support=config.accountAdmin.support;
-   if(support&&![password,config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.agencyProductions?.password,
-    ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(support.password)){
-    try{
-     const candidate=scoped({host:config.host,ca:config.ca,role:ACCOUNT_SUPPORT_ROLE,password:support.password,namespace:'timeax_api',
-      functions:[{signature:ACCOUNT_SUPPORT_SIGNATURE,owner:'postgres',sha256:support.sha}],statements:[ACCOUNT_SUPPORT_SQL]});
-     await candidate.preflight();supportLane=candidate;
-    }catch{/* keep existing owner admin available if support is not configured */}
-   }
-   const nfcCancellationFactory=supportLane&&sessionStore&&config.webSessions?.persistent
-    ?await assembleOwnerNfcCancellation({origin:config.origin,env,host:config.host,ca:config.ca,issuer:ISSUER,scoped,now,
-      usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
-       config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
-    :null;
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
-    testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
-    nfcCancellation:nfcCancellationFactory?.(resolve)??null});
-  }
- }
- if(config.agencyProductions&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password].includes(config.agencyProductions.password)){
-  const {password,functionSha}=config.agencyProductions;
-  const lane=scoped({host:config.host,ca:config.ca,role:'timeax_factory_setup_login',password,namespace:'timeax_api',
-   functions:[{signature:'timeax_api.factory_setup(text,text,text,jsonb)',owner:'timeax_factory_setup_owner',sha256:functionSha}],statements:[FACTORY_SQL]});
-  if(await lane.preflight().then(()=>true,()=>false))agencyProductionsFactory=resolveSession=>createFactorySetupHandler({origin:config.origin,resolveSession,
-    store:createFactorySetupStore(lane),productionRoles:true,now});
- }
  if(config.selfService!==undefined){
   const credentials=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword];
   if(config.selfService?.mode!=='verified-email-agency-v1'||! /^[a-f0-9]{64}$/.test(config.selfService.functionSha??'')||
@@ -105,7 +72,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    password:config.agencyOnboardingPassword,namespace:'timeax_api',functions:[{signature,owner:'postgres',sha256:config.selfService.functionSha}],statements:[statement,createStatement]});
   const workspaces=scoped({host:config.host,ca:config.ca,role:WORKSPACE_ROLE,password:config.workspaceReadPassword,
    namespace:'timeax_api',functions:WORKSPACE_FUNCTIONS,statements:[WORKSPACE_SQL]});
-  await Promise.all([lane.preflight(),workspaces.preflight()]);
+  await Promise.all([workspaces.preflight(),lane.preflight()]);
   async function read(identity,name=null,nip=null,termsVersion=null){
    const args=[identity.issuer,identity.subject,name,nip];
    const result=await (termsVersion?lane.query(createStatement,[...args,termsVersion]):lane.query(statement,args));
@@ -116,20 +83,18 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   sharedWorkspaceStore=createWorkspaceReadStore(workspaces);
   workspaceFactory=resolveSession=>createWorkspaceReadHandler({origin:config.origin,store:sharedWorkspaceStore,resolveSession,now});
  }
+ if(config.agencyProductions&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password].includes(config.agencyProductions.password)){
+  const {password,functionSha}=config.agencyProductions;
+  const lane=scoped({host:config.host,ca:config.ca,role:'timeax_factory_setup_login',password,namespace:'timeax_api',
+   functions:[{signature:'timeax_api.factory_setup(text,text,text,jsonb)',owner:'timeax_factory_setup_owner',sha256:functionSha}],statements:[FACTORY_SQL]});
+  if(await lane.preflight().then(()=>true,()=>false))agencyProductionsFactory=resolveSession=>createFactorySetupHandler({origin:config.origin,resolveSession,
+    store:createFactorySetupStore(lane),productionRoles:true,now});
+ }
  const sharedNfcSha=env.TIMEAX_NFC_SHARED_RPC_SHA256;
  const sharedNfcSelected=env.TIMEAX_NFC_CALENDAR_MODE===SHARED_NFC_MODE;
  const agencyOperationsFactory=await assembleAgencyOperations(config,scoped,{now,sharedWorkspaceStore,sharedNfcSha,factoryOwnNfc:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1'});
  let pushService;
  const password=env.TIMEAX_WEB_PUSH_DB,sha=env.TIMEAX_WEB_PUSH_RPC_SHA256,publicKey=env.TIMEAX_WEB_PUSH_PUBLIC_KEY,privateKey=env.TIMEAX_WEB_PUSH_PRIVATE_KEY;
- if(sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(password??'')&&/^[a-f0-9]{64}$/.test(sha??'')&&
-  ![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.agencyProductions?.password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(password)){
-  try{
-   const report=event=>console.info('[timeax-web-push] '+JSON.stringify(event));
-   const send=createPushSender({publicKey,privateKey,report},fetchImpl);
-   const db=scoped({host:config.host,ca:config.ca,role:PUSH_ROLE,password,namespace:'timeax_api',functions:[{signature:PUSH_SIGNATURE,owner:'postgres',sha256:sha}],statements:[PUSH_SQL]});
-   await db.preflight();pushService=createPushService({origin:config.origin,lane:db,publicKey,send,report});
-  }catch{}
- }
  let leaderAccess=null;
  const leaderKey=env.TIMEAX_LEADER_ACCESS_DB,leaderSha=env.TIMEAX_LEADER_ACCESS_RPC_SHA256,leaderPepper=env.TIMEAX_LEADER_ACCESS_PEPPER;
  if(agencyProductionsFactory&&sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(leaderKey??'')&&/^[a-f0-9]{64}$/.test(leaderSha??'')&&
@@ -152,8 +117,6 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await lane.preflight();factoryProfileFactory=resolveSession=>createFactoryProfileHandler({origin:config.origin,lane,resolveSession,now});
   }catch{/* Profile settings stay unavailable until their isolated SQL lane is ready. */}
  }
- const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
- const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
  const nfcPasswords=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)];
  const stationaryRegistry=sessionStore&&config.webSessions?.persistent
   ? await assembleStationaryRegistry({origin:config.origin,issuer:ISSUER,scoped,host:config.host,ca:config.ca,env,now,usedPasswords:[...nfcPasswords,env.TIMEAX_NFC_CALENDAR_DB,env.TIMEAX_OWNER_NFC_CANCEL_DB]})
@@ -186,5 +149,50 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   return {...agency,handle:async request=>await recordingReady?agency.handle(request):
    Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}})};
  }:null;
+ if(config.accountAdmin&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword].includes(config.accountAdmin.password)){
+  const {keySha,password,functionSha}=config.accountAdmin;
+  const lane=scoped({host:config.host,ca:config.ca,role:ACCOUNT_ADMIN_ROLE,password,namespace:'timeax_api',
+   functions:[{signature:ACCOUNT_ADMIN_SIGNATURE,owner:'postgres',sha256:functionSha}],statements:[ACCOUNT_ADMIN_SQL]});
+  // A missing admin migration must never take normal login or registration down.
+  if(await lane.preflight().then(()=>true,()=>false)){
+   let supportLane=null;
+   const support=config.accountAdmin.support;
+   if(support&&![password,config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.agencyProductions?.password,
+    ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(support.password)){
+    try{
+     const candidate=scoped({host:config.host,ca:config.ca,role:ACCOUNT_SUPPORT_ROLE,password:support.password,namespace:'timeax_api',
+      functions:[{signature:ACCOUNT_SUPPORT_SIGNATURE,owner:'postgres',sha256:support.sha}],statements:[ACCOUNT_SUPPORT_SQL]});
+     await candidate.preflight();supportLane=candidate;
+    }catch{/* keep existing owner admin available if support is not configured */}
+   }
+   const nfcCancellationFactory=supportLane&&sessionStore&&config.webSessions?.persistent
+    ?await assembleOwnerNfcCancellation({origin:config.origin,env,host:config.host,ca:config.ca,issuer:ISSUER,scoped,now,
+      usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
+       config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
+    :null;
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
+    testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
+    nfcCancellation:nfcCancellationFactory?.(resolve)??null});
+  }
+ }
+ if(sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(password??'')&&/^[a-f0-9]{64}$/.test(sha??'')&&
+  ![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.agencyProductions?.password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(password)){
+  try{
+   const report=event=>console.info('[timeax-web-push] '+JSON.stringify(event));
+   const send=createPushSender({publicKey,privateKey,report},fetchImpl);
+   const db=scoped({host:config.host,ca:config.ca,role:PUSH_ROLE,password,namespace:'timeax_api',functions:[{signature:PUSH_SIGNATURE,owner:'postgres',sha256:sha}],statements:[PUSH_SQL]});
+   // Push is a background worker, not a prerequisite for the HTTP listener.
+   // Its first database check is deferred and retries only known transient failures.
+   pushService=createDeferredPushService({
+    recoverable:temporaryAgencyLaneError,
+    async initialize(){
+     await db.preflight();
+     return createPushService({origin:config.origin,lane:db,publicKey,send,report});
+    }
+   });
+  }catch{}
+ }
+ const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
+ const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
  return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
 }

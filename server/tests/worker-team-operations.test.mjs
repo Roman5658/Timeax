@@ -15,14 +15,14 @@ const template={operationId:op,id:null,revision:null,name:'Morning',data:{startT
 function req(path,body,from=origin){return new Request(origin+path,{method:body?'POST':'GET',headers:{origin:from,cookie:'identity=fixture',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
 async function setup({accepted=true,role='worker',kind='agency',misproject=false,manualEntry=true,worksites=[{id:site,name:'Site'}],enrollmentRoles=[role],termsPreflight,termsQuery,lanePreflight,laneQuery}={}){
  const calls=[];
- const configs=Object.fromEntries(INTEGRATED_LANES.filter(l=>['worker','timecards','factoryTimecards','names','payroll'].includes(l.id)).map((v,i)=>[v.id,{
+ const configs=Object.fromEntries(INTEGRATED_LANES.filter(l=>['worker','timecards','factoryTimecards','account','names','payroll'].includes(l.id)).map((v,i)=>[v.id,{
   password:String(i).repeat(43),hashes:Object.fromEntries(v.functions.map(fn=>[fn.signature,'a'.repeat(64)]))
  }]));
  const config={origin,selfService:true,workspaceReadPassword:'w'.repeat(43),agencyOperations:{...configs,
   team:{password:'t'.repeat(43),hashes:{'timeax_api.team_workflow(text,text,text,jsonb,jsonb)':'a'.repeat(64)},inviteKey:'i'.repeat(43)},
   inbox:{password:'v'.repeat(43),hashes:{'timeax_api.inbox(text,text,text,jsonb)':'a'.repeat(64)}},
   workerTerms:{password:'z'.repeat(43),sha:'a'.repeat(64)}}};
- const bind=await assembleAgencyOperations(config,({role:dbRole})=>({async preflight(){if(dbRole===WORKER_TERMS_ROLE)await termsPreflight?.();await lanePreflight?.(dbRole)},async query(sql,args){
+ const bind=await assembleAgencyOperations(config,({role:dbRole})=>({async preflight(options){if(dbRole===WORKER_TERMS_ROLE)await termsPreflight?.();await lanePreflight?.(dbRole,options)},async query(sql,args){
   await laneQuery?.(dbRole,args);
   if(dbRole==='timeax_workspace_read_login')return {rows:args[2]===org?[{membership_id:member,organization_id:org,organization_kind:kind,role,worksites}]:[]};
   if(dbRole===WORKER_TERMS_ROLE){await termsQuery?.(args);return {rows:[{value:{accepted,version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256,acceptedAt:accepted?'2026-11-27T12:00:00Z':null}}]}}
@@ -32,6 +32,7 @@ async function setup({accepted=true,role='worker',kind='agency',misproject=false
   if(dbRole==='timeax_inbox_login')return {rows:[{value:action==='context'?{membershipId:member,states:{},joins:[],requests:[],backdated:[]}:{state:input.state}}]};
   if(dbRole==='timeax_timecards_login'&&['context','context-live'].includes(action))return {rows:[{value:{organizationId:org,membershipId:member,role,worksites:[{id:site,manualEntry}]}}]};
   if(dbRole==='timeax_timecards_login'&&action==='create')return {rows:[{value:{id,revision:1,saved:true}}]};
+  if(dbRole==='timeax_factory_timecards_login'&&action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,sites:[],agencies:[],workers:[],assignments:[],placements:[],shifts:[],archive:[]}}]};
   if(dbRole==='timeax_factory_timecards_login'&&action==='create')return {rows:[{value:{id,revision:1,state:'needs-review'}}]};
   if(dbRole==='timeax_member_names_login')return {rows:[{value:{organizationId:org,canEdit:false,workers:[{organizationId:org,membershipId:misproject?foreign:member}]}}]};
   if(dbRole==='timeax_payroll_login'){
@@ -69,6 +70,61 @@ test('worker terms recover in the same process after both startup probes timed o
  const response=await dispatch(terms);
  assert.equal(response.status,200);assert.equal((await response.json()).accepted,true);
  assert.deepEqual(operations,['status','status']);
+});
+test('worker entry and stored terms recover after Supavisor temporarily blocked authentication at startup',async()=>{
+ const authTimeout=()=>Object.assign(Error('(EAUTHQUERY) auth_query secret check timed out'),{code:'XX000'});
+ const circuitOpen=()=>Object.assign(Error('(ECIRCUITBREAKER) failed to retrieve database credentials after multiple attempts, new connections are temporarily blocked'),{code:'XX000'});
+ const probes=new Map();
+ let restored=false;
+ const {dispatch,ops}=await setup({
+  lanePreflight:async role=>{
+   if(!['timeax_worker_enrollment_login',WORKER_TERMS_ROLE].includes(role))return;
+   const n=(probes.get(role)??0)+1; probes.set(role,n);
+   throw (n===1?authTimeout():circuitOpen());
+  },
+  laneQuery:async role=>{
+   if(!restored&&['timeax_worker_enrollment_login',WORKER_TERMS_ROLE].includes(role))throw circuitOpen();
+  },
+ });
+ assert.equal(probes.get('timeax_worker_enrollment_login'),2);
+ assert.equal(probes.get(WORKER_TERMS_ROLE),2);
+ assert.ok(ops.enabled.includes('workerTerms'));
+ assert.equal((await dispatch('/api/worker-enrollment/terms')).status,503);
+ restored=true;
+ assert.equal((await (await dispatch('/api/worker-enrollment/terms')).json()).accepted,true);
+ assert.equal(await ops.workerPassword({issuer:ISSUER,subject}),true);
+});
+test('wrong password or unclassified internal failure does not enable worker entry',async()=>{
+ for(const error of [Object.assign(Error('authentication failed'),{code:'28P01'}),Object.assign(Error('internal error'),{code:'XX000'})]){
+  const {ops}=await setup({lanePreflight:async role=>{if(role==='timeax_worker_enrollment_login')throw error}});
+  assert.equal(ops.enabled.includes('worker'),false);
+  assert.equal(ops.enabled.includes('workerTerms'),false);
+  assert.equal(ops.workerPassword,undefined);
+ }
+});
+test('worker account, terms and timekeeping are attested before office lanes; only the latter discard warm preflight sessions',async()=>{
+ const critical=new Set(['timeax_worker_enrollment_login','timeax_account_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE]);
+ const offices=new Set(['timeax_member_names_login','timeax_payroll_login','timeax_inbox_login','timeax_team_login']);
+ const seen=[],fin=new Set();
+ let coreInFlight=0,officeInFlight=0,corePeak=0,officePeak=0;
+ const {ops}=await setup({lanePreflight:async(role,options)=>{
+  seen.push(role);
+  if(offices.has(role)){
+   assert.equal(fin.size,critical.size);
+   assert.equal(options?.discard,true);
+   officePeak=Math.max(officePeak,++officeInFlight);
+   await new Promise(setImmediate);officeInFlight--;
+  }else if(critical.has(role)){
+   assert.notEqual(options?.discard,true);
+   corePeak=Math.max(corePeak,++coreInFlight);
+   await new Promise(setImmediate);coreInFlight--;fin.add(role);
+  }
+ }});
+ assert.ok(ops.enabled.includes('workerTerms'));
+ assert.ok(ops.enabled.includes('payroll'));
+ assert.equal(seen.length,critical.size+offices.size);
+ assert.equal(corePeak,3);
+ assert.equal(officePeak,3);
 });
 const repairLanes={
  inbox:'timeax_inbox_login',timecards:'timeax_timecards_login',factoryTimecards:'timeax_factory_timecards_login',
@@ -219,11 +275,15 @@ test('the hosted production workspace only mounts known role-specific operations
  assert.equal((await manager.dispatch(hours+'send',{})).status,401);
  assert.equal((await manager.dispatch(root+'context')).status,200);
  const plan={operationId:op,siteId:site,recipients:[member],payload:{localDate:'2099-12-10',startTime:'06:00',endTime:'14:00'}};
- assert.equal((await manager.dispatch(root+'schedule',{})).status,400);
- assert.equal((await manager.dispatch(root+'schedule',plan)).status,200);
- assert.equal((await manager.dispatch(root+'update-plan',{operationId:op,id,revision:1,payload:plan.payload})).status,200);
- assert.equal((await manager.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
- assert.equal((await manager.dispatch('/api/team/'+foreign+'/schedule',plan)).status,401);
+ // Production policy reserves scheduling to the verified team leader.
+ assert.equal((await manager.dispatch(root+'schedule',plan)).status,401);
+ assert.equal((await manager.dispatch(root+'update-plan',{operationId:op,id,revision:1,payload:plan.payload})).status,401);
+ assert.equal((await manager.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,401);
+ assert.equal((await leader.dispatch(root+'schedule',{})).status,400);
+ assert.equal((await leader.dispatch(root+'schedule',plan)).status,200);
+ assert.equal((await leader.dispatch(root+'update-plan',{operationId:op,id,revision:1,payload:plan.payload})).status,200);
+ assert.equal((await leader.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
+ assert.equal((await leader.dispatch('/api/team/'+foreign+'/schedule',plan)).status,401);
  const factoryWorker=await setup({role:'worker',kind:'factory'});
  assert.equal((await factoryWorker.dispatch(root+'schedule',plan)).status,401);
  assert.equal((await factoryWorker.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,401);
