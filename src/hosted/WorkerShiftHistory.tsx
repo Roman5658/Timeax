@@ -1,3 +1,4 @@
+import {useWorkspaceBootPending} from "./HostedLoading";
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useSearchParams} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -41,6 +42,7 @@ export function WorkerShiftHistory({organizationId,membershipId,enableInternal=t
  const [pageData,setPageData]=useState<{key:string;totalsKey:string;value:WorkerShiftPage}>();
  const ownPage=pageData?.key===pageKey?pageData.value:undefined;
  const waiting=loading,incomplete=partial;
+ useWorkspaceBootPending(loading);
  const [history,H]=useState<{shiftId:string;state:'loading'|'ready'|'failed';rows?:Revision[]}>();
  const root='/workspace/'+organizationId;
  useEffect(()=>{

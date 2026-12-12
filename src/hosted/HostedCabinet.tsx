@@ -1,7 +1,7 @@
 import {timesheetSenderName} from './timesheet-sender.ts';
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
-import {HostedLoading,WorkspaceBootReady} from "./HostedLoading";
+import {HostedLoading,WorkspaceBootReady,WorkspaceSectionLoading,useWorkspaceBootPending} from "./HostedLoading";
 import {scheduleCabinetPassiveWaves} from './cabinet-startup-waves';
 import {writeWorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
@@ -170,6 +170,14 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
    if(status?.state==='login'||status?.state==='denied')writeWorkspaceHint(window.sessionStorage);
   }catch{/* Storage is optional. */}
  },[canonical,section,status,organizationId]);
+ // Fetch the selected worker view's code while the consent check runs.
+ // Its private reads still start only after the gate accepts this session.
+ const agencyWorkerReady=status?.state==='ready'&&status.value.organization.kind==='agency'&&status.value.membership.role==='worker';
+ useEffect(()=>{
+  if(!agencyWorkerReady)return;
+  const load=section==='home'?loadWorkerCalendar:section==='timecards'||section==='factory-timecards'?loadWorkerHistory:undefined;
+  if(load)void load().catch(()=>{});
+ },[agencyWorkerReady,section]);
  const foremanScope=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
  if(!status||!foremanScope)return <HostedLoading/>;
  const ownForeman=foremanScope.isOwn;
@@ -219,6 +227,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const canJoinAgency=worker&&!agencyWorker&&shouldOfferAgencyJoin(otherWorkerConnections);
  const [agencyName,setAgencyName]=useState('');
  const publicAgency=agency&&agencyProfile?.public===true;
+ useWorkspaceBootPending(canonical&&agency&&agencyProfile===undefined);
  const loadModules=!agency||agencyProfile?.public===false;
  const uses=(lane:string)=>loadModules||agencyProfile?.ops.includes(lane)===true;
  const sectionReady=uses(sectionLane[section]);
@@ -369,7 +378,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
-    <Suspense fallback={<HostedLoading compact/>}>
+    <Suspense fallback={<WorkspaceSectionLoading/>}>
     {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'}/>}
     {factoryAdmin&&section==='own-workers'&&<nav className="form-actions" aria-label={ownCopy.title}>
      <Link className={'button '+(!staffAdminView?'button--primary':'button--outline')} aria-current={!staffAdminView?'page':undefined} to={ownStaffViewLink()}>{t('nav.workers')}</Link>
@@ -412,7 +421,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      {publicAgency&&nfcEnds.pendingCount>0&&<section className="dashboard-panel">
      <Link className="button button--outline" to={route('notifications')}>{missingWords[0]} <span className="timeax-review-count">{nfcEnds.pendingCount}</span></Link>
     </section>}
-    {publicAgency&&<Suspense fallback={null}><AgencyOverview key={org+access.membership.id} org={org} member={access.membership.id} sites={access.worksites}
+    {publicAgency&&<Suspense fallback={<WorkspaceSectionLoading/>}><AgencyOverview key={org+access.membership.id} org={org} member={access.membership.id} sites={access.worksites}
       productions={agencyProfile?.productions===true} names={uses('names')} internal={uses('timecards')} factory={uses('factoryTimecards')}
       teamEnabled={uses('team')} reviews={requests} reviewsReady={!!(inbox.data||backdated.feed)} messageStates={inbox.data?.states} selectedSite={overviewSite} onSelectSite={setOverviewSite}/></Suspense>}
      <div className="form-actions agency-overview-actions">{menu.filter(x=>x.section==='timecards'||x.section==='payslips'||x.section==='workers').map(x=><Link key={x.section} className="button button--outline button--small" to={route(x.section)}>{t(x.label)}</Link>)}</div>

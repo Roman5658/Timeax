@@ -1,3 +1,4 @@
+import {useWorkspaceBootPending} from "./HostedLoading";
 import {useEffect,useMemo,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
@@ -100,6 +101,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const legend=['shift','live','absence','weekend','planned','review'] as const;
  const error=setup.error||internalRead.error||factoryRead.error||names&&memberNames.state==='unavailable'||teamEnabled&&team.error&&team.error!=='loading';
  const loading=productions&&!setup.data&&!setup.error||internal&&!internalRead.data&&!internalRead.error||factory&&!factoryRead.data&&!factoryRead.error||names&&!named&&memberNames.state==='checking'||teamEnabled&&team.error==='loading';
+ useWorkspaceBootPending(loading);
  const hoursReady=(!internal||!!internalRead.data)&&(!factory||!!factoryRead.data)&&(internal||factory);
  const absenceReady=teamEnabled&&!!team.value;
  const amount=(value:number|undefined,ready:boolean)=>ready?minutesLabel(value??0):'—';

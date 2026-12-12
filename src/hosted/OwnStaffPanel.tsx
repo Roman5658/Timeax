@@ -1,3 +1,4 @@
+import {useWorkspaceBootPending} from "./HostedLoading";
 import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -34,6 +35,7 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
  const admin=role==='factory_admin',foreman=role==='team_leader',worker=role==='worker';
  const [month,Month]=useState(()=>warsawTeamDay().slice(0,7)),[mode,Mode]=useState<Mode>(initialMode??'hours'),[revision,R]=useState(0);
  const [scope,C]=useState<OwnContext>(),[status,S]=useState<'loading'|'ready'|'unavailable'>('loading');
+ useWorkspaceBootPending(status==='loading');
  const [busy,B]=useState(false),[notice,N]=useState<{error:boolean;text:string}>();
  const [filter,F]=useState(''),[site,X]=useState(''),[edit,E]=useState<Edit>(),[preview,P]=useState<OwnPreview>();
  const [sheet,H]=useState<OwnSheet>(),[delivery,D]=useState<OwnDelivery>(),[returnReason,Y]=useState<string>(),[pay,Q]=useState<PayEdit>(),[slip,J]=useState<OwnPayslip>(),[issueConfirm,I]=useState(false);

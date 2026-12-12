@@ -1,3 +1,4 @@
+import {useWorkspaceBootPending} from "./HostedLoading";
 import {readWithRetry,TemporaryReadError} from './retry-read';
 import {useEffect,useMemo,useRef,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -43,6 +44,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const {value:teamValue,error:teamError,refresh:refreshTeam}=useTeam(organizationId);
  const team=enableTeam&&teamValue?.role==='worker'&&teamValue.membershipId===membershipId?teamValue:undefined;
  const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
+ useWorkspaceBootPending(loading);
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
  const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'recorded'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();

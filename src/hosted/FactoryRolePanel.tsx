@@ -1,3 +1,4 @@
+import {useWorkspaceBootPending} from "./HostedLoading";
 import {FactoryNamedWorkerInvites} from './FactoryNamedWorkerInvites';
 import {FactoryWorkerApplications} from './FactoryWorkerApplications';
 import {CompanyConnections} from './CompanyConnections';
@@ -109,6 +110,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
   if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
   return()=>a.abort();
  },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh,admin,section]);
+ useWorkspaceBootPending(section==='home'&&(needSetup&&!setup.value&&!setup.error||needHours&&!hours.value&&!hours.error));
  const sites=admin&&setup.value?setup.value.worksites.filter(s=>s.ownerKind==='factory'&&s.ownerId===org&&s.organizationId===org&&s.role==='factory_admin'):access.worksites;
  const siteIds=new Set(sites.map(s=>s.id)),filterSite=siteIds.has(selected)?selected:'';
  const scoped=(site:string)=>siteIds.has(site)&&(!filterSite||filterSite===site),siteLabel=(id:string)=>sites.find(s=>s.id===id)?.name??'';
