@@ -7,7 +7,7 @@ import {payslipMoney} from './PayslipAmounts';
 import {loadStaffPublicationHistory,type StaffPublicationHistory} from './staff-payslip-history';
 import type {PayContext} from './payslips';
 
-export function StaffPayslipHistory({context,busy,onOpen}:{context:PayContext;busy:boolean;onOpen:(id:string)=>void}){
+export function StaffPayslipHistory({context,busy,onOpen,accountantLink}:{context:PayContext;busy:boolean;accountantLink?:string;onOpen:(id:string)=>void}){
  const {t}=useTranslation(),paging=useInboxCopy(),tx=(key:string)=>t('canonicalPayslips.'+key);
  const [open,Open]=useState(context.role==='accountant'),[cursors,SetCursors]=useState<string[]>([]),[revision,Retry]=useState(0);
  const [result,Result]=useState<{cursor:string|null;page:StaffPublicationHistory|null}>();
@@ -16,11 +16,11 @@ export function StaffPayslipHistory({context,busy,onOpen}:{context:PayContext;bu
   if(!open)return;
   const abort=new AbortController();
   Result(undefined);
-  void loadStaffPublicationHistory(context,cursor,AbortSignal.any([abort.signal,AbortSignal.timeout(10000)])).then(data=>{
+  void loadStaffPublicationHistory(context,cursor,AbortSignal.any([abort.signal,AbortSignal.timeout(10000)]),accountantLink).then(data=>{
    if(!abort.signal.aborted)Result({cursor,page:data});
   }).catch(()=>{if(!abort.signal.aborted)Result({cursor,page:null})});
   return()=>abort.abort();
- },[context,cursor,open,revision]);
+ },[context,cursor,open,revision,accountantLink]);
  return <details className="notice-box payslip-publications" open={open} onToggle={event=>Open(event.currentTarget.open)}>
   <summary>{tx('published')}</summary>
   {open&&(!page?<p role={page===null?'alert':'status'}>{t('timecards.'+(page===null?'unavailable':'checking'))}{page===null&&

@@ -58,6 +58,8 @@ import {shouldOfferAgencyJoin} from './worker-account-navigation';
 import '../styles/hosted-cabinet.css';
 
 const loadProductions=()=>import('./AgencyProductions');
+const AccountantLinksManager=lazy(()=>import('./AccountantLinks').then(m=>({default:m.AccountantLinksManager})));
+const AccountantShortcut=lazy(()=>import('./AccountantLinks').then(m=>({default:m.AccountantShortcut})));
 const loadAgencyTimecards=()=>import('./AgencyTimecardsPanel');
 const AgencyOverview=lazy(()=>import('./AgencyOverview').then(m=>({default:m.AgencyOverview})));
 const loadWorkers=()=>import('./AgencyWorkersPanel');
@@ -377,7 +379,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
      <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{foremanName||agencyName||home}</div>
     </div>
-    <div className="portal-top-actions">{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...missingBell,...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
+    <div className="portal-top-actions">{publicAgency&&section==='home'&&uses('team')&&uses('payroll')&&wave>=3&&<Suspense fallback={null}><AccountantShortcut org={org} enabled/></Suspense>}{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...missingBell,...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">
@@ -406,7 +408,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
 
     {(notices&&(publicAgency||agencyWorker)&&nfcEnds.ready)&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
       rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
-    {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence','accountants'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
+    {publicAgency&&section==='accountants'&&uses('team')&&uses('payroll')&&<AccountantLinksManager key={org} org={org}/>}
+    {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}

@@ -36,6 +36,7 @@ const TimecardsPage=lazy(()=>import('./TimecardsPage').then(m=>({default:m.Timec
 const FactoryEnrollmentPage=lazy(()=>import('./FactoryEnrollmentPage').then(m=>({default:m.FactoryEnrollmentPage})));
 const WorkspaceReadPage=lazy(()=>import('./WorkspaceReadPage').then(m=>({default:m.WorkspaceReadPage})));
 const TeamStandalone=lazy(()=>import('./TeamWorkflow').then(m=>({default:m.TeamStandalone})));
+const AccountantLinkPage=lazy(()=>import('./AccountantLinks').then(m=>({default:m.AccountantLinkPage})));
 const AccountantInvitePage=lazy(()=>import('./TeamWorkflow').then(m=>({default:m.AccountantInvitePage})));
 
 function AgencyStep({existing}:{existing:boolean}){
@@ -176,6 +177,7 @@ function HostedRoutes(){
   if(section!==teamRoute[2])return <Navigate replace to={{pathname:'/workspace/'+teamRoute[1]+'/'+section,search:loc.search,hash:loc.hash}}/>;
  }
  if(teamRoute)return <HostedCabinetRoute key={teamRoute[1]} organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection} fallback={<TeamStandalone organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection}/>}/>;
+ if(loc.pathname==='/accountant/access')return <AccountantLinkPage/>;
  if(loc.pathname==='/accountant/invitation')return <AccountantInvitePage/>;
  const subscription=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/subscription$/);
  if(subscription)return <HostedCabinetRoute key={subscription[1]} organizationId={subscription[1]} section="subscription"

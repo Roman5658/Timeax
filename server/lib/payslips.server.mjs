@@ -50,7 +50,7 @@ const factoryIssueErrors=new Map([
  ['Factory payroll already issued for this month; correction required','factory-already-issued']
 ]);
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now}){
+export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now,accountantLinkSession}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{let requestedAction;try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read)(?:\/([0-9a-f-]+))?$/);
@@ -65,8 +65,10 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
   if(!store)return reply(503,{error:'not-enabled'});
   const s=await resolveSession(request);
-  const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
+  const link=accountantLinkSession&&s?.[accountantLinkSession]===true&&s.workspaceRole==='accountant'&&s.issuer==='timeax:accountant-link:v1';
+  const active=async()=>!request.signal.aborted&&s?.state==='verified'&&(link||s.issuer===ISSUER&&s.emailConfirmed===true)&&typeof s.subject==='string'&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
+  if(accountantLinkSession&&(!link||!['context','read','save','issue',staffHistoryAction].includes(action)))return reply(403,{error:'denied'});
   if(action==='delete-draft'&&(s.workspaceRole==='worker'||s.workspaceRole==='accountant'))return reply(403,{error:'denied'});
   if(search.length&&s.workspaceRole!=='worker')return reply(403,{error:'denied'});
   const staffRead=action===staffHistoryAction||action===staffPeriodAction;
@@ -83,6 +85,7 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});
+  if(link&&action==='context'&&(result?.role!=='accountant'||result.organizationId!==organizationId||result.membershipId!==s.workspaceMembershipId||!Array.isArray(result.drafts)||result.drafts.some(d=>d.assignee_id!==s.workspaceMembershipId||d.agency_id!==organizationId)))return reply(503,{error:'unavailable'});
   if(action==='delete-draft'&&(!exact(result,['id','deleted'])||result.id!==value.id||result.deleted!==true))return reply(503,{error:'unavailable'});
   if(s.workspaceRole==='worker'){
    const own=publication=>id(publication?.id)&&publication?.document?.source?.workerKey===s.workspaceMembershipId&&

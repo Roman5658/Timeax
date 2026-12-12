@@ -7,6 +7,15 @@ import {getDraftRatePeriodCopy,impliedPeriodEnd,monthlyDraftRateWindow} from './
 import {PayslipAmounts,payslipMoney} from './PayslipAmounts';
 
 export type PayslipAction=(action:string,input:Record<string,unknown>)=>Promise<void>;
+export function AccountantAssignment({draft:d,context:c,busy,act,name}:{draft:PayDraft;context:PayContext;busy:boolean;act:PayslipAction;name?:(id:string)=>string|undefined}){
+ const {t}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),[assignment,S]=useState(d.assignee_id??'');
+ if(c.role!=='agency_admin')return null;
+ return <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!busy&&assignment!==(d.assignee_id??''))void act('assign',{id:d.id,revision:d.revision,accountantId:assignment||null})}}>
+  <label className="field-label">{tx('assignee')}<select value={assignment} disabled={busy} onChange={e=>S(e.target.value)}>
+   <option value="">{tx('agencySelf')}</option>{c.accountants.map((a,index)=><option key={a.id} value={a.id}>{name?.(a.id)??t('canonicalPayslips.accountantNumber',{number:index+1})}</option>)}
+  </select></label><button className="button button--outline" disabled={busy||assignment===(d.assignee_id??'')}>{tx('assign')}</button>
+ </form>;
+}
 const blank={name:'',value:''};
 export function PayslipDraftEditor({draft:d,context:c,busy,act,children,label,onDeleteDraft}:{draft:PayDraft;context:PayContext;busy:boolean;act:PayslipAction;children:ReactNode;label:(id:string)=>string;onDeleteDraft?:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(k:string)=>t('canonicalPayslips.'+k),base=d.calculation;

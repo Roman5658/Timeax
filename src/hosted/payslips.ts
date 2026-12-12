@@ -10,9 +10,9 @@ export type PayDraft={id:string;agency_id:string;member_id:string;kind:'internal
 export type PayPublication={id:string;sha256:string;issued_at:string;delivery:'cabinet';notification:'disabled';document:{id:string;version:1;source:PaySource;sourceSha256:string;calculation:PayCalculation;checkedAt:string;issuedAt:string;notice:string}};
 export type IssuedPayrollSource={kind:PaySource['kind'];sourceId:string;workerKey:string};
 export type PayContext={organizationId:string;membershipId:string;role:'agency_admin'|'accountant'|'worker';notification:'disabled';settings:{enabled:boolean;auto_draft:boolean;revision:number}|null;workers:{id:string}[];accountants:{id:string}[];groups:{id:string;name:string}[];rates:{id:string;group_id:string|null;member_id:string|null;effective_on:string;basis:string;cents:number}[];groupAssignments:{group_id:string;member_id:string;effective_on:string}[];sources:PaySource[];drafts:PayDraft[];published:PayPublication[];workerPublicationPage?:{next:string|null};factoryRatePeriodsEnabled?:boolean;staffPublicationArchive?:true;issuedSources?:IssuedPayrollSource[]};
-export async function payslipsCall(org:string,action:string,body?:unknown,signal?:AbortSignal):Promise<unknown>{
+export async function payslipsCall(org:string,action:string,body?:unknown,signal?:AbortSignal,accountantLink?:string):Promise<unknown>{
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('unavailable');
- const r=await fetch('/api/payslips/'+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const r=await fetch((accountantLink?'/api/accountant-link/payslips/'+accountantLink+'/':'/api/payslips/')+org+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  if(action==='issue'&&r.status===409&&r.headers.get('content-type')?.split(';')[0]==='application/json'){
   const code=(await r.json().catch(()=>null))?.error;
   if(factoryIssueErrors.includes(code))throw Error(code);

@@ -1,3 +1,4 @@
+import {createAccountantLinkHandler,isAccountantLinkRoute} from './accountant-links.server.mjs';
 import {createAgencyProfileHandler,createAgencyProfileStore,AGENCY_PROFILE_SIGNATURE,AGENCY_PROFILE_SQL} from './agency-profile.mjs';
 import {INTEGRATED_LANES} from './integrated.contract.mjs';
 import {createWorkspaceReadStore,WORKSPACE_SQL} from './workspace-read.server.mjs';
@@ -181,6 +182,9 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  const access=sharedWorkspaceStore??createWorkspaceReadStore(lane({...common,role:WORKSPACE_ROLE,password:config.workspaceReadPassword,functions:WORKSPACE_FUNCTIONS,statements:[WORKSPACE_SQL]}));
  const invitationMailer=provisioning?createWorkerInvitationMailer():null;
  const factory=resolveSession=>{
+  const accountantTeam=ready.find(([name])=>name==='team');
+  const accountantPayroll=ready.find(([name])=>name==='payroll');
+  const accountant=accountantTeam&&accountantPayroll?createAccountantLinkHandler({origin:config.origin,team:accountantTeam[1],key:accountantTeam[2],payroll:accountantPayroll[1],resolveSession,now}):null;
   const handlers=ready.map(([name,store,inviteKey])=>{
    const spec=specs[name];
    return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,factoryOwnNfc,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
@@ -234,7 +238,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
    get:async actor=>{const value=await registration.invoke(actor,'context',{});return value.privateRegistration===true?value.privateWorkspaceId??null:undefined},
    create:async (actor,input)=>(await registration.invoke(actor,'create-private',input)).organizationId,
   }:null;
-  return {privateFactory,enabled:[...ready.map(([name])=>name),...(provisioning?['workerProvisioning']:[]),...(workerTerms?['workerTerms']:[])],provisioning,workerSession,workerPassword,workerSelfService:ready.some(([name])=>name==='worker'),find:path=>handlers.find(([match])=>match.test(path))?.[1]};
+  return {privateFactory,enabled:[...ready.map(([name])=>name),...(provisioning?['workerProvisioning']:[]),...(workerTerms?['workerTerms']:[])],provisioning,workerSession,workerPassword,workerSelfService:ready.some(([name])=>name==='worker'),find:path=>accountant&&isAccountantLinkRoute(path)?accountant:handlers.find(([match])=>match.test(path))?.[1]};
  };
  const sharedNfc=ready.find(([name])=>name==='timecards')?.[3];
  return sharedNfc?Object.assign(factory,{sharedNfc}):factory;

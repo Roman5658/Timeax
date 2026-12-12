@@ -11,9 +11,9 @@ export type StaffPublicationPeriod={kind:PaySource['kind'];sourceId:string;siteI
 function scopeMatches(value:{organizationId:string;membershipId:string;role:PayContext['role']}|undefined,context:StaffContext){
  return value?.organizationId===context.organizationId&&value.membershipId===context.membershipId&&value.role===context.role;
 }
-export async function loadStaffPublicationHistory(context:StaffContext,before:string|null,signal:AbortSignal):Promise<StaffPublicationHistory>{
+export async function loadStaffPublicationHistory(context:StaffContext,before:string|null,signal:AbortSignal,accountantLink?:string):Promise<StaffPublicationHistory>{
  if(context.role==='worker'||before!==null&&!cursor.test(before))throw Error('unavailable');
- const page=await payslipsCall(context.organizationId,'staff-publication-history',before===null?{}:{before},signal) as
+ const page=await payslipsCall(context.organizationId,'staff-publication-history',before===null?{}:{before},signal,accountantLink) as
    StaffPublicationHistory&StaffContext;
  if(!scopeMatches(page,context)||!Array.isArray(page.items)||page.items.length>10||new Set(page.items.map(v=>v?.id)).size!==page.items.length||
   page.items.some(v=>!v||!id(v.id)||!id(v.workerKey)||typeof v.siteName!=='string'||v.siteName.length>250||
