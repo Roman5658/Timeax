@@ -24,3 +24,12 @@ export function visibleLeaderTeam(folders:LeaderTeamFolder[],workers:LeaderTeamW
  return {ownCount:owned.length,availableCount:unassigned.length,withoutFolder,groups,available:unassigned.filter(matches),
   matchesOwned:withoutFolder.length+groups.reduce((n,f)=>n+f.workers.length,0)};
 }
+
+// Name candidates come from the already role-scoped member directory. The server
+// intersects them with the current worksite and team; candidates are never rendered.
+export function rosterPage(query:string,after:string|null,matchingNames:readonly string[]){
+ const term=query.trim().slice(0,80);
+ const names=term?[...new Set(matchingNames)].filter(id=>after===null||id>after).sort():[];
+ const matches=names.slice(0,100);
+ return {after,query:term,matches,through:names.length>100?matches[99]:null};
+}

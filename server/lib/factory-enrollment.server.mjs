@@ -16,7 +16,17 @@ const leaderTeamFields={
 };
 const teamName=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(s);
 function validLeaderTeam(action,b){
- const keys=leaderTeamFields[action];
+ if(action==='leader-team-roster'&&b&&Object.hasOwn(b,'rosterSummary'))return !Array.isArray(b)&&Object.keys(b).length===3&&uuid(b.organizationId)&&uuid(b.worksiteId)&&b.rosterSummary===true;
+ if(action==='leader-team-roster'&&b&&Object.hasOwn(b,'rosterPage')){
+  const p=b.rosterPage;
+  return !Array.isArray(b)&&Object.keys(b).length===3&&uuid(b.organizationId)&&uuid(b.worksiteId)
+   &&p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===4
+   &&(p.after===null||uuid(p.after))&&(p.through===null||uuid(p.through)&&(p.after===null||p.through>p.after))
+   &&typeof p.query==='string'&&(p.query===''||teamName(p.query,80))
+   &&Array.isArray(p.matches)&&p.matches.length<=100&&new Set(p.matches).size===p.matches.length
+   &&p.matches.every(v=>uuid(v)&&(p.after===null||v>p.after)&&(p.through===null||v<=p.through))
+   &&(p.through===null||p.matches.length===100&&p.matches.includes(p.through));
+ } const keys=leaderTeamFields[action];
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==keys.length||keys.some(k=>!Object.hasOwn(b,k)))return false;
  return keys.every(k=>k==='confirmed'?b[k]===true:k==='name'?teamName(b[k],80):k==='firstName'||k==='lastName'?teamName(b[k],60):k==='folderId'&&b[k]===null||uuid(b[k]));
 }
@@ -109,7 +119,7 @@ export function createFactorySetupHandler({origin,resolveSession,store=null,agen
     if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return reply(400,{error:'invalid-request'});
     const reader=request.body?.getReader();if(!reader)return reply(400,{error:'invalid-request'});
     let size=0,parts=[],timer;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2500)});
-    try{for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;size+=r.value.length;if(size>(action==='factory-unit-save'?10_240:2048))return reply(400,{error:'invalid-request'});parts.push(r.value)}input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
+    try{for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;size+=r.value.length;if(size>(action==='factory-unit-save'?10_240:action==='leader-team-roster'?6144:2048))return reply(400,{error:'invalid-request'});parts.push(r.value)}input=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
     if(!(applicationAction?validApplication(action,input):rosterAction?validRoster(action,input):companyAction?validCompany(action,input):leaderTeamAction?validLeaderTeam(action,input):valid(action,input))||!agencyOnly&&!productionRoles&&['transfer-internal','rename-site'].includes(action))return reply(400,{error:'invalid-request'});
    }
    const actor={issuer:s.issuer,subject:s.subject};

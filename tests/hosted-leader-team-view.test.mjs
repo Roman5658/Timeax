@@ -35,3 +35,12 @@ test('search filters visible rows, not role counts, and hides unrelated empty fo
  assert.equal(name.matchesOwned,0);assert.deepEqual(name.groups,[]);
  assert.deepEqual(name.available.map(w=>w.membershipId),['c']);
 });
+
+test('roster search advances deterministically through bounded name candidates',async()=>{
+ const {rosterPage}=await import('../src/hosted/leader-team-view.ts');
+ const ids=Array.from({length:105},(_,i)=>'50000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+ const first=rosterPage(' Name ',null,[...ids].reverse());
+ assert.deepEqual(first,{after:null,query:'Name',matches:ids.slice(0,100),through:ids[99]});
+ assert.deepEqual(rosterPage('Name',first.through,[...ids,ids[104]]),{after:ids[99],query:'Name',matches:ids.slice(100),through:null});
+ assert.deepEqual(rosterPage(' ',null,ids),{after:null,query:'',matches:[],through:null});
+});

@@ -119,7 +119,7 @@ function useOwnForemanScope(access:WorkspaceAccess|undefined){
  useEffect(()=>{
   if(!foreman||!org||!member||!site)return;
   const abort=new AbortController();
-  void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site},abort.signal).then(result=>{
+  void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site,rosterSummary:true},abort.signal).then(result=>{
    const v=result as {organizationId?:string;membershipId?:string;worksiteId?:string;workerScope?:string;canSendOwnTimesheets?:boolean;name?:unknown};
    const matched=v.organizationId===org&&v.membershipId===member&&v.worksiteId===site;
    if(!abort.signal.aborted)R({org,member,site,isOwn:matched&&v.workerScope==='own',canSendOwn:matched&&v.canSendOwnTimesheets===true,name:matched?timesheetSenderName(v.name):undefined});

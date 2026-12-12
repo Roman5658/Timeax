@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useId,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useId,useMemo,useRef,useState} from 'react';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -7,7 +7,7 @@ import {factoryCall} from './factory-enrollment';
 import {useMemberNames} from './MemberNames';
 import type {FactoryHoursContext} from './factory-timecards';
 import type {WorkspaceAccess} from './workspace-access';
-import {visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
+import {rosterPage,visibleLeaderTeam,type LeaderTeamWorker} from './leader-team-view';
 import {foremanReviewPath,foremanReviewQueue} from './foreman-review-queue';
 import './leader-team.css';
 
@@ -25,11 +25,12 @@ const flowCopy={
  uk:{site:'Майданчик',nameMissing:'Ім’я та прізвище не вказані',addName:'Вказати ім’я та прізвище',displayNameOnly:'Змінюється лише ім’я на екрані. Якщо змінюється людина, передай команду її власному підтвердженому акаунту.',chooseReplacement:'Щоб змінити керівника, спочатку активуйте доступ нового керівника до цього майданчика. Потім натисніть «Передати команду» біля попереднього керівника.',accessScope:'Керівник веде лише свою команду. Працівника без керівника можна прийняти просто в команду або одразу в папку.',folderName:'Назва папки',claimPlain:'Прийняти без папки',claimFolder:'Прийняти в папку',moveFolder:'Перемістити до папки',chooseFolder:'Папка для',ownEmpty:'Прийми першого працівника зі списку нижче. Папка необов’язкова.',waitingEmpty:'На цьому майданчику немає працівників, яких потрібно прийняти.',searchEmpty:'За цим запитом нічого не знайдено.',removeSite:'Зняти з цього майданчика',adminHint:'Керівник з’явиться в списку після першого входу.',freshError:'Не вдалося оновити список. Спробуй ще раз.',refreshing:'Оновлюємо список…'},
 };
 
+const pageCopy=(language:string)=>(({pl:['Wstecz','Strona','Dalej'],en:['Previous','Page','Next'],ru:['Назад','Страница','Дальше'],uk:['Назад','Сторінка','Далі']} as Record<string,string[]>)[language.split('-')[0]]??['Wstecz','Strona','Dalej']);
 export const leaderTeamCopy=(l:string)=>{const k=l.split('-')[0] as keyof typeof labels;return {...(labels[k]??labels.pl),...(flowCopy[k]??flowCopy.pl)};};
 type LeaderName={membershipId:string;firstName:string;lastName:string};
 type PendingLeader={id:string;worksiteId:string;expiresAt:string;workerScope?:'own'|'agency'};
 type LeaderRosterAdmin={organizationId:string;membershipId:string;names:LeaderName[];pending:PendingLeader[];leaderScopes?:Record<string,'own'|'agency'>;canAssignOwnStaff?:boolean;canAssignOwnTimesheets?:boolean;ownStaffTeamAssignments?:{workerId:string;leaderId:string;worksiteId:string;folderId:string|null}[]};
-type LeaderRoster={organizationId:string;membershipId:string;worksiteId:string;name:string|null;folders:{id:string;name:string}[];workers:LeaderTeamWorker[]};
+type LeaderRoster={organizationId:string;membershipId:string;worksiteId:string;name:string|null;folders:{id:string;name:string}[];workers:LeaderTeamWorker[];pageAfter?:string|null;next?:string|null};
 const id=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
 const str=(s:unknown,max:number):s is string=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(s);
 function parseAdmin(v:unknown,org:string,actor:string):LeaderRosterAdmin{
@@ -42,11 +43,14 @@ function parseAdmin(v:unknown,org:string,actor:string):LeaderRosterAdmin{
   c.pending.some(p=>!id(p?.id)||!id(p.worksiteId)||typeof p.expiresAt!=='string'||!Number.isFinite(Date.parse(p.expiresAt))))throw Error('unavailable');
  return c;
 }
-function parseRoster(v:unknown,org:string,actor:string,site:string):LeaderRoster{
+function parseRoster(v:unknown,org:string,actor:string,site:string,after:string|null):LeaderRoster{
  const c=v as LeaderRoster;
  if(c?.organizationId!==org||c.membershipId!==actor||c.worksiteId!==site||c.name!==null&&!str(c.name,121)||
   !Array.isArray(c.folders)||c.folders.length>100||c.folders.some(f=>!id(f?.id)||!str(f.name,80))||
   !Array.isArray(c.workers)||c.workers.length>1001||c.workers.some(w=>!id(w?.membershipId)||typeof w.organizationName!=='string'||typeof w.accepted!=='boolean'||w.folderId!==null&&(!w.accepted||!c.folders.some(f=>f.id===w.folderId))))throw Error('unavailable');
+ const next=c.next;
+ if(c.pageAfter!==undefined&&(c.pageAfter!==after||!(next===null||id(next)&&!!next&&(!after||next>after))
+   ||c.workers.length>100||c.workers.some((w,i)=>((i?c.workers[i-1].membershipId:after)??'')>=w.membershipId||!!next&&w.membershipId>next)))throw Error('unavailable');
  return c;
 }
 export function useLeaderTeamAdmin(organizationId:string,membershipId:string,enabled:boolean,revision:number){
@@ -89,16 +93,25 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
  const [removeId,D]=useState<string>(),[folderState,setFolderState]=useState<Record<string,boolean>>({}),sectionId=useId();
  const [openedWorker,setOpenedWorker]=useState<{siteId:string;memberId:string}>();
  const [busy,B]=useState(false),[notice,E]=useState<{text:string;error?:true}>(),pending=useRef(false);
- const {label}=useMemberNames(org,revision);
- const scope=org+':'+member+':'+site,scoped=result.scope===scope?result:undefined,value=scoped?.value,fresh=scoped?.revision===revision;
+ const {label,context:names}=useMemberNames(org,revision);
+ const [term,T]=useState(''),[pages,P]=useState<(string|null)[]>([null]);
+ const after=pages[pages.length-1];
+ const rosterScope=org+':'+member+':'+site;
+ const scope=JSON.stringify([rosterScope,term,after]),scoped=result.scope===scope?result:undefined,value=scoped?.value,fresh=scoped?.revision===revision;
+ const matching=useMemo(()=>{
+  const q=term.toLocaleLowerCase();
+  return q?(names?.workers??[]).filter(w=>[w.name,w.reference].some(v=>v?.toLocaleLowerCase().includes(q))).map(w=>w.membershipId):[];
+ },[term,names]);
+ const request=useMemo(()=>rosterPage(term,after,matching),[term,after,matching]);
+ useEffect(()=>{const timer=setTimeout(()=>{T(search.trim().slice(0,80));P([null]);},280);return()=>clearTimeout(timer)},[search]);
  const controlsBusy=busy||!fresh;
  useEffect(()=>{
   if(!site)return;
   const abort=new AbortController();
-  void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site},abort.signal).then(v=>parseRoster(v,org,member,site))
+  void factoryCall('leader-team-roster',{organizationId:org,worksiteId:site,rosterPage:request},abort.signal).then(v=>parseRoster(v,org,member,site,after))
    .then(value=>{if(!abort.signal.aborted)V({scope,revision,value})}).catch(()=>{if(!abort.signal.aborted)V({scope,revision,error:true})});
   return()=>abort.abort();
- },[org,member,site,scope,revision]);
+ },[org,member,site,scope,revision,request,after]);
  useEffect(()=>{
   const refresh=()=>{if(!pending.current&&document.visibilityState==='visible')Q(n=>n+1)};
   window.addEventListener('focus',refresh);
@@ -116,7 +129,7 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
   finally{pending.current=false;B(false)}
  }
  if(!site)return <p role="status">{t('workspaceRead.empty')}</p>;
- const team=visibleLeaderTeam(value?.folders??[],(value?.workers??[]).slice(0,1000),search,label);
+ const team=visibleLeaderTeam(value?.folders??[],value?.pageAfter!==undefined?value.workers:(value?.workers??[]).slice(0,1000),value?.pageAfter!==undefined?'':term,label);
  const scopedHours=hours?.organizationId===org&&hours.membershipId===member&&hours.role==='team_leader'?hours:undefined;
  const pendingByWorker=new Map<string,string[]>();
  for(const row of foremanReviewQueue(scopedHours,org,member)){
@@ -165,14 +178,14 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
    {value&&<button className="button button--outline" type="button" disabled={busy} aria-expanded={folderEditor}
      aria-controls={folderEditor?sectionId+'-new-folder':undefined} onClick={()=>{F(!folderEditor);N('');E(undefined)}}>{folderEditor?t('common.cancel'):c.newFolder}</button>}</div>
   </header>
-  {access.worksites.length>1&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{R(e.target.value);setOpenedWorker(undefined);C({});S('');E(undefined);D(undefined);N('');F(false)}}>{access.worksites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+  {access.worksites.length>1&&<label className="field-label">{c.site}<select value={site} disabled={busy} onChange={e=>{R(e.target.value);P([null]);T('');setOpenedWorker(undefined);C({});S('');E(undefined);D(undefined);N('');F(false)}}>{access.worksites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
   {!value?(scoped?.error?<p role="alert">{c.freshError} <button type="button" className="button button--outline" onClick={()=>Q(n=>n+1)}>{t('timecards.refresh')}</button></p>:<p role="status">{t('timecards.checking')}</p>):<>
    {folderEditor&&<form id={sectionId+'-new-folder'} className="form-actions notice-box leader-team__folder-form" onSubmit={e=>{e.preventDefault();if(str(folderName.trim(),80))void act('leader-team-folder',{name:folderName.trim()})}}>
     <label className="field-label">{c.folderName}<input autoFocus value={folderName} required maxLength={80} onChange={e=>N(e.target.value)} disabled={controlsBusy}/></label>
     <button className="button button--outline" disabled={controlsBusy||!str(folderName.trim(),80)}>{t('common.save')}</button>
    </form>}
    <div className="leader-team__toolbar">
-    <label className="field-label">{c.peopleSearch}<input type="search" value={search} onChange={e=>S(e.target.value)}/></label>
+    <label className="field-label">{c.peopleSearch}<input type="search" maxLength={80} value={search} onChange={e=>S(e.target.value)}/></label>
     <button type="button" className="button button--outline" disabled={controlsBusy} onClick={()=>Q(n=>n+1)}>{!fresh?c.refreshing:t('timecards.refresh')}</button>
    </div>
    {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
@@ -189,7 +202,12 @@ export function LeaderTeamPanel({access,hours,initialSiteId,dashboard=false}:{ac
     <summary>{c.waiting} · {team.availableCount}</summary>
     <div className="workflow-stack">{team.available.length?team.available.map(display):<p>{search.trim()?c.searchEmpty:c.waitingEmpty}</p>}</div>
    </details>
-   {value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
+   {value.pageAfter===undefined&&value.workers.length>1000&&<p role="status">{c.moreRows}</p>}
+   {value.pageAfter!==undefined&&(pages.length>1||value.next)&&<nav className="form-actions" aria-label={c.peopleSearch}>
+    <button className="button button--outline" type="button" disabled={controlsBusy||pages.length<=1} onClick={()=>{P(p=>p.slice(0,-1));C({});setOpenedWorker(undefined)}}>{pageCopy(i18n.language)[0]}</button>
+    <span aria-live="polite">{pageCopy(i18n.language)[1]} {pages.length}</span>
+    <button className="button button--outline" type="button" disabled={controlsBusy||!value.next} onClick={()=>{if(value.next){P(p=>[...p,value.next!]);C({});setOpenedWorker(undefined)}}}>{pageCopy(i18n.language)[2]}</button>
+   </nav>}
    {workerCard&&<AgencyBookDrawer centered className="foreman-worker-drawer" title={label(workerCard.membershipId,false)} closeLabel={t('common.close')} onClose={()=>setOpenedWorker(undefined)}>
     <Suspense fallback={<p role="status">{t('timecards.checking')}</p>}><WorkerHours key={site+':'+workerCard.membershipId} organizationId={org} initialSiteId={site} focusWorkerId={workerCard.membershipId} expectedRole="team_leader" expectedMembershipId={member} leaderSection="hours" embeddedWorker onWorkerClose={()=>{setOpenedWorker(undefined);Q(n=>n+1)}}/></Suspense>
    </AgencyBookDrawer>}
