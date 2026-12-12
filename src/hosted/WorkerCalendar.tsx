@@ -1,5 +1,5 @@
 import {useWorkspaceBootPending} from "./HostedLoading";
-import {readWithRetry,TemporaryReadError} from './retry-read';
+import {readWorkerHoursWithRecovery,TemporaryReadError} from './retry-read';
 import {useEffect,useMemo,useRef,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
@@ -65,10 +65,10 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    }}
   };
   void Promise.all([
-   part(enableInternal,async()=>exact(parseTimecards(await readWithRetry(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal,1),organizationId)),setInternal),
+   part(enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal),organizationId)),setInternal),
    part(enableFactory,sharedFactory
-    ?()=>readWithRetry(signal=>sharedFactory.read(signal,'calendar'),ctl.signal,1)
-    :async()=>exact(parseFactoryHours(await readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal,1),organizationId)),setFactory),
+    ?()=>readWorkerHoursWithRecovery(signal=>sharedFactory.read(signal,'calendar'),ctl.signal)
+    :async()=>exact(parseFactoryHours(await readWorkerHoursWithRecovery(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setFactory),
   ]).then(()=>{if(!ctl.signal.aborted){reading.current=false;setLoading(false)}});
   return()=>{ctl.abort();if(timecardRead.current===ctl)timecardRead.current=null;reading.current=false};
  },[organizationId,membershipId,revision,enableInternal,enableFactory,sharedFactory]);
@@ -179,7 +179,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {detailRecords.absences.map(a=><p key={a.id}>{c.absence}{a.site?' · '+a.site:''}{a.to!==a.from?' · '+a.from+' – '+a.to:''}</p>)}
    {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}
   </div>
-  {loading&&<p role="status">{t('timecards.checking')}</p>}
+  {loading&&<p role="status">{c.loadingHours}</p>}
   {(partial||enableTeam&&!team&&teamError!=='loading')&&<p role="status">{c.partial}</p>}
   <button type="button" className="button button--outline" disabled={loading} onClick={()=>{sharedFactory?.invalidate();refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
  </section>

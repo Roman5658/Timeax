@@ -258,9 +258,12 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const applications=useAgencyApplications(publicAgency&&uses('worker')&&(wave>=2||section==='workers')?org:undefined);
  const applicationBell=(applications.rows??[]).map(a=>({anchor:'agency-application-'+a.application_id,title:t('workerEnrollment.newApplication'),summary:t('workerEnrollment.queue'),at:a.claimed_at,unread:true}));
  const showAgencyProfile=agency&&section==='settings'&&agencyProfile?.ops.includes('profile')===true;
- const teamInbox=useInbox(org,access.membership.id,agencyProfile?.ops.includes('inbox')===true);
+ // The worker's main hours reads start before optional inbox and payslip badges.
+ // Explicit opens and the underlying device push subscription are unchanged.
+ const workerHoursLanding=agencyWorker&&(section==='home'||section==='timecards');
+ const teamInbox=useInbox(org,access.membership.id,agencyProfile?.ops.includes('inbox')===true&&(!workerHoursLanding||wave>=2));
  const payEnabled=agencyWorker&&agencyProfile?.ops.includes('payNotices')===true;
- const pay=usePayNotices(org,access.membership.id,payEnabled&&(wave>=1||section==='payslips'));
+ const pay=usePayNotices(org,access.membership.id,payEnabled&&(wave>=(workerHoursLanding?3:1)||section==='payslips'));
  const [openedPay,setOpenedPay]=useState<{org:string;membershipId:string;id:string}>();
  const {markRead:markPayslipRead}=pay;
  useEffect(()=>{

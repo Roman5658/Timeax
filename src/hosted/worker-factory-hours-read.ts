@@ -20,10 +20,11 @@ type Flight={
 export function createCabinetHoursReader<Raw>(organizationId:string,membershipId:string,
  load:(org:string,signal:AbortSignal)=>Promise<Raw>,
  validate:(value:Raw)=>FactoryHoursContext,
- now:()=>number=()=>performance.now()){
+ now:()=>number=()=>performance.now(),shareStartupFailure=false){
  let active:Flight|undefined,openHandoff=true,generation=0;
  const changes=new WeakSet<Event>(),started=new Set<BootConsumer>();
- let handoff:{from:BootConsumer;value:FactoryHoursContext;expires:number}|undefined;
+ type StartupResult={value:FactoryHoursContext}|{error:unknown};
+ let handoff:{from:BootConsumer;result:StartupResult;expires:number}|undefined;
  let handoffTimer:ReturnType<typeof setTimeout>|undefined;
  function clearHandoff(){
   clearTimeout(handoffTimer);handoffTimer=undefined;handoff=undefined;
@@ -43,13 +44,14 @@ export function createCabinetHoursReader<Raw>(organizationId:string,membershipId
    const initial=consumer&&!started.has(consumer)?consumer:undefined;
    if(initial)started.add(initial);
    if(handoff){
-    const value=initial&&handoff.from!==initial&&now()<handoff.expires?handoff.value:undefined;
+    const result=initial&&handoff.from!==initial&&now()<handoff.expires?handoff.result:undefined;
     clearHandoff();openHandoff=false;
     const captured=generation;
-    if(value)return Promise.resolve().then(()=>{
+    if(result)return Promise.resolve().then(()=>{
      signal.throwIfAborted();
      if(generation!==captured)throw new DOMException('Worker factory hours changed','AbortError');
-     return value;
+     if('error' in result)throw result.error;
+     return result.value;
     });
    }
    if(!active){
@@ -58,16 +60,24 @@ export function createCabinetHoursReader<Raw>(organizationId:string,membershipId
      controller,subscribers:0,settled:false,firstConsumers:new Set(),handoffEligible:true,
      result:Promise.resolve().then(async()=>{
       controller.signal.throwIfAborted();
-      const raw=await load(organizationId,controller.signal);
-      controller.signal.throwIfAborted();
-      if(generation!==captured)throw new DOMException('Worker factory hours changed','AbortError');
-      const context=validate(raw);
-      const from=flight.firstConsumers.values().next().value;
-      if(active===flight&&openHandoff&&flight.handoffEligible&&started.size===1&&flight.firstConsumers.size===1&&from){
-       handoff={from,value:context,expires:now()+startupHandoffMs};
-       handoffTimer=setTimeout(clearHandoff,startupHandoffMs);
+      const share=(result:StartupResult)=>{
+       const from=flight.firstConsumers.values().next().value;
+       if(!controller.signal.aborted&&generation===captured&&active===flight&&openHandoff&&flight.handoffEligible&&started.size===1&&flight.firstConsumers.size===1&&from){
+        handoff={from,result,expires:now()+startupHandoffMs};
+        handoffTimer=setTimeout(clearHandoff,startupHandoffMs);
+       }
+      };
+      try{
+       const raw=await load(organizationId,controller.signal);
+       controller.signal.throwIfAborted();
+       if(generation!==captured)throw new DOMException('Worker factory hours changed','AbortError');
+       const context=validate(raw);share({value:context});return context;
+      }catch(error){
+       // A fast cold-start rejection should not produce a second immediate
+       // request from the initial sibling. Its later recovery is a fresh read.
+       if(shareStartupFailure)share({error});
+       throw error;
       }
-      return context;
      }).finally(()=>{
       flight.settled=true;
       if(active===flight)active=undefined;
@@ -106,6 +116,6 @@ export function createWorkerFactoryHoursReader(organizationId:string,membershipI
   try{context=parseFactoryHours(raw,organizationId)}catch{throw new InvalidWorkerFactoryHours();}
   if(context.role!=='worker'||context.membershipId!==membershipId)throw new InvalidWorkerFactoryHours();
   return context;
- },now);
+ },now,true);
 }
 export type WorkerFactoryHoursReader=ReturnType<typeof createWorkerFactoryHoursReader>;

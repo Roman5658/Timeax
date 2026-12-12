@@ -29,3 +29,33 @@ export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,sig
   await pauseRead(n===0?400:1400,signal);
  }
 }
+
+// Worker hours can hit a burst of fast failures just after a cold start.
+// Retry each missing read independently, without a synchronized retry storm.
+const workerHoursDelays = [[1000,600],[4200,1000],[11000,1500]] as const;
+export async function readWorkerHoursWithRecovery<T>(read:(signal:AbortSignal)=>Promise<T>,signal:AbortSignal):Promise<T>{
+ const started=performance.now(),budget=30000;
+ const remaining=()=>budget-(performance.now()-started);
+ for(let n=0;;n++){
+  signal.throwIfAborted();
+  const attempt=new AbortController();
+  const abort=()=>attempt.abort(signal.reason);
+  signal.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(()=>attempt.abort(new TemporaryReadError()),Math.max(0,Math.min(8500,remaining())));
+  let failure:unknown;
+  try{
+   const value=await read(attempt.signal);
+   attempt.signal.throwIfAborted();
+   return value;
+  }catch(error){
+   signal.throwIfAborted();
+   failure=attempt.signal.aborted?attempt.signal.reason:error;
+  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+  const window=workerHoursDelays[n];
+  if(!window||!(failure instanceof TemporaryReadError||failure instanceof TypeError))throw failure;
+  const delay=window[0]+Math.floor(Math.random()*window[1]);
+  if(delay+250>=remaining())throw failure;
+  await pauseRead(delay,signal);
+  if(remaining()<250)throw failure;
+ }
+}
