@@ -7,6 +7,7 @@ import {writeWorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
+import {ForemanHoursProvider} from './ForemanHoursProvider';
 import {WorkerFactoryHoursProvider} from './WorkerFactoryHoursProvider';
 import {WorkerPasswordPanel} from './WorkerPasswordPanel';
 import {PASSWORD_RESET_PATH} from './PasswordResetForm';
@@ -196,7 +197,9 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  return status.value.membership.role==='worker'&&canonical
   ?<WorkerTermsGate key={value.organization.id+':'+value.membership.id} onSessionExpired={()=>navigate('/login',{replace:true})}>
    <WorkerFactoryHoursProvider organizationId={value.organization.id} membershipId={value.membership.id}>{cabinet}</WorkerFactoryHoursProvider>
-  </WorkerTermsGate>:cabinet;
+  </WorkerTermsGate>:role==='team_leader'&&canonical
+  ?<ForemanHoursProvider organizationId={organizationId} membershipId={value.membership.id}>{cabinet}</ForemanHoursProvider>
+  :cabinet;
 }
 
 function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,foremanName,canSendOwnTimesheets,retryProfile}:{access:WorkspaceAccess;section:Section;menu:Item[];agencyProfile:CabinetFeatures|null|undefined;canonical:boolean;ownForeman:boolean;foremanName?:string;canSendOwnTimesheets:boolean;retryProfile:()=>void}){

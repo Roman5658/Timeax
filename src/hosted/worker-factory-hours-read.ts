@@ -15,11 +15,11 @@ type Flight={
  handoffEligible:boolean;
 };
 
-// Scoped to a verified worker cabinet, not to the app or browser storage.
-// Only the two first-screen consumers can share one settled result, once,
-// so a lazy calendar that mounts shortly after the bell doesn't fetch again.
-export function createWorkerFactoryHoursReader(organizationId:string,membershipId:string,
- load:(org:string,signal:AbortSignal)=>Promise<unknown>=(org,signal)=>factoryHoursCall(org,'context',undefined,signal),
+// Scoped to a verified cabinet. Only its first two consumers can share one
+// settled response, once; refreshes after the initial render use fresh reads.
+export function createCabinetHoursReader<Raw>(organizationId:string,membershipId:string,
+ load:(org:string,signal:AbortSignal)=>Promise<Raw>,
+ validate:(value:Raw)=>FactoryHoursContext,
  now:()=>number=()=>performance.now()){
  let active:Flight|undefined,openHandoff=true,generation=0;
  const changes=new WeakSet<Event>(),started=new Set<BootConsumer>();
@@ -61,9 +61,7 @@ export function createWorkerFactoryHoursReader(organizationId:string,membershipI
       const raw=await load(organizationId,controller.signal);
       controller.signal.throwIfAborted();
       if(generation!==captured)throw new DOMException('Worker factory hours changed','AbortError');
-      let context:FactoryHoursContext;
-      try{context=parseFactoryHours(raw,organizationId)}catch{throw new InvalidWorkerFactoryHours();}
-      if(context.role!=='worker'||context.membershipId!==membershipId)throw new InvalidWorkerFactoryHours();
+      const context=validate(raw);
       const from=flight.firstConsumers.values().next().value;
       if(active===flight&&openHandoff&&flight.handoffEligible&&started.size===1&&flight.firstConsumers.size===1&&from){
        handoff={from,value:context,expires:now()+startupHandoffMs};
@@ -99,5 +97,15 @@ export function createWorkerFactoryHoursReader(organizationId:string,membershipI
    });
   },
  };
+}
+export function createWorkerFactoryHoursReader(organizationId:string,membershipId:string,
+ load:(org:string,signal:AbortSignal)=>Promise<unknown>=(org,signal)=>factoryHoursCall(org,'context',undefined,signal),
+ now:()=>number=()=>performance.now()){
+ return createCabinetHoursReader(organizationId,membershipId,load,raw=>{
+  let context:FactoryHoursContext;
+  try{context=parseFactoryHours(raw,organizationId)}catch{throw new InvalidWorkerFactoryHours();}
+  if(context.role!=='worker'||context.membershipId!==membershipId)throw new InvalidWorkerFactoryHours();
+  return context;
+ },now);
 }
 export type WorkerFactoryHoursReader=ReturnType<typeof createWorkerFactoryHoursReader>;

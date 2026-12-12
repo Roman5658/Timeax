@@ -13,6 +13,7 @@ import {foremanHomeLinks} from './foreman-home-navigation';
 import {ForemanAttendanceLink} from './ForemanAttendanceDialog';
 import {ForemanReviewPanel} from './ForemanReviewPanel';
 import {foremanReviewPath,foremanReviewQueue} from './foreman-review-queue';
+import {useForemanHoursReader} from './ForemanHoursProvider';
 import {readForemanHoursContext} from './foreman-hours-context';
 import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
@@ -94,22 +95,26 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
  const listPeople=section==='workers'||section==='teams';
  const needSetup=admin,needHours=admin?(section==='workers'||section==='home'):(!ownForeman&&(listPeople||section==='home')),needInvites=admin&&section==='own-workers';
  const {label}=useMemberNames(org,refresh);
+ const sharedHours=useForemanHoursReader(admin?undefined:org,access.membership.id);
  useEffect(()=>{
   if(admin||!needHours)return;
-  const updated=()=>reload(r=>r+1);
+  const updated=(event:Event)=>{sharedHours?.invalidate(event);reload(r=>r+1)};
   window.addEventListener('timeax-foreman-attendance-updated',updated);
   window.addEventListener('timeax-foreman-review-changed',updated);
-  return()=>{window.removeEventListener('timeax-foreman-attendance-updated',updated);window.removeEventListener('timeax-foreman-review-changed',updated)};
- },[admin,needHours]);
+  if(sharedHours)window.addEventListener('timeax-timecards-changed',updated);
+  return()=>{window.removeEventListener('timeax-foreman-attendance-updated',updated);window.removeEventListener('timeax-foreman-review-changed',updated);
+   window.removeEventListener('timeax-timecards-changed',updated)};
+
+ },[admin,needHours,sharedHours]);
  useEffect(()=>{
   const a=new AbortController();
   function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
   if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
-  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal,{month:warsawDay().slice(0,7)}).then(v=>parseFactoryHours(v,org)):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
+  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal,{month:warsawDay().slice(0,7)}).then(v=>parseFactoryHours(v,org)):sharedHours?sharedHours.read(a.signal,'calendar'):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
   if(admin&&section==='teams')void leaderAccessStatus(a.signal).then(result=>{if(!a.signal.aborted)setLeaderEnabled(result?.enabled===true)});
   if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
   return()=>a.abort();
- },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh,admin,section]);
+ },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh,admin,section,sharedHours]);
  useWorkspaceBootPending(section==='home'&&(needSetup&&!setup.value&&!setup.error||needHours&&!hours.value&&!hours.error));
  const sites=admin&&setup.value?setup.value.worksites.filter(s=>s.ownerKind==='factory'&&s.ownerId===org&&s.organizationId===org&&s.role==='factory_admin'):access.worksites;
  const siteIds=new Set(sites.map(s=>s.id)),filterSite=siteIds.has(selected)?selected:'';

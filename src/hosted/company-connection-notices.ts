@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {createPassiveWake} from './passive-wake';
 import {factoryCall} from './factory-enrollment.ts';
 
 import {incomingCompanyConnectionNotices,incomingFactoryPlacementNotices,type CompanyBellOffer,type PlacementBellOffer} from './company-connection-notice-domain.ts';
@@ -25,7 +26,7 @@ export function useCompanyConnectionNotices(organizationId:string|undefined){
    }catch{/* Keep the last successful count on a transient error. */}
    finally{active=false;if(repeat){repeat=false;void load()}}
   }
-  const visible=()=>{if(document.visibilityState!=='hidden')void load()};
+  const visible=createPassiveWake(()=>{void load()},()=>!active&&document.visibilityState!=='hidden');
   const changed=(e:Event)=>{if((e as CustomEvent<unknown>).detail===organizationId)void load()};
   const timer=window.setInterval(visible,30000);
   document.addEventListener('visibilitychange',visible);
