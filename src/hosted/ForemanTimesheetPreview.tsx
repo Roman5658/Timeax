@@ -1,3 +1,4 @@
+import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
@@ -133,6 +134,16 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,in
  function actions(id:string){
   const shift=byId.get(id);
   if(!shift)return null;
+  const cancel=context.staffShiftCancel===true&&<StaffShiftCancel key={shift.id+':'+shift.revision}
+   id={shift.id} worksiteId={shift.worksite_id} revision={shift.revision} disabled={busy||stale||editingActive}
+   onCancel={async body=>{
+    if(pending.current||stale)throw Error('uncertain');
+    pending.current=true;B(true);H(undefined);
+    try{
+     await confirmedShiftCancellation(value=>factoryHoursCall(org,'staff-cancel',value,AbortSignal.timeout(12000)),body);
+     affected.current=true;H({text:staffCancelCopy(lang).saved});await refresh();
+    }finally{pending.current=false;B(false);}
+   }}/>;
   const proposal=shift.data.nfcForemanProposal;
   if(proposal&&shift.data.nfcTaps&&[proposal.data?.startTime,proposal.data?.endTime,proposal.nfc?.startTime,proposal.nfc?.endTime].every(time=>typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){
    const pick=(action:'presence-select-nfc'|'presence-select-foreman')=>void write(action,{worksiteId:shift.worksite_id,id:shift.id,revision:shift.revision});
@@ -142,22 +153,22 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,in
     <button type="button" className="button button--outline button--small" onClick={()=>pick('presence-select-foreman')}>{choiceCopy.foreman}: {proposal.data.startTime}–{proposal.data.endTime}</button>
    </fieldset>;
   }
-  if(shift.data.nfcPresence==='pending')return <button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
+  if(shift.data.nfcPresence==='pending')return <><button type="button" className="button button--outline button--small" disabled={busy||editingActive} onClick={()=>{
    const url='/workspace/'+org+'/factory-timecards?view=attendance&site='+shift.worksite_id+'&day='+shift.data.localDate+'#factory-attendance';
    if(!openAttendance?.(url)){onClose(affected.current);navigate(url);}
-  }}>{t('nav.attendanceSheet')}</button>;
+  }}>{t('nav.attendanceSheet')}</button>{cancel}</>;
   if(shift.reviewRequest&&shift.state==='needs-review')return <div className="foreman-timesheet-row-actions">
    <p>{c.prompt}: {shift.reviewRequest}</p>
    <button type="button" className="button button--outline button--small" disabled={busy||stale||editingActive} onClick={()=>{
     onClose(affected.current);
     const params=new URLSearchParams({view:'review',site:shift.worksite_id,worker:shift.membership_id,month:shift.data.localDate.slice(0,7)});
     navigate('/workspace/'+org+'/factory-timecards?'+params+'#factory-review-'+shift.id);
-   }}>{tx('review')}</button>
+   }}>{tx('review')}</button>{cancel}
   </div>;
   const when=Date.parse(shift.data.endAt),finished=Number.isFinite(when)&&when<=now;
   const review=needsForemanReview(shift);
   const edit=shift.leaderCanCorrect===true;
-  if(!review&&!edit&&!shift.reviewRequest)return null;
+  if(!review&&!edit&&!shift.reviewRequest)return cancel;
   const copy=connectedTimeCopy(lang);
   return <div className="foreman-timesheet-row-actions">
    {shift.reviewRequest&&<p>{c.prompt}: {shift.reviewRequest}</p>}
@@ -167,7 +178,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,in
    }}>{shift.tentative===true?copy.verifyActual:tx('review')}</button>{!finished&&<small>{copy.reviewAfterEnd}</small>}</>}
    {edit&&<button type="button" className="button button--outline button--small" disabled={busy||stale||editingActive} onClick={()=>{
     E(id);H(undefined);requestAnimationFrame(()=>document.getElementById(editorArea)?.scrollIntoView({block:'nearest'}));
-   }}>{tt('edit')}</button>}
+   }}>{tt('edit')}</button>}{cancel}
   </div>;
  }
  const controlsDisabled=busy||editingActive;

@@ -1,3 +1,4 @@
+import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
 import {useWorkspaceBootPending} from "./HostedLoading";
 import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
@@ -170,7 +171,17 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
   total>10?<nav className="form-actions"><button type="button" className="button button--outline" disabled={busy||pageNumber===0} onClick={()=>setPage(pageNumber-1)}>{c.last}</button><button type="button" className="button button--outline" disabled={busy||(pageNumber+1)*10>=total} onClick={()=>setPage(pageNumber+1)}>{c.next}</button></nav>:null;
  const rowTable=(rows:OwnShift[],actions=false)=>rows.length?<div className="monthly-worker-table-wrap">
   <table className="monthly-worker-table"><thead><tr>{[c.name,c.site,c.date,c.shift,c.paid,c.status,...(actions?['']:[])].map((x,i)=><th key={i} scope="col">{x}</th>)}</tr></thead><tbody>
-  {rows.map(r=><tr key={r.id}><th scope="row">{wk(r.membershipId)}</th><td>{place(r.worksiteId)}</td><td>{r.data.localDate}</td><td>{r.data.startTime}–{r.data.endTime}</td><td>{minutesLabel(r.data.paidMinutes)}<NfcTapDetails data={r.data}/></td><td>{c[r.status]}</td>{actions&&<td>{(admin||foreman||worker&&r.source==='manual'&&r.status==='pending'&&canRecordAt(r.worksiteId))&&r.status!=='cancelled'&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>openShift(r)}>{t('timecards.edit')}</button>}</td>}</tr>)}
+  {rows.map(r=><tr key={r.id}><th scope="row">{wk(r.membershipId)}</th><td>{place(r.worksiteId)}</td><td>{r.data.localDate}</td><td>{r.data.startTime}–{r.data.endTime}</td><td>{minutesLabel(r.data.paidMinutes)}<NfcTapDetails data={r.data}/></td><td>{c[r.status]}</td>{actions&&<td>{(admin||foreman||worker&&r.source==='manual'&&r.status==='pending'&&canRecordAt(r.worksiteId))&&r.status!=='cancelled'&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>openShift(r)}>{t('timecards.edit')}</button>}
+   {!worker&&scope?.staffShiftCancel===true&&r.status!=='cancelled'&&<StaffShiftCancel key={r.id+':'+r.revision}
+    id={r.id} worksiteId={r.worksiteId} revision={r.revision} disabled={busy}
+    onCancel={async body=>{
+     if(locked.current)throw Error('uncertain');
+     locked.current=true;B(true);N(undefined);
+     try{
+      await confirmedShiftCancellation(value=>ownStaffRequest(org,'cancel',{id:value.id,revision:value.revision,operationId:value.operationId,reason:value.reason},AbortSignal.timeout(12000)),body,true);
+      E(undefined);P(undefined);N({error:false,text:staffCancelCopy(lang).saved});R(n=>n+1);
+     }finally{locked.current=false;B(false);}
+    }}/>}</td>}</tr>)}
   </tbody></table>
  </div>:<p>{c.empty}</p>;
  const ownReport=(data:OwnPreview,status:'preview'|'archived')=>scope&&ownFactoryTimecard(data,scope,status,agencyTimecardsCopy(lang).selectSite);
@@ -217,7 +228,9 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
    {mode==='hours'&&!factoryHours&&<section className="dashboard-panel"><h2>{c.hours}</h2>{recordButton}{worker&&scope?.sites.some(s=>s.nfc)&&!workerCanRecord&&<p>{nfcOnly}</p>}{rowTable(rows.slice(rowPage*10,rowPage*10+10),true)}
     {pager(rowPage,rows.length,Z)}</section>}
    {(foreman&&mode==='sheets'||factoryHours)&&<section className={factoryHours?'dashboard-panel agency-hours__deliveries':'dashboard-panel'}>
-    {foreman&&<><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||!site||!eligibleWorkers?.length} onClick={requestPreview}>{c.preview}</button></>}
+    {foreman&&<><h2>{c.sheets}</h2><button type="button" className="button button--primary" disabled={busy||!site||!eligibleWorkers?.length} onClick={requestPreview}>{c.preview}</button>
+     {scope?.staffShiftCancel&&<details><summary>{c.hours}</summary>{rowTable(rows.filter(row=>row.worksiteId===site).slice(rowPage*10,rowPage*10+10),true)}
+      {pager(rowPage,rows.filter(row=>row.worksiteId===site).length,Z)}</details>}</>}
     {factoryHours?<h2>{c.inbox}</h2>:<h3>{c.history}</h3>}
     {factoryHours&&!scope?.deliveries.length&&<p>{c.empty}</p>}{(scope?.deliveries??[]).map(d=><div className="notice-box" key={d.id}><span>{[place(d.worksiteId),sender(d.leaderId),d.month,c[d.state]].filter(Boolean).join(' · ')}</span> <button type="button" className="button button--outline" disabled={busy} onClick={()=>exact('deliveries',d.id,d.month)}>{c.file}</button></div>)}
     <div className="form-actions"><button type="button" className="button button--outline" disabled={busy} onClick={()=>page('deliveries')}>{c.history}: {c.inbox}</button></div>

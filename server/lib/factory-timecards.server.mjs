@@ -1,3 +1,4 @@
+import {staffShiftCancelInput,staffShiftCancelResult} from './staff-shift-cancel.mjs';
 import {parseFactoryTeamQuery,projectFactoryTeamHours} from './factory-team-hours.server.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {ownStaffAction,ownStaffActions,ownStaffReadAction,ownStaffAllowed,ownStaffInput,ownStaffResult} from './factory-own-staff.server.mjs';
@@ -16,7 +17,7 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 export function createFactoryTimecardsHandler({origin,resolveSession,store=null,now=Date.now,factoryOwnNfc=false}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history|worker-shift-page|create|correct|worker-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/)??u.pathname.match(ownStaffHttpRoute);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/factory-timecards\/([0-9a-f-]+)\/(context|receipt-history|worker-shift-page|create|correct|worker-cancel|staff-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-confirm|presence-cancel|presence-restore|presence-correct|presence-observe|presence-select-nfc|presence-select-foreman|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|read|history)(?:\/([0-9a-f-]+))?$/)??u.pathname.match(ownStaffHttpRoute);
   if(u.origin!==origin||u.search.length>384||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,readRecord=['read','agency-site-sheet-read'].includes(action)||ownStaffReadAction(action),write=!readRecord&&!['context','receipt-history'].includes(action);
   if(request.method!==(write?'POST':'GET')||(readRecord?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -40,6 +41,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(!factoryTeam&&action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
     query.archive!==undefined&&s.workspaceRole!=='team_leader'))return reply(403,{error:'denied'});
   if(ownStaffAction(action)&&(s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)||!ownStaffAllowed(s.workspaceRole,action,request.method)))return reply(403,{error:'denied'});
+  if(action==='staff-cancel'&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
   let value=query;
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -47,7 +49,9 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
    try{let bytes=0,chunks=[];const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),2500)});
     for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;bytes+=r.value.length;if(bytes>(action==='approve-receipt'?384000:agencySiteSheetAction(action)||ownStaffAction(action)?16384:8192))return reply(400,{error:'invalid'});chunks.push(r.value)}
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
-    if(ownStaffAction(action)){
+    if(action==='staff-cancel'){
+     value=staffShiftCancelInput(body);if(!value)return reply(400,{error:'invalid'});
+    }else if(ownStaffAction(action)){
      value=ownStaffInput(action,body,s.workspaceRole);
      if(!value)return reply(400,{error:'invalid'});
     }else if(agencySiteSheetAction(action)){
@@ -188,6 +192,10 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(action==='worker-request-review'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.state!=='needs-review')return reply(503,{error:'unavailable'});
    return reply(200,{id:result.id,revision:result.revision,state:'needs-review'});
+  }
+  if(action==='staff-cancel'){
+   if(!staffShiftCancelResult(value,result))return reply(503,{error:'unavailable'});
+   return reply(200,{id:result.id,revision:result.revision,cancelled:true});
   }
   if(action==='worker-cancel'){
    if(result?.id!==value.id||result?.revision!==value.revision+1||result?.cancelled!==true)return reply(503,{error:'unavailable'});

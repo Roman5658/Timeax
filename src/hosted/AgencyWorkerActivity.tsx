@@ -1,3 +1,4 @@
+import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
@@ -89,7 +90,7 @@ function WageCard({scope,lang,month,rows,hoursEnabled,settings,feedback}:{
   </>}
  </section>;
 }
-function Hours({rows,labels,format}:{rows:ActivityShift[];labels:Words;format:(day:string)=>string}){
+function Hours({rows,labels,format,cancel}:{rows:ActivityShift[];labels:Words;format:(day:string)=>string;cancel:(row:ActivityShift)=>ReactNode}){
  const {t,i18n}=useTranslation();
  const status=statusCopy[(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof statusCopy]??statusCopy.en;
  const now=Date.now();
@@ -103,7 +104,7 @@ function Hours({rows,labels,format}:{rows:ActivityShift[];labels:Words;format:(d
   <ul className="agency-worker-activity__rows">{rows.slice(0,limit).map(row=><li key={row.id}>
    <div><strong><time dateTime={row.data.localDate}>{format(row.data.localDate)}</time></strong>{row.siteName&&<span>{row.siteName}</span>}
     {row.factoryState&&<span>{status.live} · {t('factoryHours.'+row.factoryState)}</span>}</div>
-   <div><b>{row.factoryState&&row.tentative&&recordedActivityMinutes(row,now)===0?status.expected:minutesLabel(row.data.paidMinutes)}</b><span>{row.data.startTime}-{row.data.endTime}</span></div>
+   <div><b>{row.factoryState&&row.tentative&&recordedActivityMinutes(row,now)===0?status.expected:minutesLabel(row.data.paidMinutes)}</b><span>{row.data.startTime}-{row.data.endTime}</span>{cancel(row)}</div>
   </li>)}</ul>
   {rows.length>limit&&<button className="button button--outline button--small" type="button" onClick={()=>setLimit(n=>n+12)}>{labels.more}</button>}
  </>;
@@ -139,6 +140,7 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
   catch{return {state:'failed'}}
  },[team.value,team.error,organizationId,membershipId,siteId])};
  const pay=useActivity(scope,estimatesEnabled,estimates);
+ const [cancelNotice,setCancelNotice]=useState(false),[cancelling,setCancelling]=useState<string>();
  const [month,setMonth]=useState(()=>initialMonth&&validMonth.test(initialMonth)?initialMonth:warsawEstimateMonth());
  const internalRows=shifts.result.state==='ready'?shifts.result.value:undefined;
  const factoryRows=received.result.state==='ready'?received.result.value:undefined;
@@ -166,9 +168,18 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
   </label>}
   {estimatesEnabled&&<WageCard scope={scope} lang={lang} month={month} rows={internalMonthRows}
    hoursEnabled={timecardsEnabled} settings={pay} feedback={feedback(pay)}/>}
-  {([[timecardsEnabled,labels.internal,shifts,internalMonthRows],[factoryHoursEnabled,labels.factory,received,factoryMonthRows]] as const).map(([enabled,label,source,rows])=>enabled&&
+  {cancelNotice&&<p role="status">{staffCancelCopy(lang).saved}</p>}
+  {([[timecardsEnabled,labels.internal,shifts,internalMonthRows],[factoryHoursEnabled,labels.factory,received,factoryMonthRows]] as const).map(([enabled,label,source,rows],index)=>enabled&&
    <section key={label} className="agency-worker-activity__section"><h3>{label}</h3>
-    {rows?<Hours key={month} labels={labels} format={format} rows={rows}/>:feedback(source)}
+    {rows?<Hours key={month} labels={labels} format={format} rows={rows} cancel={row=>row.cancelSite&&
+       <StaffShiftCancel id={row.id} worksiteId={row.cancelSite} revision={row.revision} key={row.id+':'+row.revision}
+        disabled={!!cancelling&&cancelling!==row.id} onBusy={busy=>setCancelling(busy?row.id:undefined)}
+        onCancel={async body=>{
+         setCancelNotice(false);
+         await confirmedShiftCancellation(value=>index===0?timecardCall(organizationId,'staff-cancel',value,AbortSignal.timeout(12000)):
+          factoryHoursCall(organizationId,'staff-cancel',value,AbortSignal.timeout(12000)),body);
+         setCancelNotice(true);source.retry();
+        }}/>}/>:feedback(source)}
    </section>)}
   {absencesEnabled&&<section className="agency-worker-activity__section">
    <h3>{labels.absences}</h3>

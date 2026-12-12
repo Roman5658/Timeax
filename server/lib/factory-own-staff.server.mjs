@@ -100,6 +100,7 @@ export function ownStaffResult(action,r,org,input,role,membershipId,recordId){
   Array.isArray(r.shifts)&&r.shifts.every(x=>isShift(x,org,w)&&x.data.localDate.startsWith(input.month+'-'))&&
   Array.isArray(r.drafts)&&(role==='factory_admin'?r.drafts.every(x=>isPay(x,org)&&x.state==='draft'):!r.drafts.length)&&
   Array.isArray(r.deliveries)&&r.deliveries.length<=10&&r.deliveries.every(x=>isDelivery(x)&&(role==='factory_admin'||role==='team_leader'&&x.leaderId===membershipId));
+ if(action==='own-staff-cancel')return isShift(r,org)&&r.id===input.id&&r.revision===input.revision+1&&r.status==='cancelled';
  if(shift.includes(action))return isShift(r,org,w)&&(!input.id||r.id===input.id)&&(!input.workerId||r.membershipId===input.workerId);
  if(pay.includes(action)||action==='own-staff-payslip-read')
   return isPay(r,org,w)&&(!recordId||r.id===recordId)&&(!input.id||r.id===input.id)&&(!input.workerId||r.workerId===input.workerId)&&

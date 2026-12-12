@@ -142,7 +142,9 @@ export function isApprovedRpcOwner(signature,owner,role){
  * the corresponding additive migrations are activated after the app deploy. */
 function rpcFingerprintMatches(expected,definition){
  if(typeof definition!=='string')return false;
- const digest=createHash('sha256').update(definition).digest('hex');
+ return rpcDigestMatches(expected,createHash('sha256').update(definition).digest('hex'));
+}
+function rpcDigestMatches(expected,digest){
  if(digest===expected.sha256)return true;
  const transitions={
   [LEADER_ACCESS_RPC]:[
@@ -327,6 +329,13 @@ function rpcFingerprintMatches(expected,definition){
  if(expected.signature==='timeax_api.factory_setup(text,text,text,jsonb)'
     &&['d1388d82d981d090ecc87cae8540ffe096d6e6ff2c767b620dbc13826da944bd','a1f0d65f155398458e0995c035f1457a406d9eb5ed434daa42a24e0e92ff032c','e9381890305eeddb50e64328c6fcde6257e4af4062ca7ef123fbf12e598fd946','441ceb6f9dbabc408feb07743f901d190c6c9d46292be0cd4e0a3a96f0ccd80d','d39873bf995423dd18e3678df97f0a83d3f1c638bdcff8422ced1560b9952cd3','852c22b19a51573a275fdc9a0d700a356d631c945fabb214256bf76fa03a5e7c'].includes(expected.sha256)
     &&digest==='fba15cd02b34954d416921fde082397cf740291d4fef8a9185095a1d4deceece')return true;
+ // Staff cancellation: pin exact successors and reuse the audited predecessor's configured pins.
+ if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'&&digest==='a8b0952d4ccd4fa338c13f80163ab1302d1197236e1fcfa367cb8a0de3eb5689')
+  return rpcDigestMatches(expected,'3dbb898600debed64015a6a16b870288193c6eeda62e00af357f900bcb3aefb3');
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'&&digest==='9f1ce590c8d0b808bcdf527d2dd1acda0992e9f421b4fcbec2760cabf7cae25d')
+  return rpcDigestMatches(expected,'977ff5cea712fc6dfa9cf5d0a74e4a7ffddc86bd8370a3ffd4b359f5823cf225');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a')
+  return rpcDigestMatches(expected,'fb4017d9b033a8043881d34963c5b9bd0d1dc9e6d703228c3d9f38a088e20864');
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

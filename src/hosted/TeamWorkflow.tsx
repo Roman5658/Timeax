@@ -1,3 +1,4 @@
+import {isStaffCancellation,staffCancellationTitle,staffCancelCopy} from './StaffShiftCancel';
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -29,7 +30,8 @@ const workerHelp={
  uk:{noSite:'Щоб повідомити про відсутність тут, потрібно мати призначене виробництво. Поки можна написати своїй агенції.',fill:'Заповнити за шаблоном зміни'},
 };
 const localized=(language:string|undefined)=>workerHelp[(language??'en').split('-')[0] as keyof typeof workerHelp]??workerHelp.en;
-const teamEntryAnchor=(entry:TeamEntry)=>(entry.kind==='message'&&!isShiftReminder(entry)?'team-message-':'team-notice-')+entry.id;
+const systemNotice=(entry:TeamEntry)=>isShiftReminder(entry)||isStaffCancellation(entry);
+const teamEntryAnchor=(entry:TeamEntry)=>(entry.kind==='message'&&!systemNotice(entry)?'team-message-':'team-notice-')+entry.id;
 export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxState,warmSection,mirrorToAppIcon=false}:{organizationId:string;mirrorToAppIcon?:boolean;additionalUnread?:number;additional?:BellPreview[];inboxState?:Inbox;warmSection?:(section:string)=>void}){
  const {t,i18n}=useTranslation(),{value,error,refresh}=useTeam(organizationId),route=useLocation();
  const [expanded,setExpanded]=useState(false),wrap=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panelId=useId();
@@ -37,7 +39,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const [page,setPage]=useState(0),root='/workspace/'+organizationId+'/';
  const inboxLoading=inboxState?.enabled===true&&!inboxState.data;
  const teamRows=(value?.entries??[]).filter(e=>!e.outgoing);
- const reminderKeys=new Set(teamRows.filter(isShiftReminder).map(teamEntryAnchor));
+ const reminderKeys=new Set(teamRows.filter(systemNotice).map(teamEntryAnchor));
  const isVisible=(anchor:string)=>isActionNotice(anchor)||!inboxLoading&&(!inboxState||inboxState.state(reminderKeys.has(anchor)?'team-message-'+anchor.slice(-36):anchor)==='active');
  const count=Math.max(0,(value?.unread??0)-teamRows.filter(e=>!e.read&&!isVisible(teamEntryAnchor(e))).length)+additionalUnread;
  const badge=mirrorToAppIcon?foregroundBadgeCount(count,!!value&&!inboxLoading,error):undefined;
@@ -53,8 +55,8 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const previews=expanded?latestBellPreviews([...additional,...teamRows.map(e=>{
   const peer=value?.recipients.find(r=>r.id===e.sender);
   const sender=peer?.role==='worker'?label(e.sender):peer?.displayName||peer?.organizationName||t('team.sender');
-  const title=isShiftReminder(e)?reminderCopy(i18n.resolvedLanguage??'pl').title:e.kind==='message'?sender:(e.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):t('team.'+e.kind))+' · '+sender;
-  const summary=e.kind==='message'?[previewText(e.payload.subject),previewText(e.payload.text)].filter(Boolean).join(' · '):
+  const title=isStaffCancellation(e)?staffCancellationTitle(e.payload,i18n.resolvedLanguage):isShiftReminder(e)?reminderCopy(i18n.resolvedLanguage??'pl').title:e.kind==='message'?sender:(e.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):t('team.'+e.kind))+' · '+sender;
+  const summary=isStaffCancellation(e)?[e.payload.localDate,previewText(e.payload.text)].join(' · '):e.kind==='message'?[previewText(e.payload.subject),previewText(e.payload.text)].filter(Boolean).join(' · '):
      e.kind==='absence'?[e.payload.dateFrom,e.payload.dateTo].filter(Boolean).join(' – '):[e.payload.localDate,e.payload.startTime,e.payload.endTime].filter(Boolean).join(' · ');
   return {anchor:teamEntryAnchor(e),title,summary,at:e.createdAt,unread:!e.read};
  })].filter(p=>isVisible(p.anchor))):[];
@@ -179,7 +181,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   if(!next)return;
   ReplyTo(entry);Compose(true);SetAudience(next.mode);S(next.chosen);C([next.target.id]);T('');Subject(typeof entry.payload.subject==='string'?entry.payload.subject:'');dirty();
  }
- const chatEntries=useMemo(()=>section==='messages'?(value?.entries??[]).filter(e=>!isShiftReminder(e)):[],[value,section]);
+ const chatEntries=useMemo(()=>section==='messages'?(value?.entries??[]).filter(e=>!systemNotice(e)):[],[value,section]);
  const threads=useMemo(()=>indexMessageThreads(value?.messageThreads?chatEntries:[]),[value?.messageThreads,chatEntries]);
  const conversations=useMemo(()=>groupInboxConversations(chatEntries,threads),[chatEntries,threads]);
  const visibleConversations=(inboxLoading?[]:conversations).map(group=>({...group,messages:group.messages.filter(e=>(inboxState?.state('team-message-'+e.id)??'active')===(folder==='archived'?'archived':'active'))})).filter(group=>group.messages.length);
@@ -205,7 +207,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  useEffect(()=>{
   const anchor=bellTarget(route.hash);
   if(section!=='messages'||inboxLoading||!anchor?.startsWith('team-message-')||linked.current===route.key)return;
-  const reminder=value?.entries.find(e=>isShiftReminder(e)&&'team-message-'+e.id===anchor);
+  const reminder=value?.entries .find(e=>systemNotice(e)&&'team-message-'+e.id===anchor);
   if(reminder){
    navigate('/workspace/'+organizationId+'/notifications#'+teamEntryAnchor(reminder),{replace:true});
    return;
@@ -220,10 +222,10 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  },[route.hash,route.key,section,conversations,inboxLoading,inboxState?.data?.states,value,navigate,organizationId]);
  const messageUnread=inboxLoading?0:chatEntries.filter(e=>e.kind==='message'&&!e.outgoing&&!e.read&&!opened.includes(e.id)&&(inboxState?.state('team-message-'+e.id)??'active')==='active').length??0;
  const visibleEntries=value?.entries.filter(v=>section==='notifications'
-  ?v.kind!=='message'||isShiftReminder(v)
+  ?v.kind!=='message'||systemNotice(v)
   :v.kind===(section==='schedule'?'schedule':'absence'))??[];
  const workerSchedule=section==='schedule'&&value?.role==='worker';
- const allNotices:ExternalNotice[]=section==='notifications'&&!inboxLoading?[...visibleEntries.map(e=>({anchor:teamEntryAnchor(e),...(isShiftReminder(e)?{storageAnchor:'team-message-'+e.id}:{}),at:e.createdAt,card:()=>noticeCard(e,true)})),...externalNotices]
+ const allNotices:ExternalNotice[]=section==='notifications'&&!inboxLoading?[...visibleEntries.map(e=>({anchor:teamEntryAnchor(e),...(systemNotice(e)?{storageAnchor:'team-message-'+e.id}:{}),at:e.createdAt,card:()=>noticeCard(e,true)})),...externalNotices]
   .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.anchor.localeCompare(b.anchor)):[];
  const listedNotices=allNotices.filter(p=>(inboxState?.state(p.storageAnchor??p.anchor)??'active')===noticeFolder);
  const noticeAnchor=useRef<string|undefined>(undefined);
@@ -375,12 +377,12 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  {notice&&!compose&&<p role={['saved','copied'].includes(notice)?'status':'alert'}>{section==='absence'&&notice==='conflict'?absenceCopy.changed:tx(notice)}</p>}<button className="button button--outline" disabled={busy} onClick={()=>{refresh();inboxState?.refresh()}}>{tx('refresh')}</button>
  </section>;
  function noticeCard(v:TeamEntry,embedded=false){
- const reminder=isShiftReminder(v),reminderWords=reminderCopy(i18n.resolvedLanguage??'pl');
+ const cancellation=isStaffCancellation(v),reminder=isShiftReminder(v),reminderWords=reminderCopy(i18n.resolvedLanguage??'pl');
  const contents=<>
 
- <h3 className="team-message-thread-heading">{reminder?reminderWords.title:v.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):tx(v.kind)}</h3>
+ <h3 className="team-message-thread-heading">{cancellation?staffCancellationTitle(v.payload,i18n.resolvedLanguage):reminder?reminderWords.title:v.kind==='schedule-change'?t('workflow.notifications.schedule-updated'):tx(v.kind)}</h3>
  {
- reminder?<p className="team-body">{reminderWords.preview}</p>:v.kind==='absence'?<><p className="team-body">{String(v.payload.dateFrom)} - {String(v.payload.dateTo)}</p>{typeof v.payload.comment==='string'&&v.payload.comment&&<p className='team-body'>{v.payload.comment}</p>}</>:<p className="team-body">{String(v.payload.localDate)} · {String(v.payload.startTime)}-{String(v.payload.endTime)} · Europe/Warsaw · {tx('planned')}</p>}
+ cancellation?<p className="team-body">{v.payload.localDate} · {staffCancelCopy(i18n.resolvedLanguage).reason}: {v.payload.text}</p>:reminder?<p className="team-body">{reminderWords.preview}</p>:v.kind==='absence'?<><p className="team-body">{String(v.payload.dateFrom)} - {String(v.payload.dateTo)}</p>{typeof v.payload.comment==='string'&&v.payload.comment&&<p className='team-body'>{v.payload.comment}</p>}</>:<p className="team-body">{String(v.payload.localDate)} · {String(v.payload.startTime)}-{String(v.payload.endTime)} · Europe/Warsaw · {tx('planned')}</p>}
  {v.kind==='schedule-change'&&!v.outgoing&&<p><Link to={'/workspace/'+organizationId+'/schedule'}>{t('nav.schedule')}</Link></p>}
  <div className="team-notice__meta">
   <span>{v.outgoing?tx('you'):person(v.sender)} · <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString(i18n.resolvedLanguage)}</time></span>
@@ -388,7 +390,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   {v.outgoing&&<span>{tx('delivered')}: {v.recipientCount}</span>}
  </div>
  {!v.outgoing&&!v.read&&!opened.includes(v.id)&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>void run('read',{id:v.id})}>{t('workflow.notifications.markRead')}</button>}
- {!reminder&&v.kind!=='schedule-change'&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&v.canManage!==false&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
+ {!cancellation&&!reminder&&v.kind!=='schedule-change'&&value?.role!=='agency_admin'&&v.outgoing&&v.state==='active'&&v.canManage!==false&&<div className="form-actions"><Link to={'/workspace/'+organizationId+'/'+(v.kind==='absence'?'absence':'schedule')}>{tx('section')}</Link>{section==='schedule'&&v.kind==='schedule'&&<button className="button button--outline" disabled={busy} onClick={()=>editPlan(v)}>{tx('edit')}</button>}<button className="button button--outline" disabled={busy} onClick={()=>{dirty();void run('cancel',{id:v.id,revision:v.revision})}}>{tx('cancelPlan')}</button></div>}
  </>;
  return embedded?contents:<article className="notice-box" key={v.id} id={'team-notice-'+v.id} tabIndex={-1}>{contents}</article>}
 }

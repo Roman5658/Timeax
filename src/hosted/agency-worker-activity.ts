@@ -3,7 +3,7 @@ import {parseFactoryHours,type FactoryHoursContext,type FactoryShift} from './fa
 import type {TeamEntry} from './team-workflow';
 
 export type WorkerActivityScope={organizationId:string;membershipId:string;siteId?:string};
-export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;factoryState?:FactoryShift['state'];tentative?:boolean};
+export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;cancelSite?:string;factoryState?:FactoryShift['state'];tentative?:boolean};
 export type ActivityAbsence={id:string;siteName:string;dateFrom:string;dateTo:string;state:'active'|'cancelled'};
 const day=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
  Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -27,7 +27,7 @@ export function selectInternalWorkerShifts(response:unknown,{organizationId,memb
  const data=parseTimecards(response,organizationId);
  if(data.role!=='agency_admin')throw Error('denied');
  return newestShifts(data.shifts.filter(row=>row.membershipId===membershipId&&relevantSite(row.worksiteId,siteId))
-  .map(({id,worksiteName:siteName,revision,data})=>({id,siteName,revision,data})));
+  .map(({id,worksiteName:siteName,worksiteId,revision,data:shiftData,state})=>({id,siteName,revision,data:shiftData,...(data.staffShiftCancel===true&&state==='recorded'?{cancelSite:worksiteId}:{})})));
 }
 
 export function factoryWorkerActivityRows(context:FactoryHoursContext,organizationId:string){
@@ -48,7 +48,7 @@ export function factoryWorkerActivityRows(context:FactoryHoursContext,organizati
   const previous=live.get(row.id);
   if(!previous||previous.revision<row.revision)live.set(row.id,{id:row.id,membershipId:row.membership_id,worksiteId:row.worksite_id,
    siteName:knownSites.get(row.worksite_id)!,revision:row.revision,data:row.data,factoryState:row.state,
-   tentative:row.tentative===true});
+   tentative:row.tentative===true,...(context.staffShiftCancel===true?{cancelSite:row.worksite_id}:{})});
  }
  return [...archived.values(),...live.values()];
 }

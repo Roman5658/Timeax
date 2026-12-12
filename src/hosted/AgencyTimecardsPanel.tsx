@@ -1,3 +1,4 @@
+import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useId,useMemo,useState,useRef,type ReactNode} from 'react';
 import {ClipboardList,FileSpreadsheet} from 'lucide-react';
@@ -152,6 +153,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
    catch{if(!controller.signal.aborted)setNotice('unavailable')}
    finally{if(pending.current===controller){pending.current=null;setBusy(false)}}
   };
+  const [cancelNotice,setCancelNotice]=useState(false);
   const [history,setHistory]=useState<{id:string;revisions:{revision:number;data:ShiftData;reason:string}[]}>();
   const {label,context:names}=useMemberNames(organizationId,revision);
   useEffect(()=>{
@@ -436,6 +438,16 @@ if(updated)setSnapshot(updated);
     <p>{tt('break')}: {row.data.breakStatus==='not-reported'?t('workflow.breakReport.notReported'):row.data.breakStatus==='not-taken'?t('breaks.notTaken'):row.data.breakTreatment==='paid'?t('workflow.breakReport.paidChoice'):`${t('workflow.breakReport.unpaidChoice')} · ${minutesLabel(row.data.breakMinutes)}`}</p>{row.data.comment&&<p>{row.data.comment}</p>}
     <NfcTapDetails data={row.data}/>
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>void readHistory(row.id)}>{tt('history')}</button>
+    {internal?.staffShiftCancel===true&&row.state==='recorded'&&
+     <StaffShiftCancel key={row.id+':'+row.revision} id={row.id} revision={row.revision} worksiteId={row.worksiteId} disabled={busy}
+       onCancel={async body=>{
+        if(pending.current)throw Error('uncertain');
+        const controller=new AbortController();pending.current=controller;setCancelNotice(false);
+        try{
+         await confirmedShiftCancellation(value=>timecardCall(organizationId,'staff-cancel',value,AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])),body);
+         setHistory(undefined);setSnapshot(undefined);setCloseTarget(undefined);setCancelNotice(true);setRevision(n=>n+1);
+        }finally{if(pending.current===controller)pending.current=null;}
+       }}/>}
     {history?.id===row.id&&<section className="notice-box"><h3>{tt('history')}</h3>{history.revisions.map(h=><div key={h.revision}><p>{tt('version')} {h.revision}: {h.data.localDate} {h.data.startTime}-{h.data.endTime} &middot; {h.reason==='created'?tt('created'):h.reason}</p><NfcTapDetails data={h.data}/></div>)}<button type="button" className="button button--outline" onClick={()=>setHistory(undefined)}>{tt('close')}</button></section>}
   </article>}
   const filterControls=<>
@@ -554,6 +566,7 @@ if(updated)setSnapshot(updated);
        <p className="muted-copy">{c.shareNotice}</p>
        {excelError&&<p role="alert">{c.exportError}</p>}
       </section>}
+      {cancelNotice&&<p role="status">{staffCancelCopy(i18n.resolvedLanguage).saved}</p>}
       {reviewPanel}
       {source==='internal'&&<>
         <div className="agency-hours__heading"><h2>{t('workflow.timekeeping.workers')}</h2><strong>{tt('counted')}: {minutesLabel(matchingWorkers.reduce((sum,row)=>sum+row.paidMinutes,0))}</strong></div>
