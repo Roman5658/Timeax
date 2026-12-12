@@ -53,7 +53,7 @@ BEGIN
   EXECUTE 'GRANT timeax_team_owner TO postgres WITH INHERIT TRUE, SET TRUE GRANTED BY postgres';
   EXECUTE 'GRANT INSERT ON timeax_team.entries,timeax_team.deliveries TO postgres';
   IF prior.admin_option IS NULL THEN EXECUTE 'REVOKE timeax_team_owner FROM postgres GRANTED BY postgres';
-  ELSE EXECUTE format('GRANT timeax_team_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option,prior.inherit_option,prior.set_option); END IF;
+  ELSE EXECUTE format('GRANT timeax_team_owner TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
  END IF;
 END
 $acl$;
@@ -119,7 +119,7 @@ BEGIN
  IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'a8b0952d4ccd4fa338c13f80163ab1302d1197236e1fcfa367cb8a0de3eb5689' THEN RAISE EXCEPTION 'Unexpected persisted staff cancellation definition'; END IF;
  IF borrowed THEN
   IF prior.admin_option IS NULL THEN EXECUTE format('REVOKE %I FROM postgres GRANTED BY postgres',owner_role);
-  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option,prior.inherit_option,prior.set_option); END IF;
+  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
  END IF;
 END
 $rewrite0$;
@@ -171,7 +171,7 @@ $b5$);
  IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'9f1ce590c8d0b808bcdf527d2dd1acda0992e9f421b4fcbec2760cabf7cae25d' THEN RAISE EXCEPTION 'Unexpected persisted staff cancellation definition'; END IF;
  IF borrowed THEN
   IF prior.admin_option IS NULL THEN EXECUTE format('REVOKE %I FROM postgres GRANTED BY postgres',owner_role);
-  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option,prior.inherit_option,prior.set_option); END IF;
+  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
  END IF;
 END
 $rewrite1$;
@@ -208,7 +208,7 @@ BEGIN
  IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'90c8444f0bf41b6f9049353d5e7f7a88bda66c1cfdc982910c9f878bc2775fd8' THEN RAISE EXCEPTION 'Unexpected persisted staff cancellation definition'; END IF;
  IF borrowed THEN
   IF prior.admin_option IS NULL THEN EXECUTE format('REVOKE %I FROM postgres GRANTED BY postgres',owner_role);
-  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option,prior.inherit_option,prior.set_option); END IF;
+  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
  END IF;
 END
 $rewrite2$;
@@ -238,7 +238,7 @@ BEGIN
  IF encode(sha256(convert_to(pg_get_functiondef(target),'UTF8')),'hex')<>'09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a' THEN RAISE EXCEPTION 'Unexpected persisted staff cancellation definition'; END IF;
  IF borrowed THEN
   IF prior.admin_option IS NULL THEN EXECUTE format('REVOKE %I FROM postgres GRANTED BY postgres',owner_role);
-  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option,prior.inherit_option,prior.set_option); END IF;
+  ELSE EXECUTE format('GRANT %I TO postgres WITH ADMIN %s, INHERIT %s, SET %s GRANTED BY postgres',owner_role,prior.admin_option::text,prior.inherit_option::text,prior.set_option::text); END IF;
  END IF;
 END
 $rewrite3$;
