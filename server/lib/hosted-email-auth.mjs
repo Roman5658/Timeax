@@ -1,3 +1,4 @@
+import {CABINET_ONLY_MODE,CABINET_ONLY_SHA,CABINET_SITE_MODE,CABINET_SITE_SHA,LOCATION_ROLE,LOCATION_RPC,LOCATION_SQL,createLocationStore} from './company-location.server.mjs';
 import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {matchesStationaryAgencyPath,matchesStationaryFactoryPath} from '../../tools/nfc-stationary-web/registry-http.mjs';
@@ -89,6 +90,22 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    functions:[{signature:'timeax_api.factory_setup(text,text,text,jsonb)',owner:'timeax_factory_setup_owner',sha256:functionSha}],statements:[FACTORY_SQL]});
   if(await lane.preflight().then(()=>true,()=>false))agencyProductionsFactory=resolveSession=>createFactorySetupHandler({origin:config.origin,resolveSession,
     store:createFactorySetupStore(lane),productionRoles:true,now});
+ }
+ let locationStore=null;
+ const locationKey=env.TIMEAX_LOCATION_CABINET_DB,locationSha=env.TIMEAX_LOCATION_CABINET_RPC_SHA256;
+ const locationMode=env.TIMEAX_LOCATION_MODE;
+ const exactLocationPin=locationMode===CABINET_SITE_MODE?CABINET_SITE_SHA:locationMode===CABINET_ONLY_MODE?CABINET_ONLY_SHA:null;
+ if(exactLocationPin&&onboardingStore&&sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(locationKey??'')&&locationSha===exactLocationPin&&
+  ![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,
+   config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,
+   env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_LEADER_ACCESS_DB,env.TIMEAX_FACTORY_PROFILE_DB,
+   ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(locationKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:LOCATION_ROLE,password:locationKey,namespace:'timeax_api',
+    functions:[{signature:LOCATION_RPC,owner:'postgres',sha256:locationSha}],statements:[LOCATION_SQL]});
+   await lane.preflight();
+   locationStore=createLocationStore(lane,{mode:locationMode});
+  }catch{/* Leave the unconfigured feature off, not ordinary sign-in. */}
  }
  const sharedNfcSha=env.TIMEAX_NFC_SHARED_RPC_SHA256;
  const sharedNfcSelected=env.TIMEAX_NFC_CALENDAR_MODE===SHARED_NFC_MODE;
@@ -194,5 +211,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
 }

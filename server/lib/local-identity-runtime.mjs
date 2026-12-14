@@ -30,7 +30,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -105,7 +105,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   }:undefined,
   allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,prepareLeaderFirstLogin:onboardingStore?leaderAccess?.prepareFirstLogin:undefined,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
- const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,
+ const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,locationStore,
   readSession:async request=>{
    purge();const id=idFrom(request,name),s=sessions.get(id)??await sessionStore?.get(id);
    if(id&&s?.issuer===ISSUER&&s.expiresAt>now()&&!removedSubjects.has(s.subject))incidents?.actor(request,s.subject);
@@ -182,7 +182,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
   if(url.origin!==origin||url.search&&!isScopedFactoryReceiptRead(request.method,url)||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
    return reply(403,{error:'not-permitted'});
-  const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:ops.enabled,workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};
+  const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:[...(ops.enabled??[]),...(locationStore?.mode==='cabinet-sites'?['locationCabinetsOnly','locationSiteSelection']:locationStore?.mode==='cabinet-only'?['locationCabinetsOnly']:[])],workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};
   if(url.pathname===endpoint){
    if(request.method!=='GET')return reply(405,{error:'not-allowed'});
    let s,renewed;

@@ -1,3 +1,4 @@
+import {LocationInvitePage} from './CompanyLocations';
 import '../styles/notification-target.css';
 import {loadHostedCabinetModule} from "./load-hosted-cabinet";
 import {HostedLoading} from "./HostedLoading";
@@ -177,6 +178,7 @@ function HostedRoutes(){
   if(section!==teamRoute[2])return <Navigate replace to={{pathname:'/workspace/'+teamRoute[1]+'/'+section,search:loc.search,hash:loc.hash}}/>;
  }
  if(teamRoute)return <HostedCabinetRoute key={teamRoute[1]} organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection} fallback={<TeamStandalone organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection}/>}/>;
+ if(loc.pathname==='/location-invite'&&isEmailIdentityOrigin(location.origin))return <LocationInvitePage/>;
  if(loc.pathname==='/accountant/access')return <AccountantLinkPage/>;
  if(loc.pathname==='/accountant/invitation')return <AccountantInvitePage/>;
  const subscription=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/subscription$/);

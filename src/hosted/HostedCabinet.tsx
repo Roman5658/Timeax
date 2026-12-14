@@ -1,3 +1,4 @@
+import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
 import {timesheetSenderName} from './timesheet-sender.ts';
 import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
@@ -378,6 +379,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     <div className="portal-topline-left">
      <button className="portal-mobile-menu" type="button" aria-controls="hosted-cabinet-menu" aria-label={t('common.openMenu')} aria-expanded={menuOpen} onClick={()=>setMenuOpen(true)}><Menu size={19}/></button>
      <div className="portal-breadcrumb"><span className="breadcrumb-dot"/>{foremanName||agencyName||home}</div>
+     {section!=='settings'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<BranchLocationAddress key={org} organizationId={org}/>}
     </div>
     <div className="portal-top-actions">{publicAgency&&section==='home'&&uses('team')&&uses('payroll')&&wave>=3&&<Suspense fallback={null}><AccountantShortcut org={org} enabled/></Suspense>}{uses('team')&&<div className='hosted-notification-controls'><TeamBell organizationId={org} inboxState={inbox} mirrorToAppIcon warmSection={warmSection} additionalUnread={extraUnread} additional={[...missingBell,...receiptBell,...foremanReviewBell,...workerFactoryBell,...placementBell,...connectionBell,...applicationBell,...payBell,...bellEntries]}/>{publicAgency&&<ShiftReminderButton key={org+access.membership.id} org={org} memberId={access.membership.id}/>} {(section==='home'||foreman)&&<PhonePushSettings key={org+access.membership.id}/>}</div>}
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
@@ -402,7 +404,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <p>{timesheetDestination==='own'?timesheetWords.ownHint:timesheetWords.agencyHint}</p>
      {(ownForeman||!canSendOwnTimesheets)&&<p className="muted-copy">{timesheetWords.restricted}</p>}
     </section>}
-    {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(foremanTimesheets&&timesheetDestination==='own')&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman}/>}
+    {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(foremanTimesheets&&timesheetDestination==='own')&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman} locations={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
     {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home'||foremanTimesheets&&timesheetDestination==='own')&&<OwnStaffPanel key={org+access.membership.id+(foremanTimesheets?'timesheets':staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={foremanTimesheets?'sheets':staffAdminView}/>}
     {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
 
@@ -417,6 +419,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>
      <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
     </section>}
+    {section==='settings'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} siteSelection={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
     {section==='settings'&&publicAgency&&uses('team')&&<AbsenceRoutingSettings key={'absence:'+org} organizationId={org}/>}
     {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>

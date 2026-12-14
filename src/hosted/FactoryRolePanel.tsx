@@ -50,7 +50,7 @@ const disconnectCopy={
  uk:{action:'Відключити агенцію',confirm:'Агенція втратить доступ до цього майданчика. Записані зміни й документи залишаться в історії. Для повторного підключення потрібна нова заявка. Старі призначення та NFC-мітки не відновляться автоматично.',openNfc:'На цьому майданчику ще відкрита NFC-зміна працівника агенції. Дочекайся її завершення і спробуй ще раз.'},
 } as const;
 const warsawDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-export function FactoryRolePanel({access,section,ownForeman=false}:{access:WorkspaceAccess;section:FactoryRoleSection;ownForeman?:boolean}){
+export function FactoryRolePanel({access,section,ownForeman=false,locations=false}:{access:WorkspaceAccess;section:FactoryRoleSection;ownForeman?:boolean;locations?:boolean}){
  const {search}=useLocation();
  const query=new URLSearchParams(search),siteParam=query.get('site'),workerParam=query.get('worker'),monthParam=query.get('month');
  const initialMonth=monthParam&&/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)?monthParam:undefined;
@@ -64,10 +64,10 @@ export function FactoryRolePanel({access,section,ownForeman=false}:{access:Works
  if(leader&&section==='factory-timecards'&&query.get('view')==='review')return <ForemanReviewPanel key={access.membership.id+':'+access.organization.id} access={access}/>;
  if(leader&&['factory-timecards','timesheets'].includes(section))return <FactoryTimecardsPanel key={access.membership.id+':'+section+':'+search} organizationId={access.organization.id} initialSiteId={initialSiteId??(section==='timesheets'&&access.worksites.length===1?access.worksites[0].id:undefined)} initialMonth={initialMonth} reviewOnly={query.get('review')==='1'} focusWorkerId={section==='factory-timecards'?focusWorkerId:undefined} leaderSection={section==='timesheets'?'timesheets':'hours'} expectedRole="team_leader" expectedMembershipId={access.membership.id}/>;
  if(leader&&['setup','settings'].includes(section)||admin&&['factory-timecards','timesheets'].includes(section))return <p role="status">{copy.closed}</p>;
- return <FactoryManagement key={access.organization.id+':'+access.membership.id+':'+section} access={access} section={section} ownForeman={ownForeman}/>;
+ return <FactoryManagement key={access.organization.id+':'+access.membership.id+':'+section} access={access} section={section} ownForeman={ownForeman} locations={locations}/>;
 }
 
-function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;section:FactoryRoleSection;ownForeman:boolean}){
+function FactoryManagement({access,section,ownForeman,locations}:{access:WorkspaceAccess;section:FactoryRoleSection;ownForeman:boolean;locations:boolean}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),v=overviewCopy[i18n.language.split('-')[0] as keyof typeof overviewCopy]??overviewCopy.pl,f=(name:string)=>t('factoryEnrollment.'+name),ind=(name:string)=>t('factoryIndependent.'+name),h=(name:string)=>t('factoryHours.'+name);
  const lc=useLeaderAccessCopy(),tc=leaderTeamCopy(i18n.language),ownCopy=ownStaffCopy(i18n.language);
  const directoryCopy=factoryDirectoryCopy(i18n.language),[workerOverview,setWorkerOverview]=useState(false);
@@ -285,7 +285,7 @@ function FactoryManagement({access,section,ownForeman}:{access:WorkspaceAccess;s
   </>}
   {section==='own-workers'&&admin&&<>
    <div className="factory-worker-directory__actions"> <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.create}</h3><FactoryNamedWorkerInvites key={org} organizationId={org} sites={sites} revision={refresh}/></section>
-   {setup.value?.factoryWorkerApplications===true&&<section className="dashboard-panel workflow-stack"><FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} onDecided={()=>reload(n=>n+1)}/></section>}</div>
+   {setup.value?.factoryWorkerApplications===true&&<section className="dashboard-panel workflow-stack"><FactoryWorkerApplications key={'applications:'+org} organizationId={org} sites={sites} revision={refresh} locations={locations} onDecided={()=>reload(n=>n+1)}/></section>}</div>
    <section className="dashboard-panel workflow-stack"><h3>{directoryCopy.assigned}</h3>{body(setup,()=>direct.length?direct.map(x=>{const claim=workerInvites.find(i=>i.membershipId===x.membershipId&&i.worksiteId===x.worksiteId&&i.state==='claimed');return row(label(x.membershipId),siteLabel(x.worksiteId)+' · '+dateText(x.startsAt),x.worksiteId+':'+x.membershipId,<div className="form-actions">{(()=>{
     const current=leaderAdmin.value?.ownStaffTeamAssignments?.find(a=>a.workerId===x.membershipId&&a.worksiteId===x.worksiteId);
     if(current)return <span>{assignmentCopy.already}: {foremanName(current.leaderId)}</span>;

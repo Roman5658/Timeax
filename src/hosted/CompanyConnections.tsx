@@ -17,8 +17,8 @@ const reconnectCopy={
  en:{open:'This agency still has an open NFC shift at the worksite. The connection was not restored.',fresh:'This request was sent before disconnection. Send a new request using the NIP.'},
 };
 type Site={id:string;name:string};
-type Match={id:string;name:string;address:string|null;declared:boolean};
-type Offer={id:string;name:string;incoming:boolean;siteName:string|null};
+type Match={id:string;name:string;address:string|null;declared:boolean;worksiteId?:string|null};
+type Offer={id:string;name:string;incoming:boolean;siteName:string|null;selectedWorksiteId?:string|null;selectedAddress?:string|null};
 const normalized=(s:string)=>s.replace(/[\s-]/g,'');
 const valid=(s:string)=>/^\d{10}$/.test(s)&&[6,5,7,2,3,4,5,6,7].reduce((n,w,i)=>n+w*Number(s[i]),0)%11===Number(s[9]);
 const isMatch=(x:Match)=>typeof x?.id==='string'&&typeof x.name==='string'&&(x.address===null||typeof x.address==='string')&&typeof x.declared==='boolean';
@@ -51,11 +51,11 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
  }
  async function send(){
   if(!selected||!checked)return;
-  const r=await factoryCall('company-connection-send',{organizationId,nip:normalized(nip),targetId:selected.id,worksiteId:kind==='factory'?site:null,confirmed:true}) as {state:string};
+  const r=await factoryCall('company-connection-send',{organizationId,nip:normalized(nip),targetId:selected.id,worksiteId:kind==='factory'?site:selected.worksiteId??null,confirmed:true}) as {state:string};
   if(r.state!=='pending')throw Error();setNotice('sent');setSelected(undefined);setFound(undefined);setChecked(false);refreshOffers(n=>n+1);onChanged();announceCompanyConnectionChange(organizationId);
  }
  async function decide(id:string,decision:'accept'|'reject'|'withdraw'){
-  const r=await factoryCall('company-connection-decide',{organizationId,id,decision,worksiteId:kind==='factory'&&decision==='accept'?decisionSite:null,confirmed:decision==='accept'}) as {state:string};
+  const r=await factoryCall('company-connection-decide',{organizationId,id,decision,worksiteId:kind==='factory'&&decision==='accept'?(offers?.find(o=>o.id===id)?.selectedWorksiteId??decisionSite):null,confirmed:decision==='accept'}) as {state:string};
   if(decision==='accept'&&r.state!=='accepted')throw Error();
   setReview(undefined);setDecisionSite('');refreshOffers(n=>n+1);onChanged();announceCompanyConnectionChange(organizationId);if(decision==='accept')setNotice('accepted');
  }
@@ -77,9 +77,9 @@ export function CompanyConnections({organizationId,kind,sites=[],onChanged,mode=
   </div>}</>}
   {mode==='both'&&offers===null&&!failed&&<p role="status">{c.load}</p>}
   {[true,false].map(incoming=>list(incoming).length>0&&<div key={String(incoming)}><h4>{incoming?c.incoming:c.outgoing}</h4>
-   <ul className="hosted-site-list">{list(incoming).map(o=><li key={o.id} id={incoming?companyConnectionAnchor(o.id):undefined} tabIndex={incoming?-1:undefined} className="notice-box"><strong>{o.name}</strong>{o.siteName&&<p>{o.siteName}</p>}
+   <ul className="hosted-site-list">{list(incoming).map(o=><li key={o.id} id={incoming?companyConnectionAnchor(o.id):undefined} tabIndex={incoming?-1:undefined} className="notice-box"><strong>{o.name}</strong>{(o.selectedAddress??o.siteName)&&<p>{o.selectedAddress??o.siteName}</p>}
     {incoming?<><button type="button" className="button button--outline" disabled={busy} onClick={()=>{setReview(o.id);setDecisionSite('')}}>{c.accept}</button><button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'reject'))}>{c.reject}</button>
-     {review===o.id&&<div>{kind==='factory'&&pick(decisionSite,setDecisionSite)}<button type="button" className="button button--primary" disabled={busy||kind==='factory'&&!decisionSite} onClick={()=>void run(()=>decide(o.id,'accept'))}>{c.consent}</button></div>}</>:<button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'withdraw'))}>{c.withdraw}</button>}
+     {review===o.id&&<div>{kind==='factory'&&!o.selectedWorksiteId&&pick(decisionSite,setDecisionSite)}<button type="button" className="button button--primary" disabled={busy||kind==='factory'&&!o.selectedWorksiteId&&!decisionSite} onClick={()=>void run(()=>decide(o.id,'accept'))}>{c.consent}</button></div>}</>:<button type="button" className="button button--outline" disabled={busy} onClick={()=>void run(()=>decide(o.id,'withdraw'))}>{c.withdraw}</button>}
    </li>)}</ul></div>)}
   {reconnectError&&<p role="alert">{reconnect[reconnectError]}</p>}{failed&&<p role="alert">{c.error}</p>}{notice&&<p role="status">{c[notice]}</p>}
  </section>;

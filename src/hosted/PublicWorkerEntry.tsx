@@ -1,3 +1,4 @@
+import {locationDirectory,sendLocationApplication} from './CompanyLocations';
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -12,7 +13,7 @@ import {ApplicationNameFields} from './ApplicationNameFields';
 import {workerRegistrationCopy} from './worker-registration-copy';
 
 const membershipId=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
-type FoundAgency={agency_id:string;name:string;nip:string;verified?:boolean};
+type FoundAgency={agency_id:string;name:string;nip:string;verified?:boolean;worksiteId?:string;address?:string};
 const invitePaths=new Set(['/register/worker','/worker/join','/worker/register']);
 function invitation(raw:string){
  const source=raw.trim();
@@ -49,7 +50,7 @@ export function PublicWorkerEntry(){
   <ol className="enrollment-progress"><li aria-current={!confirmed?'step':undefined} className={confirmed?'complete':undefined}>{copy.account}</li><li aria-current={confirmed?'step':undefined}>{copy.connect}</li></ol>
   {!scope&&checking?<p role="status">{t('closedHosted.checking')}</p>:!ready?
    <div role="status" className="notice-box"><p>{copy.unavailable}</p><button className="button button--outline" type="button" onClick={()=>R(n=>n+1)}>{copy.retry}</button></div>:
-   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
+   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} locations={scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
    :<>
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
     <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>
@@ -58,7 +59,7 @@ export function PublicWorkerEntry(){
  </RegistrationFrame>;
 }
 
-function WorkerConnectionChoice(props:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){
+function WorkerConnectionChoice(props:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean;locations:boolean}){
  const {i18n}=useTranslation(),c=directFactoryWords(i18n.language),{search}=useLocation();
  const [ready,setReady]=useState(false),[section,S]=useState<'agency'|'factory'>(()=>!props.initialInvite&&new URLSearchParams(search).get('target')==='factory'?'factory':'agency');
  useEffect(()=>{
@@ -70,15 +71,15 @@ function WorkerConnectionChoice(props:{initialInvite:string;onSessionExpired:()=
  return <>
   {ready&&<div className="form-actions"><button type="button" className={'button '+(section==='agency'?'button--primary':'button--outline')} aria-pressed={section==='agency'} onClick={()=>S('agency')}>{c.agency}</button>
    <button type="button" className={'button '+(section==='factory'?'button--primary':'button--outline')} aria-pressed={section==='factory'} onClick={()=>S('factory')}>{c.factory}</button></div>}
-  {section==='factory'&&ready?<WorkerFactoryApplication onSessionExpired={props.onSessionExpired}/>:<WorkerAgencyConnection {...props}/>}
+  {section==='factory'&&ready?<WorkerFactoryApplication onSessionExpired={props.onSessionExpired} locations={props.locations}/>:<WorkerAgencyConnection {...props}/>}
  </>;
 }
 
-function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean}){
+function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning,locations}:{initialInvite:string;onSessionExpired:()=>void;provisioning:boolean;locations:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),inviteCopy=workerProvisionCopy(i18n.resolvedLanguage),navigate=useNavigate();
  const [invitations,Inv]=useState<EmailInvitation[]>([]),[invitationError,InviteError]=useState(false);
  const [legacyCode,I]=useState(initialInvite),[nip,N]=useState('');
- const [value,V]=useState<EnrollmentContext>(),[agency,A]=useState<FoundAgency|null>(),[notice,T]=useState(''),[err,E]=useState('');
+ const [value,V]=useState<EnrollmentContext>(),[agency,A]=useState<FoundAgency|null>(),[matches,Matches]=useState<FoundAgency[]>(),[notice,T]=useState(''),[err,E]=useState('');
  const [busy,B]=useState(false),[revision,R]=useState(0),pending=useRef(false);
  const [firstName,setFirstName]=useState(''),[lastName,setLastName]=useState('');
  const names=<ApplicationNameFields first={firstName} last={lastName} onFirst={setFirstName} onLast={setLastName} disabled={busy}/>;
@@ -115,17 +116,27 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning}:{i
   e.preventDefault();
   if(!normalized){E(copy.invalidNip);return}
   void run(async()=>{
-   A(undefined);
-   const result=await workerCall('lookup',{nip:normalized}) as {agency?:FoundAgency|null};
+   A(undefined);Matches(undefined);
+   const [result,area]=await Promise.all([
+    workerCall('lookup',{nip:normalized}) as Promise<{agency?:FoundAgency|null}>,
+    locations?locationDirectory('agency',normalized):Promise.resolve([]),
+   ]);
    if(result?.agency!==null&&(!membershipId(result?.agency?.agency_id)||typeof result.agency?.name!=='string'||result.agency.nip!==normalized))throw Error('unavailable');
-   A(result.agency);
+   const options=[...(result.agency?[result.agency]:[]),...area.map(x=>({
+    agency_id:x.id,nip:normalized,name:x.name,worksiteId:x.worksiteId,address:x.address,
+   }))];
+   Matches(options);A(options.length===1?options[0]:options.length===0?null:undefined);
   },inviteCopy.searchError);
  }
  function apply(kind:'request'|'claim'){
   const body=kind==='request'&&agency?.nip===normalized?{agencyId:agency.agency_id,nip:normalized}:kind==='claim'&&legacyCode?{code:legacyCode}:null;
   if(!body){E(kind==='request'?copy.invalidNip:copy.invalidInvite);return}
   void run(async()=>{
-   const result=await workerCall(kind,{...body,firstName:firstName.trim(),lastName:lastName.trim()}) as {application?:{application_id?:string;status?:string}};
+   const name={firstName:firstName.trim(),lastName:lastName.trim()};
+   const result=kind==='request'&&agency?.worksiteId
+    ?await sendLocationApplication({nip:normalized,organizationId:agency.agency_id,worksiteId:agency.worksiteId,...name})
+      .then(r=>({application:{application_id:r.id,status:r.state}}))
+    :await workerCall(kind,{...body,...name}) as {application?:{application_id?:string;status?:string}};
    if(!membershipId(result?.application?.application_id))throw Error('unavailable');
    if(result.application?.status==='pending'){
     navigate('/account',{replace:true,state:{pendingWorkerApplication:result.application.application_id}});return;
@@ -156,11 +167,14 @@ function WorkerAgencyConnection({initialInvite,onSessionExpired,provisioning}:{i
    {!legacyCode?<>
     <p id="worker-nip-help" className="muted-copy">{copy.nipHelp}</p>
     <form className="auth-form" onSubmit={search}>
-     <label className="field-label" htmlFor="worker-nip-connection"><span>{copy.nipLabel}</span><input id="worker-nip-connection" aria-describedby="worker-nip-help" inputMode="numeric" autoComplete="off" required maxLength={24} value={nip} disabled={busy} onChange={e=>{N(e.target.value);A(undefined);E('');T('')}}/></label>
+     <label className="field-label" htmlFor="worker-nip-connection"><span>{copy.nipLabel}</span><input id="worker-nip-connection" aria-describedby="worker-nip-help" inputMode="numeric" autoComplete="off" required maxLength={24} value={nip} disabled={busy} onChange={e=>{N(e.target.value);A(undefined);Matches(undefined);E('');T('')}}/></label>
      <button className="button button--primary" disabled={busy||!value}>{copy.search}</button>
     </form>
     {agency===null&&<p role="status">{copy.notFound}</p>}
-    {agency&&<article className="notice-box"><strong>{agency.name}</strong><p>NIP: {agency.nip}</p>{agency.verified===false&&<p>{inviteCopy.unverified}</p>}
+    {matches&&matches.length>1&&<ul className="hosted-site-list">{matches.map(item=><li key={item.agency_id}>
+     <button type="button" className="button button--outline" aria-pressed={agency?.agency_id===item.agency_id} disabled={busy}
+       onClick={()=>A(item)}>{item.name}{item.address?' · '+item.address:''}</button></li>)}</ul>}
+    {agency&&<article className="notice-box"><strong>{agency.name}</strong><p>NIP: {agency.nip}</p>{agency.address&&<p>{agency.address}</p>}{agency.verified===false&&<p>{inviteCopy.unverified}</p>}
       <form className="auth-form" onSubmit={e=>{e.preventDefault();apply('request')}}>{names}
        <button type="submit" className="button button--primary" disabled={busy||!value||!firstName.trim()||!lastName.trim()}>{copy.apply}</button></form></article>}
    </>:<><p id="worker-invite-help" className="muted-copy">{copy.invitationMethod}</p>

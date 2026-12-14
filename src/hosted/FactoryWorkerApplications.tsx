@@ -1,3 +1,4 @@
+import {boundLocationApplications,locationDirectory,sendLocationApplication} from './CompanyLocations';
 import {useEffect,useId,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
@@ -11,7 +12,7 @@ const words={
 };
 export const directFactoryWords=(language:string)=>words[language.split('-')[0] as keyof typeof words]??words.en;
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
-type Candidate={id:string;name:string;address:string};
+type Candidate={id:string;name:string;address:string;worksiteId?:string};
 type ApplicantStatus={id:string;factoryId:string;factoryName:string;state:'pending'|'approved'|'rejected';active:boolean};
 type FactoryCandidate={id:string;firstName:string;lastName:string;createdAt:string};
 type Site={id:string;name:string};
@@ -23,7 +24,7 @@ function nipCheck(raw:string){
  const nip=raw.replace(/[\s-]/g,'');
  return /^\d{10}$/.test(nip)&&! /^(\d)\1{9}$/.test(nip)&&[6,5,7,2,3,4,5,6,7].reduce((s,w,i)=>s+w*Number(nip[i]),0)%11===Number(nip[9])?nip:'';
 }
-export function WorkerFactoryApplication({onSessionExpired}:{onSessionExpired:()=>void}){
+export function WorkerFactoryApplication({onSessionExpired,locations=false}:{onSessionExpired:()=>void;locations?:boolean}){
  const {i18n}=useTranslation(),c=directFactoryWords(i18n.language),nipId=useId();
  const [nip,setNip]=useState(''),[name1,N1]=useState(''),[name2,N2]=useState(''),[candidates,setCandidates]=useState<Candidate[]>();
  const [selected,S]=useState<string>(),[history,H]=useState<ApplicantStatus[]>(),[revision,R]=useState(0),[busy,B]=useState(false),[error,E]=useState(false);
@@ -49,16 +50,20 @@ export function WorkerFactoryApplication({onSessionExpired}:{onSessionExpired:()
   <button type="button" className="button button--outline" disabled={busy} onClick={()=>{E(false);R(n=>n+1)}}>{c.refresh}</button>
   <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!normalized)return;
    void act(async()=>{S(undefined);setCandidates(undefined);
-    const raw=await factoryCall('worker-factory-search',{nip:normalized}) as {matches?:Candidate[]};
+    const [raw,branches]=await Promise.all([factoryCall('worker-factory-search',{nip:normalized}) as Promise<{matches?:Candidate[]}>,
+     locations?locationDirectory('factory',normalized):Promise.resolve([])]);
     if(!Array.isArray(raw?.matches)||raw.matches.length>10||raw.matches.some(x=>!uuid(x?.id)||typeof x.name!=='string'||typeof x.address!=='string'))throw Error();
-    setCandidates(raw.matches);if(raw.matches.length===1)S(raw.matches[0].id);
+    const candidates=[...raw.matches,...branches];setCandidates(candidates);if(candidates.length===1)S(candidates[0].id);
    });
   }}><label className="field-label" htmlFor={nipId}>NIP<input id={nipId} value={nip} inputMode="numeric" autoComplete="off" maxLength={24} disabled={busy} onChange={e=>{setNip(e.target.value);setCandidates(undefined);S(undefined);E(false)}} required/></label>
    <button className="button button--primary" disabled={busy||!normalized}>{c.search}</button>
   </form>
   {candidates?.length===0&&<p role="status">{c.notFound}</p>}
   {candidates?.length? <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!normalized||!selected||!candidates.some(x=>x.id===selected))return;
-   void act(async()=>{const r=await factoryCall('worker-factory-apply',{nip:normalized,factoryId:selected,firstName:name1.trim(),lastName:name2.trim()}) as {id?:string;state?:string};
+   void act(async()=>{const candidate=candidates.find(x=>x.id===selected),names={firstName:name1.trim(),lastName:name2.trim()};
+    const r=candidate?.worksiteId
+     ?await sendLocationApplication({nip:normalized,organizationId:selected,worksiteId:candidate.worksiteId,...names})
+     :await factoryCall('worker-factory-apply',{nip:normalized,factoryId:selected,...names}) as {id?:string;state?:string};
     if(!uuid(r?.id)||r.state!=='pending')throw Error();setCandidates(undefined);S(undefined);R(n=>n+1)});
   }}>
    {candidates.map(x=><label key={x.id} className="notice-box"><input type="radio" name={nipId+'-factory'} checked={x.id===selected} disabled={busy} onChange={()=>S(x.id)} /> {x.name}<br/>{x.address}</label>)}
@@ -70,21 +75,22 @@ export function WorkerFactoryApplication({onSessionExpired}:{onSessionExpired:()
   {error&&<p role="alert">{c.error}</p>}
  </section>;
 }
-export function FactoryWorkerApplications({organizationId,sites,revision=0,onDecided,onCount}:{organizationId:string;sites:Site[];revision?:number;onDecided?:()=>void;onCount?:(count:number)=>void}){
+export function FactoryWorkerApplications({organizationId,sites,revision=0,onDecided,onCount,locations=false}:{organizationId:string;sites:Site[];revision?:number;locations?:boolean;onDecided?:()=>void;onCount?:(count:number)=>void}){
  const {i18n}=useTranslation(),c=directFactoryWords(i18n.language);
  const [data,setData]=useState<{organizationId:string;applications:FactoryCandidate[]}>(),[retry,R]=useState(0),[error,E]=useState(false);
  const [busy,B]=useState(false),[selections,S]=useState<Record<string,string>>({}),[reject,J]=useState<string>();
+ const [bound,setBound]=useState(new Map<string,{id:string;address:string}>());
  const locking=useRef(false),count=useRef(onCount);count.current=onCount;
  useEffect(()=>{
   const ctrl=new AbortController();E(false);setData(undefined);
-  void factoryCall('factory-worker-applications',{organizationId},ctrl.signal).then(result=>{
+  void Promise.all([factoryCall('factory-worker-applications',{organizationId},ctrl.signal),locations?boundLocationApplications(organizationId,ctrl.signal):new Map<string,{id:string;address:string}>()]).then(([result,selected])=>{
    const value=result as {organizationId?:string;applications?:FactoryCandidate[]};
    if(value?.organizationId!==organizationId||!Array.isArray(value.applications)||value.applications.length>50||
       value.applications.some(a=>!uuid(a?.id)||typeof a.firstName!=='string'||typeof a.lastName!=='string'||!Number.isFinite(Date.parse(a.createdAt))))throw Error();
-   if(!ctrl.signal.aborted){setData({organizationId,applications:value.applications});count.current?.(value.applications.length)}
+   if(!ctrl.signal.aborted){setBound(selected);setData({organizationId,applications:value.applications});count.current?.(value.applications.length)}
   }).catch(()=>{if(!ctrl.signal.aborted)E(true)});
   return()=>ctrl.abort();
- },[organizationId,revision,retry]);
+ },[organizationId,revision,retry,locations]);
  const rows=data?.organizationId===organizationId?data.applications:undefined;
  async function decide(id:string,decision:Choice,site:string|null){
   if(locking.current||!rows?.some(a=>a.id===id)||decision==='approve'&&!sites.some(x=>x.id===site))return;
@@ -101,14 +107,14 @@ export function FactoryWorkerApplications({organizationId,sites,revision=0,onDec
   {rows?.length===0&&<p role="status">{c.empty}</p>}
   {error&&<p role="alert">{c.error} <button type="button" className="button button--outline" disabled={busy} onClick={()=>R(n=>n+1)}>{c.refresh}</button></p>}
   {rows?.map(a=>{
-   const site=selections[a.id]??(sites.length===1?sites[0].id:'');
+   const selected=bound.get(a.id),site=selected?.id??selections[a.id]??(sites.length===1?sites[0].id:'');
    return <article className="notice-box" key={a.id}>
     <strong>{a.firstName} {a.lastName}</strong>
     {reject===a.id?<div><p>{c.confirmReject}</p><button className="button button--outline" type="button" disabled={busy} onClick={()=>void decide(a.id,'reject',null)}>{c.reject}</button>
      <button className="button button--outline" type="button" disabled={busy} onClick={()=>J(undefined)}>×</button></div>:<>
-     <label className="field-label">{c.choose}<select value={site} disabled={busy} onChange={e=>S(v=>({...v,[a.id]:e.target.value}))}>
+     {selected?<p>{selected.address}</p>:<label className="field-label">{c.choose}<select value={site} disabled={busy} onChange={e=>S(v=>({...v,[a.id]:e.target.value}))}>
       <option value="">{c.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-     </select></label>
+     </select></label>}
      <button className="button button--primary" type="button" disabled={busy||!site} onClick={()=>void decide(a.id,'approve',site)}>{c.approve}</button>
      <button className="button button--outline" type="button" disabled={busy} onClick={()=>J(a.id)}>{c.reject}</button>
     </>}

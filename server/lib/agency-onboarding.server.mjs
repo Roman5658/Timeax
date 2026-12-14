@@ -2,6 +2,7 @@ import {createHmac,randomBytes} from 'node:crypto';
 import {ISSUER} from './provider-adapters.mjs';
 import {normalizePublicEmail,validPasswordInput,validNewPassword} from './public-email-provider.mjs';
 import {readBody} from './session-router.mjs';
+import {LOCATION_PATH,locationAction} from './company-location.server.mjs';
 
 const login='/api/timeax/auth/public/password',setup='/api/timeax/agency/setup',factorySetup='/api/timeax/factory/setup';
 const registrationTermsVersion='2026-11-27';
@@ -17,7 +18,7 @@ const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed==
 
 // Only compose this with a role-pinned store and after workspace routing is ready.
 // OTP setup credentials stay server-side; normal login OTPs cannot set a password.
-export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,now=Date.now}){
+export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,now=Date.now}){
  if(![provider?.passwordLogin,provider?.setPassword,store?.get,store?.create,readSession,issueSession,isActive].every(f=>typeof f==='function'))
   throw Error('Incomplete agency onboarding configuration');
  const key=randomBytes(32),attempts=new Map(),windowMs=60_000;
@@ -28,7 +29,7 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
   if(total>=60||n>=6)return false;
   total++;attempts.set(tag,n+1);return true;
  }
- const matches=path=>path===login||path===setup||path===factorySetup;
+ const matches=path=>path===login||path===setup||path===factorySetup||Boolean(locationStore)&&path===LOCATION_PATH;
  return {matches,async handler(request){
   try{
    const url=new URL(request.url),path=url.pathname,post=request.method==='POST',from=request.headers.get('origin');
@@ -56,6 +57,18 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
    if(!['GET','POST'].includes(request.method))return respond(405,{error:'not-allowed'});
    const session=await readSession(request),identity=identityOf(session);
    if(!identity||!await isActive(request,session))return respond(401,{error:'valid-session-required'});
+   if(path===LOCATION_PATH){
+    if(!post)return respond(405,{error:'not-allowed'});
+    if(request.headers.get('content-type')?.split(';')[0]!=='application/json'||request.headers.has('content-encoding'))
+     return respond(400,{error:'invalid-request'});
+    if(!admit('location:'+identity.subject))return respond(429,{error:'try-later'});
+    let body;try{body=JSON.parse(await readBody(request,2048))}catch{}
+    const [status,result]=await locationAction(body,{identity,session,provider,store:locationStore,isActive:()=>isActive(request,session)});
+    if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
+    const cookie=body?.action==='claim'&&status===200&&result.state==='ready'&&validId(result.organizationId)&&rotateOnComplete
+      ?await issueSession(session,request):undefined;
+    return respond(status,result,cookie);
+   }
    const factory=path===factorySetup,target=factory?getFactoryStore():store;
    if(!target)return respond(503,{error:'service-unavailable'});
    const old=await target.get(identity);
@@ -88,7 +101,14 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
      session.passwordSet=true;session.credential=null;
     }
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
-    const organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
+    let organizationId;
+    try{
+     organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
+    }catch(error){
+     if(error?.code==='23505'&&error.constraint==='company_nip_registry_pkey')
+      return respond(409,{error:'nip-already-registered'});
+     throw error;
+    }
     if(!validId(organizationId))throw Error('Invalid workspace response');
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
     return respond(200,{state:'ready',organizationId},rotateOnComplete?await issueSession(session,request):undefined);
