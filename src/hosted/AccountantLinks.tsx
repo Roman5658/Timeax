@@ -7,10 +7,10 @@ import {accountantRequest as request,AccountantAccessDenied,agencyRoot,accountRo
 type Profile={id:string;organizationId:string;memberId:string;name:string;companyName:string};
 type Message={id:string;at:string;text:string;fromCompany:boolean};
 const labels={
- ru:['Бухгалтеры','Имя бухгалтера','Создать кабинет','Скопировать ссылку','Отозвать доступ','Доступ отозван','Написать бухгалтеру','Написать компании','Отправить','Обновить','Ссылка скопирована','Доступ недоступен. Проверьте ссылку или попросите компанию выдать новую.','Проверяем доступ…','Переписка','Ссылка открывает расчётки без пароля. Передавайте её только бухгалтеру.','Отозвать ссылку и закрыть все открытые сеансы?','Сообщение'],
- pl:['Księgowi','Imię i nazwisko księgowego','Utwórz konto','Kopiuj link','Cofnij dostęp','Dostęp cofnięty','Napisz do księgowego','Napisz do firmy','Wyślij','Odśwież','Skopiowano link','Brak dostępu. Sprawdź link lub poproś firmę o nowy.','Sprawdzamy dostęp…','Rozmowa','Link otwiera rozliczenia bez hasła. Udostępniaj go tylko księgowemu.','Cofnąć dostęp i zakończyć wszystkie otwarte sesje?','Wiadomość'],
- uk:['Бухгалтери','Ім’я бухгалтера','Створити кабінет','Скопіювати посилання','Відкликати доступ','Доступ відкликано','Написати бухгалтеру','Написати компанії','Надіслати','Оновити','Посилання скопійовано','Немає доступу. Перевірте посилання або попросіть компанію видати нове.','Перевіряємо доступ…','Розмова','Посилання відкриває розрахунки без пароля. Передавайте його тільки бухгалтеру.','Відкликати посилання та закрити всі відкриті сеанси?','Повідомлення'],
- en:['Accountants','Accountant name','Create cabinet','Copy link','Revoke access','Access revoked','Message accountant','Message company','Send','Refresh','Link copied','Access unavailable. Check your link or ask the company for a new one.','Checking access…','Conversation','This link opens payroll without a password. Share it only with the accountant.','Revoke the link and close every active session?','Message'],
+ ru:['Бухгалтеры','Имя бухгалтера','Создать кабинет','Скопировать ссылку','Отозвать доступ','Доступ отозван','Написать бухгалтеру','Написать компании','Отправить','Обновить','Ссылка скопирована','Доступ недоступен. Проверьте ссылку или попросите компанию выдать новую.','Проверяем доступ…','Переписка','Это приватная ссылка: любой, у кого она есть, может открыть доступные бухгалтеру расчётные листы без пароля. Передайте её лично бухгалтеру и попросите не пересылать. Ссылка не истекает сама. Если она потерялась или попала к другому человеку, отзовите доступ.','Отозвать ссылку и закрыть все открытые сеансы?','Сообщение','Доступ активен'],
+ pl:['Księgowi','Imię i nazwisko księgowego','Utwórz konto','Kopiuj link','Cofnij dostęp','Dostęp cofnięty','Napisz do księgowego','Napisz do firmy','Wyślij','Odśwież','Skopiowano link','Brak dostępu. Sprawdź link lub poproś firmę o nowy.','Sprawdzamy dostęp…','Rozmowa','To prywatny link: każda osoba, która go ma, może bez hasła otworzyć paski wynagrodzeń udostępnione księgowości. Przekaż go bezpośrednio księgowemu i poproś, aby nie przekazywał go dalej. Link nie wygasa sam. Cofnij dostęp, jeśli link zaginie lub trafi do innej osoby.','Cofnąć dostęp i zakończyć wszystkie otwarte sesje?','Wiadomość','Dostęp aktywny'],
+ uk:['Бухгалтери','Ім’я бухгалтера','Створити кабінет','Скопіювати посилання','Відкликати доступ','Доступ відкликано','Написати бухгалтеру','Написати компанії','Надіслати','Оновити','Посилання скопійовано','Немає доступу. Перевірте посилання або попросіть компанію видати нове.','Перевіряємо доступ…','Розмова','Це приватне посилання: будь-хто, у кого воно є, може без пароля відкрити розрахункові листи, доступні бухгалтеру. Передайте його особисто бухгалтеру й попросіть не пересилати. Посилання не спливає автоматично. Якщо воно загубилося або потрапило до іншої людини, відкличте доступ.','Відкликати посилання та закрити всі відкриті сеанси?','Повідомлення','Доступ активний'],
+ en:['Accountants','Accountant name','Create cabinet','Copy link','Revoke access','Access revoked','Message accountant','Message company','Send','Refresh','Link copied','Access unavailable. Check your link or ask the company for a new one.','Checking access…','Conversation','This is a private link: anyone who has it can open the payslips available to the accountant without a password. Share it directly with the accountant and ask them not to forward it. The link does not expire on its own. Revoke access if the link is lost or reaches anyone else.','Revoke the link and close every active session?','Message','Access active'],
 };
 function useLabels(){const {i18n}=useTranslation();return labels[i18n.resolvedLanguage?.split('-')[0] as keyof typeof labels]??labels.en}
 export function AccountantShortcut({org,enabled}:{org:string;enabled:boolean}){
@@ -69,7 +69,7 @@ export function AccountantLinksManager({org}:{org:string}){
    }
   }catch{F(true)}finally{B(false)}
  }
- return <section className="dashboard-panel"><h2>{w[0]}</h2><p>{w[14]}</p>
+ return <section className="dashboard-panel"><h2>{w[0]}</h2><p className="notice-box">{w[14]}</p>
   {(failure||data.failed)&&<p role="alert">{w[11]}</p>}
   {copied&&<p role="status">{w[10]}</p>}
   {copyValue&&<label>{w[3]}<input readOnly value={copyValue} onFocus={e=>e.target.select()}/></label>}
@@ -77,7 +77,7 @@ export function AccountantLinksManager({org}:{org:string}){
    <label>{w[1]}<input required minLength={2} maxLength={100} value={name} onChange={e=>{N(e.target.value);op.current=null}}/></label>
    <button className="button button--primary" disabled={busy||!data.rows||name.trim().length<2}>{w[2]}</button>
   </form>
-  {data.rows?.map(card=><article className="notice-box" key={card.id}><strong>{card.name}</strong>{card.revoked?<p>{w[5]}</p>:<div className="form-actions">
+  {data.rows?.map(card=><article className="notice-box" key={card.id}><strong>{card.name}</strong><p>{card.revoked?w[5]:w[17]}</p>{!card.revoked&&<div className="form-actions">
    <button type="button" className="button button--outline" disabled={busy} onClick={()=>void doAction('copy',card)}>{w[3]}</button>
    <button type="button" className="button button--outline" disabled={busy} onClick={()=>S(card.id)}>{w[6]}</button>
    <button type="button" className="button button--outline" disabled={busy} onClick={()=>void doAction('revoke',card)}>{w[4]}</button>
