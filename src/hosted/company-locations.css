@@ -1,0 +1,26 @@
+.company-locations{container-type:inline-size}
+.company-locations__header,.company-locations__result{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.company-locations__icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;background:color-mix(in srgb,currentColor 7%,transparent)}
+.company-locations__intro{flex:1 1 190px;min-width:0}
+.company-locations__intro h2,.company-locations__intro p{margin:0}
+.company-locations__intro p{margin-top:5px;font-size:.92rem;line-height:1.45;opacity:.78}
+.company-locations__header .button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
+.company-locations__form,.company-locations__result{margin-top:18px;padding-top:16px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+.company-locations__fields{padding:0;border:0;margin:0 0 16px;min-inline-size:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+.company-locations__field{display:grid;gap:6px;min-width:0;font-size:.92rem}
+.company-locations__field span{font-weight:600}
+.company-locations__field[data-field="label"],.company-locations__field[data-field="streetAddress"],.company-locations__field[data-field="email"]{grid-column:1/-1}
+.company-locations__field input{width:100%;min-width:0;box-sizing:border-box;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 23%,transparent);background:color-mix(in srgb,currentColor 4%,transparent);color:inherit;font:inherit;font-size:16px}
+.company-locations__field input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.company-locations__field small{line-height:1.4;opacity:.78}
+.company-locations__result .company-locations__field{flex:1 1 240px;min-width:0}
+.company-locations__result{align-items:flex-end}
+.company-locations__list{padding:0;list-style:none;margin:14px 0 0;display:grid;gap:8px}
+.company-locations__list li{display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.location-current-address{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+@container(max-width:430px){
+ .company-locations__header .button,.company-locations__form>.button,.company-locations__result>.button{width:100%}
+}
+@container(max-width:290px){
+ .company-locations__fields{grid-template-columns:minmax(0,1fr)}
+}

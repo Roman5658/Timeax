@@ -1,6 +1,8 @@
-import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type FormEvent} from 'react';
 import {Link,useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
+import {MapPin,Plus} from 'lucide-react';
+import './company-locations.css';
 import {createWorkingRegistrationClient} from '../modules/auth/registration/contract/registration-client';
 
 const termsVersion='2026-11-27';
@@ -15,6 +17,12 @@ const visibilityCopy={
  pl:['Pokazuj adres w wynikach wyszukiwania po NIP','Przyjmuj zgłoszenia pracowników','Zapisz','Zapisano'],
  en:['Show address in NIP search','Accept worker applications','Save','Saved'],
  uk:['Показувати адресу в пошуку за NIP','Приймати заявки працівників','Зберегти','Збережено'],
+} as const;
+const locationUi={
+ ru:['Добавьте филиал с отдельным входом и табелем. NIP компании останется прежним.','Руководитель подтвердит почту и сам задаст пароль.','Свернуть','Ссылка для руководителя','Создаём ссылку…'],
+ pl:['Dodaj oddział z osobnym logowaniem i ewidencją czasu pracy. NIP firmy pozostanie bez zmian.','Kierownik potwierdzi adres e-mail i sam ustawi hasło.','Zwiń','Link dla kierownika','Tworzenie linku…'],
+ en:['Add a branch with its own sign-in and timesheet. The company keeps its existing NIP.','The manager will verify their email and choose their own password.','Collapse','Manager invitation link','Creating link…'],
+ uk:['Додайте філію з окремим входом і табелем. NIP компанії залишиться незмінним.','Керівник підтвердить пошту та сам встановить пароль.','Згорнути','Посилання для керівника','Створюємо посилання…'],
 } as const;
 function useLanguage(){
  const {i18n}=useTranslation();const language=i18n.resolvedLanguage?.split('-')[0];
@@ -77,8 +85,8 @@ export function BranchLocationAddress({organizationId}:{organizationId:string}){
  },[organizationId]);
  return value?.organizationId===organizationId&&value.address?<small className="muted-copy">{value.address}</small>:null;
 }
-export function CompanyLocations({organizationId,siteSelection=false}:{organizationId:string;siteSelection?:boolean}){
- const w=useWords(),[data,setData]=useState<Result>(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false);
+export function CompanyLocations({organizationId,siteSelection=false,home=false}:{organizationId:string;siteSelection?:boolean;home?:boolean}){
+ const language=useLanguage(),w=copy[language],ui=locationUi[language],id=useId(),[data,setData]=useState<Result>(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false);
  const [link,setLink]=useState(''),[error,setError]=useState(''),[copied,setCopied]=useState(false);
  useEffect(()=>{
   const ctrl=new AbortController();
@@ -86,6 +94,7 @@ export function CompanyLocations({organizationId,siteSelection=false}:{organizat
   return()=>ctrl.abort();
  },[organizationId]);
  if(!data)return null;
+ if(data.mode==='branch'&&home)return exactAddress(data.location)?<p className="location-current-address muted-copy"><MapPin size={16} aria-hidden="true"/>{exactAddress(data.location)}</p>:null;
  if(data.mode==='branch')return data.location?<><section className="dashboard-panel"><h2>{w[0]}</h2><p>{exactAddress(data.location)}</p></section>
   {siteSelection&&<BranchVisibility organizationId={organizationId} initial={data.location}/>}</>:null;
  async function create(event:FormEvent<HTMLFormElement>){
@@ -107,19 +116,35 @@ export function CompanyLocations({organizationId,siteSelection=false}:{organizat
   }catch(e){setError(explain(w,e));}
   finally{setBusy(false)}
  }
- return <section className="dashboard-panel"><h2>{w[0]}</h2>
-  {!open&&<button type="button" className="button button--primary" disabled={busy} onClick={()=>setOpen(true)}>{w[1]}</button>}
-  {open&&<form onSubmit={create}>{fields.map((f,i)=><label className="form-field" key={f}>{w[i+2]}<input name={f} type={f==='email'?'email':'text'}
-   maxLength={[120,100,6,180,254][i]} pattern={f==='postalCode'?'[0-9]{2}-[0-9]{3}':undefined} autoComplete={f==='email'?'off':undefined} required/></label>)}
-   <button className="button button--primary" disabled={busy}>{w[7]}</button>
+ if(data.mode!=='owner')return null;
+ return <section className="dashboard-panel company-locations" aria-labelledby={id+'-title'}>
+  <div className="company-locations__header">
+   <div className="company-locations__icon"><MapPin aria-hidden="true" size={22}/></div>
+   <div className="company-locations__intro"><h2 id={id+'-title'}>{w[0]}</h2><p>{ui[0]}</p></div>
+   <button type="button" className={'button '+(open?'button--outline':'button--primary')} aria-expanded={open}
+    disabled={busy} onClick={()=>setOpen(!open)}>{!open&&<Plus size={18} aria-hidden="true"/>}{open?ui[2]:w[1]}</button>
+  </div>
+  {open&&<form className="company-locations__form" onSubmit={create} aria-busy={busy}>
+   <fieldset disabled={busy} className="company-locations__fields">
+    {fields.map((f,i)=><label className="company-locations__field" data-field={f} key={f}><span>{w[i+2]}</span>
+     <input name={f} type={f==='email'?'email':'text'} maxLength={[120,100,6,180,254][i]}
+      pattern={f==='postalCode'?'[0-9]{2}-[0-9]{3}':undefined} title={f==='postalCode'?'00-000':undefined}
+      placeholder={f==='postalCode'?'00-000':undefined} autoComplete={['off','address-level2','postal-code','street-address','off'][i]}
+      aria-describedby={f==='email'?id+'-manager':undefined}
+      autoFocus={i===0} required/>
+     {f==='email'&&<small id={id+'-manager'}>{ui[1]}</small>}
+    </label>)}
+   </fieldset>
+   <button type="submit" className="button button--primary" disabled={busy}>{busy?ui[4]:w[7]}</button>
   </form>}
-  {link&&<div><label className="form-field">{w[7]}<input value={link} readOnly onFocus={e=>e.currentTarget.select()}/></label>
-   <button type="button" className="button" onClick={()=>void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(()=>setError(w[20]))}>{copied?w[9]:w[8]}</button></div>}
+  {link&&<div className="company-locations__result" aria-live="polite">
+   <label className="company-locations__field"><span>{ui[3]}</span><input value={link} readOnly onFocus={e=>e.currentTarget.select()}/></label>
+   <button type="button" className="button button--outline" onClick={()=>void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(()=>setError(w[20]))}>{copied?w[9]:w[8]}</button>
+  </div>}
   {error&&<p role="alert">{error}</p>}
-  {!!data.locations?.length&&<ul>{data.locations.map(row=><li key={row.organizationId}>{row.label}, {row.streetAddress}, {row.postalCode} {row.city}
-   </li>)}</ul>}
-  {!!data.invitations?.length&&<><h3>{w[10]}</h3><ul>{data.invitations.map(row=><li key={row.id}>{row.label}, {row.streetAddress}, {row.postalCode} {row.city}
-   <button type="button" className="button" disabled={busy} onClick={()=>row.id&&void revoke(row.id)}>{w[11]}</button></li>)}</ul></>}
+  {!home&&!!data.locations?.length&&<ul className="company-locations__list">{data.locations.map(row=><li key={row.organizationId}><span><strong>{row.label}</strong><br/>{exactAddress(row)}</span></li>)}</ul>}
+  {!home&&!!data.invitations?.length&&<><h3>{w[10]}</h3><ul className="company-locations__list">{data.invitations.map(row=><li key={row.id}><span><strong>{row.label}</strong><br/>{exactAddress(row)}</span>
+   <button type="button" className="button button--outline" disabled={busy} onClick={()=>row.id&&void revoke(row.id)}>{w[11]}</button></li>)}</ul></>}
  </section>
 }
 
