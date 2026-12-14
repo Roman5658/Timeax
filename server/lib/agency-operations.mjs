@@ -1,3 +1,4 @@
+import {createIssuedArchiveAmountsStore,ISSUED_ARCHIVE_ROLE,ISSUED_ARCHIVE_OWNER,ISSUED_ARCHIVE_RPC,ISSUED_ARCHIVE_SHA,ISSUED_ARCHIVE_SQL} from './issued-archive-amounts.server.mjs';
 import {createAccountantLinkHandler,isAccountantLinkRoute} from './accountant-links.server.mjs';
 import {createAgencyProfileHandler,createAgencyProfileStore,AGENCY_PROFILE_SIGNATURE,AGENCY_PROFILE_SQL} from './agency-profile.mjs';
 import {INTEGRATED_LANES} from './integrated.contract.mjs';
@@ -30,6 +31,7 @@ const specs={
  worker:{handler:createWorkerEnrollmentHandler,match:new RegExp('^/api/worker-enrollment/(?:agency/('+id+')(?:/(?:invite|approve|provision|directory|cards|send-invitation|joins))?|context|lookup|request|claim|application-details|email-invitations|accept-email-invitation|terms)$')},
  timecards:{handler:createTimecardsHandler,match:orgRoute('timecards','context|context-live|archive-list|create|worker-correct|worker-cancel|staff-cancel|archive|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute|(?:read|history)/'+id)},
  factoryTimecards:{handler:createFactoryTimecardsHandler,match:orgRoute('factory-timecards','context|receipt-history|worker-shift-page|create|correct|worker-cancel|staff-cancel|worker-request-review|review-request-confirm|review-request-correct|review-request-reject|set-nfc-presence|presence-create|presence-observe|presence-select-nfc|presence-select-foreman|presence-confirm|presence-cancel|presence-restore|presence-correct|approve-receipt|return-receipt|agency-site-sheet-preview|agency-site-sheet-save|agency-site-sheet-list|agency-site-sheet-read/'+id+'|set-mode|propose-placement|approve-placement|revoke-placement|review|confirm|dispute|send|history|read/'+id+'|'+ownStaffRoute)},
+ issuedArchive:{handler:createPayslipsHandler,match:orgRoute('payslips','issued-archive-amounts')},
  payroll:{handler:createPayslipsHandler,match:orgRoute('payslips','context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read/'+id)},
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
@@ -51,7 +53,7 @@ function workerWorkspaceAction(name,pathname,method){
   ||['factoryTimecards','names'].includes(name)&&pathname.endsWith('/context')
   ||name==='payroll'&&new RegExp('/(?:context|read/'+id+')$').test(pathname);
 }
-const lanes=[{id:'payNotices',role:PAY_NOTICE_ROLE,functions:[{signature:PAY_NOTICE_SIGNATURE,owner:'postgres'}],statements:[PAY_NOTICE_SQL],create:createPayNoticeStore},
+const lanes=[{id:'issuedArchive',role:ISSUED_ARCHIVE_ROLE,functions:[{signature:ISSUED_ARCHIVE_RPC,owner:ISSUED_ARCHIVE_OWNER}],statements:[ISSUED_ARCHIVE_SQL],create:createIssuedArchiveAmountsStore},{id:'payNotices',role:PAY_NOTICE_ROLE,functions:[{signature:PAY_NOTICE_SIGNATURE,owner:'postgres'}],statements:[PAY_NOTICE_SQL],create:createPayNoticeStore},
  {id:'estimates',role:PAY_ESTIMATE_ROLE,functions:[{signature:PAY_ESTIMATE_SIGNATURE,owner:'postgres'}],statements:[PAY_ESTIMATE_SQL],create:createPayEstimateStore},
  {id:'inbox',role:INBOX_ROLE,functions:[{signature:INBOX_SIGNATURE,owner:'postgres'}],statements:[INBOX_SQL],create:createInboxStore},...INTEGRATED_LANES.filter(l=>l.id!=='factory'),
  {id:'profile',role:'timeax_agency_profile_login',functions:[{signature:AGENCY_PROFILE_SIGNATURE,owner:'postgres'}],statements:[AGENCY_PROFILE_SQL],create:createAgencyProfileStore},
@@ -84,6 +86,9 @@ export function managedAgencyOperations(env){
   if(key(env.TIMEAX_INBOX_DB)&&sha(env.TIMEAX_INBOX_RPC_SHA256))v.inbox={password:env.TIMEAX_INBOX_DB,hashes:{[INBOX_SIGNATURE]:env.TIMEAX_INBOX_RPC_SHA256}};
   if(key(env.TIMEAX_PAY_ESTIMATE_DB)&&sha(env.TIMEAX_PAY_ESTIMATE_RPC_SHA256))v.estimates={password:env.TIMEAX_PAY_ESTIMATE_DB,hashes:{[PAY_ESTIMATE_SIGNATURE]:env.TIMEAX_PAY_ESTIMATE_RPC_SHA256}};
   if(key(env.TIMEAX_PAY_NOTICE_DB)&&sha(env.TIMEAX_PAY_NOTICE_RPC_SHA256))v.payNotices={password:env.TIMEAX_PAY_NOTICE_DB,hashes:{[PAY_NOTICE_SIGNATURE]:env.TIMEAX_PAY_NOTICE_RPC_SHA256}};
+  if(env.TIMEAX_ISSUED_ARCHIVE_READ_MODE==='exact-internal-v1'&&key(env.TIMEAX_ISSUED_ARCHIVE_READ_DB))
+   v.issuedArchive={password:env.TIMEAX_ISSUED_ARCHIVE_READ_DB,mode:'exact-internal-v1',hashes:{[ISSUED_ARCHIVE_RPC]:ISSUED_ARCHIVE_SHA}};
+  else delete v.issuedArchive;
   return v;
  }catch{return null}
 }
@@ -115,6 +120,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  const essentialLanes=new Set(['worker','timecards','factoryTimecards','account']);
  const checkLane=async l=>{
   const entry=config.agencyOperations[l.id];
+  if(l.id==='issuedArchive'&&(entry?.mode!=='exact-internal-v1'||entry?.hashes?.[ISSUED_ARCHIVE_RPC]!==ISSUED_ARCHIVE_SHA))return null;
   if(!key(entry?.password)||used.includes(entry.password)||lanes.some(other=>other.id!==l.id&&config.agencyOperations[other.id]?.password===entry.password)
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
@@ -183,11 +189,12 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  const invitationMailer=provisioning?createWorkerInvitationMailer():null;
  const factory=resolveSession=>{
   const accountantTeam=ready.find(([name])=>name==='team');
+  const issuedArchive=ready.find(([name])=>name==='issuedArchive')?.[1];
   const accountantPayroll=ready.find(([name])=>name==='payroll');
   const accountant=accountantTeam&&accountantPayroll?createAccountantLinkHandler({origin:config.origin,team:accountantTeam[1],key:accountantTeam[2],payroll:accountantPayroll[1],resolveSession,now}):null;
   const handlers=ready.map(([name,store,inviteKey])=>{
    const spec=specs[name];
-   return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,factoryOwnNfc,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
+   return [spec.match,spec.handler({origin:config.origin,now,store,inviteKey,factoryOwnNfc,issuedArchiveStore:name==='issuedArchive'?store:undefined,issuedArchiveAmountsEnabled:name==='timecards'&&!!issuedArchive&&!!accountantPayroll,provisioning:name==='worker'?provisioning:undefined,invitationMailer:name==='worker'?invitationMailer:undefined,workerTerms:name==='worker'?workerTerms:undefined,requireWorkerTerms:name==='worker',agencyOnly:spec.agencyOnly,personalReadOnly:name==='account',revokeSessions:async()=>{},
     resolveSession:async request=>{
      const session=await resolveSession(request);
      if(session.state!=='verified')return session;
@@ -223,6 +230,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
       const workerChat=role==='worker'&&name==='team'&&factoryChatActions.has(action)&&await workerTerms?.accepted(session)===true;
       return (allowed||workerChat)&&await session.isActive()?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      }
+     if(name==='issuedArchive')return scope?.organization.kind==='agency'&&scope.membership.role==='agency_admin'&&await session.isActive()?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      if(scope?.organization.kind!=='agency')return {state:'anonymous'};
      if(scope.membership.role==='agency_admin')return (name!=='team'||agencyTeamActions.has(action))
       &&!(name==='timecards'&&action==='create')&&(name!=='factoryTimecards'||agencyFactoryActions.has(action)||request.method==='GET'&&new RegExp('/(?:read|agency-site-sheet-read)/'+id+'$').test(pathname))

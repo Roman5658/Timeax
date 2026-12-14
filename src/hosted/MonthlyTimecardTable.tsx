@@ -6,14 +6,15 @@ import {useTranslation} from 'react-i18next';
 import {minutesLabel} from './timecards';
 import {factoryReviewLabel,isFactoryRowChecked,timecardBreakLabel,timecardTotals,timecardWorkerGroups,type TimecardReport,type ReportRow} from './timecard-document';
 import {agencyTimecardsCopy} from './agency-timecards-copy';
+import {archiveAmountsLabels,type IssuedArchiveAmounts} from './issued-archive-amounts';
 import {estimatesForRows,type PayEstimates,type PayEstimateMonth} from './agency-pay-estimate';
 import {payEstimateCopy} from './pay-estimate-copy';
 import {EMPTY_MONTH_CELL,timecardMonth} from './timecard-calendar';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
 import '../styles/hosted-monthly-timecard.css';
 
-type Props={shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;actionBusy?:boolean;workerPay?:boolean;scopeManaged?:boolean;renderRowActions?:(row:ReportRow)=>ReactNode;onEditPay?:(workerId:string,name:string,month:string)=>void};
-export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates,workerPay,onEditPay,actionBusy,shiftMarks,scopeManaged=false,renderRowActions}:Props){
+type Props={shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;issuedArchiveAmounts?:IssuedArchiveAmounts;actionBusy?:boolean;workerPay?:boolean;scopeManaged?:boolean;renderRowActions?:(row:ReportRow)=>ReactNode;onEditPay?:(workerId:string,name:string,month:string)=>void};
+export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates,issuedArchiveAmounts,workerPay,onEditPay,actionBusy,shiftMarks,scopeManaged=false,renderRowActions}:Props){
  const {t,i18n}=useTranslation(),mt=(key:string)=>t('monthlyTimesheets.'+key),tt=(key:string)=>t('timecards.'+key);
  const disclosureId=useId(),[open,setOpen]=useState<string[]>([]),[view,setView]=useState<'sheet'|'workers'|'month'>(workerPay?'workers':'sheet');
  const [day,setDay]=useState(''),[selectedMonth,setMonth]=useState(snapshot.dateFrom.slice(0,7)),[page,setPage]=useState(0);
@@ -23,6 +24,10 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const marks=shiftMarks??reportMarks;
  const shownEstimates=useMemo(()=>new Map(estimates?estimatesForRows(rows,estimates).map(p=>[p.workerId,p.months] as const):[]),[rows,estimates]);
  const money=new Intl.NumberFormat(language,{style:'currency',currency:'PLN'});
+ const issued=!sent&&!scopeManaged&&issuedArchiveAmounts?.archive===snapshot?issuedArchiveAmounts.amounts:undefined;
+ const [,issuedGross,issuedNet]=archiveAmountsLabels(language);
+ const issuedHeaders=<><th scope="col">{issuedGross}</th><th scope="col">{issuedNet}</th></>;
+ const issuedCells=(id:string)=>{const a=issued?.get(id);return <><td>{a?money.format(a.gross/100):''}</td><td>{a?money.format(a.net/100):''}</td></>};
  const wage=(m:PayEstimateMonth|undefined)=>m?.netCents!==undefined?money.format(m.netCents/100)+' netto':m?.hourlyBaseCents!==undefined?money.format(m.hourlyBaseCents/100)+' brutto':'–';
  const totals=timecardTotals(rows);
  const groups=timecardWorkerGroups(rows,t('memberNames.historicalMissing'),t('memberNames.reference'),language);
@@ -59,7 +64,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const pageSize=view==='sheet'?60:25,itemCount=view==='sheet'?sheetRows.length:view==='workers'?groups.length:monthData?.workers.length??0;
  const pageCount=Math.ceil(itemCount/pageSize),currentPage=Math.min(page,Math.max(0,pageCount-1)),offset=currentPage*pageSize;
  const selectView=(next:typeof view)=>{setView(next);setPage(0)};
- const columns=workerPay?9:7;
+ const columns=(workerPay?9:7)+(issued?2:0);
  const rateText=(m:PayEstimateMonth|undefined)=>m?.rateCents!==undefined?money.format(m.rateCents/100)+' / h '+(m.basis==='net'?'netto':'brutto'):'—';
  function editPayButton(workerId:string,name:string,preferredMonth:string){
   return onEditPay?<button type="button" className="button button--outline button--small" aria-haspopup="dialog"
@@ -119,7 +124,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
    </tr></tfoot></table>
   </div>:view==='workers'?<div className="monthly-worker-table-wrap" tabIndex={0} role="region" aria-label={copy.workerView}>
    <table className="monthly-worker-table"><thead><tr>
-    <th scope="col">{tt('workerRef')}</th>{headers.slice(1).map(title=><th scope="col" key={title}>{title}</th>)}{workerPay&&<><th scope="col">{payCopy.rate}</th><th scope="col">{payCopy.title}</th></>}<th scope="col">{mt('recordStatus.title')}</th>
+    <th scope="col">{tt('workerRef')}</th>{headers.slice(1).map(title=><th scope="col" key={title}>{title}</th>)}{workerPay&&<><th scope="col">{payCopy.rate}</th><th scope="col">{payCopy.title}</th></>}{issued&&issuedHeaders}<th scope="col">{mt('recordStatus.title')}</th>
    </tr></thead><tbody>
     {groups.slice(offset,offset+pageSize).map(person=>{
       const expanded=membershipId?!open.includes(person.id):open.includes(person.id);
@@ -130,7 +135,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
          onClick={()=>setOpen(ids=>ids.includes(person.id)?ids.filter(id=>id!==person.id):[...ids,person.id])}>{person.name}</button>
        </th>
         <td>{person.totals.shiftCount}</td><td>{minutesLabel(person.totals.grossMinutes)}</td><td>{minutesLabel(person.totals.breakMinutes)}</td>
-        <td><strong>{minutesLabel(person.totals.paidMinutes)}</strong></td><td>{absences?ownAbsence.length:'—'}</td>{workerPay&&workerPayCells(person.id,person.name)}
+        <td><strong>{minutesLabel(person.totals.paidMinutes)}</strong></td><td>{absences?ownAbsence.length:'—'}</td>{workerPay&&workerPayCells(person.id,person.name)}{issued&&issuedCells(person.id)}
         <td><span className={'monthly-record-tag monthly-record-tag--'+(factoryMonthly?(person.rows.every(isFactoryRowChecked)?'ready':'check'):preview?'check':'ready')}>{factoryMonthly?reviewStatus(person.rows):status}</span></td>
        </tr>
        {expanded&&<tr className="monthly-worker-detail" id={rowId}><td colSpan={columns}>
@@ -156,7 +161,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
     })}
     {!groups.length&&<tr><td colSpan={columns}>{mt('noRecords')}</td></tr>}
    </tbody><tfoot><tr>
-    <th scope="row">{totalTitle}</th>{summary.slice(1).map((value,i)=><td key={i}>{value}</td>)}{workerPay&&<td colSpan={2}></td>}<td>{status}</td>
+    <th scope="row">{totalTitle}</th>{summary.slice(1).map((value,i)=><td key={i}>{value}</td>)}{workerPay&&<td colSpan={2}></td>}{issued&&<td colSpan={2}></td>}<td>{status}</td>
    </tr></tfoot></table>
   </div>:monthData&&<>
    <div className="form-actions hosted-timecard-date">
@@ -169,7 +174,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
      {monthData.days.map((d,i)=><th scope="col" key={d.day} title={weekday.format(when(d.day))}
       data-weekend={d.weekend||undefined} data-outside={!d.inScope||undefined}>{i+1}</th>)}
      <th scope="col">{copy.monthTotal}</th>
-     {workerPay&&<><th scope="col">{payCopy.rate}</th><th scope="col">{payCopy.title}</th></>}
+     {workerPay&&<><th scope="col">{payCopy.rate}</th><th scope="col">{payCopy.title}</th></>}{issued&&issuedHeaders}
     </tr></thead><tbody>
      {monthData.workers.slice(offset,offset+pageSize).map(person=><tr key={person.id}>
       <th scope="row">{person.name}</th>
@@ -185,7 +190,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
        </td>
       })}
       <td><strong>{minutesLabel(person.total)}</strong></td>
-      {workerPay&&workerPayCells(person.id,person.name,month)}
+      {workerPay&&workerPayCells(person.id,person.name,month)}{issued&&issuedCells(person.id)}
      </tr>)}
     </tbody><tfoot><tr>
      <th scope="row">{copy.monthTotal}</th>
@@ -193,6 +198,7 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
       {monthData.totals.has(d.day)?minutesLabel(monthData.totals.get(d.day)!):'–'}</td>)}
      <td><strong>{minutesLabel(monthData.total)}</strong></td>
      {workerPay&&(()=>{const amounts=monthData.workers.filter(x=>x.total>0).map(p=>shownEstimates.get(p.id)?.find(x=>x.month===month));const complete=amounts.length>0&&amounts.every(m=>m?.netCents!==undefined);const gross=amounts.length>0&&amounts.every(m=>m?.basis==='gross'&&m.hourlyBaseCents!==undefined);return <><td></td><td><strong>{complete?money.format(amounts.reduce((n,m)=>n+m!.netCents!,0)/100)+' netto':gross?money.format(amounts.reduce((n,m)=>n+m!.hourlyBaseCents!,0)/100)+' brutto':'–'}</strong></td></>})()}
+     {issued&&<td colSpan={2}></td>}
     </tr></tfoot></table>
    </div>}
    {absences?.length? <p className="monthly-method-note">* {copy.absenceCell}</p>:null}

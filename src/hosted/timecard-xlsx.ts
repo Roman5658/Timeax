@@ -1,6 +1,7 @@
 import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import {factoryReviewLabel,isFactoryRowChecked} from './timecard-document.ts';
 import ExcelJS from 'exceljs';
+import {archiveAmountsLabels,type IssuedArchiveAmounts} from './issued-archive-amounts.ts';
 import {estimatesForRows,type PayEstimate,type PayEstimates} from './agency-pay-estimate.ts';
 import type {PayEstimateCopy} from './pay-estimate-copy.ts';
 import {factoryMonthlyCopy} from './factory-monthly-copy.ts';
@@ -90,7 +91,7 @@ function writeWageRows(sheet:ExcelJS.Worksheet,items:readonly PayEstimate[],name
  return header;
 }
 
-export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCopy,membershipId?:string,estimates?:PayEstimates){
+export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCopy,membershipId?:string,estimates?:PayEstimates,issued?:IssuedArchiveAmounts){
  const picked=snapshotExportRows(snapshot,membershipId);
  const group=timecardWorkerGroups(picked.rows,c.missingName,c.reference,c.locale),totals=timecardTotals(picked.rows);
  const localeDate=new Intl.DateTimeFormat(c.locale,{weekday:'long',timeZone:'UTC'});
@@ -154,6 +155,17 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  if(summary.rowCount>top)summary.autoFilter={from:'A'+top,to:(monthly?'H':'G')+summary.rowCount};
  const sums=summary.addRow([totalLabel,'',totals.shiftCount,duration(totals.grossMinutes),duration(totals.breakMinutes),duration(picked.paidMinutes),absences?.length??'—',...(monthly?[status]:[])]);
  total(sums,monthly?8:7);formatted(sums,[4,5,6],'[h]:mm');
+ if(issued&&issued.archive===snapshot){
+  const [title,gross,net]=archiveAmountsLabels(c.locale);
+  summary.addRow([]);
+  banner(summary,title,7,'title');
+  headers(summary,[c.worker,c.paid,gross,net],false);
+  for(const person of group){
+   const amount=issued.amounts.get(person.id);
+   const row=summary.addRow([person.name,duration(person.totals.paidMinutes),amount?amount.gross/100:null,amount?amount.net/100:null]);
+   formatted(row,[2],'[h]:mm');formatted(row,[3,4],'#,##0.00 "PLN"');
+  }
+ }
  if(wageLabels&&allowedWages.length&&wageShortcut){
   summary.addRow([]);
   const heading=banner(summary,wageLabels.title,9,'title');
@@ -233,9 +245,9 @@ export function buildAgencyTimecardWorkbook(snapshot:TimecardReport,c:WorkbookCo
  }
  return wb;
 }
-export async function downloadAgencyTimecardWorkbook(snapshot:TimecardReport,copy:WorkbookCopy,membershipId?:string,signal?:AbortSignal,estimates?:PayEstimates){
+export async function downloadAgencyTimecardWorkbook(snapshot:TimecardReport,copy:WorkbookCopy,membershipId?:string,signal?:AbortSignal,estimates?:PayEstimates,issued?:IssuedArchiveAmounts){
  const withEstimates=snapshot.source==='internal-live'&&!!copy.wages&&!!estimates&&estimatesForRows(snapshotExportRows(snapshot,membershipId).rows,estimates,membershipId).length>0;
- const bytes=await buildAgencyTimecardWorkbook(snapshot,copy,membershipId,estimates).xlsx.writeBuffer();
+ const bytes=await buildAgencyTimecardWorkbook(snapshot,copy,membershipId,estimates,issued).xlsx.writeBuffer();
  if(signal?.aborted)return;
  const blob=new Blob([new Uint8Array(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob);
  const link=document.createElement('a');link.href=url;link.download=timecardFileName(snapshot,membershipId,withEstimates);

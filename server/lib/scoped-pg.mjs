@@ -1,3 +1,4 @@
+import {ISSUED_ARCHIVE_ROLE,ISSUED_ARCHIVE_OWNER,ISSUED_ARCHIVE_RPC,ISSUED_ARCHIVE_SHA} from './issued-archive-amounts.server.mjs';
 import {SHARED_NFC_ROLE,SHARED_NFC_OWNER,SHARED_NFC_SIGNATURE,SHARED_NFC_SQL} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {WORKER_PROVISIONING_SIGNATURE} from './worker-provisioning.mjs';
 import {WORKER_TERMS_ROLE,WORKER_TERMS_SIGNATURE} from './worker-terms.mjs';
@@ -129,6 +130,7 @@ const NFC_RPC_LANES=new Map([
 ]);
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
+ if(role===ISSUED_ARCHIVE_ROLE||signature===ISSUED_ARCHIVE_RPC)return role===ISSUED_ARCHIVE_ROLE&&owner===ISSUED_ARCHIVE_OWNER&&signature===ISSUED_ARCHIVE_RPC;
  if(role===FACTORY_PROFILE_ROLE||signature===FACTORY_PROFILE_RPC)
   return role===FACTORY_PROFILE_ROLE&&signature===FACTORY_PROFILE_RPC&&owner===FACTORY_PROFILE_OWNER;
  if(role===LEADER_ACCESS_ROLE||signature===LEADER_ACCESS_RPC)return role===LEADER_ACCESS_ROLE&&signature===LEADER_ACCESS_RPC&&owner===LEADER_ACCESS_OWNER;
@@ -348,6 +350,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  if(!HOST.test(host)||!/^timeax_[a-z0-9_]+_login$/.test(role)||typeof password!=='string'||password.length<24
   ||password.length>256||/[\u0000-\u001f]/.test(password)||!['timeax_enrollment_rpc','timeax_api'].includes(namespace)
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
+ if(role===ISSUED_ARCHIVE_ROLE&&(functions.length!==1||functions[0]?.sha256!==ISSUED_ARCHIVE_SHA))throw Error('Issued archive requires exact fingerprint');
  if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE||role===FACTORY_PROFILE_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
  const cert=new X509Certificate(ca);
  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw Error('DB CA invalid');

@@ -16,6 +16,7 @@ function validDatedValues(x){
    (i===0||x.ratePeriods[i-1].effectiveOn<r.effectiveOn));
 }
 const staffHistoryAction='staff-publication-history',staffPeriodAction='staff-publication-period';
+const issuedArchiveAction='issued-archive-amounts';
 const byKind=x=>x==='internal'||x==='factory';
 const staffScope=(r,organizationId,session)=>r?.organizationId===organizationId&&id(r.membershipId)&&
  (r.role==='agency_admin'||r.role==='accountant')&&(!session.workspaceRole||session.workspaceRole===r.role)&&
@@ -24,6 +25,7 @@ const validHistoryItem=v=>id(v?.id)&&id(v.workerKey)&&typeof v.issuedAt==='strin
  typeof v.siteName==='string'&&v.siteName.length<=250&&date(v.dateFrom)&&date(v.dateTo)&&v.dateFrom<=v.dateTo&&
  Number.isSafeInteger(v.paidMinutes)&&v.paidMinutes>0&&cash(v.netCents);
 export function validCanonicalPayslipInput(a,v){
+ if(a===issuedArchiveAction)return exact(v,['sourceId'])&&id(v.sourceId);
  if(a===staffHistoryAction)return exact(v,[])||exact(v,['before'])&&typeof v.before==='string'&&publicationCursor.test(v.before);
  if(a===staffPeriodAction)return exact(v,['kind','sourceId','exactSource'])&&byKind(v.kind)&&id(v.sourceId)&&typeof v.exactSource==='boolean';
  const fields={settings:['operationId','revision','enabled','autoDraft'],group:['operationId','name'],'group-member':['operationId','memberId','groupId','effectiveOn'],rate:['operationId','memberId','groupId','effectiveOn','basis','cents'],create:['operationId','kind','sourceId','memberId'],assign:['operationId','id','revision','accountantId'],save:['operationId','id','revision','values'],'delete-draft':['operationId','id','revision'],issue:['operationId','id','revision','confirmed']}[a];
@@ -50,10 +52,10 @@ const factoryIssueErrors=new Map([
  ['Factory payroll already issued for this month; correction required','factory-already-issued']
 ]);
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now,accountantLinkSession}){
+export function createPayslipsHandler({origin,resolveSession,store=null,now=Date.now,accountantLinkSession,issuedArchiveStore}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{let requestedAction;try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|read)(?:\/([0-9a-f-]+))?$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/payslips\/([0-9a-f-]+)\/(context|settings|group|group-member|rate|create|assign|save|delete-draft|issue|staff-publication-history|staff-publication-period|issued-archive-amounts|read)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,write=!['context','read'].includes(action);
   if(request.method!==(write?'POST':'GET')||(action==='read'?!recordId:!!recordId))return reply(405,{error:'unavailable'});
@@ -63,7 +65,7 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   requestedAction=action;
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((write?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
-  if(!store)return reply(503,{error:'not-enabled'});
+  if(!(action===issuedArchiveAction?issuedArchiveStore:store))return reply(503,{error:'not-enabled'});
   const s=await resolveSession(request);
   const link=accountantLinkSession&&s?.[accountantLinkSession]===true&&s.workspaceRole==='accountant'&&s.issuer==='timeax:accountant-link:v1';
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&(link||s.issuer===ISSUER&&s.emailConfirmed===true)&&typeof s.subject==='string'&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
@@ -71,6 +73,7 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
   if(accountantLinkSession&&(!link||!['context','read','save','issue',staffHistoryAction].includes(action)))return reply(403,{error:'denied'});
   if(action==='delete-draft'&&(s.workspaceRole==='worker'||s.workspaceRole==='accountant'))return reply(403,{error:'denied'});
   if(search.length&&s.workspaceRole!=='worker')return reply(403,{error:'denied'});
+  if(action===issuedArchiveAction&&(s.workspaceRole!=='agency_admin'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
   const staffRead=action===staffHistoryAction||action===staffPeriodAction;
   if(staffRead&&s.workspaceRole==='worker'||action===staffPeriodAction&&s.workspaceRole==='accountant')return reply(403,{error:'denied'});
   let value=action==='context'?(s.workspaceRole==='worker'?{workerPublicationPage:search[0]?.[1]??'first'}:{staffArchive:true}):{};
@@ -82,6 +85,17 @@ export function createPayslipsHandler({origin,resolveSession,store=null,now=Date
     const body=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));
     if(!validCanonicalPayslipInput(action,body))return reply(400,{error:'invalid'});value=body;
    }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
+  }
+  if(action===issuedArchiveAction){
+   const r=await issuedArchiveStore.read({issuer:s.issuer,subject:s.subject},organizationId,value.sourceId);
+   if(!await active())return reply(401,{error:'login'});
+   if(!exact(r,['organizationId','membershipId','role','sourceId','kind','siteId','dateFrom','dateTo','amounts'])
+    ||!staffScope(r,organizationId,s)||r.role!=='agency_admin'||r.sourceId!==value.sourceId||r.kind!=='internal'||!id(r.siteId)
+    ||!periodDate(r.dateFrom)||!periodDate(r.dateTo)||r.dateFrom>r.dateTo
+    ||!Array.isArray(r.amounts)||r.amounts.length>10000||!r.amounts.every(x=>exact(x,['workerKey','grossCents','netCents'])
+     &&id(x.workerKey)&&cash(x.grossCents)&&cash(x.netCents)&&x.grossCents>=x.netCents)
+    ||new Set(r.amounts.map(x=>x.workerKey)).size!==r.amounts.length)return reply(503,{error:'unavailable'});
+   return reply(200,r);
   }
   const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
   if(!await active())return reply(401,{error:'login'});

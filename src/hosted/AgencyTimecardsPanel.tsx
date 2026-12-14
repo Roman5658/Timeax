@@ -31,6 +31,8 @@ import {timecardWorkbookCopy} from './timecard-workbook-copy';
 import {archivePageWords,useInternalArchive} from './internal-timecard-archive';
 import {useTeam} from './team-workflow';
 import {scopedReportedAbsences} from './live-timecard-absences';
+import {readIssuedArchiveAmounts} from './issued-archive-amounts-client';
+import type {IssuedArchiveAmounts} from './issued-archive-amounts';
 import {agencyPayEstimates,payEstimateScopeIsFullMonth} from './agency-pay-estimate';
 import {loadPayEstimateSettings,type PayEstimateSetting} from './pay-estimate-settings';
 import {payEstimateCopy} from './pay-estimate-copy';
@@ -180,6 +182,18 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const internal=data&&'worksites' in data?data:undefined;
   const factory=data&&'sites' in data?data:undefined;
   const canReadWages=estimatesEnabled&&source==='internal'&&internal?.role==='agency_admin';
+  const archiveScopeId=payslipsEnabled&&source==='internal'&&internal?.issuedArchiveAmountsEnabled===true&&internal.role==='agency_admin'&&internal.organizationId===organizationId?internal.membershipId:undefined;
+  const [issuedArchive,setIssuedArchive]=useState<{archive:TimecardReport;id:string;member:string;result:IssuedArchiveAmounts|undefined}>();
+  const archivedAmounts=issuedArchive?.archive===snapshot&&issuedArchive?.id===snapshotId&&issuedArchive?.member===archiveScopeId?issuedArchive?.result:undefined;
+  useEffect(()=>{
+   setIssuedArchive(undefined);
+   if(!snapshot||!snapshotId||!archiveScopeId)return;
+   const pending=new AbortController();
+   void readIssuedArchiveAmounts(snapshot,snapshotId,{organizationId,membershipId:archiveScopeId,role:'agency_admin'},pending.signal).then(result=>{
+    if(!pending.signal.aborted)setIssuedArchive({archive:snapshot,id:snapshotId,member:archiveScopeId,result});
+   });
+   return()=>pending.abort();
+  },[organizationId,archiveScopeId,snapshot,snapshotId,revision]);
   useEffect(()=>{
    if(!canReadWages){setPaySettings(undefined);return}
    let controller:AbortController|undefined;
@@ -341,8 +355,10 @@ if(updated)setSnapshot(updated);
     try{
       const data='rows' in target?target:await readDocument(target.id,controller,target);
       const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
+      const issued='rows' in target||!archiveScopeId?undefined:await readIssuedArchiveAmounts(data,target.id,
+       {organizationId,membershipId:archiveScopeId,role:'agency_admin'},controller.signal);
       if(!controller.signal.aborted)await downloadAgencyTimecardWorkbook(data,timecardWorkbookCopy(t,i18n.resolvedLanguage||i18n.language||'pl'),undefined,controller.signal,
-       data.source==='internal-live'&&canReadWages?wageEstimates:undefined);
+       data.source==='internal-live'&&canReadWages?wageEstimates:undefined,issued);
     }catch{if(!controller.signal.aborted)setExcelError(true)}
     finally{if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setExporting(false)}}
   }
@@ -619,7 +635,7 @@ if(updated)setSnapshot(updated);
         </nav>}
        </>}
       </>}
-      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
+      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} issuedArchiveAmounts={archivedAmounts} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading||!!(snapshot.source==='internal-agency'&&snapshotId&&archiveScopeId&&(issuedArchive?.archive!==snapshot||issuedArchive?.id!==snapshotId||issuedArchive?.member!==archiveScopeId))} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
         pay={snapshot.source==='internal-live'?pay:undefined}
         filterProductions={snapshot.source==='factory-monthly'&&!savedSite}
         renderProductionActions={snapshot.source==='factory-monthly'&&!savedSite&&factory?.agencySiteSheetsEnabled===true?scope=>{

@@ -11,6 +11,7 @@ import {factoryMonthlyCopy} from './factory-monthly-copy';
 import {FactoryProvisionalRows} from './FactoryProvisionalRows';
 import {workerLabelText} from './member-label';
 import {timecardWorkbookCopy} from './timecard-workbook-copy';
+import type {IssuedArchiveAmounts} from './issued-archive-amounts';
 import type {PayEstimates} from './agency-pay-estimate';
 import type {PayEstimateSetting} from './pay-estimate-settings';
 import {WorkerPayEstimateSettings} from './WorkerPayEstimateSettings';
@@ -38,7 +39,7 @@ const workbookReloadCopy={
  en:['The Excel export could not load. Refresh the page, then reopen the timecard.','Refresh page'],
 };
 
-export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction,shiftMarks,filters,renderRowActions,renderProvisionalActions,scopeManaged=false,filterProductions=false,renderProductionActions}:{shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode;filters?:ReactNode;renderRowActions?:(row:ReportRow)=>ReactNode;renderProvisionalActions?:(id:string)=>ReactNode;scopeManaged?:boolean;filterProductions?:boolean;renderProductionActions?:(scope:FactoryProductionReadScope)=>ReactNode}){
+export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction,shiftMarks,filters,renderRowActions,renderProvisionalActions,scopeManaged=false,filterProductions=false,renderProductionActions,issuedArchiveAmounts}:{shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode;filters?:ReactNode;renderRowActions?:(row:ReportRow)=>ReactNode;renderProvisionalActions?:(id:string)=>ReactNode;scopeManaged?:boolean;filterProductions?:boolean;renderProductionActions?:(scope:FactoryProductionReadScope)=>ReactNode;issuedArchiveAmounts?:IssuedArchiveAmounts}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),m=(k:string)=>t('monthlyTimesheets.'+k);
   const saving=useRef(false);
   const workbook=useRef<ReturnType<typeof loadWorkbook>|undefined>(undefined);
@@ -89,7 +90,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
       const exporter=await workbook.current.catch(()=>undefined);
       if(!exporter){setFailure('load');return}
       const {downloadAgencyTimecardWorkbook}=exporter;
-      await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,estimates);
+      await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,estimates,!sent&&!scopeManaged?issuedArchiveAmounts:undefined);
     }catch{setFailure('generate')}finally{saving.current=false;setBusy(false)}
   }
   return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
@@ -141,7 +142,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
     {preview&&pay&&<p className="muted-copy">{tt('workerPayHint')}</p>}
     {provisional.length>0&&<FactoryProvisionalRows rows={provisional} renderActions={renderProvisionalActions}/>}
     {!canExport&&<p role="status">{factoryCopy.noFinished}</p>}
-    {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={productionNarrowed?undefined:shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} workerPay={preview&&!!pay}
+    {(!factoryMonthly||canExport)&&<MonthlyTimecardTable key={worker} snapshot={snapshot} shiftMarks={productionNarrowed?undefined:shiftMarks} sent={sent} membershipId={worker||undefined} estimates={estimates} issuedArchiveAmounts={!sent&&!scopeManaged?issuedArchiveAmounts:undefined} workerPay={preview&&!!pay}
       scopeManaged={scopeManaged} renderRowActions={renderRowActions} onEditPay={preview&&pay&&!pay.unavailable&&pay.settings?(workerId,_name,month)=>setEditing({workerId,name:workerLabelText(snapshot.rows.filter(row=>row.membershipId===workerId&&row.workerLabel?.name).at(-1)?.workerLabel,t('memberNames.historicalMissing')),month}):undefined} actionBusy={busy||actionBusy||paySaving}/>}
     {!narrowed&&extra}
     {editing&&pay?.settings&&<AgencyBookDrawer centered title={editing.name} closeLabel={tt('close')} busy={paySaving} onClose={()=>setEditing(undefined)}>

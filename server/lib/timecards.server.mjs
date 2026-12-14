@@ -38,7 +38,7 @@ export function normalizeTimecard(input,correction=false){
  return {worksiteId,operationId,data:{...data,timeZone:'Europe/Warsaw'},...(correction?{id:shiftId,revision,reason:reason.trim()}:{})};
 }
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-export function createTimecardsHandler({origin,resolveSession,store=null,now=Date.now}){
+export function createTimecardsHandler({origin,resolveSession,store=null,now=Date.now,issuedArchiveAmountsEnabled=false}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|context-live|archive-list|create|correct|worker-correct|worker-cancel|staff-cancel|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
@@ -155,6 +155,9 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
   }
   if(s.workspaceRole==='worker'&&action==='create'&&id(result?.id)&&result.state==='pending')return reply(202,{id:result.id,state:'pending'});
   if(s.workspaceRole==='worker'&&action==='create'&&(!id(result?.id)||!Number.isSafeInteger(result?.revision)||result.revision<1||result?.saved!==true))return reply(503,{error:'unavailable'});
+  if(issuedArchiveAmountsEnabled&&action==='context-live'&&s.workspaceRole==='agency_admin'
+    &&result?.role==='agency_admin'&&result.organizationId===organizationId&&result.membershipId===s.workspaceMembershipId)
+   return reply(200,{...result,issuedArchiveAmountsEnabled:true});
   return reply(200,result);
  }catch(e){const code=e?.code;return reply(code==='42501'?403:['23505','P0001','P0002'].includes(code)?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }
