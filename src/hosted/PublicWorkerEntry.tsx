@@ -1,3 +1,4 @@
+import {PreselectedNipApplication,readPublicNipTarget} from './PublicNipLookup';
 import {locationDirectory,sendLocationApplication} from './CompanyLocations';
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
@@ -33,6 +34,7 @@ function normalizeNip(raw:string){
 export function PublicWorkerEntry(){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),loc=useLocation();
  const [initialInvite]=useState(()=>invitation(new URLSearchParams(loc.hash.slice(1)).get('invite')??new URLSearchParams(loc.search).get('invite')??new URLSearchParams(loc.search).get('invitation')??''));
+ const selected=initialInvite?undefined:readPublicNipTarget(loc.hash);
  const client=useMemo(()=>createWorkingRegistrationClient(location.origin,fetch.bind(window),'enrollment'),[]);
  const [scope,S]=useState<AccessContext>(),[checking,C]=useState(true),[revision,R]=useState(0);
  useEffect(()=>{
@@ -50,7 +52,7 @@ export function PublicWorkerEntry(){
   <ol className="enrollment-progress"><li aria-current={!confirmed?'step':undefined} className={confirmed?'complete':undefined}>{copy.account}</li><li aria-current={confirmed?'step':undefined}>{copy.connect}</li></ol>
   {!scope&&checking?<p role="status">{t('closedHosted.checking')}</p>:!ready?
    <div role="status" className="notice-box"><p>{copy.unavailable}</p><button className="button button--outline" type="button" onClick={()=>R(n=>n+1)}>{copy.retry}</button></div>:
-   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}><WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} locations={scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/></WorkerTermsGate>
+   confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}>{selected&&scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true?<PreselectedNipApplication key={selected.worksiteId} target={selected} onSessionExpired={()=>R(n=>n+1)}/>:<WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} locations={scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/>}</WorkerTermsGate>
    :<>
     <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
     <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>

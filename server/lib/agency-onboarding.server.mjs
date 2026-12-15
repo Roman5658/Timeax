@@ -18,7 +18,7 @@ const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed==
 
 // Only compose this with a role-pinned store and after workspace routing is ready.
 // OTP setup credentials stay server-side; normal login OTPs cannot set a password.
-export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,now=Date.now}){
+export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,branchSignupStore=null,now=Date.now}){
  if(![provider?.passwordLogin,provider?.setPassword,store?.get,store?.create,readSession,issueSession,isActive].every(f=>typeof f==='function'))
   throw Error('Incomplete agency onboarding configuration');
  const key=randomBytes(32),attempts=new Map(),windowMs=60_000;
@@ -81,12 +81,15 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
    const passwordRequired=!['password','password-setup'].includes(session.flow)&&session.passwordSet!==true;
    if(passwordRequired&&(session.flow!=='registration'||!session.credential))return respond(403,{error:'registration-required'});
    if(!post)return respond(200,{state:'details-required',passwordRequired});
+   if(branchSignupStore&&!admit('company-setup:'+identity.subject))return respond(429,{error:'try-later'});
    if(session.finishing)return respond(409,{error:'setup-in-progress'});
    session.finishing=true;
    try{
     let body;try{body=JSON.parse(await readBody(request,2048))}catch{}
     if(body?.termsVersion!==registrationTermsVersion)return respond(400,{error:'terms-required'});
-    const name=factory?'factoryName':'agencyName',fields=[name,'nip','termsVersion',...(factory?['siteName']:[]),...(passwordRequired?['password']:[])];
+    const address=body?.locationAddress,branch=address!==undefined;
+    if(branch&&(!branchSignupStore||!exact(address,['city','postalCode','streetAddress'])))return respond(400,{error:'invalid-request'});
+    const name=factory?'factoryName':'agencyName',fields=[name,'nip','termsVersion',...(factory?['siteName']:[]),...(branch?['locationAddress']:[]),...(passwordRequired?['password']:[])];
     if(!exact(body,fields)||typeof body[name]!=='string'||typeof body.nip!=='string'||factory&&typeof body.siteName!=='string')
      return respond(400,{error:'invalid-request'});
     const organizationName=body[name].trim(),nip=body.nip.trim().replace(/[ -]/g,''),siteName=factory?body.siteName.trim():'';
@@ -94,6 +97,10 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     if(!validName(organizationName)||factory&&!validName(siteName))
      return respond(400,{error:'invalid-name'});
     if(!goodNip(nip))return respond(400,{error:'invalid-nip'});
+    const validAddress=(x,limit)=>typeof x==='string'&&[...x.trim()].length>=2&&[...x.trim()].length<=limit&&!/[\p{Cc}\p{Cs}\p{Cf}]/u.test(x);
+    if(branch&&(!validAddress(address.city,100)||!validAddress(address.streetAddress,180)||!/^\d{2}-?\d{3}$/.test(address.postalCode?.trim()??'')))
+     return respond(400,{error:'location-invalid-address'});
+
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
     if(passwordRequired){
      if(!validNewPassword(body.password))return respond(400,{error:'invalid-password'});
@@ -103,10 +110,16 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
     let organizationId;
     try{
-     organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
+     if(branch){
+      const zip=address.postalCode.trim().replace('-','');
+      organizationId=await branchSignupStore(identity,{kind:factory?'factory':'agency',name:organizationName,nip,siteName:factory?siteName:organizationName,termsVersion:registrationTermsVersion,city:address.city.trim(),postalCode:zip.slice(0,2)+'-'+zip.slice(2),streetAddress:address.streetAddress.trim()});
+     }else organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
     }catch(error){
      if(error?.code==='23505'&&error.constraint==='company_nip_registry_pkey')
-      return respond(409,{error:'nip-already-registered'});
+      return respond(409,{error:branchSignupStore?'location-address-required':'nip-already-registered'});
+     if(branch&&error?.code==='23505'&&error.constraint==='location_address_already_registered')
+      return respond(409,{error:'location-address-already-registered'});
+     if(branch&&error?.code==='42501')return respond(403,{error:'location-unavailable'});
      throw error;
     }
     if(!validId(organizationId))throw Error('Invalid workspace response');

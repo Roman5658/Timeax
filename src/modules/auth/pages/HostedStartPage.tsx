@@ -1,3 +1,4 @@
+import { PublicNipLookup } from '../../../hosted/PublicNipLookup';
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { WorkspacePreview } from "./WorkspacePreview";
@@ -15,6 +16,7 @@ export function StartPage({ videoGuides }: { videoGuides?: ReactNode } = {}) {
       </div>
       <WorkspacePreview id="features" />
     </section>
+    <PublicNipLookup />
     {videoGuides && <section className="public-section public-videos" id="video-guides" aria-labelledby="timeax-videos-title">
       <h2 id="timeax-videos-title">{tx("videosTitle")}</h2>
       {videoGuides}

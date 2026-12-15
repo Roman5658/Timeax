@@ -1,3 +1,5 @@
+import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
+import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
 import {CABINET_ONLY_MODE,CABINET_ONLY_SHA,CABINET_SITE_MODE,CABINET_SITE_SHA,LOCATION_ROLE,LOCATION_RPC,LOCATION_SQL,createLocationStore} from './company-location.server.mjs';
 import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
@@ -107,6 +109,40 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    locationStore=createLocationStore(lane,{mode:locationMode});
   }catch{/* Leave the unconfigured feature off, not ordinary sign-in. */}
  }
+ const nipPassword=env.TIMEAX_PUBLIC_NIP_DB,nipSha=env.TIMEAX_PUBLIC_NIP_RPC_SHA256;
+ let publicNipLane=null;
+ if(locationStore?.mode===CABINET_SITE_MODE&&/^[-_A-Za-z0-9]{43,128}$/.test(nipPassword??'')&&/^[a-f0-9]{64}$/.test(nipSha??'')&&
+  ![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,
+    config.accountAdmin?.support?.password,config.agencyProductions?.password,locationKey,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_LEADER_ACCESS_DB,
+    env.TIMEAX_FACTORY_PROFILE_DB,env.TIMEAX_BRANCH_SELF_SIGNUP_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(nipPassword)){
+  try{const lane=scoped({host:config.host,ca:config.ca,role:PUBLIC_NIP_ROLE,password:nipPassword,namespace:'timeax_api',functions:[{signature:PUBLIC_NIP_RPC,owner:'postgres',sha256:nipSha}],statements:[PUBLIC_NIP_SQL]});
+   await lane.preflight();publicNipLane=lane;
+  }catch{/* public lookup is optional, not part of signup readiness */}
+ }
+ const publicNip=createPublicNipHandler({origin:config.origin,lane:publicNipLane,now});
+ const managePassword=env.TIMEAX_NIP_MANAGEMENT_DB,manageSha=env.TIMEAX_NIP_MANAGEMENT_RPC_SHA256;
+ let publicNipManagementFactory=null;
+ if(publicNipLane&&/^[-_A-Za-z0-9]{43,128}$/.test(managePassword??'')&&/^[a-f0-9]{64}$/.test(manageSha??'')&&
+  ![nipPassword,config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,
+   config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,locationKey,
+   env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_LEADER_ACCESS_DB,env.TIMEAX_FACTORY_PROFILE_DB,
+   ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(managePassword)){
+  try{const manageLane=scoped({host:config.host,ca:config.ca,role:NIP_MANAGE_ROLE,password:managePassword,namespace:'timeax_api',
+   functions:[{signature:NIP_MANAGE_RPC,owner:'postgres',sha256:manageSha}],statements:[NIP_MANAGE_SQL]});
+   await manageLane.preflight();publicNipManagementFactory=resolveSession=>createPublicNipManagementHandler({origin:config.origin,lane:manageLane,resolveSession,now});
+  }catch{/* Management remains unavailable without its own pinned least-privilege lane. */}
+ }
+ let branchSignupStore=null;
+ const branchKey=env.TIMEAX_BRANCH_SELF_SIGNUP_DB,branchSha=env.TIMEAX_BRANCH_SELF_SIGNUP_RPC_SHA256;
+ if(onboardingStore&&sessionStore&&locationStore&&/^[-_A-Za-z0-9]{43,128}$/.test(branchKey??'')&&/^[a-f0-9]{64}$/.test(branchSha??'')&&
+  Object.entries(env).every(([key,value])=>key==='TIMEAX_BRANCH_SELF_SIGNUP_DB'||value!==branchKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:BRANCH_SIGNUP_ROLE,password:branchKey,namespace:'timeax_api',
+    functions:[{signature:BRANCH_SIGNUP_RPC,owner:'postgres',sha256:branchSha}],statements:[BRANCH_SIGNUP_SQL]});
+   await lane.preflight();
+   branchSignupStore=createBranchSignupStore(lane);
+  }catch{/* Leave the authorization-gated feature off. */}
+ }
  const sharedNfcSha=env.TIMEAX_NFC_SHARED_RPC_SHA256;
  const sharedNfcSelected=env.TIMEAX_NFC_CALENDAR_MODE===SHARED_NFC_MODE;
  const agencyOperationsFactory=await assembleAgencyOperations(config,scoped,{now,sharedWorkspaceStore,sharedNfcSha,factoryOwnNfc:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1'});
@@ -211,5 +247,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
 }

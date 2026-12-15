@@ -21,6 +21,15 @@
     "issued": "Wystawione zaproszenia"
   },
   "selfService": {
+    "locationAddressTitle": "Zarejestruj lokalizację",
+    "locationAddressHelp": "Ten NIP jest już zarejestrowany. Podaj adres swojej lokalizacji, aby otworzyć osobny, prywatny panel. Nie połączy to kont ani nie udostępni lokalizacji pracownikom w wyszukiwarce.",
+    "locationCity": "Miejscowość",
+    "locationPostalCode": "Kod pocztowy",
+    "locationStreet": "Ulica i numer budynku, ewentualnie numer lokalu",
+    "location-address-already-registered": "Ten adres jest już używany dla tego NIP-u. Sprawdź adres lub skontaktuj się z pomocą.",
+    "location-invalid-address": "Sprawdź miejscowość, kod pocztowy i adres.",
+    "location-unavailable": "Nie udało się utworzyć lokalizacji. Sprawdź typ firmy lub skontaktuj się z pomocą.",
+    "nip-already-registered": "Ten NIP jest już zarejestrowany. Skontaktuj się z pomocą.",
     "terms-required": "Aby utworzyć panel firmy, zapoznaj się z aktualnym regulaminem i zaakceptuj go.",
     "password": "Hasło",
     "open": "Utwórz panel firmy",

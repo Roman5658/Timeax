@@ -1,3 +1,4 @@
+import {PublicNipSettings} from './PublicNipSettings';
 import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
 import {timesheetSenderName} from './timesheet-sender.ts';
 import {ShiftReminderButton} from './ShiftReminderButton';
@@ -387,6 +388,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
    <main className="portal-content">
     <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} home/>}
+    {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationSiteSelection')&&<PublicNipSettings key={'nip-'+org} organizationId={org}/>}
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<WorkspaceSectionLoading/>}>

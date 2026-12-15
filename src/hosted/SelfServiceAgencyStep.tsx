@@ -1,3 +1,4 @@
+import {emptyBranchAddress,SelfBranchAddressFields} from './SelfBranchAddressFields';
 import {Eye,EyeOff} from 'lucide-react';
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
@@ -21,7 +22,7 @@ async function call(path:string,signal:AbortSignal,body?:object){
  return v;
 }
 type Stage='check'|'code'|'password'|'details'|'resume'|'unavailable'|'destinations';
-const errors=['invalid-credentials','invalid-nip','invalid-name','invalid-password','terms-required','try-later','password-not-set','registration-required','service-unavailable'];
+const errors=['invalid-credentials','invalid-nip','invalid-name','invalid-password','terms-required','try-later','password-not-set','registration-required','service-unavailable','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'];
 
 export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),navigate=useNavigate(),loc=useLocation();
@@ -38,6 +39,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  useEffect(()=>{
   if(stage==='details')detailsHeading.current?.focus();
  },[stage]);
+ const [branchAddress,setBranchAddress]=useState<typeof emptyBranchAddress|null>(null);
  const accept=useCallback((v:{state?:unknown;organizationId?:unknown;passwordRequired?:unknown},reopening=false)=>{
   if(v?.state==='ready'&&organizationId(v.organizationId)){
    const home='/workspace/'+v.organizationId;
@@ -107,7 +109,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   const c=new AbortController();controller.current=c;setBusy(true);setError('');
   try{
    const path=stage==='password'?'/api/timeax/auth/public/password':setup;
-   const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(needsPassword?{password}:{})};
+   const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(branchAddress?{locationAddress:branchAddress}:{}),...(needsPassword?{password}:{})};
    const result=await call(path,c.signal,body);
    if(c.signal.aborted)return;
    if(stage==='password'&&result?.state==='details-required')await destinations(c.signal);
@@ -115,8 +117,9 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   }catch(e){
    if(!c.signal.aborted){
     const key=e instanceof Error?e.message:'unavailable';
+    if(key==='location-address-required'){setBranchAddress(emptyBranchAddress);setNeedsPassword(false);setError('');return;}
     setError(key);
-    if(stage==='details'&&!['invalid-name','invalid-nip','invalid-password','terms-required'].includes(key)){
+    if(stage==='details'&&!['invalid-name','invalid-nip','invalid-password','terms-required','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'].includes(key)){
      try{accept(await call(setup,c.signal))}catch{}
     }
    }
@@ -143,7 +146,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    const context=await client.context(c.signal);
    if(!context||context.state==='verified'&&!await client.logout(c.signal))throw Error('service-unavailable');
    if(c.signal.aborted)return;
-   setEmail('');setPassword('');setShowPassword(false);setName('');setNip('');setTermsAccepted(false);
+   setEmail('');setPassword('');setShowPassword(false);setName('');setNip('');setBranchAddress(null);setTermsAccepted(false);
    navigate('/register/agency',{replace:true});
    setError('');setStage('code');
   }catch{if(!c.signal.aborted)setError('service-unavailable');}
@@ -174,9 +177,10 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    {stage==='details'&&<>
     <h2 ref={detailsHeading} tabIndex={-1} className="enrollment-subtitle">{t('publicExperience.detailsTitle')}</h2>
     <label className="field-label" htmlFor="agency-name">{t('agencyRegistration.nameLabel')}<input id="agency-name" autoComplete="organization" value={name} onChange={e=>setName(e.target.value)} disabled={busy} required minLength={2} maxLength={120}/></label>
-    <label className="field-label">{t('publicSignup.requiredNip')}<input inputMode="numeric" value={nip} onChange={e=>setNip(e.target.value)} disabled={busy} maxLength={24} required aria-describedby="agency-nip-lookup"/></label>
+    <label className="field-label">{t('publicSignup.requiredNip')}<input inputMode="numeric" value={nip} onChange={e=>{setNip(e.target.value);setBranchAddress(null);setError('');}} disabled={busy} maxLength={24} required aria-describedby="agency-nip-lookup"/></label>
     <p id="agency-nip-lookup" className="muted-copy">{t('publicSignup.agencyNipLookup')}</p>
    </>}
+   {stage==='details'&&branchAddress&&<SelfBranchAddressFields value={branchAddress} onChange={setBranchAddress} disabled={busy}/>}
    {(stage==='password'||needsPassword)&&<div className="field-label">
     <label htmlFor="agency-password">{t('selfService.password')}</label>
     <div className="public-password-field">

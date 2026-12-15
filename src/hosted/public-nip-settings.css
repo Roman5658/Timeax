@@ -1,0 +1,53 @@
+.public-nip-settings {
+  display: grid;
+  gap: 1rem;
+}
+.public-nip-settings .public-nip-switch {
+  appearance: none;
+  background: #627186;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: #233247;
+  cursor: pointer;
+  display: inline-block;
+  flex: none;
+  height: 1.5rem;
+  margin-inline-end: .45rem;
+  padding: 0;
+  position: relative;
+  vertical-align: middle;
+  width: 2.7rem;
+}
+.public-nip-settings .public-nip-switch::after {
+  background: #fff;
+  border-radius: 50%;
+  content: "";
+  height: 1.05rem;
+  inset-block-start: .16rem;
+  inset-inline-start: .2rem;
+  position: absolute;
+  width: 1.05rem;
+}
+.public-nip-settings .public-nip-switch:checked {
+  background: #146651;
+  color: #146651;
+}
+.public-nip-settings .public-nip-switch:checked::after {
+  inset-inline-start: 1.22rem;
+}
+.public-nip-settings .public-nip-switch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.public-nip-settings .public-nip-switch:disabled {
+  cursor: not-allowed;
+  opacity: .66;
+}
+@media (forced-colors: active) {
+  .public-nip-settings .public-nip-switch {
+    appearance: auto;
+  }
+  .public-nip-settings .public-nip-switch::after {
+    display: none;
+  }
+}

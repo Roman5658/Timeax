@@ -5,6 +5,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {SESSION_RENEWAL_WINDOW_MS,SESSION_TTL_SECONDS} from './web-session-store.mjs';
 import {createPublicEmailRoutes} from './public-email-routes.mjs';
 import {createWorkerPasswordHandler,WORKER_PASSWORD_PATH} from './worker-password.server.mjs';
+import {NIP_MANAGE_PATH,PUBLIC_NIP_PATH} from './public-nip.server.mjs';
 import {createAgencyOnboardingRoutes} from './agency-onboarding.server.mjs';
 import {createPublicEmailProvider} from './public-email-provider.mjs';
 import {createAgencyPendingHandler} from './agency-pending.server.mjs';
@@ -30,7 +31,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -105,7 +106,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   }:undefined,
   allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,prepareLeaderFirstLogin:onboardingStore?leaderAccess?.prepareFirstLogin:undefined,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
- const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,locationStore,
+ const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,locationStore,branchSignupStore,
   readSession:async request=>{
    purge();const id=idFrom(request,name),s=sessions.get(id)??await sessionStore?.get(id);
    if(id&&s?.issuer===ISSUER&&s.expiresAt>now()&&!removedSubjects.has(s.subject))incidents?.actor(request,s.subject);
@@ -123,6 +124,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  });
  const workspace=onboarding&&workspaceFactory?.(resolve);
  const productions=onboarding&&agencyProductionsFactory?.(resolve);
+ const nipManagement=onboarding&&publicNipManagementFactory?.(resolve);
  const leaderProvisioning=onboarding&&leaderAccess?.handler(resolve);
  const factoryProfile=onboarding&&factoryProfileFactory?.(resolve);
  ops=onboarding&&agencyOperationsFactory?.(resolve);
@@ -182,6 +184,8 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
   if(url.origin!==origin||url.search&&!isScopedFactoryReceiptRead(request.method,url)||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
    return reply(403,{error:'not-permitted'});
+  if(url.pathname===PUBLIC_NIP_PATH){incidents?.suppress(request);return publicNip?publicNip(request):reply(404,{error:'not-enabled'});}
+  if(url.pathname===NIP_MANAGE_PATH){if(!nipManagement){incidents?.suppress(request);return reply(404,{error:'not-enabled'});}return nipManagement(request);}
   const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:[...(ops.enabled??[]),...(locationStore?.mode==='cabinet-sites'?['locationCabinetsOnly','locationSiteSelection']:locationStore?.mode==='cabinet-only'?['locationCabinetsOnly']:[])],workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};
   if(url.pathname===endpoint){
    if(request.method!=='GET')return reply(405,{error:'not-allowed'});

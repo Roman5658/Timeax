@@ -1,4 +1,6 @@
 import {ISSUED_ARCHIVE_ROLE,ISSUED_ARCHIVE_OWNER,ISSUED_ARCHIVE_RPC,ISSUED_ARCHIVE_SHA} from './issued-archive-amounts.server.mjs';
+import {NIP_MANAGE_ROLE,NIP_MANAGE_RPC,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC} from './public-nip.server.mjs';
+import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC} from './company-location-self-signup.server.mjs';
 import {LOCATION_ROLE,LOCATION_RPC} from './company-location.server.mjs';
 import {SHARED_NFC_ROLE,SHARED_NFC_OWNER,SHARED_NFC_SIGNATURE,SHARED_NFC_SQL} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
 import {WORKER_PROVISIONING_SIGNATURE} from './worker-provisioning.mjs';
@@ -132,6 +134,9 @@ const NFC_RPC_LANES=new Map([
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
  if(role===ISSUED_ARCHIVE_ROLE||signature===ISSUED_ARCHIVE_RPC)return role===ISSUED_ARCHIVE_ROLE&&owner===ISSUED_ARCHIVE_OWNER&&signature===ISSUED_ARCHIVE_RPC;
+ if(role===NIP_MANAGE_ROLE||signature===NIP_MANAGE_RPC)return role===NIP_MANAGE_ROLE&&signature===NIP_MANAGE_RPC&&owner==='postgres';
+ if(role===PUBLIC_NIP_ROLE||signature===PUBLIC_NIP_RPC)return role===PUBLIC_NIP_ROLE&&signature===PUBLIC_NIP_RPC&&owner==='postgres';
+ if(role===BRANCH_SIGNUP_ROLE||signature===BRANCH_SIGNUP_RPC)return role===BRANCH_SIGNUP_ROLE&&signature===BRANCH_SIGNUP_RPC&&owner==='postgres';
  if(role===LOCATION_ROLE||signature===LOCATION_RPC)return role===LOCATION_ROLE&&signature===LOCATION_RPC&&owner==='postgres';
  if(role===FACTORY_PROFILE_ROLE||signature===FACTORY_PROFILE_RPC)
   return role===FACTORY_PROFILE_ROLE&&signature===FACTORY_PROFILE_RPC&&owner===FACTORY_PROFILE_OWNER;
