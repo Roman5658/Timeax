@@ -24,3 +24,11 @@
 @container(max-width:290px){
  .company-locations__fields{grid-template-columns:minmax(0,1fr)}
 }
+.company-locations__dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(560px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:clamp(16px,4vw,25px);overflow:auto;overscroll-behavior:contain;border:1px solid color-mix(in srgb,var(--text,var(--ink)) 20%,transparent);border-radius:20px;background:var(--surface);color:var(--text,var(--ink));box-shadow:0 20px 80px #0005}
+.company-locations__dialog::backdrop{background:#07172699}
+.company-locations__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.company-locations__actions .button{min-height:44px}
+@media(max-width:420px){
+ .company-locations__dialog .company-locations__fields{grid-template-columns:minmax(0,1fr)}
+ .company-locations__actions .button{flex:1 1 125px}
+}
