@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import {useEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LanguageSwitcher} from '../components/LanguageSwitcher';
@@ -6,12 +7,12 @@ import {getProductionCopy} from './agency-production-copy';
 import './agency-profile.css';
 
 type Fields={name:string;address:string;contactEmail:string};
-type Profile=Fields&{organizationId:string;nip:string|null;nipVerified:boolean;email:string|null};
+type Profile=Fields&{organizationId:string;nip:string|null;nipVerified:boolean;email:string|null;registeredAddress?:string};
 const fieldKeys=['name','address','contactEmail'] as const;
 function parseProfile(raw:unknown,organizationId:string):Profile{
  const p=raw as Profile|null;
  if(!p||p.organizationId!==organizationId||fieldKeys.some(k=>typeof p[k]!=='string')||typeof p.nipVerified!=='boolean'||
-   p.nip!==null&&(typeof p.nip!=='string'||!/^\d{10}$/.test(p.nip))||p.email!==null&&typeof p.email!=='string')throw Error();
+   p.registeredAddress!==undefined&&typeof p.registeredAddress!=='string'||p.nip!==null&&(typeof p.nip!=='string'||!/^\d{10}$/.test(p.nip))||p.email!==null&&typeof p.email!=='string')throw Error();
  return p;
 }
 export function AgencyProfile({organizationId,onSaved}:{organizationId:string;onSaved:(name:string)=>void}){
@@ -54,7 +55,8 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
    setProfile(p);setDraft(p);onSaved(p.name);focusTarget.current='edit';setEditing(false);setStatus('saved');
   }catch{setStatus('error')}finally{setBusy(false);submitting.current=false}
  }
- const identityDetails=profile&&<><div><dt>NIP</dt><dd>{profile.nip??'–'} {profile.nip&&tx(profile.nipVerified?'nipVerified':'nipClaimed')}</dd></div>
+ const identityDetails=profile&&<><div><dt>NIP</dt><dd>{profile.nip?<>{profile.nip} {tx(profile.nipVerified?'nipVerified':'nipClaimed')}</>:<>{tx('nipMissing')} <Link to="/support">{tx('nipHelp')}</Link></>}</dd></div>
+  {profile.registeredAddress&&profile.address!==''&&profile.registeredAddress!==profile.address&&<div><dt>{tx('registeredAddress')}</dt><dd>{profile.registeredAddress}</dd></div>}
   {profile.email&&<div><dt>{tx('email')}</dt><dd>{profile.email}</dd></div>}</>;
  return <>
   <section className="dashboard-panel agency-profile-panel" aria-busy={busy||!profile&&!status}>
@@ -64,7 +66,7 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
    {!profile&&!status&&<p role="status">{t('workspaceRead.checking')}</p>}
    {profile&&(editing?<form className="auth-form" onSubmit={e=>{e.preventDefault();void save()}}>
     <label className="field-label">{tx('name')}<input ref={firstField} autoComplete="organization" required minLength={2} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy}/></label>
-    <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" maxLength={240} value={draft.address} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
+    <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" maxLength={240} value={draft.address} placeholder={profile.registeredAddress||undefined} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
     <label className="field-label">{copy.invoiceEmail}<input type="email" autoComplete="section-billing email" aria-describedby="agency-invoice-email-hint" maxLength={254} value={draft.contactEmail} onChange={e=>set('contactEmail',e.target.value)} disabled={busy}/></label>
     <p id="agency-invoice-email-hint" className="muted-copy">{copy.invoiceEmailHint}</p>
     <dl className="agency-profile-fields">{identityDetails}</dl>
@@ -74,7 +76,7 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
     </div>
    </form>:<dl className="agency-profile-fields">
     <div><dt>{tx('name')}</dt><dd>{profile.name}</dd></div>
-    <div><dt>{copy.agencyAddress}</dt><dd>{profile.address||'–'}</dd></div>
+    <div><dt>{copy.agencyAddress}</dt><dd>{profile.address||profile.registeredAddress||'–'}</dd></div>
     <div><dt>{copy.invoiceEmail}</dt><dd>{profile.contactEmail||'–'}</dd></div>
     {identityDetails}
    </dl>)}

@@ -18,7 +18,6 @@ import {ownStaffCopy} from './own-staff-copy';
 import {factoryCall} from './factory-enrollment';
 import {AbsenceRoutingSettings} from './AbsenceRoutingSettings';
 import {AgencyProfile} from './AgencyProfile';
-import {AgencyNipVisibility} from './AgencyWorkerCards';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
 import {personalHourlyRateKey,readPersonalHourlyRate,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {PhonePushSettings} from './PhonePushSettings';
@@ -424,7 +423,6 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     </section>}
     {section==='settings'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} siteSelection={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
     {section==='settings'&&publicAgency&&uses('team')&&<AbsenceRoutingSettings key={'absence:'+org} organizationId={org}/>}
-    {section==='settings'&&publicAgency&&uses('workerProvisioning')&&<AgencyNipVisibility key={'directory:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
      {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link></section>}

@@ -19,8 +19,8 @@ export function createAgencyProfileStore(lane){
    if(v.worksiteId!==command.worksiteId||typeof v.connected!=='boolean'||typeof v.description!=='string'||!timePlan(v.plannedTimeMode))throw Error('worksite profile unavailable');
    return {organizationId:v.organizationId,worksiteId:v.worksiteId,connected:v.connected,name:v.name,address:v.address,description:v.description,plannedTimeMode:v.plannedTimeMode};
   }
-  if(typeof v.nipVerified!=='boolean'||(v.nip!==null&&!/^\d{10}$/.test(v.nip))||typeof v.contactEmail!=='string')throw Error('profile unavailable');
-  return {organizationId:v.organizationId,name:v.name,address:v.address,nip:v.nip,nipVerified:v.nipVerified,contactEmail:v.contactEmail,email:actor.email??null};
+  if(typeof v.nipVerified!=='boolean'||(v.nip!==null&&!/^\d{10}$/.test(v.nip))||typeof v.contactEmail!=='string'||(v.registeredAddress!==undefined&&!safe(v.registeredAddress,0,290)))throw Error('profile unavailable');
+  return {organizationId:v.organizationId,name:v.name,address:v.address,nip:v.nip,nipVerified:v.nipVerified,...(v.registeredAddress!==undefined?{registeredAddress:v.registeredAddress}:{}),contactEmail:v.contactEmail,email:actor.email??null};
  }};
 }
 export function createAgencyProfileHandler({origin,resolveSession,store,now=Date.now}){

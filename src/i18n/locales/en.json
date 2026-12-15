@@ -42,7 +42,7 @@
     "registration-required": "To create a workspace, register and verify your email.",
     "service-unavailable": "Could not continue. Try again."
   },
-  "agencySettings": {"title": "Company settings", "name": "Company name", "nipVerified": "Verified", "nipClaimed": "Provided at registration, not verified", "email": "Sign-in email", "save": "Save", "saved": "Settings saved.", "error": "Could not load or save the settings."},
+  "agencySettings": {"nipMissing": "No NIP on file", "nipHelp": "Ask about adding a NIP", "registeredAddress": "Registration address", "title": "Company settings", "name": "Company name", "nipVerified": "Verified", "nipClaimed": "Provided at registration, not verified", "email": "Sign-in email", "save": "Save", "saved": "Settings saved.", "error": "Could not load or save the settings."},
   "agencyProductions": {
     "legacyConnectionLinks": "Invitation links",
     "assignmentChanged": "Assignment updated.",

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useRef,useState,type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {workerCall} from './worker-enrollment';
 
@@ -73,18 +73,5 @@ export function AgencyWorkerCardForm({organizationId,sites,onSaved,card,mailEnab
    <button className="button button--primary" disabled={busy}>{c[5]}</button>
   </form>}
   {error&&<p role="alert">{c[11]}</p>}
- </section>;
-}
-export function AgencyNipVisibility({organizationId}:{organizationId:string}){
- const {c}=useCopy();const path='agency/'+organizationId+'/directory';
- const [v,V]=useState<{enabled:boolean;available:boolean}>(),[busy,B]=useState(false),[error,X]=useState(false);
- useEffect(()=>{const a=new AbortController();V(undefined);X(false);void workerCall(path,undefined,a.signal).then(d=>{
-  const res=d as typeof v;if(!res||typeof res.enabled!=='boolean'||typeof res.available!=='boolean')throw Error();if(!a.signal.aborted)V(res);
- }).catch(()=>{if(!a.signal.aborted)X(true)});return()=>a.abort()},[path]);
- async function update(hide:boolean){if(!v||busy)return;B(true);X(false);try{const res=await workerCall(path,{enabled:!hide}) as typeof v;if(!res||res.enabled===hide||typeof res.available!=='boolean')throw Error();V(res)}catch{X(true)}finally{B(false)}}
- if(!v?.available&&!error)return null;
- return <section className="dashboard-panel agency-book-section">
- {v?.available&&<><label className="agency-worker-confirm"><input type="checkbox" checked={!v.enabled} disabled={busy} onChange={e=>void update(e.target.checked)}/>{c[12]}</label><p>{c[13]}</p></>}
- {error&&<p role="alert">{v?c[11]:c[15]}</p>}
  </section>;
 }
