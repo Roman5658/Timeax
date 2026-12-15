@@ -51,3 +51,35 @@
     display: none;
   }
 }
+
+.public-nip-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  gap: .75rem;
+  align-items: center;
+  padding: .8rem 0;
+  border-top: 1px solid rgba(135,154,179,.32);
+}
+.public-nip-row__text,
+.public-nip-row__control {
+  display: grid;
+  gap: .28rem;
+  min-width: 0;
+}
+.public-nip-row__text small {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.public-nip-row__control {
+  justify-items: center;
+  text-align: center;
+}
+.public-nip-row__control .public-nip-switch {
+  margin: 0;
+}
+.public-nip-settings .public-nip-consent {
+  margin: 0;
+  padding: .8rem;
+  border: 1px solid rgba(135,154,179,.32);
+  border-radius: .65rem;
+}
