@@ -115,7 +115,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  // These configured routes can recover after a temporary deployment collision.
  // Their scoped DB operation repeats the exact TLS, role, grant and RPC
  // fingerprint checks before each read or write. All permanent denials stay closed.
- const recoverableLanes=new Set(['inbox','timecards','factoryTimecards','worker']);
+ const recoverableLanes=new Set(['inbox','timecards','factoryTimecards','worker','team']);
  // Confirm access to the worker account and attendance lanes first. Office
  // features remain available once attested, but don't compete with this boot phase.
  const essentialLanes=new Set(['worker','timecards','factoryTimecards','account']);

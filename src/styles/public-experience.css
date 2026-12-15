@@ -196,3 +196,28 @@
  position:absolute; inset-block-start:50%; inset-inline-end:4px; translate:0 -50%;
  width:44px; height:44px; background:transparent; border:0;
 }
+
+.public-company-search { min-width:0; }
+.public-company-search-trigger { min-height:44px; column-gap:8px; white-space:nowrap; }
+.public-company-search-trigger svg { flex:none; }
+.public-company-search-dialog {
+  box-sizing:border-box; width:min(580px,calc(100% - 32px)); max-height:calc(100dvh - 32px); margin:auto; padding:24px;
+  overflow:auto; overscroll-behavior:contain; border:1px solid var(--line); border-radius:20px;
+  background:var(--surface); color:var(--ink); box-shadow:var(--shadow);
+}
+body:has(.public-company-search-dialog[open]) { overflow:hidden; }
+.public-company-search-dialog::backdrop { background:rgb(15 25 38 / .43); }
+.public-company-search-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.public-company-search-heading h2 { font-size:clamp(22px,5vw,28px); margin:0; }
+.public-company-search-heading .icon-button { min-width:44px; min-height:44px; flex:none; }
+.public-company-search-dialog > p { line-height:1.55; }
+.public-company-search-form { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; }
+.public-company-search-form input,.public-company-search-form button { min-height:44px; }
+.public-company-search-results { display:grid; gap:10px; list-style:none; margin:18px 0 0; padding:0; }
+.public-company-search-results li { min-width:0; overflow-wrap:anywhere; }
+.public-company-search-results li p { margin:6px 0; }
+@media(max-width:700px) {
+  .public-company-search { order:3; flex:1 0 100%; }
+  .public-company-search-trigger { width:100%; justify-content:center; }
+  .public-company-search-dialog { padding:18px; }
+}

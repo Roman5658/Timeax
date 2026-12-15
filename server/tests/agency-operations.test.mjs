@@ -6,11 +6,11 @@ const organization='12345678-1234-4123-8123-123456789012',membership='22345678-1
 const origin='https://timeax.pl';
 const signatures={profile:'agency_profile(text,text,uuid,text)',timecards:'timecards(text,text,text,jsonb)',team:'team_workflow(text,text,text,jsonb,jsonb)',account:'account_lifecycle(text,text,text,jsonb)'};
 const credentials=Object.fromEntries(Object.entries(signatures).map(([key,name],i)=>[key,{password:String(i).repeat(43),hashes:{['timeax_api.'+name]:'a'.repeat(64)},...(key==='team'?{inviteKey:'b'.repeat(43)}:{})}]));
-function fixture({role='agency_admin',active=true,failed=''}={}){
+function fixture({role='agency_admin',active=true,failed='',transient=''}={}){
  const writes=[];
  const config={origin,selfService:true,workspaceReadPassword:'x'.repeat(43),agencyOperations:credentials};
  const lane=({role:dbRole})=>{
-  return {async preflight(){if(dbRole===failed)throw Error('Unavailable')},async query(_sql,args){
+  return {async preflight(){if(dbRole===failed)throw Error('Unavailable');if(dbRole===transient)throw Object.assign(Error('Database slots briefly full'),{code:'53300'})},async query(_sql,args){
    if(dbRole==='timeax_workspace_read_login')return {rows:args[2]===organization?[{membership_id:membership,organization_id:organization,organization_kind:'agency',role,worksites:[]}]:[]};
    writes.push({dbRole,args});
    if(dbRole==='timeax_agency_profile_login'){
@@ -139,4 +139,20 @@ test('a transient names-lane preflight timeout is retried and only a verified la
  assert.deepEqual(binder(()=>{}).enabled,['names']);
  const rejected=await assembleAgencyOperations(config,()=>({async preflight(){throw Error('RPC fingerprint preflight denied')},async query(){}}));
  assert.equal(rejected,null);
+});
+
+test('Team remains guarded after both startup connections ran out of slots',async()=>{
+ const {writes,module}=fixture({transient:'timeax_team_login'}),ops=await module;
+ assert.ok(ops.enabled.includes('team'));
+ const path='/api/team/'+organization+'/context';
+ const handle=ops.find(path);
+ assert.equal((await handle(request(path,undefined,false))).status,401);
+ assert.equal(writes.length,0);
+ assert.equal((await handle(request(path))).status,200);
+ assert.equal(writes[0].dbRole,'timeax_team_login');
+});
+test('Team still stays disabled after a nontransient startup denial',async()=>{
+ const {module}=fixture({failed:'timeax_team_login'}),ops=await module;
+ assert.ok(!ops.enabled.includes('team'));
+ assert.equal(ops.find('/api/team/'+organization+'/context'),undefined);
 });

@@ -8,7 +8,7 @@ import { PublicHeader, PublicFooter } from "../../../components/PublicExperience
 
 export function StartPage({ videoGuides }: { videoGuides?: ReactNode } = {}) {
   const { t } = useTranslation(), tx = (key: string) => t("publicExperience." + key);
-  return <div className="public-experience"><PublicHeader landing /><main>
+  return <div className="public-experience"><PublicHeader landing companySearch={<PublicNipLookup />} /><main>
     <section className="public-hero">
       <div className="public-hero-copy"><span className="public-kicker public-hero-brand">Timeax</span><h1>{tx("landingTitle")}</h1>
         <p className="public-hero-lead">{tx("landingLead")}</p>
@@ -16,7 +16,6 @@ export function StartPage({ videoGuides }: { videoGuides?: ReactNode } = {}) {
       </div>
       <WorkspacePreview id="features" />
     </section>
-    <PublicNipLookup />
     {videoGuides && <section className="public-section public-videos" id="video-guides" aria-labelledby="timeax-videos-title">
       <h2 id="timeax-videos-title">{tx("videosTitle")}</h2>
       {videoGuides}

@@ -7,13 +7,14 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 import "../styles/public-experience.css";
 
-export function PublicHeader({ landing = false, showAuthActions = true }: { landing?: boolean; showAuthActions?: boolean }) {
+export function PublicHeader({ landing = false, showAuthActions = true, companySearch }: { landing?: boolean; showAuthActions?: boolean; companySearch?: ReactNode }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); setOpen(false); }, [pathname]);
   return <header className="public-header"><div className="public-header-inner">
     <BrandMark />
+    {companySearch}
     {!landing&&<nav className="public-desktop-nav" aria-label={t("nav.product")}>
       <Link to="/">{t("common.backHome")}</Link>
     </nav>}
