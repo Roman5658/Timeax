@@ -50,17 +50,17 @@ export function PublicNipSettings({organizationId}:{organizationId:string}){
   if(publicOn){void unpublish();return}
   if(readyToPublish&&candidate)void save('publish',{worksiteId:candidate.id,address:publicAddress,confirmed:true});
  };
- return settings?<section className="dashboard-panel public-nip-settings" aria-labelledby={id} aria-busy={busy}>
+ return settings?<section className="public-nip-settings" aria-labelledby={id} aria-busy={busy}>
   <h2 id={id}>{c[0]}</h2>
-  <div className="public-nip-row">
-   <label htmlFor={id+'-public'} className="public-nip-row__text">
-    <strong id={id+'-public-name'}>{c[1]}</strong><small id={id+'-public-help'}>{c[2]}{!settings.publicEligible?' '+c[14]:!readyToPublish&&!publicOn?' '+c[13]:publicAddress?' '+publicAddress:''}</small>
+  <div className="public-nip-settings__cards">
+   <label htmlFor={id+'-public'} className="public-nip-row">
+    <span className="public-nip-row__text"><strong id={id+'-public-name'}>{c[1]}</strong><small id={id+'-public-help'}>{c[2]}{!settings.publicEligible?' '+c[14]:!readyToPublish&&!publicOn?' '+c[13]:publicAddress?' '+publicAddress:''}</small></span>
+    <input id={id+'-public'} aria-labelledby={id+'-public-name'} aria-describedby={id+'-public-help'} className="public-nip-switch" type="checkbox" role="switch" checked={publicOn} disabled={busy||!publicOn&&(!settings.publicEligible||!readyToPublish)} onChange={switchPublic}/>
    </label>
-   <input id={id+'-public'} aria-labelledby={id+'-public-name'} aria-describedby={id+'-public-help'} className="public-nip-switch" type="checkbox" role="switch" checked={publicOn} disabled={busy||!publicOn&&(!settings.publicEligible||!readyToPublish)} onChange={switchPublic}/>
-  </div>
-  <div className="public-nip-row">
-   <label htmlFor={id+'-worker'} className="public-nip-row__text"><strong id={id+'-worker-name'}>{c[3]}</strong><small id={id+'-worker-help'}>{c[4]}{!settings.publicEligible?' '+c[14]:''}</small></label>
-   <input id={id+'-worker'} aria-labelledby={id+'-worker-name'} aria-describedby={id+'-worker-help'} className="public-nip-switch" type="checkbox" role="switch" checked={settings.workerSearchEnabled} disabled={busy||!settings.publicEligible} onChange={e=>void save('worker-search',{enabled:e.target.checked})}/>
+   <label htmlFor={id+'-worker'} className="public-nip-row">
+    <span className="public-nip-row__text"><strong id={id+'-worker-name'}>{c[3]}</strong><small id={id+'-worker-help'}>{c[4]}{!settings.publicEligible?' '+c[14]:''}</small></span>
+    <input id={id+'-worker'} aria-labelledby={id+'-worker-name'} aria-describedby={id+'-worker-help'} className="public-nip-switch" type="checkbox" role="switch" checked={settings.workerSearchEnabled} disabled={busy||!settings.publicEligible} onChange={e=>void save('worker-search',{enabled:e.target.checked})}/>
+   </label>
   </div>
   {result&&<p role={result==='error'?'alert':'status'}>{c[result==='error'?10:9]}</p>}
  </section>:result==='error'?<p role="status">{c[10]}</p>:null;

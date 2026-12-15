@@ -1,12 +1,19 @@
-.dashboard-panel.public-nip-settings {
+.public-nip-settings {
   display: grid;
-  gap: 0;
-  padding: .65rem 1rem;
+  gap: .45rem;
+  margin-block: .7rem;
+  min-width: 0;
 }
+.public-nip-settings__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: .55rem;
+}
+
 .public-nip-settings > h2 {
   font-size: 1.05rem;
   line-height: 1.25;
-  margin: 0 0 .25rem;
+  margin: 0;
 }
 .public-nip-settings > p {
   margin: .25rem 0 0;
@@ -18,9 +25,24 @@
   column-gap: .6rem;
   align-items: center;
   min-height: 44px;
+  padding: .18rem .62rem .18rem .78rem;
+  border: 1px solid var(--line-strong, #3b4d5a);
+  border-radius: .75rem;
+  background: var(--surface-soft, #202f3d);
+  cursor: pointer;
 }
-.public-nip-row + .public-nip-row {
-  border-top: 1px solid rgba(135,154,179,.32);
+.public-nip-row:has(.public-nip-switch:checked) {
+  border-color: color-mix(in srgb, #299a77 48%, var(--line-strong, #3b4d5a));
+}
+.public-nip-row:hover:has(.public-nip-switch:enabled) {
+  background: var(--surface-muted, #273847);
+}
+.public-nip-row:has(.public-nip-switch:disabled) {
+  cursor: not-allowed;
+}
+.public-nip-row:has(.public-nip-switch:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .public-nip-row__text {
   display: grid;
@@ -33,6 +55,7 @@
   line-height: 1.22;
 }
 .public-nip-row__text small {
+  color: var(--muted-strong, inherit);
   font-size: .8rem;
   line-height: 1.32;
   overflow-wrap: anywhere;
