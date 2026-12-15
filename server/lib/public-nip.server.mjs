@@ -78,7 +78,7 @@ export function createPublicNipManagementHandler({origin,lane,resolveSession,now
    const q=await lane.query(NIP_MANAGE_SQL,[s.issuer,s.subject,action,input]);const v=q?.rows?.[0]?.result;
    if(!await s.isActive())return response(401,{error:'login'});
    if(q?.rows?.length!==1||!exact(v,['organizationId','publicEligible','workerSearchEnabled','sites'])||v.organizationId!==input.organizationId||
-    typeof v.publicEligible!=='boolean'||typeof v.workerSearchEnabled!=='boolean'||!Array.isArray(v.sites)||v.sites.length>50||
+    typeof v.publicEligible!=='boolean'||typeof v.workerSearchEnabled!=='boolean'||!Array.isArray(v.sites)||v.sites.length>51||
     v.sites.some(x=>!exact(x,['id','name','published','businessAddress','fixedAddress'])||!uuid(x.id)||!label(x.name,180)||
      typeof x.businessAddress!=='string'||x.businessAddress!==''&&!label(x.businessAddress,310)||typeof x.published!=='boolean'||typeof x.fixedAddress!=='boolean'))
     return response(503,{error:'unavailable'});
