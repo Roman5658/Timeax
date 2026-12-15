@@ -343,6 +343,8 @@ function rpcDigestMatches(expected,digest){
   return rpcDigestMatches(expected,'3dbb898600debed64015a6a16b870288193c6eeda62e00af357f900bcb3aefb3');
  if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'&&digest==='9f1ce590c8d0b808bcdf527d2dd1acda0992e9f421b4fcbec2760cabf7cae25d')
   return rpcDigestMatches(expected,'977ff5cea712fc6dfa9cf5d0a74e4a7ffddc86bd8370a3ffd4b359f5823cf225');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='8e667701f81efd4d52a42b7a8dee2b11824cf82783303342ee1eba70333d21f4')
+  return rpcDigestMatches(expected,'fdaf0961f8c1a5759829c84fb7507e908c1c3b9a93955d4976d9b666146ffb22');
  if(expected.signature===TEAM_FUNCTION.signature&&digest==='fdaf0961f8c1a5759829c84fb7507e908c1c3b9a93955d4976d9b666146ffb22')
   return rpcDigestMatches(expected,'09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a');
  if(expected.signature===TEAM_FUNCTION.signature&&digest==='09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a')

@@ -16,7 +16,6 @@ import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
 import {ownStaffCopy} from './own-staff-copy';
 import {factoryCall} from './factory-enrollment';
-import {AbsenceRoutingSettings} from './AbsenceRoutingSettings';
 import {AgencyProfile} from './AgencyProfile';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
 import {personalHourlyRateKey,readPersonalHourlyRate,type PersonalHourlyRate} from './personal-hourly-rate.ts';
@@ -194,7 +193,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  if(ownForeman&&section==='factory-timecards')return <Navigate replace to={'/workspace/'+organizationId+'/own-workers'}/>;
  if(role==='factory_admin'&&['factory-timecards','timecards','schedule','timesheets','payslips'].includes(section))return <Navigate replace to={'/workspace/'+organizationId}/>;
  const menu=role==='agency_admin'?agencyMenu:role==='factory_admin'?factoryMenu:role==='team_leader'?(ownForeman?ownForemanMenu:leaderMenu):value.organization.kind==='factory'?factoryWorkerMenu:workerMenu;
- if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&value.organization.kind==='agency'&&['templates','absence'].includes(section)))return fallback;
+ if(!menu.some(entry=>entry.section===section)&&!(role==='factory_admin'&&section==='messages')&&!(role==='worker'&&(section==='absence'||value.organization.kind==='agency'&&section==='templates')))return fallback;
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
   prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} foremanName={'name' in foremanScope?foremanScope.name:undefined} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
@@ -422,10 +421,9 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
     </section>}
     {section==='settings'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} siteSelection={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
-    {section==='settings'&&publicAgency&&uses('team')&&<AbsenceRoutingSettings key={'absence:'+org} organizationId={org}/>}
     {!production&&section==='home'&&<>
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
-     {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link></section>}
+     {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link>{agencyProfile?.ops.includes('team')&&<Link className="button button--outline" to={route('absence')}>{t('workflow.absence.reportButton')}</Link>}</section>}
      {agencyWorker&&<WorkerCalendar key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} personalRate={payRate} missingEnds={nfcEnds.rows} refreshMissingEnds={nfcEnds.refresh}/>}
      <section className="dashboard-panel">
       <div className="panel-heading"><h2>{t('workspaceRead.worksites')}</h2></div>

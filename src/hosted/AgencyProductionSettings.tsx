@@ -5,7 +5,14 @@ import {StationaryCardSettings} from './StationaryCardSettings';
 import {getProductionCopy,getTimePlanCopy,getTimePlanEditorCopy,getTimePlanSaveAction,plannedModes,type PlannedTimeMode} from './agency-production-copy';
 
 type Fields={name:string;address:string;description:string};
-type SitePreferences=Fields&{organizationId:string;worksiteId:string;connected:boolean;plannedTimeMode:PlannedTimeMode|null};
+type ProductionIdentity={nip:string;address:string;addressKind:'location'|'organization'};
+type SitePreferences=Fields&{organizationId:string;worksiteId:string;connected:boolean;plannedTimeMode:PlannedTimeMode|null;productionIdentity?:ProductionIdentity|null};
+const productionIdentityCopy={
+ ru:{title:'Реквизиты производства',location:'Адрес площадки',organization:'Адрес, указанный производством',notShared:'Производство не опубликовало NIP и адрес этой площадки.',note:'Адрес в заметках агентства'},
+ pl:{title:'Dane zakładu',location:'Adres lokalizacji',organization:'Adres podany przez zakład',notShared:'Zakład nie udostępnił NIP-u i adresu tej lokalizacji.',note:'Adres w notatkach agencji'},
+ uk:{title:'Реквізити виробництва',location:'Адреса майданчика',organization:'Адреса, вказана виробництвом',notShared:'Виробництво не опублікувало NIP і адресу цього майданчика.',note:'Адреса в нотатках агенції'},
+ en:{title:'Production details',location:'Worksite address',organization:'Address shared by the company',notShared:'The company has not shared a NIP and address for this worksite.',note:'Address in the agency’s notes'},
+};
 const internalEntryCopy={ru:'Ручной режим разрешает назначенным работникам записывать свои смены. Во всех остальных режимах ручной ввод закрыт.',pl:'Tryb ręczny pozwala przypisanym pracownikom zapisywać własne zmiany. W pozostałych trybach nie można wpisywać zmian ręcznie.',uk:'Ручний режим дозволяє призначеним працівникам записувати свої зміни. В інших режимах ручне введення вимкнено.',en:'Manual mode lets assigned workers record their own shifts. Other modes disable manual entry.'};
 const nfcPreviewCopy={
  pl:{title:'NFC — przygotowanie stanowiska',terminal:'Pracownik zbliża własną kartę do terminala w zakładzie i potwierdza rozpoczęcie lub zakończenie zmiany.',pending:'Rejestracja czasu przez telefon-terminal nie jest jeszcze dostępna. Podgląd nie zmienia zapisanej metody.',link:'Otwórz próbę NFC (bez zapisu godzin)'},
@@ -23,6 +30,7 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
  const language=(i18n.resolvedLanguage??'en').split('-')[0] as keyof typeof internalEntryCopy;
  const modeHint=connected?editorCopy.stationaryConnected:(internalEntryCopy[language]??internalEntryCopy.en);
  const [mode,setMode]=useState<PlannedTimeMode|null>(null),[modeStatus,setModeStatus]=useState('');
+ const identityCopy=productionIdentityCopy[language]??productionIdentityCopy.en;
  const nfcCopy=nfcPreviewCopy[language]??nfcPreviewCopy.en;
  const [settings,setSettings]=useState<SitePreferences>(),[draft,setDraft]=useState<Fields>({name:'',address:'',description:''});
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[attempt,retry]=useState(0);
@@ -69,22 +77,26 @@ export function AgencyProductionSettings({organizationId,worksiteId,connected,fo
  if(!settings)return status==='error'
   ? <p role="alert">{copy.settingsError} <button className="button button--outline" type="button" onClick={()=>retry(v=>v+1)}>{copy.retry}</button></p>
   : <p role="status">{t('workspaceRead.checking')}</p>;
- if(!form)return settings.name&&connected||settings.address||settings.description||settings.plannedTimeMode?<dl className="notice-box">
+ const company=connected&&settings.productionIdentity!==undefined?<section className="notice-box" aria-label={identityCopy.title}>
+  <h3>{identityCopy.title}</h3>
+  {settings.productionIdentity?<dl><dt>NIP</dt><dd>{settings.productionIdentity.nip}</dd><dt>{identityCopy[settings.productionIdentity.addressKind]}</dt><dd>{settings.productionIdentity.address}</dd></dl>:<p>{identityCopy.notShared}</p>}
+ </section>:null;
+ if(!form)return <>{company}{settings.name&&connected||settings.address||settings.description||settings.plannedTimeMode?<dl className="notice-box">
   {settings.name&&connected&&<><dt>{copy.internalAlias}</dt><dd>{settings.name}</dd></>}
-  {settings.address&&<><dt>{t('workflow.production.address')}</dt><dd>{settings.address}</dd></>}
+  {settings.address&&<><dt>{connected?identityCopy.note:t('workflow.production.address')}</dt><dd>{settings.address}</dd></>}
   {settings.description&&<><dt>{t('workflow.production.description')}</dt><dd className="agency-site-description">{settings.description}</dd></>}
   {settings.plannedTimeMode&&<><dt>{modeCopy.title}</dt><dd>{modeCopy[settings.plannedTimeMode]}</dd><dd>{modeHint}</dd></>}
- </dl>:null;
+ </dl>:null}</>;
  const cardSettings=<StationaryCardSettings key={url} organizationId={organizationId} worksiteId={worksiteId} connected={connected} showSetup={mode==='nfc_stationary'}
   language={language} disabled={busy||suspended} onMode={next=>{
     setMode(next);setSettings(current=>current?{...current,plannedTimeMode:next}:current);
     setModeStatus(connected&&next!==settings.plannedTimeMode&&next!=='nfc_stationary'?'nfc-paused':'');
   }}/>;
  const saveAction=getTimePlanSaveAction(mode,settings.plannedTimeMode);
- return <><form className="auth-form notice-box" onSubmit={e=>{e.preventDefault();void save()}} aria-busy={busy}>
+ return <>{company}<form className="auth-form notice-box" onSubmit={e=>{e.preventDefault();void save()}} aria-busy={busy}>
   {connected&&<p className="muted-copy">{copy.connectedSettingsHint}</p>}
   <label className="field-label">{connected?copy.internalAlias:t('factoryEnrollment.siteName')}<input required={!connected} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy||suspended}/></label>
-  <label className="field-label">{t('workflow.production.address')}<input maxLength={240} value={draft.address} onChange={e=>set('address',e.target.value)} disabled={busy||suspended}/></label>
+  <label className="field-label">{connected?identityCopy.note:t('workflow.production.address')}<input maxLength={240} value={draft.address} onChange={e=>set('address',e.target.value)} disabled={busy||suspended}/></label>
   <label className="field-label">{t('workflow.production.description')}<textarea rows={4} maxLength={1500} value={draft.description} onChange={e=>set('description',e.target.value)} disabled={busy||suspended}/></label>
   <button className="button button--primary" disabled={busy||suspended||!changed||!connected&&!draft.name.trim()}>{t('common.save')}</button>
   {status&&<p role={status==='error'?'alert':'status'}>{status==='saved'?copy.settingsSaved:copy.settingsError}</p>}

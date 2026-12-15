@@ -17,7 +17,11 @@ export function createAgencyProfileStore(lane){
   if(!v||r.rows.length!==1||v.organizationId!==organizationId||typeof v.name!=='string'||typeof v.address!=='string')throw Error('profile unavailable');
   if(command?.worksiteId){
    if(v.worksiteId!==command.worksiteId||typeof v.connected!=='boolean'||typeof v.description!=='string'||!timePlan(v.plannedTimeMode))throw Error('worksite profile unavailable');
-   return {organizationId:v.organizationId,worksiteId:v.worksiteId,connected:v.connected,name:v.name,address:v.address,description:v.description,plannedTimeMode:v.plannedTimeMode};
+   const m=v.productionIdentity;
+   const known=m!==undefined&&m!==null;
+   if(known&&(!v.connected||!exact(m,'nip','address','addressKind')||typeof m.nip!=='string'||!/^\d{10}$/.test(m.nip)||
+     !safe(m.address,1,320)||!['location','organization'].includes(m.addressKind)))throw Error('production identity unavailable');
+   return {organizationId:v.organizationId,worksiteId:v.worksiteId,connected:v.connected,name:v.name,address:v.address,description:v.description,plannedTimeMode:v.plannedTimeMode,...(m!==undefined?{productionIdentity:m}: {})};
   }
   if(typeof v.nipVerified!=='boolean'||(v.nip!==null&&!/^\d{10}$/.test(v.nip))||typeof v.contactEmail!=='string'||(v.registeredAddress!==undefined&&!safe(v.registeredAddress,0,290)))throw Error('profile unavailable');
   return {organizationId:v.organizationId,name:v.name,address:v.address,nip:v.nip,nipVerified:v.nipVerified,...(v.registeredAddress!==undefined?{registeredAddress:v.registeredAddress}:{}),contactEmail:v.contactEmail,email:actor.email??null};
@@ -50,7 +54,7 @@ export function createAgencyProfileHandler({origin,resolveSession,store,now=Date
     if(!safe(b?.name,2,120))return send(400,{error:'invalid'});
     if(exact(b,'name'))command={action:'save-name',name:b.name.trim()};
     else {
-     if(!exact(b,'name','address','contactEmail')||!safe(b.address,0,240)||!safe(b.contactEmail,0,254))return send(400,{error:'invalid'});
+     if(!exact(b,'name','address','contactEmail')||!safe(b.address,1,240)||!safe(b.contactEmail,0,254))return send(400,{error:'invalid'});
      const email=b.contactEmail.trim();
      if(email&&!normalizePublicEmail(email))return send(400,{error:'invalid'});
      command={action:'save-profile',name:b.name.trim(),address:b.address.trim(),contactEmail:email};

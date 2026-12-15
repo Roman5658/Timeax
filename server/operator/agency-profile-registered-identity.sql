@@ -14,6 +14,8 @@ DECLARE f regprocedure:='timeax_api.agency_profile(text,text,uuid,text)'::regpro
   'address',COALESCE(d.address,''),'contactEmail',COALESCE(d.contact_email,''),
   'registeredAddress',COALESCE(branch.street_address||', '||branch.postal_code||' '||branch.city,
     private_signup.street_address||', '||private_signup.postal_code||' '||private_signup.city,'')$b$;
+ old_address text:=$a$   IF address_value IS NULL OR length(address_value)>240 OR contact_value IS NULL OR length(contact_value)>254$a$;
+ new_address text:=$b$   IF address_value IS NULL OR length(address_value) NOT BETWEEN 1 AND 240 OR contact_value IS NULL OR length(contact_value)>254$b$;
  old_join text:=$a$ LEFT JOIN timeax_core.self_service_agencies s ON s.organization_id=o.id
  LEFT JOIN timeax_core.agency_contact_settings d ON d.organization_id=o.id$a$;
  new_join text:=$b$ LEFT JOIN timeax_core.self_service_agencies s ON s.organization_id=o.id
@@ -27,8 +29,9 @@ BEGIN
  THEN RAISE EXCEPTION 'Unreviewed agency profile definition'; END IF;
  IF length(d)-length(replace(d,old_identity,''))<>length(old_identity)
  OR length(d)-length(replace(d,old_join,''))<>length(old_join)
+ OR length(d)-length(replace(d,old_address,''))<>length(old_address)
  THEN RAISE EXCEPTION 'Unexpected agency profile projection'; END IF;
- EXECUTE replace(replace(d,old_identity,new_identity),old_join,new_join);
+ EXECUTE replace(replace(replace(d,old_identity,new_identity),old_join,new_join),old_address,new_address);
 END $guard$;
 SELECT encode(sha256(convert_to(pg_get_functiondef('timeax_api.agency_profile(text,text,uuid,text)'::regprocedure),'UTF8')),'hex') AS profile_sha256;
 COMMIT;

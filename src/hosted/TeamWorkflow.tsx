@@ -124,14 +124,22 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  const [busy,B]=useState(false),[notice,N]=useState(''),[site,S]=useState(''),[selected,C]=useState<string[]>([]),[body,T]=useState(''),[opened,O]=useState<string[]>([]),[conversation,Conversation]=useState<string>();
  const [date,D]=useState(()=>absenceDay||warsawTeamDay()),[until,U]=useState(date),[start,A]=useState('08:00'),[end,Z]=useState('16:00');
  const [edit,E]=useState<TeamEntry>(),[template,ET]=useState<ShiftTemplate>(),[templateOpen,setTemplateOpen]=useState(false),[email,EM]=useState(''),[invite,I]=useState('');
- const [absenceComment,setAbsenceComment]=useState('');
+ const [absenceComment,setAbsenceComment]=useState(''),[absenceRecipient,setAbsenceRecipient]=useState('');
  const absenceCopy=absenceRoutingCopy(i18n.resolvedLanguage);
  const absenceSite=site||(value?.sites.length===1?value.sites[0].id:'');
- const absenceRecipients=value?.absenceRecipients?.[absenceSite]??[];
+ const absenceChoice=value?.absenceRecipientChoice===true;
+ const agencyOnly=absenceChoice&&!value?.sites.length&&(value?.absenceRecipients?.agency?.length??0)>0;
+ const absenceRecipients=value?.absenceRecipients?.[agencyOnly?'agency':absenceSite]??[];
+ const selectedAbsence=absenceRecipients.length===1?absenceRecipients[0]:absenceRecipients.find(r=>r.id===absenceRecipient);
+ const absenceTargets=absenceChoice?(selectedAbsence?[selectedAbsence.id]:[]):absenceRecipients.map(r=>r.id);
+ const absenceLabel=(r:typeof absenceRecipients[number])=>{
+  const kind=r.role==='team_leader'?absenceCopy.leader:r.role==='factory_admin'?absenceCopy.factory:absenceCopy.agency;
+  return kind+' · '+(r.role==='team_leader'&&r.name?r.name+' · ':'')+r.organizationName;
+ };
  const scheduleCopy=scheduleWords(i18n.language);
  const sending=useRef(false);
  const op=useRef(crypto.randomUUID());const dirty=()=>{op.current=crypto.randomUUID();N('')};
- useEffect(()=>{E(undefined);ET(undefined);setTemplateOpen(false);C([]);T('');O([]);Conversation(undefined);I('');N('');S('');ReplyTo(undefined);Subject('');Compose(false);setAbsenceComment('');Folder('inbox');setNoticeFolder('active');setNoticePage(0);dirty()},[organizationId,section]);
+ useEffect(()=>{E(undefined);ET(undefined);setTemplateOpen(false);C([]);T('');O([]);Conversation(undefined);I('');N('');S('');ReplyTo(undefined);Subject('');Compose(false);setAbsenceComment('');setAbsenceRecipient('');Folder('inbox');setNoticeFolder('active');setNoticePage(0);dirty()},[organizationId,section]);
  useEffect(()=>{if(section==='absence'){const next=absenceDay||warsawTeamDay();D(next);U(next);E(undefined);setAbsenceComment('');dirty()}},[section,organizationId,absenceDay]);
  async function run(action:string,data:Record<string,unknown>){if(sending.current)return;sending.current=true;B(true);N('');try{
   const r=await teamCall(organizationId,action,{...data,...(action==='read'?{}:{operationId:op.current})});
@@ -140,9 +148,9 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   if(action==='message'){Compose(false);ReplyTo(undefined);Subject('');C([]);if(!replyTo){Conversation(undefined);Folder('sent');}}
   else {T('');E(undefined);if(action==='absence'||action==='update-plan'||action==='cancel')setAbsenceComment('');N('saved');op.current=crypto.randomUUID()}
   changed();
- }catch(e){const error=(e as Error).message;if(action==='absence'&&error==='conflict')op.current=crypto.randomUUID();N(error);refresh()}finally{sending.current=false;B(false)}}
+ }catch(e){const error=(e as Error).message;if(action==='absence'&&error==='conflict'){op.current=crypto.randomUUID();setAbsenceRecipient('');}N(error);refresh()}finally{sending.current=false;B(false)}}
  function editPlan(e:TeamEntry){if(e.kind!=='schedule'||e.canManage===false)return;E(e);S(e.siteId??'');C(e.recipients??[]);D(String(e.payload.localDate));U(String(e.payload.localDate));A(String(e.payload.startTime??'08:00'));Z(String(e.payload.endTime??'16:00'));dirty()}
- const siteInput=(required=false)=><label className="field-label">{t('timecards.site')}<select value={section==='absence'?absenceSite:site} required={required} disabled={busy||!!edit} onChange={e=>{S(e.target.value);if(section==='schedule')C([]);dirty()}}><option value="">{tx('choose')}</option>{value?.sites.filter(w=>section!=='schedule'||w.canPlan).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
+ const siteInput=(required=false)=><label className="field-label">{t('timecards.site')}<select value={section==='absence'?absenceSite:site} required={required} disabled={busy||!!edit} onChange={e=>{S(e.target.value);if(section==='schedule')C([]);if(section==='absence')setAbsenceRecipient('');dirty()}}><option value="">{tx('choose')}</option>{value?.sites.filter(w=>section!=='schedule'||w.canPlan).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
  const person=(id:string)=>{const r=value?.recipients.find(x=>x.id===id);return r?.role==='worker'?label(id):r?(r.displayName||t('workspaceRead.'+r.role))+' · '+r.organizationName:tx('sender')};
  const isFactoryAdmin=value?.role==='factory_admin'&&value.factoryChat===true;
  const messageAudiences=value?teamMessageAudiences(value):[];
@@ -320,11 +328,15 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
   </>;
  })()}
  </section>}
- {section==='absence'&&value.role==='worker'&&!value.sites.length&&<p className="notice-box">{workerCopy.noSite} <Link to={'/workspace/'+organizationId+'/messages'}>{tx('messages')}</Link></p>}
- {section==='absence'&&value.role==='worker'&&!!value.sites.length&&<form className="auth-form dashboard-panel" onSubmit={e=>{e.preventDefault();if(!absenceRecipients.length)return;void run('absence',{siteId:absenceSite,recipients:absenceRecipients.map(r=>r.id),payload:{dateFrom:date,dateTo:until,...(value.absenceComments&&absenceComment.trim()?{comment:absenceComment.trim()}:{})}})}}>
- {!compact&&<h2>{tx('absence')}</h2>}<p>{tx('absenceHint')}</p>{siteInput(true)}<div className="notice-box" role="status"><strong>{absenceCopy.recipient}: </strong>{absenceRecipients.length?
-  [...new Set(absenceRecipients.map(r=>r.role==='team_leader'?(r.name||absenceCopy.leader)+' · '+r.organizationName:r.name||r.organizationName))].join(', '):
-  !value.absenceRecipients?absenceCopy.refresh:absenceSite?absenceCopy.unavailable:absenceCopy.choose}</div>{dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" disabled={busy||!absenceSite||!absenceRecipients.length}>{tx('send')}</button></form>}
+ {section==='absence'&&value.role==='worker'&&!value.sites.length&&!agencyOnly&&<p className="notice-box">{workerCopy.noSite} <Link to={'/workspace/'+organizationId+'/messages'}>{tx('messages')}</Link></p>}
+ {section==='absence'&&value.role==='worker'&&(!!value.sites.length||agencyOnly)&&<form className="auth-form dashboard-panel" onSubmit={e=>{e.preventDefault();if(!absenceTargets.length||!absenceSite&&!agencyOnly)return;void run('absence',{siteId:agencyOnly?null:absenceSite,recipients:absenceTargets,payload:{dateFrom:date,dateTo:until,...(value.absenceComments&&absenceComment.trim()?{comment:absenceComment.trim()}:{})}})}}>
+ {!compact&&<h2>{tx('absence')}</h2>}<p>{tx('absenceHint')}</p>{!agencyOnly&&siteInput(true)}
+ {absenceChoice&&absenceRecipients.length>1?<label className="field-label">{absenceCopy.recipient}<select value={selectedAbsence?.id??''} required disabled={busy} onChange={e=>{setAbsenceRecipient(e.target.value);dirty()}}>
+  <option value="">{absenceCopy.pick}</option>{absenceRecipients.map(r=><option key={r.id} value={r.id}>{absenceLabel(r)}</option>)}
+ </select></label>:<div className="notice-box" role="status"><strong>{absenceCopy.recipient}: </strong>{absenceRecipients.length?
+  [...new Set(absenceRecipients.map(absenceLabel))].join(', '):
+  !value.absenceRecipients?absenceCopy.refresh:absenceSite?absenceCopy.unavailable:absenceCopy.choose}</div>}
+ {dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" disabled={busy||!absenceTargets.length||!absenceSite&&!agencyOnly}>{tx('send')}</button></form>}
  {section==='schedule'&&value.role==='agency_admin'&&<AgencySchedule key={organizationId} context={value} workerLabel={label}/>}
  {workerSchedule&&<WorkerSchedule entries={visibleEntries} sites={value.sites}/>}
  {section==='schedule'&&value.role==='team_leader'&&<>

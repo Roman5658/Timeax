@@ -43,7 +43,7 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
   setEditing(next);setStatus('');
  }
  async function save(){
-  if(submitting.current||!profile||!editing||draft.name.trim().length<2||!changed)return;
+  if(submitting.current||!profile||!editing||draft.name.trim().length<2||!draft.address.trim()||!changed)return;
   submitting.current=true;setBusy(true);setStatus('');
   try{
    const normalized={name:draft.name.trim(),address:draft.address.trim(),contactEmail:draft.contactEmail.trim()};
@@ -56,7 +56,7 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
   }catch{setStatus('error')}finally{setBusy(false);submitting.current=false}
  }
  const identityDetails=profile&&<><div><dt>NIP</dt><dd>{profile.nip?<>{profile.nip} {tx(profile.nipVerified?'nipVerified':'nipClaimed')}</>:<>{tx('nipMissing')} <Link to="/support">{tx('nipHelp')}</Link></>}</dd></div>
-  {profile.registeredAddress&&profile.address!==''&&profile.registeredAddress!==profile.address&&<div><dt>{tx('registeredAddress')}</dt><dd>{profile.registeredAddress}</dd></div>}
+  {profile.registeredAddress&&profile.registeredAddress!==profile.address&&<div><dt>{tx('registeredAddress')}</dt><dd>{profile.registeredAddress}</dd></div>}
   {profile.email&&<div><dt>{tx('email')}</dt><dd>{profile.email}</dd></div>}</>;
  return <>
   <section className="dashboard-panel agency-profile-panel" aria-busy={busy||!profile&&!status}>
@@ -66,17 +66,19 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
    {!profile&&!status&&<p role="status">{t('workspaceRead.checking')}</p>}
    {profile&&(editing?<form className="auth-form" onSubmit={e=>{e.preventDefault();void save()}}>
     <label className="field-label">{tx('name')}<input ref={firstField} autoComplete="organization" required minLength={2} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy}/></label>
-    <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" maxLength={240} value={draft.address} placeholder={profile.registeredAddress||undefined} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
+    <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" required maxLength={240} aria-describedby="agency-address-required-hint" value={draft.address} placeholder={profile.registeredAddress||undefined} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
+    <p id="agency-address-required-hint" className="muted-copy">{tx('addressRequired')}</p>
+    {!draft.address.trim()&&profile.registeredAddress&&profile.registeredAddress.length<=240&&<div><button type="button" className="button button--outline" disabled={busy} onClick={()=>set('address',profile.registeredAddress!)}>{tx('useRegisteredAddress')}</button></div>}
     <label className="field-label">{copy.invoiceEmail}<input type="email" autoComplete="section-billing email" aria-describedby="agency-invoice-email-hint" maxLength={254} value={draft.contactEmail} onChange={e=>set('contactEmail',e.target.value)} disabled={busy}/></label>
     <p id="agency-invoice-email-hint" className="muted-copy">{copy.invoiceEmailHint}</p>
     <dl className="agency-profile-fields">{identityDetails}</dl>
     <div className="form-actions">
-     <button className="button button--primary" disabled={busy||draft.name.trim().length<2||!changed}>{tx('save')}</button>
+     <button className="button button--primary" disabled={busy||draft.name.trim().length<2||!draft.address.trim()||!changed}>{tx('save')}</button>
      <button className="button button--outline" type="button" disabled={busy} onClick={()=>changeEditing(false)}>{t('common.cancel')}</button>
     </div>
    </form>:<dl className="agency-profile-fields">
     <div><dt>{tx('name')}</dt><dd>{profile.name}</dd></div>
-    <div><dt>{copy.agencyAddress}</dt><dd>{profile.address||profile.registeredAddress||'–'}</dd></div>
+    <div><dt>{copy.agencyAddress}</dt><dd>{profile.address||'–'}</dd></div>
     <div><dt>{copy.invoiceEmail}</dt><dd>{profile.contactEmail||'–'}</dd></div>
     {identityDetails}
    </dl>)}

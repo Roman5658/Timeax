@@ -89,12 +89,15 @@ test('agency settings keep sign-in email distinct and only expose bounded worksi
  const details={name:'  Team entrance  ',address:'Warehouse A',description:'Shift meeting point'};
  const orgDetails={name:'Agency',address:'Main office',contactEmail:'contact@example.test'};
  assert.equal((await ops.find(profile)(request(profile,{...orgDetails,email:'login-change@example.test'}))).status,400);
+ assert.equal((await ops.find(profile)(request(profile,{...orgDetails,address:''}))).status,400);
+ assert.equal((await ops.find(profile)(request(profile,{...orgDetails,address:'   '}))).status,400);
  assert.equal((await ops.find(profile)(request(profile,{...orgDetails,contactEmail:'not-email'}))).status,400);
  assert.equal((await ops.find(worksite)(request(worksite,{...details,description:'A'.repeat(1501)}))).status,400);
  assert.equal(writes.length,0);
  const saved=await (await ops.find(profile)(request(profile,orgDetails))).json();
  assert.equal(saved.email,'fixture@example.test');
  assert.equal(saved.contactEmail,'contact@example.test');
+ assert.equal((await ops.find(profile)(request(profile,{name:'Agency'}))).status,200);
  assert.equal((await ops.find(worksite)(request(worksite,details))).status,200);
  assert.deepEqual(JSON.parse(writes.at(-1).args[3]),{action:'save-site',worksiteId:foreign,...details,name:'Team entrance'});
  assert.equal(writes.at(-1).args[2],organization);

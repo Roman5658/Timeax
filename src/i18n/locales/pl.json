@@ -42,7 +42,7 @@
     "registration-required": "Aby utworzyć panel, rozpocznij rejestrację i potwierdź adres e-mail.",
     "service-unavailable": "Nie udało się kontynuować. Spróbuj ponownie."
   },
-  "agencySettings": {"nipMissing": "Brak numeru NIP", "nipHelp": "Jak uzupełnić NIP", "registeredAddress": "Adres z rejestracji", "title": "Ustawienia firmy", "name": "Nazwa firmy", "nipVerified": "Zweryfikowany", "nipClaimed": "Podany przy rejestracji, bez weryfikacji", "email": "E-mail do logowania", "save": "Zapisz", "saved": "Ustawienia zapisane.", "error": "Nie udało się wczytać lub zapisać ustawień."},
+  "agencySettings": {"addressRequired": "Aby zapisać ustawienia, podaj adres firmowy.", "useRegisteredAddress": "Użyj adresu z rejestracji", "nipMissing": "Brak numeru NIP", "nipHelp": "Jak uzupełnić NIP", "registeredAddress": "Adres z rejestracji", "title": "Ustawienia firmy", "name": "Nazwa firmy", "nipVerified": "Zweryfikowany", "nipClaimed": "Podany przy rejestracji, bez weryfikacji", "email": "E-mail do logowania", "save": "Zapisz", "saved": "Ustawienia zapisane.", "error": "Nie udało się wczytać lub zapisać ustawień."},
   "agencyProductions": {
     "legacyConnectionLinks": "Linki zaproszeń",
     "assignmentChanged": "Przydział zaktualizowany.",

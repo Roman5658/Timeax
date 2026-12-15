@@ -95,7 +95,7 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     ||Object.hasOwn(b.payload,'replyTo')&&b.recipients?.length!==1))return reply(400,{error:'invalid'});
    if(action==='absence'||action==='update-plan'&&Object.hasOwn(b.payload??{},'dateFrom')){
     const keys=['dateFrom','dateTo'],withComment=Object.hasOwn(b.payload??{},'comment');
-    if(!exact(b.payload,withComment?[...keys,'comment']:keys)||action==='absence'&&!id(b.siteId)
+    if(!exact(b.payload,withComment?[...keys,'comment']:keys)||action==='absence'&&b.siteId!==null&&!id(b.siteId)
      ||withComment&&!text(b.payload.comment,500))return reply(400,{error:'invalid'});
     if(withComment)b.payload.comment=b.payload.comment.trim();
     const days=(parseDay(b.payload.dateTo)-parseDay(b.payload.dateFrom))/86_400_000;

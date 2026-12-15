@@ -57,7 +57,10 @@ test('agency settings show exact canonical and inherited identifiers and preserv
   const saved=await get(branchAdmin,branch,{action:'save-profile',name:'Branch Agency',address:'Business address',contactEmail:'branch@example.test'});
   assert.equal(saved.nip,nip);assert.equal(saved.address,'Business address');
   assert.equal(saved.registeredAddress,'Adres 2, 87-100 Toruń');
-  const clear=await get(branchAdmin,branch,{action:'save-profile',name:'Branch Agency',address:'',contactEmail:'branch@example.test'});
-  assert.equal(clear.address,'');assert.equal(clear.registeredAddress,'Adres 2, 87-100 Toruń');
+  for(const address of ['', '   ']) await assert.rejects(get(branchAdmin,branch,{action:'save-profile',name:'Branch Agency',address,contactEmail:'branch@example.test'}),e=>e.code==='22023');
+  const current=await get(branchAdmin,branch);
+  assert.equal(current.address,'Business address');assert.equal(current.registeredAddress,'Adres 2, 87-100 Toruń');
+  const renamed=await get(noNipAdmin,noNip,{action:'save-name',name:'Old client'});
+  assert.equal(renamed.name,'Old client');assert.equal(renamed.address,'');
  }finally{await db.close()}
 });

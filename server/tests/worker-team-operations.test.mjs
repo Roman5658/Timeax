@@ -286,7 +286,9 @@ test('the hosted production workspace only mounts known role-specific operations
  assert.equal((await leader.dispatch('/api/team/'+foreign+'/schedule',plan)).status,401);
  const factoryWorker=await setup({role:'worker',kind:'factory'});
  assert.equal((await factoryWorker.dispatch(root+'schedule',plan)).status,401);
- assert.equal((await factoryWorker.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,401);
+ assert.equal((await factoryWorker.dispatch(root+'absence',{operationId:op,siteId:site,recipients:[member],payload:{dateFrom:'2026-12-20',dateTo:'2026-12-21'}})).status,200);
+ // Cancellation can reach Team, where the database only permits the exact sender's own entry.
+ assert.equal((await factoryWorker.dispatch(root+'cancel',{operationId:op,id,revision:1})).status,200);
  assert.equal((await manager.dispatch(root+'invite-accountant',{})).status,401);
  assert.equal((await leader.dispatch(hours+'context')).status,200);
  assert.equal((await leader.dispatch(hours+'set-mode',{worksiteId:site,operationId:op,revision:0,mode:'attendance'})).status,200);
