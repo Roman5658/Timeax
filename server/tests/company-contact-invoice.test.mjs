@@ -60,11 +60,18 @@ test('profile HTTP sees only scoped contact and rejects non-origin writes',async
  assert.deepEqual(await (await handler(req(endpoint+agency))).json(),{organizationId:agency,companyEmail});
  assert.deepEqual(await (await handler(req(endpoint+agency,{companyEmail:' new@example.test '}))).json(),{organizationId:agency,companyEmail:'new@example.test'});
 });
-test('checkout cannot use the company or sign-in address by default and binds the recipient to the payer and order',()=>{
+test('checkout without a request needs no email; it cannot silently use a login, company or leftover address',()=>{
  const context={payerOrganizationId:agency,beneficiaryOrganizationId:branch,orderId:order};
- for(const value of [{},{loginEmail},{companyEmail},{invoiceEmail:'bad'},{invoiceEmail,orderId:other}])assert.throws(()=>invoiceRecipientForOrder(value,context),/invalid-invoice-email/);
- const value=invoiceRecipientForOrder({invoiceEmail:' Billing@Example.test '},context);
- assert.deepEqual(value,{...context,invoiceEmail});
+ assert.deepEqual(invoiceRecipientForOrder({sendInvoiceEmail:false},context),{...context,sendInvoiceEmail:false,invoiceEmail:null});
+ for(const value of [{},{loginEmail},{companyEmail},{invoiceEmail},{sendInvoiceEmail:false,invoiceEmail},{sendInvoiceEmail:'false'},{sendInvoiceEmail:false,invoiceRequired:false},[]])
+  assert.throws(()=>invoiceRecipientForOrder(value,context),/invalid-invoice-email/);
+});
+test('checkout with an email request validates and snapshots the explicit address separately from issuance',()=>{
+ const context={payerOrganizationId:agency,beneficiaryOrganizationId:branch,orderId:order};
+ for(const value of [{sendInvoiceEmail:true},{sendInvoiceEmail:true,invoiceEmail:'bad'},{sendInvoiceEmail:true,invoiceEmail,orderId:other},{sendInvoiceEmail:true,invoiceEmail,invoiceRequired:false}])
+  assert.throws(()=>invoiceRecipientForOrder(value,context),/invalid-invoice-email/);
+ const value=invoiceRecipientForOrder({sendInvoiceEmail:true,invoiceEmail:' Billing@Example.test '},context);
+ assert.deepEqual(value,{...context,sendInvoiceEmail:true,invoiceEmail});
  assert.notEqual(value.invoiceEmail,companyEmail);assert.notEqual(value.invoiceEmail,loginEmail);
  assert.throws(()=>{value.invoiceEmail='elsewhere@example.test'},TypeError);
 });

@@ -1,4 +1,4 @@
-import {InvoiceCheckoutEmail} from '../modules/subscriptions/InvoiceCheckoutEmail';
+import {InvoiceCheckoutEmail,type InvoiceEmailChoice} from '../modules/subscriptions/InvoiceCheckoutEmail';
 import {companyEmailCopy} from './company-email-copy';
 import {useId} from 'react';
 import {Link} from 'react-router-dom';
@@ -36,7 +36,7 @@ export function SubscriptionSummary({kind,used,href}:{kind:'agency'|'factory';us
   <Link className="button button--primary button--small" to={href}>{labels.activate}</Link>
  </section>;
 }
-export function SubscriptionPreview({kind,beginCheckout}:{kind:'agency'|'factory';beginCheckout?:(details:{invoiceEmail:string})=>Promise<void>}){
+export function SubscriptionPreview({kind,beginCheckout}:{kind:'agency'|'factory';beginCheckout?:(details:InvoiceEmailChoice)=>Promise<void>}){
  const {c,labels}=useLabels(),id=useId();
  const {i18n}=useTranslation(),contact=companyEmailCopy(i18n.resolvedLanguage);
  if(beginCheckout)return <section className="dashboard-panel" aria-labelledby={id+'-status'}><h2 id={id+'-status'}>{c.title}</h2><InvoiceCheckoutEmail beginCheckout={beginCheckout}/></section>;
