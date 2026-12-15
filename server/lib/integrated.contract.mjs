@@ -2,7 +2,7 @@
 import {WORKER_SQL,createWorkerEnrollmentStore} from './worker-enrollment.server.mjs';
 import {WORKSPACE_SQL} from './workspace-read.server.mjs';
 import {FACTORY_SQL,createFactorySetupStore} from './factory-enrollment.server.mjs';
-import {FACTORY_REGISTRATION_SQL,createFactoryRegistrationStore} from './factory-registration.server.mjs';
+import {FACTORY_REGISTRATION_SQL,FACTORY_REGISTRATION_WITH_CONTACT_SQL,createFactoryRegistrationStore} from './factory-registration.server.mjs';
 import {TIMECARDS_SQL,createTimecardsStore} from './timecards.server.mjs';
 import {FACTORY_TIMECARDS_SQL,createFactoryTimecardsStore} from './factory-timecards.server.mjs';
 import {PAYSLIPS_SQL,createPayslipsStore} from './payslips.server.mjs';
@@ -27,7 +27,7 @@ const lane=(id,role,owner,name,sql,storeKey,create)=>({id,role,functions:[fn(nam
 export const INTEGRATED_LANES=Object.freeze([
  {id:'worker',role:'timeax_worker_enrollment_login',functions:workerFunctions,statements:[...Object.values(WORKER_SQL),WORKSPACE_SQL],storeKey:'workerEnrollmentStore',create:createWorkerEnrollmentStore},
  lane('factory','timeax_factory_setup_login','timeax_factory_setup_owner','factory_setup',FACTORY_SQL,'factorySetupStore',createFactorySetupStore),
- lane('registration','timeax_factory_registration_login','timeax_factory_registration_owner','factory_registration',FACTORY_REGISTRATION_SQL,'factoryRegistrationStore',createFactoryRegistrationStore),
+ {...lane('registration','timeax_factory_registration_login','timeax_factory_registration_owner','factory_registration',FACTORY_REGISTRATION_SQL,'factoryRegistrationStore',createFactoryRegistrationStore),statements:[FACTORY_REGISTRATION_SQL,FACTORY_REGISTRATION_WITH_CONTACT_SQL]},
  lane('timecards','timeax_timecards_login','timeax_timecards_owner','timecards',TIMECARDS_SQL,'timecardsStore',createTimecardsStore),
  lane('factoryTimecards','timeax_factory_timecards_login','timeax_factory_timecards_owner','factory_timecards',FACTORY_TIMECARDS_SQL,'factoryTimecardsStore',createFactoryTimecardsStore),
  lane('payroll','timeax_payroll_login','timeax_payroll_owner','payslips',PAYSLIPS_SQL,'payslipsStore',createPayslipsStore),

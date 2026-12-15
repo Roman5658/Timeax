@@ -1,25 +1,17 @@
 # Subscriptions
 
-The local demo models separate agency and factory payers. Worker-count tiers are stored as workspace configuration instead of being used for feature gating. Agency demo workers remain on the legacy flow when the agency has no subscription record; once a test plan is configured, new billable workers must fit its limit, and deactivating that plan blocks further additions. Factory-owned workers require an active test entitlement from the start, while agency workers remain outside the factory worker limit.
+Local trial and entitlement scenarios do not charge money. Commercial payments and invoice dispatch remain disabled.
 
-The test subscription changes local business permissions and never charges money. No payment provider, billing account, or external billing service is connected.
+## Three different email purposes
 
-## Subscription invoice delivery for hosted agencies
+- Account sign-in remains unchanged.
+- Company contact is entered during self-registration of an agency, factory or independent branch. It's stored for the exact organization and is shown only in that organization's authorized profile. It is not part of NIP directory responses. Existing companies can enter a contact in their own profile; no legacy value is automatically copied.
+- Invoice delivery email is a required field at payment, before external redirect. It is separate from buyer/company data and account login. Existing values in the old agency settings API are retained for backward compatibility but are not a checkout default or a company contact.
 
-The agency's **Subscription invoice email** is already persisted per organization as
-`timeax_core.agency_contact_settings.contact_email` (the existing agency profile API
-returns it as `contactEmail`). Keep it separate from the signed-in actor's address.
-Saving it does not send mail, change billing identity, or enable payments.
+## Activation and verification
 
-Before enabling checkout, show this address for confirmation and require a valid
-recipient; do not silently fall back to the sign-in address. Resolve the address on
-the server for the agency that owns the order and snapshot the confirmed recipient
-with the order. Existing saved addresses should also be confirmed at checkout.
+Company contacts require the reviewed `server/operator/company-registered-contact-email.sql` migration and a dedicated pinned `timeax_company_contact_login` connection. The app expects the secret in `TIMEAX_COMPANY_CONTACT_DB` and the live `pg_get_functiondef` SHA-256 in `TIMEAX_COMPANY_CONTACT_RPC_SHA256`. Without that validated connection, ordinary registration continues without the extra field. The migration creates no cross-organization grant and does not change legacy RPC fingerprints.
 
-Send the invoice only after the payment is confirmed and the official invoice has
-been issued by the configured invoicing system. Queue delivery once per issued
-invoice using its stable identifier, and retry failures without creating another
-invoice or sending duplicates. Retries must use the same recorded recipient.
-Never email a checkout receipt or a local test PDF as an official invoice.
-Commercial payment and invoice dispatch remain disabled until an issuer and a
-payment confirmation flow are configured and verified.
+Before production activation, verify role ownership, the trigger, onboarding (new agency, new company, same-NIP branch and existing account), a distinct company contact in the correct profile, and unchanged authenticated and public NIP responses in a managed test environment.
+
+`InvoiceCheckoutEmail` accepts a trusted checkout callback only when a payment integration is configured; the hosted subscription route passes none today. A future adapter must derive the payer, order, and beneficiary from authenticated server state, use `invoiceRecipientForOrder` to validate the explicitly submitted address, and persist the returned recipient snapshot atomically on the order before redirect. Recurring orders must use the authorized payer's explicit future-delivery preference; existing issued orders keep their snapshot. The adapter may enqueue delivery only after successful payment and official invoice issuance, and must use the stable issued-invoice identifier and original recipient to deduplicate retries. A processor receipt and local test PDF are not official invoices. Keep real payment, redirect, invoice issuance and email sending disabled without the approved issuer and provider.

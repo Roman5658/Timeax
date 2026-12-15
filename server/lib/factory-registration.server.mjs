@@ -2,7 +2,8 @@ import {ISSUER} from './provider-adapters.mjs';
 import {namedFactoryAction,namedFactoryInput,namedFactoryResult} from './factory-named-worker.server.mjs';
 import {validNip} from './worker-enrollment.server.mjs';
 export const FACTORY_REGISTRATION_SQL='SELECT timeax_api.factory_registration($1::text,$2::text,$3::text,$4::jsonb) AS value';
-export function createFactoryRegistrationStore(lane){if(typeof lane?.query!=='function')throw Error('Factory registration RPC lane missing');return {async invoke(actor,action,input){const r=await lane.query(FACTORY_REGISTRATION_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value||typeof r.rows[0].value!=='object')throw Error('Invalid factory result');return r.rows[0].value}}}
+export const FACTORY_REGISTRATION_WITH_CONTACT_SQL="WITH contact AS MATERIALIZED (SELECT set_config('timeax.registration_company_email',$5::text,true) AS email) SELECT timeax_api.factory_registration($1::text,$2::text,$3::text,$4::jsonb) AS value FROM contact WHERE contact.email=$5::text";
+export function createFactoryRegistrationStore(lane){if(typeof lane?.query!=='function')throw Error('Factory registration RPC lane missing');return {async invoke(actor,action,input){const {companyEmail,...draft}=input;const args=[actor.issuer,actor.subject,action,JSON.stringify(draft)];const r=await (action==='create-private'&&companyEmail?lane.query(FACTORY_REGISTRATION_WITH_CONTACT_SQL,[...args,companyEmail]):lane.query(FACTORY_REGISTRATION_SQL,args));if(r.rows?.length!==1||!r.rows[0].value||typeof r.rows[0].value!=='object')throw Error('Invalid factory result');return r.rows[0].value}}}
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 const fields={
  'submit':['name','nip','siteName','confirmed'],'review':['id','decision','reference','confirmed'],

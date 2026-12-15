@@ -69,8 +69,6 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
     <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" required maxLength={240} aria-describedby="agency-address-required-hint" value={draft.address} placeholder={profile.registeredAddress||undefined} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
     <p id="agency-address-required-hint" className="muted-copy">{tx('addressRequired')}</p>
     {!draft.address.trim()&&profile.registeredAddress&&profile.registeredAddress.length<=240&&<div><button type="button" className="button button--outline" disabled={busy} onClick={()=>set('address',profile.registeredAddress!)}>{tx('useRegisteredAddress')}</button></div>}
-    <label className="field-label">{copy.invoiceEmail}<input type="email" autoComplete="section-billing email" aria-describedby="agency-invoice-email-hint" maxLength={254} value={draft.contactEmail} onChange={e=>set('contactEmail',e.target.value)} disabled={busy}/></label>
-    <p id="agency-invoice-email-hint" className="muted-copy">{copy.invoiceEmailHint}</p>
     <dl className="agency-profile-fields">{identityDetails}</dl>
     <div className="form-actions">
      <button className="button button--primary" disabled={busy||draft.name.trim().length<2||!draft.address.trim()||!changed}>{tx('save')}</button>
@@ -79,7 +77,6 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
    </form>:<dl className="agency-profile-fields">
     <div><dt>{tx('name')}</dt><dd>{profile.name}</dd></div>
     <div><dt>{copy.agencyAddress}</dt><dd>{profile.address||'–'}</dd></div>
-    <div><dt>{copy.invoiceEmail}</dt><dd>{profile.contactEmail||'–'}</dd></div>
     {identityDetails}
    </dl>)}
    {status&&<p role={status==='error'?'alert':'status'}>{tx(status)}</p>}

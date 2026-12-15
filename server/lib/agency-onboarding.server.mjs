@@ -18,7 +18,7 @@ const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed==
 
 // Only compose this with a role-pinned store and after workspace routing is ready.
 // OTP setup credentials stay server-side; normal login OTPs cannot set a password.
-export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,branchSignupStore=null,now=Date.now}){
+export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,branchSignupStore=null,companyContactEnabled=false,now=Date.now}){
  if(![provider?.passwordLogin,provider?.setPassword,store?.get,store?.create,readSession,issueSession,isActive].every(f=>typeof f==='function'))
   throw Error('Incomplete agency onboarding configuration');
  const key=randomBytes(32),attempts=new Map(),windowMs=60_000;
@@ -80,7 +80,7 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
    }
    const passwordRequired=!['password','password-setup'].includes(session.flow)&&session.passwordSet!==true;
    if(passwordRequired&&(session.flow!=='registration'||!session.credential))return respond(403,{error:'registration-required'});
-   if(!post)return respond(200,{state:'details-required',passwordRequired});
+   if(!post)return respond(200,{state:'details-required',passwordRequired,...(companyContactEnabled?{companyContactRequired:true}:{})});
    if(branchSignupStore&&!admit('company-setup:'+identity.subject))return respond(429,{error:'try-later'});
    if(session.finishing)return respond(409,{error:'setup-in-progress'});
    session.finishing=true;
@@ -89,9 +89,12 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     if(body?.termsVersion!==registrationTermsVersion)return respond(400,{error:'terms-required'});
     const address=body?.locationAddress,branch=address!==undefined;
     if(branch&&(!branchSignupStore||!exact(address,['city','postalCode','streetAddress'])))return respond(400,{error:'invalid-request'});
-    const name=factory?'factoryName':'agencyName',fields=[name,'nip','termsVersion',...(factory?['siteName']:[]),...(branch?['locationAddress']:[]),...(passwordRequired?['password']:[])];
+    const name=factory?'factoryName':'agencyName',fields=[name,'nip','termsVersion',...(factory?['siteName']:[]),...(branch?['locationAddress']:[]),...(companyContactEnabled?['companyEmail']:[]),...(passwordRequired?['password']:[])];
     if(!exact(body,fields)||typeof body[name]!=='string'||typeof body.nip!=='string'||factory&&typeof body.siteName!=='string')
      return respond(400,{error:'invalid-request'});
+    const companyEmail=companyContactEnabled?normalizePublicEmail(body.companyEmail):null;
+    if(companyContactEnabled&&!companyEmail)return respond(400,{error:'invalid-company-email'});
+    const contact=companyEmail?{companyEmail}:{};
     const organizationName=body[name].trim(),nip=body.nip.trim().replace(/[ -]/g,''),siteName=factory?body.siteName.trim():'';
     const validName=v=>[...v].length>=2&&[...v].length<=120&&!/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v);
     if(!validName(organizationName)||factory&&!validName(siteName))
@@ -112,8 +115,8 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     try{
      if(branch){
       const zip=address.postalCode.trim().replace('-','');
-      organizationId=await branchSignupStore(identity,{kind:factory?'factory':'agency',name:organizationName,nip,siteName:factory?siteName:organizationName,termsVersion:registrationTermsVersion,city:address.city.trim(),postalCode:zip.slice(0,2)+'-'+zip.slice(2),streetAddress:address.streetAddress.trim()});
-     }else organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion});
+      organizationId=await branchSignupStore(identity,{kind:factory?'factory':'agency',name:organizationName,nip,siteName:factory?siteName:organizationName,termsVersion:registrationTermsVersion,city:address.city.trim(),postalCode:zip.slice(0,2)+'-'+zip.slice(2),streetAddress:address.streetAddress.trim(),...contact});
+     }else organizationId=await target.create(identity,factory?{name:organizationName,nip,siteName,termsVersion:registrationTermsVersion,...contact}:{agencyName:organizationName,nip,termsVersion:registrationTermsVersion,...contact});
     }catch(error){
      if(error?.code==='23505'&&error.constraint==='company_nip_registry_pkey')
       return respond(409,{error:branchSignupStore?'location-address-required':'nip-already-registered'});

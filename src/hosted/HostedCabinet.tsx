@@ -16,6 +16,7 @@ import {PASSWORD_RESET_PATH} from './PasswordResetForm';
 import {SubscriptionPreview,hostedSubscriptionCopy} from './SubscriptionPreview';
 import {ownStaffCopy} from './own-staff-copy';
 import {factoryCall} from './factory-enrollment';
+import {CompanyContact} from './CompanyContact';
 import {AgencyProfile} from './AgencyProfile';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
 import {personalHourlyRateKey,readPersonalHourlyRate,type PersonalHourlyRate} from './personal-hourly-rate.ts';
@@ -415,6 +416,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
+    {(showAgencyProfile||factoryAdmin&&section==='settings')&&<CompanyContact key={'company-contact:'+org} organizationId={org}/>}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}
     {canonical&&section==='settings'&&(production||publicAgency)&&<section className="dashboard-panel" aria-label={t('factoryIndependent.passwordSetup')}>
      <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>

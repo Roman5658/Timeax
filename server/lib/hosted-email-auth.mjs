@@ -1,5 +1,6 @@
+import {COMPANY_CONTACT_ROLE,COMPANY_CONTACT_RPC,COMPANY_CONTACT_SQL,createCompanyContactHandler} from './company-contact.server.mjs';
 import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
-import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
+import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,BRANCH_SIGNUP_WITH_CONTACT_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
 import {CABINET_ONLY_MODE,CABINET_ONLY_SHA,CABINET_SITE_MODE,CABINET_SITE_SHA,LOCATION_ROLE,LOCATION_RPC,LOCATION_SQL,createLocationStore} from './company-location.server.mjs';
 import {assembleSharedStationary,recoverSharedStationary} from '../../tools/nfc-stationary-web/shared-timecards-runtime.mjs';
 import {SHARED_NFC_MODE} from '../../tools/nfc-stationary-web/shared-timecards-bridge.mjs';
@@ -71,18 +72,19 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   const signature='timeax_api.self_service_agency(text,text,text,text)';
   const statement='SELECT timeax_api.self_service_agency($1::text,$2::text,$3::text,$4::text) AS organization_id';
   const createStatement="WITH receipt AS MATERIALIZED (SELECT set_config('timeax.registration_terms_version',$5::text,true) AS version) SELECT timeax_api.self_service_agency($1::text,$2::text,$3::text,$4::text) AS organization_id FROM receipt WHERE receipt.version=$5::text";
+  const createWithContact="WITH receipt AS MATERIALIZED (SELECT set_config('timeax.registration_terms_version',$5::text,true) AS version, set_config('timeax.registration_company_email',$6::text,true) AS email) SELECT timeax_api.self_service_agency($1::text,$2::text,$3::text,$4::text) AS organization_id FROM receipt WHERE receipt.version=$5::text AND receipt.email=$6::text";
   const lane=scoped({host:config.host,ca:config.ca,role:'timeax_agency_onboarding_login',
-   password:config.agencyOnboardingPassword,namespace:'timeax_api',functions:[{signature,owner:'postgres',sha256:config.selfService.functionSha}],statements:[statement,createStatement]});
+   password:config.agencyOnboardingPassword,namespace:'timeax_api',functions:[{signature,owner:'postgres',sha256:config.selfService.functionSha}],statements:[statement,createStatement,createWithContact]});
   const workspaces=scoped({host:config.host,ca:config.ca,role:WORKSPACE_ROLE,password:config.workspaceReadPassword,
    namespace:'timeax_api',functions:WORKSPACE_FUNCTIONS,statements:[WORKSPACE_SQL]});
   await Promise.all([workspaces.preflight(),lane.preflight()]);
-  async function read(identity,name=null,nip=null,termsVersion=null){
+  async function read(identity,name=null,nip=null,termsVersion=null,companyEmail=null){
    const args=[identity.issuer,identity.subject,name,nip];
-   const result=await (termsVersion?lane.query(createStatement,[...args,termsVersion]):lane.query(statement,args));
+   const result=await (companyEmail?lane.query(createWithContact,[...args,termsVersion,companyEmail]):termsVersion?lane.query(createStatement,[...args,termsVersion]):lane.query(statement,args));
    if(result?.rows?.length!==1||!Object.hasOwn(result.rows[0],'organization_id'))throw Error('Workspace result unavailable');
    return result.rows[0].organization_id;
   }
-  onboardingStore={get:identity=>read(identity),create:(identity,draft)=>read(identity,draft.agencyName,draft.nip,draft.termsVersion)};
+  onboardingStore={get:identity=>read(identity),create:(identity,draft)=>read(identity,draft.agencyName,draft.nip,draft.termsVersion,draft.companyEmail)};
   sharedWorkspaceStore=createWorkspaceReadStore(workspaces);
   workspaceFactory=resolveSession=>createWorkspaceReadHandler({origin:config.origin,store:sharedWorkspaceStore,resolveSession,now});
  }
@@ -138,7 +140,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   Object.entries(env).every(([key,value])=>key==='TIMEAX_BRANCH_SELF_SIGNUP_DB'||value!==branchKey)){
   try{
    const lane=scoped({host:config.host,ca:config.ca,role:BRANCH_SIGNUP_ROLE,password:branchKey,namespace:'timeax_api',
-    functions:[{signature:BRANCH_SIGNUP_RPC,owner:'postgres',sha256:branchSha}],statements:[BRANCH_SIGNUP_SQL]});
+    functions:[{signature:BRANCH_SIGNUP_RPC,owner:'postgres',sha256:branchSha}],statements:[BRANCH_SIGNUP_SQL,BRANCH_SIGNUP_WITH_CONTACT_SQL]});
    await lane.preflight();
    branchSignupStore=createBranchSignupStore(lane);
   }catch{/* Leave the authorization-gated feature off. */}
@@ -157,6 +159,17 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    const db=scoped({host:config.host,ca:config.ca,role:LEADER_ACCESS_ROLE,password:leaderKey,namespace:'timeax_api',functions:[{signature:LEADER_ACCESS_RPC,owner:LEADER_ACCESS_OWNER,sha256:leaderSha}],statements:[LEADER_ACCESS_SQL]});
    await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
   }catch{/* Keep existing sign-in and invitations available. */}
+ }
+ let companyContactFactory=null;
+ const contactKey=env.TIMEAX_COMPANY_CONTACT_DB,contactSha=env.TIMEAX_COMPANY_CONTACT_RPC_SHA256;
+ if(onboardingStore&&sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(contactKey??'')&&/^[a-f0-9]{64}$/.test(contactSha??'')&&
+  Object.entries(env).every(([key,value])=>key==='TIMEAX_COMPANY_CONTACT_DB'||value!==contactKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:COMPANY_CONTACT_ROLE,password:contactKey,namespace:'timeax_api',
+    functions:[{signature:COMPANY_CONTACT_RPC,owner:'postgres',sha256:contactSha}],statements:[COMPANY_CONTACT_SQL]});
+   await lane.preflight();
+   companyContactFactory=resolveSession=>createCompanyContactHandler({origin:config.origin,lane,resolveSession,now});
+  }catch{/* Leave optional company contacts off without affecting existing registration. */}
  }
  let factoryProfileFactory=null;
  const factoryProfileKey=env.TIMEAX_FACTORY_PROFILE_DB,factoryProfileSha=env.TIMEAX_FACTORY_PROFILE_RPC_SHA256;
@@ -247,5 +260,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,companyContactFactory});
 }

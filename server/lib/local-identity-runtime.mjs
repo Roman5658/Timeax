@@ -12,6 +12,7 @@ import {createAgencyPendingHandler} from './agency-pending.server.mjs';
 import {createScopedPgLane} from './scoped-pg.mjs';
 import {createPendingStore,pendingStatements} from './pending-store.server.mjs';
 import {ISSUER} from './provider-adapters.mjs';
+import {companyContactPath} from './company-contact.server.mjs';
 import {factoryProfilePath} from './factory-profile.server.mjs';
 import {leaderAccessPath} from './leader-access.server.mjs';
 import {readBody} from './session-router.mjs';
@@ -31,7 +32,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,companyContactFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -106,7 +107,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   }:undefined,
   allowNewWorkerIdentity:email=>ops?.provisioning?.hasPending(email)??false,prepareLeaderFirstLogin:onboardingStore?leaderAccess?.prepareFirstLogin:undefined,workerReauth,issueIdentitySession,readSessionId:request=>idFrom(request,name)
  });
- const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,locationStore,branchSignupStore,
+ const onboarding=onboardingStore&&createAgencyOnboardingRoutes({origin,now,provider,store:onboardingStore,locationStore,branchSignupStore,companyContactEnabled:Boolean(companyContactFactory),
   readSession:async request=>{
    purge();const id=idFrom(request,name),s=sessions.get(id)??await sessionStore?.get(id);
    if(id&&s?.issuer===ISSUER&&s.expiresAt>now()&&!removedSubjects.has(s.subject))incidents?.actor(request,s.subject);
@@ -127,6 +128,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const nipManagement=onboarding&&publicNipManagementFactory?.(resolve);
  const leaderProvisioning=onboarding&&leaderAccess?.handler(resolve);
  const factoryProfile=onboarding&&factoryProfileFactory?.(resolve);
+ const companyContact=onboarding&&companyContactFactory?.(resolve);
  ops=onboarding&&agencyOperationsFactory?.(resolve);
  const workerPassword=ops?.workerPassword&&createWorkerPasswordHandler({origin,now,provider,resolveSession:resolve,
   eligible:workerPasswordEligible,
@@ -223,6 +225,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(onboarding&&onboarding.matches(url.pathname))return onboarding.handler(request);
   if(workspace&&url.pathname.startsWith('/api/workspace-access/'))return workspace(request);
   if(productions&&url.pathname.startsWith('/api/factory-setup/'))return productions(request);
+  if(companyContactPath(url.pathname))return companyContact?companyContact(request):reply(404,{error:'not-enabled'});
   if(factoryProfilePath(url.pathname))return factoryProfile?factoryProfile(request):reply(503,{error:'not-enabled'});
   if(leaderAccessPath(url.pathname))return leaderProvisioning?leaderProvisioning(request):reply(404,{error:'not-enabled'});
   const operational=ops?.find(url.pathname);

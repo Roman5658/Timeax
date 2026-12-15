@@ -11,6 +11,7 @@ import {createWorkingRegistrationClient,validEmail} from '../modules/auth/regist
 import {PASSWORD_RESET_PATH,passwordResetHeading} from './PasswordResetForm';
 
 const organizationId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
+import {companyEmailCopy} from './company-email-copy';
 const setup='/api/timeax/agency/setup';
 const termsVersion='2026-11-27';
 async function call(path:string,signal:AbortSignal,body?:object){
@@ -22,7 +23,7 @@ async function call(path:string,signal:AbortSignal,body?:object){
  return v;
 }
 type Stage='check'|'code'|'password'|'details'|'resume'|'unavailable'|'destinations';
-const errors=['invalid-credentials','invalid-nip','invalid-name','invalid-password','terms-required','try-later','password-not-set','registration-required','service-unavailable','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'];
+const errors=['invalid-company-email','invalid-credentials','invalid-nip','invalid-name','invalid-password','terms-required','try-later','password-not-set','registration-required','service-unavailable','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'];
 
 export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  const {t,i18n}=useTranslation(),copy=workerRegistrationCopy(i18n.resolvedLanguage),navigate=useNavigate(),loc=useLocation();
@@ -39,14 +40,16 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  useEffect(()=>{
   if(stage==='details')detailsHeading.current?.focus();
  },[stage]);
+ const {i18n:contactLanguage}=useTranslation(),contactCopy=companyEmailCopy(contactLanguage.resolvedLanguage);
+ const [companyContactRequired,requireCompanyContact]=useState(false),[companyEmail,setCompanyEmail]=useState('');
  const [branchAddress,setBranchAddress]=useState<typeof emptyBranchAddress|null>(null);
- const accept=useCallback((v:{state?:unknown;organizationId?:unknown;passwordRequired?:unknown},reopening=false)=>{
+ const accept=useCallback((v:{state?:unknown;organizationId?:unknown;passwordRequired?:unknown;companyContactRequired?:unknown},reopening=false)=>{
   if(v?.state==='ready'&&organizationId(v.organizationId)){
    const home='/workspace/'+v.organizationId;
    navigate([home+'/workers',home+'/workers?tab=applications'].includes(returnTo)?returnTo:home,{replace:true});return;
   }
   if(v?.state==='details-required'){
-   setNeedsPassword(v.passwordRequired===true);setStage(reopening?'resume':'details');return;
+   setNeedsPassword(v.passwordRequired===true);requireCompanyContact(v.companyContactRequired===true);setStage(reopening?'resume':'details');return;
   }
   throw Error('service-unavailable');
  },[navigate,returnTo]);
@@ -109,7 +112,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   const c=new AbortController();controller.current=c;setBusy(true);setError('');
   try{
    const path=stage==='password'?'/api/timeax/auth/public/password':setup;
-   const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(branchAddress?{locationAddress:branchAddress}:{}),...(needsPassword?{password}:{})};
+   const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(companyContactRequired?{companyEmail:companyEmail.trim()}:{}),...(branchAddress?{locationAddress:branchAddress}:{}),...(needsPassword?{password}:{})};
    const result=await call(path,c.signal,body);
    if(c.signal.aborted)return;
    if(stage==='password'&&result?.state==='details-required')await destinations(c.signal);
@@ -119,7 +122,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
     const key=e instanceof Error?e.message:'unavailable';
     if(key==='location-address-required'){setBranchAddress(emptyBranchAddress);setNeedsPassword(false);setError('');return;}
     setError(key);
-    if(stage==='details'&&!['invalid-name','invalid-nip','invalid-password','terms-required','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'].includes(key)){
+    if(stage==='details'&&!['invalid-company-email','invalid-name','invalid-nip','invalid-password','terms-required','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'].includes(key)){
      try{accept(await call(setup,c.signal))}catch{}
     }
    }
@@ -178,6 +181,8 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
     <h2 ref={detailsHeading} tabIndex={-1} className="enrollment-subtitle">{t('publicExperience.detailsTitle')}</h2>
     <label className="field-label" htmlFor="agency-name">{t('agencyRegistration.nameLabel')}<input id="agency-name" autoComplete="organization" value={name} onChange={e=>setName(e.target.value)} disabled={busy} required minLength={2} maxLength={120}/></label>
     <label className="field-label">{t('publicSignup.requiredNip')}<input inputMode="numeric" value={nip} onChange={e=>{setNip(e.target.value);setBranchAddress(null);setError('');}} disabled={busy} maxLength={24} required aria-describedby="agency-nip-lookup"/></label>
+    {companyContactRequired&&<><label className="field-label">{contactCopy.company}<input type="email" autoComplete="section-company email" maxLength={254} required disabled={busy} value={companyEmail} onChange={e=>{setCompanyEmail(e.target.value);setError('')}} aria-describedby="signup-company-email-hint"/></label>
+    <p id="signup-company-email-hint" className="muted-copy">{contactCopy.companyHint}</p></>}
     <p id="agency-nip-lookup" className="muted-copy">{t('publicSignup.agencyNipLookup')}</p>
    </>}
    {stage==='details'&&branchAddress&&<SelfBranchAddressFields value={branchAddress} onChange={setBranchAddress} disabled={busy}/>}
@@ -200,7 +205,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    </>}
    <button className="button button--primary button--full" disabled={busy}>{t(stage==='password'?'common.login':'selfService.open')}</button>
   </form>}
-  {error&&<p role="alert" className="registration-error">{t('selfService.'+(errors.includes(error)?error:'service-unavailable'))}</p>}
+  {error&&<p role="alert" className="registration-error">{error==='invalid-company-email'?contactCopy.invalidCompany:t('selfService.'+(errors.includes(error)?error:'service-unavailable'))}</p>}
   {existing&&(stage==='password'||stage==='code')&&<Link to={PASSWORD_RESET_PATH} state={email.trim()?{email:email.trim()}:undefined}>{passwordResetHeading(i18n.resolvedLanguage??'en')}</Link>}
   {existing&&stage==='password'&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>void switchToCode()}>{copy.otpLogin}</button>}
   {existing&&stage==='code'&&<button type="button" className="button button--outline" onClick={()=>{setStage('password');setError('')}}>{copy.passwordLogin}</button>}
