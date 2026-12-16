@@ -1,3 +1,4 @@
+import {AdminSubscriptionOffer} from "./AdminSubscriptionOffer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -276,6 +277,8 @@ export function AccountAdminPage() {
           <ul className="owner-panel__accounts">{filteredOrganizations?.map(o => <li key={o.id}>
             <div><strong>{o.name}</strong><p>{tx(o.kind)} · {strings["org-" + o.state] ?? o.state}</p></div>
             <p>{tx("activeMembers")}: {number.format(o.activeMembers)}</p>
+            {o.state==="active"&&<AdminSubscriptionOffer id={o.id} name={o.name} lang={lang}
+              request={body=>ownerCall(key,body)} disabled={controlsDisabled}/> }
           </li>)}</ul>
           <div className="owner-panel__review-links">
             <Link to="/factory/review" target="_blank" rel="noopener noreferrer">{tx("factoryReviewLink")}</Link>

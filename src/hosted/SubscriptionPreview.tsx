@@ -1,3 +1,4 @@
+import {SubscriptionPackages} from './SubscriptionPackages';
 import {InvoiceCheckoutEmail,type InvoiceEmailChoice} from '../modules/subscriptions/InvoiceCheckoutEmail';
 import {companyEmailCopy} from './company-email-copy';
 import {useId} from 'react';
@@ -36,13 +37,14 @@ export function SubscriptionSummary({kind,used,href}:{kind:'agency'|'factory';us
   <Link className="button button--primary button--small" to={href}>{labels.activate}</Link>
  </section>;
 }
-export function SubscriptionPreview({kind,beginCheckout}:{kind:'agency'|'factory';beginCheckout?:(details:InvoiceEmailChoice)=>Promise<void>}){
+export function SubscriptionPreview({kind,organizationId,beginCheckout}:{kind:'agency'|'factory';organizationId?:string;beginCheckout?:(details:InvoiceEmailChoice)=>Promise<void>}){
  const {c,labels}=useLabels(),id=useId();
  const {i18n}=useTranslation(),contact=companyEmailCopy(i18n.resolvedLanguage);
  if(beginCheckout)return <section className="dashboard-panel" aria-labelledby={id+'-status'}><h2 id={id+'-status'}>{c.title}</h2><InvoiceCheckoutEmail beginCheckout={beginCheckout}/></section>;
  return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
   <div className="panel-heading"><h2 id={id+'-status'}>{c.status}</h2></div>
   <p>{c.access}</p><p>{c[kind]}</p>
+  {organizationId&&<SubscriptionPackages key={organizationId} organizationId={organizationId} lang={(i18n.resolvedLanguage??'pl').split('-')[0]}/>}
   {kind==='agency'&&<ul><li>{c.trial}</li><li>{c.grace}</li></ul>}
   <p id={id+'-activation'} className="muted-copy">{labels.reason}</p>
   <p className="muted-copy">{contact.inactive}</p>

@@ -1,3 +1,4 @@
+import {OFFER_ROLE,OFFER_RPC,OFFER_SQL,createOfferService,createSubscriptionOfferHandler} from './subscription-offer.server.mjs';
 import {COMPANY_CONTACT_ROLE,COMPANY_CONTACT_RPC,COMPANY_CONTACT_SQL,createCompanyContactHandler} from './company-contact.server.mjs';
 import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
 import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,BRANCH_SIGNUP_WITH_CONTACT_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
@@ -215,6 +216,19 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   return {...agency,handle:async request=>await recordingReady?agency.handle(request):
    Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}})};
  }:null;
+ let subscriptionOffers=null,subscriptionOfferFactory=null;
+ const offerKey=env.TIMEAX_SUBSCRIPTION_OFFER_DB,offerSha=env.TIMEAX_SUBSCRIPTION_OFFER_RPC_SHA256;
+ if(config.accountAdmin&&sessionStore&&config.webSessions?.persistent&&env.TIMEAX_SUBSCRIPTION_OFFER_MODE==='quote-only-v1'&&
+  /^[-_A-Za-z0-9]{43,128}$/.test(offerKey??'')&&/^[a-f0-9]{64}$/.test(offerSha??'')&&
+  Object.entries(env).every(([key,value])=>key==='TIMEAX_SUBSCRIPTION_OFFER_DB'||value!==offerKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:OFFER_ROLE,password:offerKey,namespace:'timeax_api',
+    functions:[{signature:OFFER_RPC,owner:'postgres',sha256:offerSha}],statements:[OFFER_SQL]});
+   await lane.preflight();
+   subscriptionOffers=createOfferService(lane);
+   subscriptionOfferFactory=resolveSession=>createSubscriptionOfferHandler({origin:config.origin,service:subscriptionOffers,resolveSession,now});
+  }catch{/* Quote preview is optional and cannot block login. */}
+ }
  if(config.accountAdmin&&![config.password,config.agencyOnboardingPassword,config.workspaceReadPassword].includes(config.accountAdmin.password)){
   const {keySha,password,functionSha}=config.accountAdmin;
   const lane=scoped({host:config.host,ca:config.ca,role:ACCOUNT_ADMIN_ROLE,password,namespace:'timeax_api',
@@ -236,7 +250,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
       usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
        config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
     :null;
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,subscriptionOffers,
     testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
@@ -260,5 +274,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,companyContactFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,companyContactFactory,subscriptionOfferFactory});
 }
