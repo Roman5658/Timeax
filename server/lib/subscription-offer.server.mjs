@@ -1,8 +1,8 @@
 import {ISSUER} from './provider-adapters.mjs';
 
 export const OFFER_ROLE='timeax_subscription_offer_login';
-export const OFFER_RPC='timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer)';
-export const OFFER_SQL='SELECT timeax_api.subscription_offer($1::text,$2::uuid,$3::text,$4::text,$5::integer,$6::integer,$7::integer) AS value';
+export const OFFER_RPC='timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer,integer)';
+export const OFFER_SQL='SELECT timeax_api.subscription_offer($1::text,$2::uuid,$3::text,$4::text,$5::integer,$6::integer,$7::integer,$8::integer) AS value';
 const idSyntax='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const uuid=new RegExp('^'+idSyntax+'$');
 const path=new RegExp('^/api/subscription-offer/('+idSyntax+')$');
@@ -11,23 +11,28 @@ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const response=(status,v)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store',Vary:'Cookie','X-Content-Type-Options':'nosniff'}});
 export function createOfferService(lane){
- return async (action,id,issuer=null,subject=null,gross=null,seats=null,revision=null)=>{
-  const result=(await lane.query(OFFER_SQL,[action,id,issuer,subject,gross,seats,revision])).rows?.[0]?.value;
+ return async (action,id,issuer=null,subject=null,gross=null,seats=null,revision=null,percent=null)=>{
+  const result=(await lane.query(OFFER_SQL,[action,id,issuer,subject,gross,seats,revision,percent])).rows?.[0]?.value;
   if(result?.state==='missing'||result?.state==='changed')return result;
   if(result?.organizationId!==id||!integer(result.revision,0,2147483647)||
     (result.offer!==null&&(!integer(result.offer?.gross,100,100000000)||!integer(result.offer?.seats,1,1000000))))throw Error('Invalid quote result');
-  return {organizationId:id,revision:result.revision,offer:result.offer===null?null:{gross:result.offer.gross,seats:result.offer.seats,revision:result.revision}};
+  if(!integer(result.discountRevision,0,2147483647)||(result.discount!==null&&!integer(result.discount?.percent,1,99))||
+   (result.trial!==null&&(!Number.isFinite(Date.parse(result.trial?.startsAt))||Date.parse(result.trial?.endsAt)-Date.parse(result.trial?.startsAt)!==14*86400000||typeof result.trial?.active!=='boolean')))throw Error('Invalid quote result');
+  return {organizationId:id,revision:result.revision,discountRevision:result.discountRevision,
+   discount:result.discount===null?null:{percent:result.discount.percent,paidMonths:3},
+   trial:result.trial===null?null:{startsAt:result.trial.startsAt,endsAt:result.trial.endsAt,active:result.trial.active},offer:result.offer===null?null:{gross:result.offer.gross,seats:result.offer.seats,revision:result.revision}};
  };
 }
 // Invoked only after owner-key validation in account-admin.
 export async function administerOffer(service,v){
  if(!service)return {status:503,body:{error:'unavailable'}};
  const cmd=v.action.slice('subscription-offer-'.length),base=['action','id'];
- const keys=cmd==='save'?[...base,'gross','seats','revision']:cmd==='withdraw'?[...base,'revision']:base;
+ const keys=cmd==='save'?[...base,'gross','seats','revision']:cmd==='discount-save'?[...base,'percent','revision']:['withdraw','discount-withdraw'].includes(cmd)?[...base,'revision']:base;
  if(!exact(v,keys)||typeof v.id!=='string'||!uuid.test(v.id)||
     (cmd!=='read'&&!integer(v.revision,0,2147483646))||
+    (cmd==='discount-save'&&!integer(v.percent,1,99))||
     (cmd==='save'&&(!integer(v.gross,100,100000000)||!integer(v.seats,1,1000000))))return {status:400,body:{error:'invalid'}};
- const r=await service(cmd,v.id,null,null,v.gross??null,v.seats??null,v.revision??null);
+ const r=await service(cmd,v.id,null,null,v.gross??null,v.seats??null,v.revision??null,v.percent??null);
  return r.state==='missing'?{status:404,body:{error:'missing'}}:r.state==='changed'?{status:409,body:{error:'changed'}}:{status:200,body:r};
 }
 export function createSubscriptionOfferHandler({origin,service,resolveSession,now=Date.now}){
@@ -44,7 +49,7 @@ export function createSubscriptionOfferHandler({origin,service,resolveSession,no
    const result=await service('view',match[1],s.issuer,s.subject);
    if(!await active())return response(401,{error:'login'});
    if(result.state==='missing')return response(404,{error:'unavailable'});
-   return response(200,{organizationId:match[1],offer:result.offer});
+   return response(200,{organizationId:match[1],offer:result.offer,discount:result.discount,trial:result.trial});
   }catch(e){return response(e?.code==='42501'?403:503,{error:'unavailable'})}
  };
 }

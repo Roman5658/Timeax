@@ -6,3 +6,13 @@ en:{title:'Monthly packages',gross:'including 23% VAT',net:'excluding VAT',month
 };
 export function pricingCopy(lang:string){return labels[lang as keyof typeof labels]??labels.en}
 export type IndividualOffer={gross:number;seats:number;revision:number};
+
+export type SubscriptionDiscount={percent:number;paidMonths:3};
+export type SubscriptionTrial={startsAt:string;endsAt:string;active:boolean};
+const promotionLabels={
+ pl:{title:'Rabat na pierwsze trzy płatne miesiące',percent:'Rabat (%)',save:'Zapisz rabat',remove:'Wycofaj rabat',first:'Przez pierwsze 3 płatne miesiące',then:'Potem',ends:'Bezpłatna próba trwa do',ended:'Bezpłatna próba zakończyła się',noCharge:'Po próbie samodzielnie wybierasz abonament. Nie ma automatycznego obciążenia.'},
+ ru:{title:'Скидка на первые три платных месяца',percent:'Скидка (%)',save:'Сохранить скидку',remove:'Отозвать скидку',first:'Первые 3 платных месяца',then:'Затем',ends:'Бесплатный период до',ended:'Бесплатный период закончился',noCharge:'После пробного периода подписку выбираешь сам. Автоматического списания нет.'},
+ uk:{title:'Знижка на перші три платні місяці',percent:'Знижка (%)',save:'Зберегти знижку',remove:'Відкликати знижку',first:'Перші 3 платні місяці',then:'Потім',ends:'Пробний період триває до',ended:'Пробний період завершився',noCharge:'Після пробного періоду обираєш підписку самостійно. Автоматичного списання немає.'},
+ en:{title:'Discount for the first three paid months',percent:'Discount (%)',save:'Save discount',remove:'Withdraw discount',first:'First 3 paid months',then:'Then',ends:'Free trial runs until',ended:'Free trial ended',noCharge:'Choose a subscription yourself after the trial. No automatic charge.'}
+};
+export function promotionCopy(lang:string){return promotionLabels[lang as keyof typeof promotionLabels]??promotionLabels.en}

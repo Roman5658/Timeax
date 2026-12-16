@@ -68,7 +68,7 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,n
   if(!token||!timingSafeEqual(hash,createHash('sha256').update(token).digest())){failures++;return failures>15?reply(429,{error:'wait'}):reply(401,{error:'denied'})}
   let v;try{v=JSON.parse(await readBody(r,2048))}catch{}
   try{
-   if(['subscription-offer-read','subscription-offer-save','subscription-offer-withdraw'].includes(v?.action)){
+   if(['subscription-offer-read','subscription-offer-save','subscription-offer-withdraw','subscription-offer-discount-save','subscription-offer-discount-withdraw'].includes(v?.action)){
     const result=await administerOffer(subscriptionOffers,v);
     return reply(result.status,result.body);
    }

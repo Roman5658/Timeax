@@ -18,3 +18,11 @@ export function parseGross(input:string):number|null{
  return gross>=100&&gross<=100000000?gross:null;
 }
 export function formatPln(gross:number,lang:string){return new Intl.NumberFormat(lang,{style:'currency',currency:'PLN'}).format(gross/100)}
+
+export const subscriptionTrialDays=14;
+export const promotionalPaidMonths=3;
+export function promotionalGross(gross:number,percent:number,settledPromoMonths:number){
+ if(!Number.isSafeInteger(gross)||gross<0||gross>100000000||!Number.isInteger(percent)||percent<1||percent>99||
+    !Number.isInteger(settledPromoMonths)||settledPromoMonths<0)throw new RangeError('Invalid promotion');
+ return settledPromoMonths>=promotionalPaidMonths?gross:Math.round(gross*(100-percent)/100);
+}

@@ -6,10 +6,10 @@ import {Link} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 
 const copy={
- pl:{title:'Abonament',status:'Płatności jeszcze nie są włączone',access:'Dostęp do obecnego obszaru pracy pozostaje bez zmian.',agency:'Limit agencji obejmuje jej pracowników niezależnie od zakładu.',factory:'Limit zakładu obejmuje tylko własnych pracowników. Pracownicy agencji nie zajmują miejsc.',trial:'Planowane: 7 dni próby od pierwszej rejestracji, bez karty.',grace:'Po okresie abonamentu: 3 dni na przedłużenie, a następnie tylko archiwum. Te ograniczenia nie są jeszcze włączone.'},
- ru:{title:'Подписка',status:'Оплата пока не подключена',access:'Доступ к текущему рабочему кабинету не меняется.',agency:'В лимит входят сотрудники агентства на всех его производствах.',factory:'В лимит завода входят только свои сотрудники. Работники от агентств не занимают места.',trial:'Запланировано: 7 бесплатных дней при первой регистрации, без карты.',grace:'После подписки: 3 дня на продление, затем только архив. Эти ограничения пока не включены.'},
- uk:{title:'Підписка',status:'Оплату ще не підключено',access:'Доступ до поточного робочого кабінету залишається без змін.',agency:'До ліміту входять працівники агенції на всіх її виробництвах.',factory:'До ліміту заводу входять лише власні працівники. Працівники від агенцій не займають місця.',trial:'Заплановано: 7 днів пробного періоду після першої реєстрації, без картки.',grace:'Після підписки: 3 дні на продовження, потім лише архів. Ці обмеження ще не діють.'},
- en:{title:'Subscription',status:'Payments are not enabled yet',access:'Access to your current workspace is unchanged.',agency:'The agency limit covers its workers across all worksites.',factory:'The factory limit covers its own workers only. Agency workers do not use factory seats.',trial:'Planned: seven free days from first registration without a card.',grace:'After expiry: three days to renew, then archive-only access. These restrictions are not enabled yet.'}
+ pl:{title:'Abonament',status:'Płatności jeszcze nie są włączone',access:'Dostęp do obecnego obszaru pracy pozostaje bez zmian.',agency:'Limit agencji obejmuje jej pracowników niezależnie od zakładu.',factory:'Limit zakładu obejmuje tylko własnych pracowników. Pracownicy agencji nie zajmują miejsc.',trial:'Planowane: 14 dni próby od pierwszej rejestracji, bez karty.',grace:'Po okresie abonamentu: 3 dni na przedłużenie, a następnie tylko archiwum. Te ograniczenia nie są jeszcze włączone.'},
+ ru:{title:'Подписка',status:'Оплата пока не подключена',access:'Доступ к текущему рабочему кабинету не меняется.',agency:'В лимит входят сотрудники агентства на всех его производствах.',factory:'В лимит завода входят только свои сотрудники. Работники от агентств не занимают места.',trial:'Запланировано: 14 бесплатных дней при первой регистрации, без карты.',grace:'После подписки: 3 дня на продление, затем только архив. Эти ограничения пока не включены.'},
+ uk:{title:'Підписка',status:'Оплату ще не підключено',access:'Доступ до поточного робочого кабінету залишається без змін.',agency:'До ліміту входять працівники агенції на всіх її виробництвах.',factory:'До ліміту заводу входять лише власні працівники. Працівники від агенцій не займають місця.',trial:'Заплановано: 14 днів пробного періоду після першої реєстрації, без картки.',grace:'Після підписки: 3 дні на продовження, потім лише архів. Ці обмеження ще не діють.'},
+ en:{title:'Subscription',status:'Payments are not enabled yet',access:'Access to your current workspace is unchanged.',agency:'The agency limit covers its workers across all worksites.',factory:'The factory limit covers its own workers only. Agency workers do not use factory seats.',trial:'Planned: 14 free days from first registration without a card.',grace:'After expiry: three days to renew, then archive-only access. These restrictions are not enabled yet.'}
 };
 export function hostedSubscriptionCopy(language?:string){
  const lang=(language??'pl').split('-')[0];
@@ -45,7 +45,7 @@ export function SubscriptionPreview({kind,organizationId,beginCheckout}:{kind:'a
   <div className="panel-heading"><h2 id={id+'-status'}>{c.status}</h2></div>
   <p>{c.access}</p><p>{c[kind]}</p>
   {organizationId&&<SubscriptionPackages key={organizationId} organizationId={organizationId} lang={(i18n.resolvedLanguage??'pl').split('-')[0]}/>}
-  {kind==='agency'&&<ul><li>{c.trial}</li><li>{c.grace}</li></ul>}
+  <ul><li>{c.trial}</li><li>{c.grace}</li></ul>
   <p id={id+'-activation'} className="muted-copy">{labels.reason}</p>
   <p className="muted-copy">{contact.inactive}</p>
   <button type="button" className="button button--primary" disabled aria-describedby={id+'-activation'}>{labels.activate}</button>

@@ -22,10 +22,50 @@ CREATE TABLE timeax_core.subscription_offer_audit (
 ALTER TABLE timeax_core.subscription_offer_drafts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE timeax_core.subscription_offer_audit ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON timeax_core.subscription_offer_drafts,timeax_core.subscription_offer_audit FROM PUBLIC,anon,authenticated,service_role,timeax_subscription_offer_login;
-CREATE FUNCTION timeax_api.subscription_offer(p_action text,p_org uuid,p_issuer text,p_subject text,p_gross integer,p_seats integer,p_revision integer)
+-- This is prospective: existing organizations get no new or reset trial.
+CREATE TABLE timeax_core.subscription_trials (
+ organization_id uuid PRIMARY KEY REFERENCES timeax_core.organizations(id) ON DELETE CASCADE,
+ starts_at timestamptz NOT NULL,
+ ends_at timestamptz NOT NULL,
+ CHECK (ends_at=starts_at+interval '336 hours')
+);
+CREATE FUNCTION timeax_core.record_subscription_trial()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE registered timestamptz:=statement_timestamp();
+BEGIN
+ IF NEW.kind IN ('agency','factory') THEN
+  INSERT INTO timeax_core.subscription_trials VALUES(NEW.id,registered,registered+interval '336 hours');
+ END IF;
+ RETURN NEW;
+END $$;
+ALTER FUNCTION timeax_core.record_subscription_trial() OWNER TO postgres;
+REVOKE ALL ON FUNCTION timeax_core.record_subscription_trial() FROM PUBLIC,anon,authenticated,service_role,timeax_subscription_offer_login;
+CREATE TRIGGER record_subscription_trial AFTER INSERT ON timeax_core.organizations
+ FOR EACH ROW EXECUTE FUNCTION timeax_core.record_subscription_trial();
+
+CREATE TABLE timeax_core.subscription_discount_drafts (
+ organization_id uuid PRIMARY KEY REFERENCES timeax_core.organizations(id) ON DELETE CASCADE,
+ percent integer CHECK (percent BETWEEN 1 AND 99),
+ revision integer NOT NULL CHECK (revision>0)
+);
+CREATE TABLE timeax_core.subscription_discount_audit (
+ organization_id uuid NOT NULL REFERENCES timeax_core.organizations(id) ON DELETE CASCADE,
+ revision integer NOT NULL,
+ percent integer CHECK (percent BETWEEN 1 AND 99),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(organization_id,revision)
+);
+ALTER TABLE timeax_core.subscription_trials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE timeax_core.subscription_discount_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE timeax_core.subscription_discount_audit ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON timeax_core.subscription_trials,timeax_core.subscription_discount_drafts,timeax_core.subscription_discount_audit
+ FROM PUBLIC,anon,authenticated,service_role,timeax_subscription_offer_login;
+CREATE FUNCTION timeax_api.subscription_offer(p_action text,p_org uuid,p_issuer text,p_subject text,p_gross integer,p_seats integer,p_revision integer,p_percent integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE v timeax_core.subscription_offer_drafts%ROWTYPE;
 DECLARE rev integer;
+DECLARE promo timeax_core.subscription_discount_drafts%ROWTYPE;
+DECLARE trial timeax_core.subscription_trials%ROWTYPE;
 BEGIN
  IF session_user<>'timeax_subscription_offer_login' THEN
   RAISE EXCEPTION 'Offer denied' USING ERRCODE='42501'; END IF;
@@ -39,7 +79,7 @@ BEGIN
     AND ((o.kind='agency' AND m.role='agency_admin') OR (o.kind='factory' AND m.role='factory_admin'))
    FOR SHARE OF i,u,m,o;
   IF NOT FOUND THEN RAISE EXCEPTION 'Offer denied' USING ERRCODE='42501'; END IF;
- ELSIF p_action IN ('read','save','withdraw') AND p_issuer IS NULL AND p_subject IS NULL THEN
+ ELSIF p_action IN ('read','save','withdraw','discount-save','discount-withdraw') AND p_issuer IS NULL AND p_subject IS NULL THEN
   IF p_action='read' THEN
    PERFORM 1 FROM timeax_core.organizations o WHERE o.id=p_org AND o.kind IN ('agency','factory') AND o.state='active' FOR SHARE;
   ELSE
@@ -67,11 +107,29 @@ BEGIN
   INSERT INTO timeax_core.subscription_offer_audit(organization_id,revision,action,gross_grosz,seats)
    VALUES(p_org,v.revision,p_action,v.gross_grosz,v.seats);
  END IF;
+ SELECT * INTO promo FROM timeax_core.subscription_discount_drafts WHERE organization_id=p_org;
+ IF p_action IN ('discount-save','discount-withdraw') THEN
+  rev:=coalesce(promo.revision,0);
+  IF rev IS DISTINCT FROM p_revision THEN RETURN jsonb_build_object('state','changed'); END IF;
+  IF p_action='discount-save' AND (p_percent IS NULL OR p_percent NOT BETWEEN 1 AND 99) THEN
+   RAISE EXCEPTION 'Invalid discount' USING ERRCODE='22023'; END IF;
+  IF p_action='discount-withdraw' THEN
+   IF promo.percent IS NULL THEN RETURN jsonb_build_object('state','changed'); END IF;
+   p_percent:=NULL;
+  END IF;
+  INSERT INTO timeax_core.subscription_discount_drafts VALUES(p_org,p_percent,rev+1)
+   ON CONFLICT(organization_id) DO UPDATE SET percent=excluded.percent,revision=excluded.revision
+   RETURNING * INTO promo;
+  INSERT INTO timeax_core.subscription_discount_audit(organization_id,revision,percent) VALUES(p_org,promo.revision,promo.percent);
+ END IF;
+ SELECT * INTO trial FROM timeax_core.subscription_trials WHERE organization_id=p_org;
  RETURN jsonb_build_object('organizationId',p_org,'revision',coalesce(v.revision,0),
+  'discountRevision',coalesce(promo.revision,0),'discount',CASE WHEN promo.percent IS NOT NULL THEN jsonb_build_object('percent',promo.percent) ELSE NULL END,
+  'trial',CASE WHEN trial.starts_at IS NOT NULL THEN jsonb_build_object('startsAt',trial.starts_at,'endsAt',trial.ends_at,'active',now()<trial.ends_at) ELSE NULL END,
   'offer',CASE WHEN v.gross_grosz IS NOT NULL THEN jsonb_build_object('gross',v.gross_grosz,'seats',v.seats) ELSE NULL END);
 END $$;
-ALTER FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer) OWNER TO postgres;
-REVOKE ALL ON FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+ALTER FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer,integer) OWNER TO postgres;
+REVOKE ALL ON FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT USAGE ON SCHEMA timeax_api TO timeax_subscription_offer_login;
-GRANT EXECUTE ON FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer) TO timeax_subscription_offer_login;
+GRANT EXECUTE ON FUNCTION timeax_api.subscription_offer(text,uuid,text,text,integer,integer,integer,integer) TO timeax_subscription_offer_login;
 COMMIT;
