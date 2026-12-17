@@ -105,7 +105,7 @@ test('owner admin → real quote SQL → scoped customer cabinet; no checkout, s
  assert.equal(Date.parse(intro.trial.endsAt)-Date.parse(intro.trial.startsAt),14*86400000);
  assert.equal(intro.freePeriod.startsAt,intro.trial.endsAt);
  assert.equal(Date.parse(intro.freePeriod.endsAt)-Date.parse(intro.freePeriod.startsAt),30*86400000);
- await db.exec("SET SESSION AUTHORIZATION postgres; INSERT INTO timeax_core.subscription_pilot_config(opened_at) VALUES(now());");
+ await db.exec("SET SESSION AUTHORIZATION postgres; INSERT INTO timeax_core.subscription_pilot_config(opened_at) VALUES(now()-interval '1 minute');");
  const ap=async action=>(await db.query("SELECT timeax_core.subscription_pilot_event($1,$2,'1234567890',$3,$4,$5) AS ok",[action,newer,sibling,ab,fb])).rows[0].ok;
  assert.equal(await ap('reserve'),true);
  await db.exec('SET SESSION AUTHORIZATION timeax_subscription_offer_login');
@@ -133,7 +133,7 @@ test('owner admin → real quote SQL → scoped customer cabinet; no checkout, s
  assert.equal((await (await cabinet(newer,actor(ab))).json()).trial.active,false);
 });
 
-test('pilot allocator: ten exact clients, same-NIP branches share only an eligibility limit, retries do not consume months',async t=>{
+test('pilot allocator: ten exact clients, test and prelaunch accounts do not count, retries do not consume months',async t=>{
  const db=new PGlite(); t.after(()=>db.close());
  await db.exec(`
   CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
@@ -143,12 +143,18 @@ test('pilot allocator: ten exact clients, same-NIP branches share only an eligib
  await db.exec(await readFile(new URL('../operator/subscription-offer-preview.sql',import.meta.url),'utf8'));
  const id=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
  const nip=i=>String(1000000000+i);
- for(let i=1;i<=13;i++)await db.query("INSERT INTO timeax_core.organizations(id,kind) VALUES($1,'agency')",[id(i)]);
+ for(const [i,kind] of [[14,'agency'],[15,'agency'],[16,'worker']]) await db.query("INSERT INTO timeax_core.organizations(id,kind) VALUES($1,$2)",[id(i),kind]);
  const event=async(action,org,company=org,attempt=id(org+100),cycle=null,payment=null)=>
   (await db.query('SELECT timeax_core.subscription_pilot_event($1,$2,$3,$4,$5,$6) AS ok',
    [action,id(org),nip(company),attempt,cycle,payment])).rows[0].ok;
- assert.equal(await event('reserve',1),false);
+ assert.equal(await event('reserve',14),false);
  await db.exec("INSERT INTO timeax_core.subscription_pilot_config(opened_at) VALUES(now())");
+ for(let i=1;i<=13;i++)await db.query("INSERT INTO timeax_core.organizations(id,kind) VALUES($1,'agency')",[id(i)]);
+ await db.query("INSERT INTO timeax_core.organizations(id,kind) VALUES($1,'factory')",[id(17)]);
+ await db.query("INSERT INTO timeax_core.subscription_pilot_exclusions(organization_id,reason) VALUES($1,'test')",[id(17)]);
+ assert.equal(await event('reserve',14),false);
+ assert.equal(await event('reserve',16),false);
+ assert.equal(await event('reserve',17),false);
  assert.deepEqual(await Promise.all(Array.from({length:11},(_,i)=>event('reserve',i+1))),[...Array(10).fill(true),false]);
  assert.equal(await event('reserve',1),true);
  assert.equal(await event('reserve',12,1),false);

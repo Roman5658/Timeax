@@ -48,6 +48,14 @@ CREATE TABLE timeax_core.subscription_pilot_config (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  opened_at timestamptz NOT NULL
 );
+-- Mark exact test cabinets before checkout. Do not copy exclusions by NIP.
+CREATE TABLE timeax_core.subscription_pilot_exclusions (
+ organization_id uuid PRIMARY KEY REFERENCES timeax_core.organizations(id) ON DELETE CASCADE,
+ reason text NOT NULL CHECK(reason IN ('test','prelaunch')),
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE timeax_core.subscription_pilot_exclusions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON timeax_core.subscription_pilot_exclusions FROM PUBLIC,anon,authenticated,service_role,timeax_subscription_offer_login;
 -- Only a billing workflow with a verified payer tax ID may reserve a slot.
 -- No foreign key on the claims: deleting a customer cannot reopen a paid slot.
 CREATE TABLE timeax_core.subscription_pilot_slots (
@@ -96,12 +104,13 @@ BEGIN
   RETURN false; END IF;
  SELECT * INTO v FROM timeax_core.subscription_pilot_slots WHERE nip=p_nip OR organization_id=p_org ORDER BY slot LIMIT 1;
  IF p_action='reserve' THEN
+  IF EXISTS(SELECT 1 FROM timeax_core.subscription_pilot_exclusions WHERE organization_id=p_org) THEN RETURN false; END IF;
   IF v.slot IS NOT NULL THEN
    RETURN v.organization_id=p_org AND v.nip=p_nip AND (v.confirmed OR v.attempt_id=p_attempt)
     AND (SELECT count(*) FROM timeax_core.subscription_pilot_cycles WHERE slot=v.slot)<3;
   END IF;
-  PERFORM 1 FROM timeax_core.organizations o
-    WHERE o.id=p_org AND o.kind IN ('agency','factory') AND o.state='active';
+  PERFORM 1 FROM timeax_core.organizations o JOIN timeax_core.subscription_trials t ON t.organization_id=o.id
+    WHERE o.id=p_org AND o.kind IN ('agency','factory') AND o.state='active' AND t.starts_at>=open_time;
   IF NOT FOUND THEN RETURN false; END IF;
   SELECT min(g) INTO idx FROM generate_series(1,10) g WHERE NOT EXISTS
     (SELECT 1 FROM timeax_core.subscription_pilot_slots WHERE slot=g);
@@ -115,7 +124,7 @@ BEGIN
   DELETE FROM timeax_core.subscription_pilot_slots WHERE slot=v.slot;
   RETURN FOUND;
  END IF;
- IF p_action='settle' AND (v.confirmed OR v.attempt_id=p_attempt) AND p_cycle IS NOT NULL AND p_payment IS NOT NULL THEN
+ IF p_action='settle' AND NOT EXISTS(SELECT 1 FROM timeax_core.subscription_pilot_exclusions WHERE organization_id=p_org) AND (v.confirmed OR v.attempt_id=p_attempt) AND p_cycle IS NOT NULL AND p_payment IS NOT NULL THEN
   IF EXISTS(SELECT 1 FROM timeax_core.subscription_pilot_cycles WHERE slot=v.slot AND cycle_id=p_cycle AND payment_id=p_payment)
    THEN RETURN true; END IF;
   SELECT (count(*)+1)::smallint INTO idx FROM timeax_core.subscription_pilot_cycles WHERE slot=v.slot;
