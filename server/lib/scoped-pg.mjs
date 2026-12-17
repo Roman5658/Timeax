@@ -1,3 +1,4 @@
+import {LEADER_CONTACT_ROLE,LEADER_CONTACT_RPC,LEADER_CONTACT_SQL} from './leader-contact.server.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL} from './billing-profile.server.mjs';
 import {ISSUED_ARCHIVE_ROLE,ISSUED_ARCHIVE_OWNER,ISSUED_ARCHIVE_RPC,ISSUED_ARCHIVE_SHA} from './issued-archive-amounts.server.mjs';
@@ -135,6 +136,7 @@ const NFC_RPC_LANES=new Map([
 ]);
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
+ if(role===LEADER_CONTACT_ROLE||signature===LEADER_CONTACT_RPC)return role===LEADER_CONTACT_ROLE&&signature===LEADER_CONTACT_RPC&&owner==='postgres';
  if(role===ENTERPRISE_ROLE||signature===ENTERPRISE_RPC)return role===ENTERPRISE_ROLE&&signature===ENTERPRISE_RPC&&owner==='postgres';
  if(role===BILLING_PROFILE_ROLE||signature===BILLING_PROFILE_RPC)return role===BILLING_PROFILE_ROLE&&signature===BILLING_PROFILE_RPC&&owner==='postgres';
  if(role===ISSUED_ARCHIVE_ROLE||signature===ISSUED_ARCHIVE_RPC)return role===ISSUED_ARCHIVE_ROLE&&owner===ISSUED_ARCHIVE_OWNER&&signature===ISSUED_ARCHIVE_RPC;
@@ -367,6 +369,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE||role===FACTORY_PROFILE_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
  if(role===BILLING_PROFILE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==BILLING_PROFILE_SQL))throw Error('Billing profile lane requires exactly one statement');
  if(role===ENTERPRISE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==ENTERPRISE_SQL))throw Error('Enterprise quote lane requires exactly one statement');
+ if(role===LEADER_CONTACT_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==LEADER_CONTACT_SQL))throw Error('Leader contact lane requires exactly one statement');
  const cert=new X509Certificate(ca);
  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw Error('DB CA invalid');
  for(const f of functions)if(typeof f.signature!=='string'||!f.signature.startsWith(namespace+'.')
@@ -411,7 +414,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
  // All push writes (polling and settings) share two slots per process.
  const pushLane=role==='timeax_web_push_login';
- const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE||role===ENTERPRISE_ROLE?1:inboxLane||interactiveLane||pushLane?2:0;
+ const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE||role===ENTERPRISE_ROLE||role===LEADER_CONTACT_ROLE?1:inboxLane||interactiveLane||pushLane?2:0;
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;

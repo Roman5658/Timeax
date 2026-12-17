@@ -94,7 +94,7 @@ function FactoryManagement({access,section,ownForeman,locations}:{access:Workspa
  const [invite,setInvite]=useState<{url:string;expiresAt:string}>(),[confirm,setConfirm]=useState<{label:string;detail?:string;run:()=>Promise<unknown>}>(),pending=useRef(false),operation=useRef(crypto.randomUUID());
  const listPeople=section==='workers'||section==='teams';
  const needSetup=admin,needHours=admin?(section==='workers'||section==='home'):(!ownForeman&&(listPeople||section==='home')),needInvites=admin&&section==='own-workers';
- const {label}=useMemberNames(org,refresh);
+ const {label,state:namesState,context:namesContext,refresh:refreshNames}=useMemberNames(org,refresh);
  const sharedHours=useForemanHoursReader(admin?undefined:org,access.membership.id);
  useEffect(()=>{
   if(admin||!needHours)return;
@@ -331,7 +331,8 @@ function FactoryManagement({access,section,ownForeman,locations}:{access:Workspa
   {admin&&leaderOverview&&leaders.some(l=>l.membershipId===leaderOverview.leaderId&&l.worksiteId===leaderOverview.siteId)&&
    (leaderAdmin.value?<LeaderOverviewDrawer key={leaderOverview.leaderId+':'+leaderOverview.siteId} org={org} member={access.membership.id} leader={leaderOverview.leaderId} site={leaderOverview.siteId}
     siteName={siteLabel(leaderOverview.siteId)} leaderName={foremanName(leaderOverview.leaderId)} agencyNeeded={leaderAdmin.value.leaderScopes?.[leaderOverview.leaderId]!=='own'}
-    direct={leaderAdmin.value.ownStaffTeamAssignments??[]} workerName={label} onClose={()=>setLeaderOverview(undefined)}/>:
+    direct={leaderAdmin.value.ownStaffTeamAssignments??[]} workerName={label}
+    namesState={namesState} knownNames={new Set(namesContext?.workers.filter(w=>!!w.name).map(w=>w.membershipId)??[])} onNamesRetry={refreshNames} onClose={()=>setLeaderOverview(undefined)}/>:
     <AgencyBookDrawer centered title={c.workers} closeLabel={c.close} onClose={()=>setLeaderOverview(undefined)}><p role={leaderAdmin.error?'alert':'status'}>{leaderAdmin.error?tc.freshError:t('timecards.checking')}</p></AgencyBookDrawer>)}
   {renameLeader&&<AgencyBookDrawer title={tc.leaderName} closeLabel={c.close} busy={busy} onClose={()=>setRenameLeader(undefined)}>
    <LeaderNameForm key={renameLeader} current={leaderAdmin.value?.names.find(n=>n.membershipId===renameLeader)} busy={busy} onSave={(firstName,lastName)=>void change(async()=>{

@@ -55,7 +55,7 @@ export function useMemberNames(org:string|undefined,revision=0){
  const byId=useMemo(()=>new Map(context?.workers.map(w=>[w.membershipId,w])),[context]);
  const label=(id:string,includeReference=true)=>{const w=byId.get(id);return workerLabelText(w?{...w,source:'current'}:undefined,t('memberNames.missing'),includeReference?t('memberNames.reference'):undefined)};
  const organizationLabel=(id:string)=>byId.get(id)?.organizationName??'';
- return {context,state,label,organizationLabel};
+ return {context,state,label,organizationLabel,refresh};
 }
 export function MemberNamesPanel({organizationId,revision=0,onChanged}:{organizationId:string;revision?:number;onChanged?:()=>void}){
  const {t}=useTranslation(),tx=(k:string)=>t('memberNames.'+k),[refresh,R]=useState(0),{context,state,label}=useMemberNames(organizationId,revision+refresh),[member,M]=useState(''),[name,N]=useState(''),[confirmed,C]=useState(false),[busy,B]=useState(false),[notice,S]=useState('');
