@@ -1,9 +1,9 @@
 export const standardPackages = [
- { seats:30, gross:9900 }, { seats:50, gross:14900 }, { seats:100, gross:22900 },
- { seats:200, gross:37900 }, { seats:500, gross:74900 }, { seats:1000, gross:139900 },
+ { seats:30, gross:21900 }, { seats:50, gross:33900 }, { seats:100, gross:59900 },
+ { seats:200, gross:104900 }, { seats:500, gross:229900 }, { seats:1000, gross:399900 },
 ] as const;
 export type StandardPackage=(typeof standardPackages)[number];
-export const extraSeatGross=549;
+export const extraSeatGross=990;
 export const maxExtraSeats=3;
 export const vatPercent=23;
 export function packageTotal(plan:StandardPackage,extras:number){

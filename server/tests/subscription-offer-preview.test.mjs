@@ -5,22 +5,30 @@ import {createHash} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {ISSUER} from '../lib/provider-adapters.mjs';
 import {createAccountAdminHandler} from '../lib/account-admin.mjs';
-import {createOfferService,createSubscriptionOfferHandler,OFFER_SQL} from '../lib/subscription-offer.server.mjs';
+import {createOfferService,createSubscriptionOfferHandler,OFFER_SQL,OFFER_ROLE,OFFER_RPC} from '../lib/subscription-offer.server.mjs';
 import {extraSeatGross,netFromGross,packageTotal,parseGross,promotionalGross,subscriptionTrialDays,standardPackages} from '../../src/modules/subscriptions/domain/package-pricing.ts';
+
+import {isApprovedRpcOwner} from '../lib/scoped-pg.mjs';
 
 const origin='https://timeax.pl';
 const [agency,sibling,factory,ab,fb,wb]=[1,2,3,4,5,6].map(i=>`00000000-0000-0000-0000-00000000000${i}`);
 const newer='00000000-0000-0000-0000-000000000007';
 const key='q'.repeat(43),hash=createHash('sha256').update(key).digest('hex');
+test('hosted DB preflight permits the quote RPC only on its dedicated lane',()=>{
+ assert.equal(isApprovedRpcOwner(OFFER_RPC,'postgres',OFFER_ROLE),true);
+ assert.equal(isApprovedRpcOwner(OFFER_RPC,'postgres','timeax_account_admin_login'),false);
+ assert.equal(isApprovedRpcOwner(OFFER_RPC,'unexpected',OFFER_ROLE),false);
+ assert.equal(isApprovedRpcOwner('timeax_core.subscription_pilot_event(text,uuid,text,uuid,uuid,uuid)','postgres',OFFER_ROLE),false);
+});
 test('six fixed VAT-inclusive tiers, each with a maximum of three extras',()=>{
  assert.deepEqual(standardPackages.map(p=>p.seats),[30,50,100,200,500,1000]);
- assert.deepEqual(standardPackages.map(p=>p.gross),[9900,14900,22900,37900,74900,139900]);
+ assert.deepEqual(standardPackages.map(p=>p.gross),[21900,33900,59900,104900,229900,399900]);
  for(const p of standardPackages){
   assert.deepEqual(packageTotal(p,0),{seats:p.seats,gross:p.gross});
   assert.deepEqual(packageTotal(p,3),{seats:p.seats+3,gross:p.gross+3*extraSeatGross});
   for(const n of [-1,0.5,4,NaN])assert.throws(()=>packageTotal(p,n),RangeError);
  }
- assert.equal(netFromGross(9900),8049);
+ assert.equal(netFromGross(59900),48699);
  assert.equal(parseGross('1,01'),101);assert.equal(parseGross(' 1234.56 '),123456);
  for(const v of ['', '0','-1','1,009','1e3','1 234,56','1000000.01'])assert.equal(parseGross(v),null);
 });
@@ -63,8 +71,8 @@ test('owner admin → real quote SQL → scoped customer cabinet; no checkout, s
  assert.equal((await call('save',agency,proposal,key,'https://different.test')).status,403);
  assert.equal((await call('save',agency,{...proposal,gross:0})).status,400);
  assert.equal((await call('save',agency,{...proposal,charge:true})).status,400);
- assert.deepEqual(await (await call('read',agency)).json(),{organizationId:agency,revision:0,offer:null,discountRevision:0,discount:null,trial:null});
- assert.deepEqual(await (await call('save',agency,proposal)).json(),{organizationId:agency,revision:1,offer:{gross:199900,seats:1200,revision:1},discountRevision:0,discount:null,trial:null});
+ assert.deepEqual(await (await call('read',agency)).json(),{organizationId:agency,revision:0,offer:null,freeRevision:0,freePeriod:null,discount:null,trial:null});
+ assert.deepEqual(await (await call('save',agency,proposal)).json(),{organizationId:agency,revision:1,offer:{gross:199900,seats:1200,revision:1},freeRevision:0,freePeriod:null,discount:null,trial:null});
  assert.equal((await call('save',agency,proposal)).status,409);
  assert.equal((await call('save',factory,{gross:350000,seats:2400,revision:0})).status,200);
  assert.equal((await cabinet(agency,actor(ab),{method:'POST'})).status,405);
@@ -82,33 +90,86 @@ test('owner admin → real quote SQL → scoped customer cabinet; no checkout, s
  assert.equal((await call('withdraw',agency,{revision:1})).status,200);
  assert.equal((await (await cabinet(agency,actor(ab))).json()).offer,null);
  assert.equal((await call('save',agency,proposal)).status,409);
- assert.equal((await call('discount-save',newer,{percent:50,revision:0},'x'.repeat(43))).status,401);
- assert.equal((await call('discount-save',newer,{percent:100,revision:0})).status,400);
- const saved=await (await call('discount-save',newer,{percent:50,revision:0})).json();
- assert.deepEqual(saved.discount,{percent:50,paidMonths:3});
- assert.equal(saved.discountRevision,1);
+ assert.equal((await call('discount-save',newer,{percent:50,revision:0})).status,400);
+ assert.equal((await call('free-grant',newer,{days:30,revision:0},'x'.repeat(43))).status,401);
+ for(const days of [0,366,1.5,'30'])assert.equal((await call('free-grant',newer,{days,revision:0})).status,400);
+ const saved=await (await call('free-grant',newer,{days:30,revision:0})).json();
+ assert.equal(saved.freePeriod.days,30);
+ assert.equal(saved.freeRevision,1);
  assert.equal(saved.offer,null);
- assert.equal((await call('discount-save',newer,{percent:60,revision:0})).status,409);
+ assert.equal((await call('free-grant',newer,{days:30,revision:0})).status,409);
  assert.equal((await cabinet(newer,actor(fb))).status,403);
  const intro=await (await cabinet(newer,actor(ab))).json();
- assert.deepEqual(intro.discount,{percent:50,paidMonths:3});
+ assert.equal(intro.discount,null);
  assert.equal(intro.trial.active,true);
  assert.equal(Date.parse(intro.trial.endsAt)-Date.parse(intro.trial.startsAt),14*86400000);
- assert.equal((await (await cabinet(agency,actor(ab))).json()).trial,null);
+ assert.equal(intro.freePeriod.startsAt,intro.trial.endsAt);
+ assert.equal(Date.parse(intro.freePeriod.endsAt)-Date.parse(intro.freePeriod.startsAt),30*86400000);
+ await db.exec("SET SESSION AUTHORIZATION postgres; INSERT INTO timeax_core.subscription_pilot_config(opened_at) VALUES(now());");
+ const ap=async action=>(await db.query("SELECT timeax_core.subscription_pilot_event($1,$2,'1234567890',$3,$4,$5) AS ok",[action,newer,sibling,ab,fb])).rows[0].ok;
+ assert.equal(await ap('reserve'),true);
+ await db.exec('SET SESSION AUTHORIZATION timeax_subscription_offer_login');
+ assert.deepEqual((await (await cabinet(newer,actor(ab))).json()).discount,{percent:50,paidMonths:3});
  assert.equal((await (await cabinet(agency,actor(ab))).json()).discount,null);
- assert.equal((await call('discount-withdraw',newer,{revision:1})).status,200);
- const after=await (await cabinet(newer,actor(ab))).json();
- assert.equal(after.discount,null);
- assert.deepEqual(after.trial,intro.trial);
+ await db.exec('SET SESSION AUTHORIZATION postgres');
+ assert.equal(await ap('settle'),true);
+ await db.exec('SET SESSION AUTHORIZATION timeax_subscription_offer_login');
+ assert.deepEqual((await (await cabinet(newer,actor(ab))).json()).discount,{percent:50,paidMonths:2});
+ assert.equal((await (await cabinet(agency,actor(ab))).json()).trial,null);
+ assert.equal((await (await cabinet(agency,actor(ab))).json()).freePeriod,null);
+ const extended=await (await call('free-grant',newer,{days:7,revision:1})).json();
+ assert.equal(extended.freePeriod.startsAt,intro.freePeriod.endsAt);
+ assert.deepEqual(extended.discount,{percent:50,paidMonths:2});
  await db.exec('SET SESSION AUTHORIZATION authenticated');
  await assert.rejects(db.query(OFFER_SQL,['read',agency,null,null,null,null,null,null]),{code:'42501'});
  await assert.rejects(db.query('SELECT gross_grosz FROM timeax_core.subscription_offer_drafts'),{code:'42501'});
  await db.exec('SET SESSION AUTHORIZATION postgres');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM timeax_core.subscription_offer_audit')).rows[0].n,3);
- assert.equal((await db.query('SELECT count(*)::int AS n FROM timeax_core.subscription_discount_audit')).rows[0].n,2);
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM timeax_core.subscription_free_grants')).rows[0].n,2);
  // The access-independent clock can expire, and editing an organization cannot reset it.
  await db.query("UPDATE timeax_core.subscription_trials SET starts_at=statement_timestamp()-interval '336 hours 1 second', ends_at=statement_timestamp()-interval '1 second' WHERE organization_id=$1",[newer]);
  await db.query("UPDATE timeax_core.organizations SET nip='789' WHERE id=$1",[newer]);
  await db.exec('SET SESSION AUTHORIZATION timeax_subscription_offer_login');
  assert.equal((await (await cabinet(newer,actor(ab))).json()).trial.active,false);
+});
+
+test('pilot allocator: ten exact clients, same-NIP branches share only an eligibility limit, retries do not consume months',async t=>{
+ const db=new PGlite(); t.after(()=>db.close());
+ await db.exec(`
+  CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+  CREATE SCHEMA timeax_core; CREATE SCHEMA timeax_api;
+  CREATE TABLE timeax_core.organizations(id uuid PRIMARY KEY,kind text,state text DEFAULT 'active');
+ `);
+ await db.exec(await readFile(new URL('../operator/subscription-offer-preview.sql',import.meta.url),'utf8'));
+ const id=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
+ const nip=i=>String(1000000000+i);
+ for(let i=1;i<=13;i++)await db.query("INSERT INTO timeax_core.organizations(id,kind) VALUES($1,'agency')",[id(i)]);
+ const event=async(action,org,company=org,attempt=id(org+100),cycle=null,payment=null)=>
+  (await db.query('SELECT timeax_core.subscription_pilot_event($1,$2,$3,$4,$5,$6) AS ok',
+   [action,id(org),nip(company),attempt,cycle,payment])).rows[0].ok;
+ assert.equal(await event('reserve',1),false);
+ await db.exec("INSERT INTO timeax_core.subscription_pilot_config(opened_at) VALUES(now())");
+ assert.deepEqual(await Promise.all(Array.from({length:11},(_,i)=>event('reserve',i+1))),[...Array(10).fill(true),false]);
+ assert.equal(await event('reserve',1),true);
+ assert.equal(await event('reserve',12,1),false);
+ assert.equal(await event('reserve',1,12),false);
+ assert.equal(await event('release',10,10,id(999)),false);
+ assert.equal(await event('release',10),true);
+ assert.equal(await event('settle',10,10,id(110),id(190),id(390)),false);
+ assert.equal(await event('reserve',11),true);
+ assert.equal(await event('settle',1,1,id(999),id(201),id(301)),false);
+ assert.equal(await event('settle',1,1,id(101),id(201),id(301)),true);
+ assert.equal(await event('settle',1,1,id(101),id(201),id(301)),true);
+ assert.equal(await event('settle',1,1,id(101),id(202),id(301)),false);
+ assert.equal(await event('settle',2,2,id(102),id(201),id(399)),false);
+ assert.equal(await event('release',1),false);
+ assert.equal(await event('settle',1,1,id(401),id(202),id(302)),true);
+ assert.equal(await event('settle',1,1,id(402),id(203),id(303)),true);
+ assert.equal(await event('settle',1,1,id(403),id(204),id(304)),false);
+ assert.equal(await event('reserve',1),false);
+ await db.query("DELETE FROM timeax_core.organizations WHERE id=$1",[id(1)]);
+ assert.equal(await event('reserve',12,1),false);
+ assert.equal(await event('reserve',13),false);
+ await db.exec('SET SESSION AUTHORIZATION timeax_subscription_offer_login');
+ await assert.rejects(event('reserve',13),{code:'42501'});
 });
