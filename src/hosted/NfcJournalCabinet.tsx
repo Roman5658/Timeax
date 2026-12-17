@@ -40,9 +40,9 @@ export function NfcJournalCabinet({kind,organizationId,sites,onClose}:{kind:'age
   {!!cards?.length&&<label className="field-label">{w[2]}<select value={active?.id??''} onChange={e=>C(e.target.value)}>
    <option value="">{t('timecards.choose')}</option>{cards.map((c,i)=><option key={c.id} value={c.id}>{i+1} · {date.format(new Date(c.verifiedAt))}</option>)}
   </select></label>}
-  {endpoint&&active&&<StationaryCardJournal key={endpoint+':'+active.id+':'+revision} cardId={active.id} language={lang} read={async (day,signal)=>{
+  {endpoint&&active&&<StationaryCardJournal key={endpoint+':'+active.id+':'+revision} cardId={active.id} language={lang} read={async (day,signal,cursor)=>{
     const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,
-     headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'read-break-journal',cardId:active.id,day})});
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'read-break-journal',cardId:active.id,day,...(cursor?{cursor}:{})})});
     if(!response.ok)throw Error();
     return response.json();
    }}/>}

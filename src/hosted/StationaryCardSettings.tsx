@@ -146,7 +146,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
      try{setSite(settings(await request({action:'save-break-mode',cardId:card.id,mode,revision})))}
      catch(e){if(e instanceof Error&&e.message==='changed'){setSite(settings(await request()))}throw e}
     })}
-    read={(day,signal)=>request({action:'read-break-journal',cardId:card.id,day},signal)}/>}
+    read={(day,signal,cursor)=>request({...(cursor?{cursor}:{}),action:'read-break-journal',cardId:card.id,day},signal)}/>}
    {showSetup&&site.mode!=='nfc_stationary'&&<button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(async()=>{
     const result=settings(await request({action:'activate',cardId:card.id}));
     setSite(result);onMode(result.mode);

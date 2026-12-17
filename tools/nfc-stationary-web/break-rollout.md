@@ -54,3 +54,27 @@ durable journal adapter is ready. That adapter must return `journalReady`
 only for cards that the current cabinet may audit and authorize the actual
 card/day again on read. Merely enabling the shortcut's UI flag cannot surface
 cached or cross-cabinet data. Loading the home cabinet must not fetch journals.
+
+## Payroll and busy-journal gates
+
+Polish Labour Code Art. 134 breaks count as work time. Art. 141 is a distinct
+formally established excluded break. See the [official consolidated statute,
+Arts. 134 and 141](https://eli.gov.pl/eli/DU/2026/1245/ogl/pol) and
+[guidance from the labour ministry](https://www.gov.pl/web/rodzina/ustalanie-i-rozliczanie-czasu-pracy).
+Do not generalize to other contract types or infer a rule for a particular site.
+Track without deduction remains independent. Deduct only a known employer-approved
+rule, frozen at shift opening, and an explicitly authorized interval validated
+by the server; unclassified intervals remain included. Where an existing manual
+deduction may overlap, use review and leave canonical payroll unchanged.
+The held reference uses one verified interval no longer than 60 minutes and
+does not invent a default classification. Use onboarding/legal review to confirm
+which party may set rules at an agency-connected worksite.
+
+The journal transports an optional opaque continuation cursor and supports older
+pages. Store query must bind cursor to authenticated viewer, cabinet, site,
+card and Warsaw day and order by (timestamp DESC, event ID DESC). Verify the
+cursor applies to the same selection; no identifiers from tag links or raw
+tap data in cursor or response. A capped unpaged fallback is not the final
+operational journal. The 50-worker isolated fixture consumes consecutive pages
+without losing simultaneous timestamps; a hosted durable query still needs
+native coverage and performance review.

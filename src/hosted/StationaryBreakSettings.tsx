@@ -7,7 +7,7 @@ export const isCardBreakConfig=(v:unknown):v is CardBreakConfig=>{
  return !!c&&['legacy','track-paid','deduct-unpaid'].includes(c.mode)&&Number.isSafeInteger(c.revision)&&c.revision>=0;
 };
 export function StationaryBreakSettings({config,language,busy,cardId,save,read}:{config:CardBreakConfig;language:string;busy:boolean;cardId:string;
- save:(mode:CardBreakConfig['mode'],revision:number)=>void;read:(day:string,signal:AbortSignal)=>Promise<unknown>}){
+ save:(mode:CardBreakConfig['mode'],revision:number)=>void;read:(day:string,signal:AbortSignal,cursor?:string)=>Promise<unknown>}){
  const w=stationaryBreakWords(language);
  const [mode,M]=useState(config.mode);
  useEffect(()=>M(config.mode),[config.mode,config.revision]);

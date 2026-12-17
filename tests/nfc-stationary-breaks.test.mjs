@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStationaryWeb} from '../tools/nfc-stationary-web/server.mjs';
-import {BREAK_PROTOCOL,applyVerifiedBreakChoice,breakChoices,canManageBreakSettings,projectBreakJournal} from '../tools/nfc-stationary-web/break-scope.mjs';
+import {BREAK_PROTOCOL,applyVerifiedBreakChoice,breakChoices,canManageBreakSettings,projectBreakJournal,pageVerifiedBreakJournal} from '../tools/nfc-stationary-web/break-scope.mjs';
 const origin='https://timeax.pl',issuer='fixture-nfc';
 const id=n=>'90000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const scope={organizationId:id(1),worksiteId:id(2),cardId:id(3),membershipId:id(4),sessionId:id(5)};
@@ -22,7 +22,7 @@ test('legacy keeps start and end only, including a shift open before policy chan
  const result=transition(shift,'14:00','end','track-paid');
  assert.deepEqual(result.canonical,{grossMinutes:480,paidMinutes:480,breakMinutes:0,breakTreatment:'unpaid',breakStatus:'not-reported'});
 });
-for(const [mode,paid] of [['track-paid',480],['deduct-unpaid',454]]){
+for(const [mode,paid] of [['track-paid',480],['deduct-unpaid',480]]){
  test(mode+' supports several intervals, including a final open break, and keeps policy for the whole shift',()=>{
   let s=transition(null,'06:00','start',mode).shift;
   assert.deepEqual(breakChoices(s),['end','break-start']);
@@ -32,7 +32,7 @@ for(const [mode,paid] of [['track-paid',480],['deduct-unpaid',454]]){
   s=transition(s,'13:44','break-start','legacy').shift;
   const end=transition(s,'14:00','end','legacy');
   assert.equal(end.state,'ended');assert.equal(end.intervals.length,2);
-  assert.deepEqual(end.canonical,{grossMinutes:480,paidMinutes:paid,breakMinutes:26,breakTreatment:mode==='track-paid'?'paid':'unpaid',breakStatus:'taken'});
+  assert.deepEqual(end.canonical,{grossMinutes:480,paidMinutes:paid,breakMinutes:26,breakTreatment:'paid',breakStatus:'taken'});
  });
 }
 test('stale choice, other site/session and expired offer never mutate the open shift',()=>{
@@ -101,7 +101,7 @@ test('overnight break spanning midnight uses elapsed time, not the wall-clock da
  const result=run(s,t('2026-12-18','06:00'),'end');
  assert.equal(result.canonical.grossMinutes,480);
  assert.equal(result.canonical.breakMinutes,15);
- assert.equal(result.canonical.paidMinutes,465);
+ assert.equal(result.canonical.paidMinutes,480);
 });
 
 test('existing card settings can change only the verified card revision; old stores do not enable settings',async()=>{
@@ -185,7 +185,38 @@ test('isolated flow: initial tap, two breaks, final timesheet and private journa
  await tap('11:00','break-start');await tap('11:15','break-end');
  assert.equal(ledger.length,0);
  await tap('14:00','end');
- assert.deepEqual(ledger,[{grossMinutes:480,paidMinutes:455,breakMinutes:25,breakTreatment:'unpaid',breakStatus:'taken'}]);
+ assert.deepEqual(ledger,[{grossMinutes:480,paidMinutes:480,breakMinutes:25,breakTreatment:'paid',breakStatus:'taken'}]);
  assert.equal(projectBreakJournal(journal,{actor:admin,scope,card,from:when('06:00'),to:when('14:01')}).length,12);
  assert.equal(offers.size,0);
+});
+
+test('included breaks are preserved; only the one approved interval is deducted',()=>{
+ const ruleId=id(49);
+ let s=transition(null,'06:00','start','deduct-unpaid',{approvedRuleId:ruleId}).shift;
+ for(const [a,b] of [['09:00','09:15'],['11:00','11:15']]){
+  s=transition(s,a,'break-start','legacy').shift;
+  s=transition(s,b,'break-end','legacy').shift;
+ }
+ const current=when('14:00');
+ const offer={scope,claimedAt:current-500,expiresAt:current+1000,expectedId:s.id,expectedRevision:s.revision,
+  approvedExclusion:{ruleId,from:when('13:50'),to:when('14:35')}};
+ s=transition(s,'14:00','break-start','legacy',{offer}).shift;
+ s=transition(s,'14:30','break-end','legacy').shift;
+ const result=transition(s,'18:00','end','legacy');
+ assert.equal(result.trackedBreakMinutes,60);
+ assert.deepEqual(result.canonical,{grossMinutes:720,paidMinutes:690,breakMinutes:30,breakTreatment:'unpaid',breakStatus:'taken'});
+ const conflict=transition(s,'18:00','end','legacy',{manualDeductionPresent:true});
+ assert.equal(conflict.state,'review-required');
+ assert.equal(conflict.canonical,undefined);
+});
+test('busy single-card day retains morning entries on the next authorized page',()=>{
+ const from=when('06:00'),to=when('15:00');
+ const rows=Array.from({length:400},(_,n)=>({...scope,id:id(n+1000),membershipId:id(100+Math.floor(n/8)),at:from+Math.floor(n/4)*60000,event:n%2?'start':'verified-tap'}));
+ const options={actor:admin,scope,card,from,to};
+ const first=pageVerifiedBreakJournal(rows,options),older=pageVerifiedBreakJournal(rows,options,first.next);
+ assert.equal(first.items.length,200);assert.equal(older.items.length,200);
+ assert.equal(first.items[0].id,id(1399));assert.equal(older.items.at(-1).id,id(1000));
+ assert.equal(new Set([...first.items,...older.items].map(r=>r.id)).size,400);
+ assert.equal(pageVerifiedBreakJournal(rows,options,{at:from,id:id(9000)}),null);
+ assert.equal(pageVerifiedBreakJournal(rows,{...options,scope:{...scope,cardId:id(700)}},first.next),null);
 });

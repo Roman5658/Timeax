@@ -32,3 +32,11 @@ test('Warsaw-day and card scoping are checked, and no private proof is taken int
  assert.throws(()=>parseStationaryJournal({...v,day:'2026-12-17'},card,'2026-12-17'));
  assert.throws(()=>parseStationaryJournal({...v,items:[{...event,event:'unknown'}]},card,day));
 });
+
+test('approved server cursor travels as an opaque token only on a partial, scope-matched page',()=>{
+ const base={cardId:card,day,more:true,items:[]};
+ const next='a'.repeat(43);
+ assert.equal(parseStationaryJournal({...base,next},card,day).next,next);
+ assert.throws(()=>parseStationaryJournal({...base,next:'/another-cabinet'},card,day));
+ assert.throws(()=>parseStationaryJournal({...base,next,more:false},card,day));
+});

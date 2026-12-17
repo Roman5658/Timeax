@@ -45,6 +45,7 @@ const validPlanWindow=x=>exact(x,['enabled','earlyMinutes','lateMinutes'])&&type
 const breakRevision=v=>Number.isSafeInteger(v)&&v>=0;
 const breakConfig=v=>exact(v,['mode','revision'])&&BREAK_MODES.includes(v.mode)&&breakRevision(v.revision);
 const journalEvents=new Set(['verified-tap','start','break-start','break-end','end']);
+const journalCursor=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24,180}$/.test(v);
 const civilDay=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 function settings(value,scope,breaks=false){
  if(!value||value.organizationId!==scope.organizationId||value.worksiteId!==scope.worksiteId||
@@ -93,14 +94,14 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
     const clean=settings(result,scope,true),applied=clean?.cards.find(c=>c.id===p.cardId)?.breakConfig;
     return applied?.mode===p.mode&&applied.revision>p.revision?reply(200,clean):reply(403,{error:'denied'});
    }
-   if(breaks&&p?.action==='read-break-journal'&&exact(p,['action','cardId','day'])&&uuid(p.cardId)&&civilDay(p.day)){
-    const v=await store.settings(actor,scope,'read-break-journal',{cardId:p.cardId,day:p.day});
+   if(breaks&&p?.action==='read-break-journal'&&(exact(p,['action','cardId','day'])||exact(p,['action','cardId','day','cursor'])&&journalCursor(p.cursor))&&uuid(p.cardId)&&civilDay(p.day)){
+    const v=await store.settings(actor,scope,'read-break-journal',{cardId:p.cardId,day:p.day,...(p.cursor?{cursor:p.cursor}:{})});
     const zone=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'});
     if(v?.organizationId!==scope.organizationId||v?.worksiteId!==scope.worksiteId||v?.cardId!==p.cardId||v?.day!==p.day||
-     !Array.isArray(v.items)||v.items.length>200||typeof v.more!=='boolean'||v.items.some(r=>!uuid(r?.membershipId)||typeof r.name!=='string'||
+     !Array.isArray(v.items)||v.items.length>200||typeof v.more!=='boolean'||(v.next!==undefined&&(!journalCursor(v.next)||v.more!==true||v.next===p.cursor))||v.items.some(r=>!uuid(r?.membershipId)||typeof r.name!=='string'||
      !r.name.trim()||r.name.length>160||!overdueMs(r.at)||zone.format(new Date(r.at))!==p.day||!journalEvents.has(r.event)))
      return reply(403,{error:'denied'});
-    return reply(200,{cardId:p.cardId,day:p.day,more:v.more,items:v.items.map(({membershipId,name,at,event})=>({membershipId,name,at,event}))});
+    return reply(200,{cardId:p.cardId,day:p.day,more:v.more,...(v.next?{next:v.next}:{}),items:v.items.map(({membershipId,name,at,event})=>({membershipId,name,at,event}))});
    }
    if(factoryOwn&&p?.action==='list-overdue'&&exact(p,['action'])){
     const result=await store.settings(actor,scope,'status',{readAbandoned:true});
