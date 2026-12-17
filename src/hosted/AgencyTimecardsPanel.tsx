@@ -60,7 +60,7 @@ export type FactoryMonthlyActionsScope={
 };
 const payrollMonthWords={"ru":["К расчёту за месяц","Перед расчётом проверь полученные часы.","Открыть поступления","Дождись передач новых смен или проверь часы в истории.","Месяц закрывается для работника при выдаче расчётки. Ставку и вычеты можно сохранить в черновике заранее."],"pl":["Rozlicz miesiąc","Przed rozliczeniem sprawdź dostarczone godziny.","Otwórz dostawy","Poczekaj na przekazanie nowych zmian lub sprawdź godziny w historii.","Miesiąc pracownika zamyka się przy wystawieniu paska. Stawkę i potrącenia możesz wcześniej zapisać w szkicu."],"uk":["До розрахунку за місяць","Перед розрахунком перевір отримані години.","Відкрити надходження","Дочекайся передачі нових змін або перевір години в історії.","Місяць для працівника закривається під час видачі листка. Ставку й утримання можна зберегти в чернетці заздалегідь."],"en":["Open monthly payroll","Check the received hours before payroll.","Open deliveries","Wait for newly recorded shifts to be sent or review hours in the history.","A worker’s month closes when the payslip is issued. You can save the rate and deductions in a draft first."]} as const;
 type RenderFactoryMonthlyActions=(scope:FactoryMonthlyActionsScope)=>ReactNode;
-function FactoryMonthlyActions({scope,language,onSavingChange}:{scope:FactoryMonthlyActionsScope;language:string;onSavingChange:(value:boolean)=>void}){
+function FactoryMonthlyActions({scope,language}:{scope:FactoryMonthlyActionsScope;language:string}){
  const {organizationId,month,report,location,pendingReceiptCount,unsubmittedShiftCount,busy,showDeliveries}=scope;
  const [pay,review,history,waiting,closing]=payrollMonthWords[language.split('-')[0] as keyof typeof payrollMonthWords]??payrollMonthWords.en;
  if(!report?.rows.length&&!pendingReceiptCount&&!unsubmittedShiftCount)return null;
@@ -69,8 +69,6 @@ function FactoryMonthlyActions({scope,language,onSavingChange}:{scope:FactoryMon
   {pendingReceiptCount>0&&<button type="button" className="button button--outline" disabled={busy} onClick={showDeliveries}>{history}</button>}
  </div>;
  return <div className="timecards-row">
-  {location==='drawer'&&<FactoryReceiptPayrollRatePanel key={organizationId+':'+month} organizationId={organizationId} month={month}
-   language={language} busy={busy} onSavingChange={onSavingChange}/>}
   <Link className="button button--primary" to={'/workspace/'+organizationId+'/payslips?factoryMonth='+encodeURIComponent(month)}
    aria-disabled={busy} onClick={e=>{if(busy)e.preventDefault()}}>{pay}</Link>
   {location==='drawer'&&<small>{closing}</small>}
@@ -278,7 +276,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   };
   const [monthlyRateSaving,setMonthlyRateSaving]=useState(false);
   const monthlyActions=(location:'card'|'drawer',report=monthlyFactoryReport)=>payslipsEnabled&&monthBounds?
-   (renderFactoryMonthlyActions??(scope=><FactoryMonthlyActions scope={scope} language={locale} onSavingChange={setMonthlyRateSaving}/>))({organizationId,month:period.month,report,location,pendingReceiptCount:pendingMonthDocuments.length,
+   (renderFactoryMonthlyActions??(scope=><FactoryMonthlyActions scope={scope} language={locale}/>))({organizationId,month:period.month,report,location,pendingReceiptCount:pendingMonthDocuments.length,
     needsReconciliationCount:pendingMonthDocuments.filter(d=>d.reconcileRows?.length).length,unsubmittedShiftCount,busy:busy||monthlyRateSaving,
     refresh:()=>setRevision(n=>n+1),showDeliveries}):null;
   useEffect(()=>{
