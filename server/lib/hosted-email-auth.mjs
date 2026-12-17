@@ -167,7 +167,8 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   try{
    const lane=scoped({host:config.host,ca:config.ca,role:BILLING_PROFILE_ROLE,password:billingKey,namespace:'timeax_api',
     functions:[{signature:BILLING_PROFILE_RPC,owner:'postgres',sha256:billingSha}],statements:[BILLING_PROFILE_SQL]});
-   await lane.preflight();
+   // Each actual lane query validates its role and fingerprint. Avoid
+   // opening a new billing-only connection during an overlapping rollout.
    billingProfileFactory=resolveSession=>createBillingProfileHandler({origin:config.origin,lane,resolveSession,now});
   }catch(error){
    const code=['28P01','28000','53300','57P03','ETIMEDOUT','ECONNREFUSED','ENOTFOUND','ECONNRESET'].includes(error?.code)?error.code:

@@ -408,7 +408,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
  // All push writes (polling and settings) share two slots per process.
  const pushLane=role==='timeax_web_push_login';
- const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane?1:inboxLane||interactiveLane||pushLane?2:0;
+ const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE?1:inboxLane||interactiveLane||pushLane?2:0;
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;
