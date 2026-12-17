@@ -3,7 +3,7 @@ export const standardPackages = [
  { seats:200, gross:104900 }, { seats:500, gross:229900 }, { seats:1000, gross:399900 },
 ] as const;
 export type StandardPackage=(typeof standardPackages)[number];
-export const extraSeatGross=990;
+export const extraSeatGross=490;
 export const maxExtraSeats=3;
 export const vatPercent=23;
 export function packageTotal(plan:StandardPackage,extras:number){
@@ -27,3 +27,14 @@ export function promotionalGross(gross:number,percent:number,settledPromoMonths:
  return settledPromoMonths>=promotionalPaidMonths?gross:Math.round(gross*(100-percent)/100);
 }
 
+
+
+// Separate order intent. Normal plan checkout never includes an extra seat.
+// The production caller must obtain this snapshot from verified billing state.
+export type ActiveSeatPlan={status:'paid-active';baseSeats:StandardPackage['seats'];extraSeats:number};
+export function quoteAdditionalSeats(active:ActiveSeatPlan|null,quantity:number){
+ if(!active||active.status!=='paid-active'||!standardPackages.some(p=>p.seats===active.baseSeats)||
+   !Number.isInteger(active.extraSeats)||active.extraSeats<0||active.extraSeats>maxExtraSeats||
+   !Number.isInteger(quantity)||quantity<1||quantity>maxExtraSeats-active.extraSeats)return null;
+ return {quantity,extraSeats:active.extraSeats+quantity,seats:active.baseSeats+active.extraSeats+quantity,monthlyGross:quantity*extraSeatGross};
+}

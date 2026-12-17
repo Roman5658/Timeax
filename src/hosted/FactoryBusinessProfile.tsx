@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {checkoutCopy} from './subscription-checkout-copy';
 
 const copy={
  pl:{title:'Dane zakładu',name:'Nazwa',nip:'NIP podany w Timeax',address:'Adres zakładu',show:'Pokaż zakład agencjom wyszukującym dokładny NIP',hint:'Po włączeniu agencja znajdzie nazwę i adres zakładu po dokładnym NIP. Podanie NIP nie potwierdza tożsamości firmy ani nie udostępnia danych pracowników.',needed:'Aby włączyć wyszukiwanie, wpisz adres zakładu. Użyj adresu firmowego, nie prywatnego.',missingNip:'W tym koncie nie ma numeru NIP.',loading:'Wczytuję dane zakładu…',save:'Zapisz dane zakładu',saving:'Zapisuję…',saved:'Zapisano dane zakładu.',error:'Nie udało się wczytać lub zapisać danych zakładu.',retry:'Spróbuj ponownie'},
@@ -60,6 +61,7 @@ export function FactoryBusinessProfile({organizationId}:{organizationId:string})
   {status==='error'&&<p role="alert">{c.error}</p>}
   {!profile&&status==='error'&&<button type="button" className="button button--outline" onClick={()=>setReload(n=>n+1)}>{c.retry}</button>}
   {profile&&<>
+   <p className="muted-copy"><strong>{checkoutCopy(locale).buyer}:</strong> {checkoutCopy(locale).hint}</p>
    <dl><dt>{c.name}</dt><dd>{profile.name}</dd><dt>{c.nip}</dt><dd>{profile.nip??c.missingNip}</dd></dl>
    <form className="auth-form" onSubmit={e=>{e.preventDefault();void save()}}>
     <label className="field-label">{c.address}
@@ -76,3 +78,4 @@ export function FactoryBusinessProfile({organizationId}:{organizationId:string})
   </>}
  </section>;
 }
+

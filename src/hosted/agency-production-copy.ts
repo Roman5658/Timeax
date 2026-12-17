@@ -99,8 +99,8 @@ const settingsCopy = {
   "agencyDetails": "Данные агентства",
   "editAgencyDetails": "Редактировать данные",
   "agencyAddress": "Адрес агентства",
-  "invoiceEmail": "Почта для фактур за подписку",
-  "invoiceEmailHint": "Укажи рабочий адрес, например почту бухгалтерии. Когда оплата подписки будет доступна, на этот адрес будут приходить фактуры за подписку Timeax. Для входа он не используется.",
+  "invoiceEmail": "E-mail kontaktowy firmy",
+  "invoiceEmailHint": "Adres kontaktowy w profilu firmy. Kopię faktury można zamówić osobno przy zakupie.",
   "settingsSaved": "Настройки сохранены.",
   "settingsError": "Не удалось загрузить или сохранить настройки.",
   "internalAlias": "Название для вашего агентства",
@@ -111,8 +111,8 @@ const settingsCopy = {
   "agencyDetails": "Dane agencji",
   "editAgencyDetails": "Edytuj dane",
   "agencyAddress": "Adres agencji",
-  "invoiceEmail": "E-mail do faktur za subskrypcję",
-  "invoiceEmailHint": "Podaj adres firmowy, np. e-mail księgowości. Gdy płatności za subskrypcję będą dostępne, na ten adres będą trafiać faktury za subskrypcję Timeax. Ten adres nie służy do logowania.",
+  "invoiceEmail": "Контактная почта компании",
+  "invoiceEmailHint": "Это почта для связи с компанией. Email для копии фактуры указывается отдельно при оформлении.",
   "settingsSaved": "Ustawienia zapisane.",
   "settingsError": "Nie udało sie wczytać lub zapisać ustawień.",
   "internalAlias": "Nazwa dla Twojej agencji",
@@ -123,8 +123,8 @@ const settingsCopy = {
   "agencyDetails": "Дані агентства",
   "editAgencyDetails": "Редагувати дані",
   "agencyAddress": "Адреса агентства",
-  "invoiceEmail": "Пошта для рахунків за підписку",
-  "invoiceEmailHint": "Вкажи робочу адресу, наприклад пошту бухгалтерії. Коли оплата підписки стане доступною, на цю адресу надходитимуть рахунки за підписку Timeax. Ця адреса не використовується для входу.",
+  "invoiceEmail": "Контактна пошта компанії",
+  "invoiceEmailHint": "Це контактна адреса компанії. Email для копії рахунку вказується окремо під час оформлення.",
   "settingsSaved": "Налаштування збережено.",
   "settingsError": "Не вдалося завантажити або зберегти налаштування.",
   "internalAlias": "Назва для вашого агентства",
@@ -135,8 +135,8 @@ const settingsCopy = {
   "agencyDetails": "Agency details",
   "editAgencyDetails": "Edit details",
   "agencyAddress": "Agency address",
-  "invoiceEmail": "Subscription invoice email",
-  "invoiceEmailHint": "Enter a work address, such as your accounting inbox. When subscription payments become available, Timeax subscription invoices will be sent here. This is not your sign-in email.",
+  "invoiceEmail": "Company contact email",
+  "invoiceEmailHint": "This is a company contact address. The email for an invoice copy is entered separately at checkout.",
   "settingsSaved": "Settings saved.",
   "settingsError": "Could not load or save settings.",
   "internalAlias": "Name for your agency",
@@ -245,3 +245,4 @@ export function getTimePlanSaveAction(draft:PlannedTimeMode|null,saved:PlannedTi
  if(draft==='nfc_terminal')return 'terminal-preview';
  return 'save';
 }
+

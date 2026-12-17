@@ -4,6 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {LanguageSwitcher} from '../components/LanguageSwitcher';
 import {ThemeToggle} from '../components/ThemeToggle';
 import {getProductionCopy} from './agency-production-copy';
+import {checkoutCopy} from './subscription-checkout-copy';
 import './agency-profile.css';
 
 type Fields={name:string;address:string;contactEmail:string};
@@ -17,6 +18,7 @@ function parseProfile(raw:unknown,organizationId:string):Profile{
 }
 export function AgencyProfile({organizationId,onSaved}:{organizationId:string;onSaved:(name:string)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string)=>t('agencySettings.'+key),copy=getProductionCopy(i18n.resolvedLanguage);
+ const billing=checkoutCopy((i18n.resolvedLanguage??i18n.language??'pl').split('-')[0]);
  const [profile,setProfile]=useState<Profile>(),[draft,setDraft]=useState<Fields>({name:'',address:'',contactEmail:''});
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[attempt,retry]=useState(0),[editing,setEditing]=useState(false);
  const submitting=useRef(false);
@@ -63,14 +65,15 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
    <div className="agency-profile-heading"><h2>{copy.agencyDetails}</h2>
     {profile&&!editing&&<button type="button" className="button button--outline" ref={editButton} onClick={()=>changeEditing(true)}>{copy.editAgencyDetails}</button>}
    </div>
+   {profile&&<p className="muted-copy"><strong>{billing.buyer}:</strong> {billing.hint}</p>}
    {!profile&&!status&&<p role="status">{t('workspaceRead.checking')}</p>}
    {profile&&(editing?<form className="auth-form" onSubmit={e=>{e.preventDefault();void save()}}>
     <label className="field-label">{tx('name')}<input ref={firstField} autoComplete="organization" required minLength={2} maxLength={120} value={draft.name} onChange={e=>set('name',e.target.value)} disabled={busy}/></label>
     <label className="field-label">{copy.agencyAddress}<input autoComplete="street-address" required maxLength={240} aria-describedby="agency-address-required-hint" value={draft.address} placeholder={profile.registeredAddress||undefined} onChange={e=>set('address',e.target.value)} disabled={busy}/></label>
     <p id="agency-address-required-hint" className="muted-copy">{tx('addressRequired')}</p>
     {!draft.address.trim()&&profile.registeredAddress&&profile.registeredAddress.length<=240&&<div><button type="button" className="button button--outline" disabled={busy} onClick={()=>set('address',profile.registeredAddress!)}>{tx('useRegisteredAddress')}</button></div>}
-    <label className="field-label">{copy.invoiceEmail}<input type="email" autoComplete="section-billing email" aria-describedby="agency-invoice-email-hint" maxLength={254} value={draft.contactEmail} onChange={e=>set('contactEmail',e.target.value)} disabled={busy}/></label>
-    <p id="agency-invoice-email-hint" className="muted-copy">{copy.invoiceEmailHint}</p>
+    <label className="field-label">{copy.invoiceEmail}<input type="email" autoComplete="section-company email" aria-describedby="agency-contact-email-hint" maxLength={254} value={draft.contactEmail} onChange={e=>set('contactEmail',e.target.value)} disabled={busy}/></label>
+    <p id="agency-contact-email-hint" className="muted-copy">{copy.invoiceEmailHint}</p>
     <dl className="agency-profile-fields">{identityDetails}</dl>
     <div className="form-actions">
      <button className="button button--primary" disabled={busy||draft.name.trim().length<2||!draft.address.trim()||!changed}>{tx('save')}</button>
@@ -93,3 +96,4 @@ export function AgencyProfile({organizationId,onSaved}:{organizationId:string;on
   </section>
  </>;
 }
+

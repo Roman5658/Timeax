@@ -390,7 +390,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<WorkspaceSectionLoading/>}>
-    {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'}/>}
+    {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'} organizationId={org} settingsHref={route('settings')}/>}
     {factoryAdmin&&section==='own-workers'&&<nav className="form-actions" aria-label={ownCopy.title}>
      <Link className={'button '+(!staffAdminView?'button--primary':'button--outline')} aria-current={!staffAdminView?'page':undefined} to={ownStaffViewLink()}>{t('nav.workers')}</Link>
      <Link className={'button '+(staffAdminView==='hours'?'button--primary':'button--outline')} aria-current={staffAdminView==='hours'?'page':undefined} to={ownStaffViewLink('hours')}>{t('nav.timekeeping')}</Link>
@@ -480,3 +480,4 @@ function CabinetSignOut({allowedByCabinet}:{allowedByCabinet?:boolean}){
  }
  return <><button className="button button--outline button--small" type="button" disabled={busy} onClick={()=>void signOut()}>{t('agencyProductions.signOut')}</button>{failed&&<span role="status">{t('workspaceRead.unavailable')}</span>}</>;
 }
+

@@ -35,15 +35,16 @@ export function SubscriptionSummary({kind,used,href}:{kind:'agency'|'factory';us
   <Link className="button button--primary button--small" to={href}>{labels.activate}</Link>
  </section>;
 }
-export function SubscriptionPreview({kind}:{kind:'agency'|'factory'}){
+export function SubscriptionPreview({kind,organizationId,settingsHref}:{kind:'agency'|'factory';organizationId:string;settingsHref:string}){
  const {c,labels,lang}=useLabels(),id=useId();
  return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
   <div className="panel-heading"><h2 id={id+'-status'}>{c.status}</h2></div>
   <p>{c.access}</p><p>{c[kind]}</p>
-  <SubscriptionCatalog lang={lang}/>
+  <SubscriptionCatalog lang={lang} kind={kind} organizationId={organizationId} settingsHref={settingsHref}/>
   <ul><li>{c.trial}</li><li>{c.grace}</li></ul>
   <p id={id+'-activation'} className="muted-copy">{labels.reason}</p>
   <button type="button" className="button button--primary" disabled aria-describedby={id+'-activation'}>{labels.activate}</button>
  </section>;
 }
+
 
