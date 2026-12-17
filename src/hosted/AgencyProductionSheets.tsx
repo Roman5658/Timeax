@@ -12,8 +12,15 @@ uk:['Збережені табелі за виробництвами','Виро�
 en:['Saved timesheets by worksite','Worksite','Choose one worksite to save a separate timesheet.','Save worksite timesheet','Timesheet saved.','Review before saving','Some hours still need approval.','Nothing saved for this month yet.','No approved hours to save.','Could not load or save the timesheet. Check the latest data.','Workers','Hours','Previous 10','Next 10','Open monthly payslips for these workers','Each worker has an individual monthly rate. Payslips include approved hours from all worksites.','Hours changed. Review the current timesheet before saving.'],
 } as const;
 const words=(locale:string)=>translations[locale.split('-')[0] as keyof typeof translations]??translations.en;
+const archiveWords=(locale:string)=>({
+ ru:['Сохранить месячный табель / Архив','Сюда попадают сохранённые копии за месяц по выбранному производству. Отдельные табели, которые прислал завод, остаются в «Поступлениях».','Подготовить месячную копию'],
+ pl:['Zapisz miesięczną ewidencję / Archiwum','Tu są zapisane miesięczne kopie dla wybranego zakładu. Poszczególne ewidencje przesłane przez zakład są w dostawach.','Przygotuj miesięczną kopię'],
+ uk:['Зберегти місячний табель / Архів','Тут зберігаються місячні копії для вибраного виробництва. Окремі табелі з виробництва залишаються в надходженнях.','Підготувати місячну копію'],
+ en:['Save monthly timesheet / Archive','This holds saved monthly copies for the selected worksite. Individual reports sent by the factory remain in deliveries.','Prepare monthly copy']
+ } as const)[locale.split('-')[0] as keyof typeof translations]??['Save monthly timesheet / Archive','Saved monthly copies are separate from deliveries.','Prepare monthly copy'];
 
-export function SaveAgencySiteSheet({organizationId,scope,workerIds,showRates,busy,onSaved,onBusyChange}:{organizationId:string;scope:AgencySiteScope;workerIds:readonly string[];showRates:boolean;busy:boolean;onSaved:(id:string)=>void;onBusyChange:(value:boolean)=>void}){
+
+export function SaveAgencySiteSheet({organizationId,scope,workerIds,showRates,busy,onSaved,onBusyChange,monthlyCopy=false}:{monthlyCopy?:boolean;organizationId:string;scope:AgencySiteScope;workerIds:readonly string[];showRates:boolean;busy:boolean;onSaved:(id:string)=>void;onBusyChange:(value:boolean)=>void}){
  const {t,i18n}=useTranslation(),locale=i18n.resolvedLanguage||i18n.language||'pl',w=words(locale);
  const [data,setData]=useState<AgencySitePreview>(),[notice,setNotice]=useState<number>(),[checking,setChecking]=useState(false),[saving,setSaving]=useState(false);
  const request=useRef<AbortController|null>(null),operation=useRef<string|undefined>(undefined);
@@ -38,7 +45,7 @@ export function SaveAgencySiteSheet({organizationId,scope,workerIds,showRates,bu
  }
  return <section className="notice-box timecards-row" aria-busy={checking||saving}>
   {showRates&&workerIds.length>0&&<FactoryReceiptPayrollRatePanel organizationId={organizationId} month={scope.month} workerIds={workerIds} language={locale} busy={busy||saving||checking} onSavingChange={onBusyChange}/>}
-  <button type="button" className="button button--outline" disabled={busy||checking||saving} onClick={()=>void preview()}>{w[5]}</button>
+  <button type="button" className="button button--outline" disabled={busy||checking||saving} onClick={()=>void preview()}>{monthlyCopy?archiveWords(locale)[2]:w[5]}</button>
   {checking&&<p role="status">{t('timecards.checking')}</p>}
   {data&&<div><strong>{data.worksiteName} · {data.month}</strong>
    <p>{w[10]}: {data.workerCount} · {w[11]}: {minutesLabel(data.paidMinutes)}</p>
@@ -49,7 +56,7 @@ export function SaveAgencySiteSheet({organizationId,scope,workerIds,showRates,bu
 }
 export function ChooseOneSiteToSave(){const {i18n}=useTranslation();return <p className="muted-copy">{words(i18n.language)[2]}</p>}
 
-export function AgencySiteSheetsHistory({organizationId,month,sites,revision,onOpen}:{organizationId:string;month:string;sites:readonly {id:string;name:string}[];revision:number;onOpen:(sheet:SavedAgencySiteSheet)=>void}){
+export function AgencySiteSheetsHistory({organizationId,month,sites,revision,onOpen,busy,onSaving,onSaved}:{busy:boolean;onSaving:(value:boolean)=>void;onSaved:()=>void;organizationId:string;month:string;sites:readonly {id:string;name:string}[];revision:number;onOpen:(sheet:SavedAgencySiteSheet)=>void}){
  const {t,i18n}=useTranslation(),locale=i18n.resolvedLanguage||i18n.language||'pl',w=words(locale);
  const [open,setOpen]=useState(false),[site,setSite]=useState(''),[refresh,rerun]=useState(0);
  const selected=sites.some(s=>s.id===site)?site:sites[0]?.id,key=[organizationId,month,selected,revision,refresh].join(':');
@@ -75,10 +82,15 @@ export function AgencySiteSheetsHistory({organizationId,month,sites,revision,onO
   }catch{if(!controller.signal.aborted)setReadError(true)}
   finally{if(active.current===controller){active.current=null;setReading(false)}}
  }
+ const ar=archiveWords(locale);
  return <details className="notice-box" onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary>{w[0]}</summary>
+  <summary>{ar[0]}</summary>
   {open&&<section className="timecards-row" aria-busy={reading||!current}>
-   <label className="field-label">{w[1]}<select value={selected??''} disabled={reading} onChange={event=>{setSite(event.target.value);setReadError(false)}}>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   <p>{ar[1]}</p>
+   <label className="field-label">{w[1]}<select value={selected??''} disabled={reading||busy} onChange={event=>{setSite(event.target.value);setReadError(false)}}>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   {selected&&<SaveAgencySiteSheet key={organizationId+':'+selected+':'+month} organizationId={organizationId}
+    scope={{worksiteId:selected,month,selection:{type:'all'}}} workerIds={[]} showRates={false} monthlyCopy busy={reading||busy}
+    onBusyChange={onSaving} onSaved={onSaved}/>}
    {!current&&<p role="status">{t('timecards.checking')}</p>}
    {(current?.error||readError)&&<p role="alert">{w[9]} <button type="button" className="button button--outline button--small" disabled={reading} onClick={()=>{setReadError(false);rerun(v=>v+1)}}>{t('timecards.refresh')}</button></p>}
    {current?.page?.items.length===0&&<p>{w[7]}</p>}

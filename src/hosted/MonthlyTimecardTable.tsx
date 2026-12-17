@@ -1,3 +1,4 @@
+import {receivedWageWords,type ReceiptWagePreview} from './received-wage-preview';
 import {ShiftEntryTiming} from './ShiftEntryTiming';
 import {shiftDayCopy,shiftDayMarks,type ShiftDayMark} from './shift-day-marks';
 import {ShiftDayBadge} from './ShiftDayBadge';
@@ -13,8 +14,8 @@ import {EMPTY_MONTH_CELL,timecardMonth} from './timecard-calendar';
 import {factoryMonthlyCopy} from './factory-monthly-copy';
 import '../styles/hosted-monthly-timecard.css';
 
-type Props={shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;issuedArchiveAmounts?:IssuedArchiveAmounts;actionBusy?:boolean;workerPay?:boolean;scopeManaged?:boolean;renderRowActions?:(row:ReportRow)=>ReactNode;onEditPay?:(workerId:string,name:string,month:string)=>void};
-export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates,issuedArchiveAmounts,workerPay,onEditPay,actionBusy,shiftMarks,scopeManaged=false,renderRowActions}:Props){
+type Props={receiptPreview?:ReceiptWagePreview;shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;membershipId?:string;sent?:boolean;estimates?:PayEstimates;issuedArchiveAmounts?:IssuedArchiveAmounts;actionBusy?:boolean;workerPay?:boolean;scopeManaged?:boolean;renderRowActions?:(row:ReportRow)=>ReactNode;onEditPay?:(workerId:string,name:string,month:string)=>void};
+export function MonthlyTimecardTable({snapshot,membershipId,receiptPreview,sent=false,estimates,issuedArchiveAmounts,workerPay,onEditPay,actionBusy,shiftMarks,scopeManaged=false,renderRowActions}:Props){
  const {t,i18n}=useTranslation(),mt=(key:string)=>t('monthlyTimesheets.'+key),tt=(key:string)=>t('timecards.'+key);
  const disclosureId=useId(),[open,setOpen]=useState<string[]>([]),[view,setView]=useState<'sheet'|'workers'|'month'>(workerPay?'workers':'sheet');
  const [day,setDay]=useState(''),[selectedMonth,setMonth]=useState(snapshot.dateFrom.slice(0,7)),[page,setPage]=useState(0);
@@ -65,6 +66,12 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
  const pageCount=Math.ceil(itemCount/pageSize),currentPage=Math.min(page,Math.max(0,pageCount-1)),offset=currentPage*pageSize;
  const selectView=(next:typeof view)=>{setView(next);setPage(0)};
  const columns=(workerPay?9:7)+(issued?2:0);
+ const receiptWords=receivedWageWords(language);
+ const receiptTotals=!sent&&receiptPreview?.snapshot===snapshot?groups.flatMap(person=>{
+  const amount=receiptPreview.byWorker.get(person.id);
+  return amount&&amount.paidMinutes===person.totals.paidMinutes?[{person,amount}]:[];
+ }):[];
+
  const rateText=(m:PayEstimateMonth|undefined)=>m?.rateCents!==undefined?money.format(m.rateCents/100)+' / h '+(m.basis==='net'?'netto':'brutto'):'—';
  function editPayButton(workerId:string,name:string,preferredMonth:string){
   return onEditPay?<button type="button" className="button button--outline button--small" aria-haspopup="dialog"
@@ -88,6 +95,17 @@ export function MonthlyTimecardTable({snapshot,membershipId,sent=false,estimates
    {headers.map((title,i)=><div key={title}><span>{title}</span><strong>{summary[i]}</strong></div>)}
   </div>
   {!scopeManaged&&<p className="monthly-method-note">{factoryMonthly?review.hint:preview?(absences===undefined?copy.absenceUnavailable:copy.onlyReports):copy.notInSnapshot}</p>}
+  {!!receiptTotals.length&&<section aria-label={receiptWords[0]}>
+   <h3>{receiptWords[0]}</h3>
+   <div className="monthly-worker-table-wrap">
+    <table className="monthly-worker-table">
+     <thead><tr>{[receiptWords[2],receiptWords[3],receiptWords[6],receiptWords[7]].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+     <tbody>{receiptTotals.map(({person,amount})=><tr key={person.id}><th scope="row">{person.name}</th>
+      <td>{minutesLabel(amount.paidMinutes)}</td><td>{money.format(amount.grossCents/100)}</td>
+      <td><strong>{amount.netCents===undefined?'—':money.format(amount.netCents/100)}</strong></td></tr>)}</tbody>
+    </table>
+   </div>
+  </section>}
   <div className="form-actions" role="group" aria-label={mt('title')}>
    <button type="button" aria-pressed={view==='sheet'} className={'button button--small '+(view==='sheet'?'button--primary':'button--outline')} onClick={()=>selectView('sheet')}>{copy.byDay}</button>
    <button type="button" aria-pressed={view==='workers'} className={'button button--small '+(view==='workers'?'button--primary':'button--outline')} onClick={()=>selectView('workers')}>{copy.workerView}</button>

@@ -1,4 +1,4 @@
-import {receiptWagePreview,receiptWageValues} from '../src/hosted/received-wage-preview.ts';
+import {receiptWagePreview,receiptWageValues,receiptWageScope} from '../src/hosted/received-wage-preview.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
@@ -121,6 +121,11 @@ test('received timesheet preliminary estimates round-trip to a private worksheet
  assert.equal(estimate.byWorker.get(b.membershipId).netCents,undefined);
  assert.equal(estimate.byWorker.size,2);
  const file=await roundtrip(buildAgencyTimecardWorkbook(source,copy,a.membershipId,undefined,undefined,estimate));
+ const summary=file.worksheets[0];
+ let amountRow;
+ summary.eachRow(r=>{if(r.getCell(8).value===228.75)amountRow=r});
+ assert.ok(amountRow,'gross must be on the first sheet');
+ assert.equal(amountRow.getCell(9).value,213,'net must be in the same worker row on the first sheet');
  const sheet=file.getWorksheet('Preliminary pay');
  assert.equal(sheet.getCell('C4').value,30.50);
  assert.equal(sheet.getCell('E4').value,228.75);
@@ -132,4 +137,14 @@ test('received timesheet preliminary estimates round-trip to a private worksheet
  assert.equal(receiptWagePreview({...source,rows:[a,a]},supplied),undefined);
  assert.equal(receiptWageValues(1,{rate:'0.3',deduction:'0'}).grossCents,1);
  assert.equal(receiptWageValues(60,{rate:'30',deduction:'600'}).netCents,undefined);
+});
+
+test('receipt preview inputs are scoped to one delivery and never reused on revised hours',()=>{
+ const source={...snapshot,organizationId:'agency',source:'connected-factory',status:'received'};
+ const other={...source,rows:source.rows.toReversed()};
+ const scope=receiptWageScope(source,'first');
+ assert.equal(receiptWageScope(other,'first'),scope);
+ assert.notEqual(receiptWageScope(source,'second'),scope);
+ assert.notEqual(receiptWageScope({...source,organizationId:'other'},'first'),scope);
+ assert.notEqual(receiptWageScope({...source,rows:[{...source.rows[0],revision:2},source.rows[1]]},'first'),scope);
 });

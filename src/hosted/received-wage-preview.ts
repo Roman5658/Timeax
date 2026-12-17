@@ -32,9 +32,16 @@ export function receiptWagePreview(snapshot:TimecardReport,inputs:ReadonlyMap<st
  return byWorker.size?{snapshot,byWorker}:undefined;
 }
 const words={
- ru:['Предварительный расчёт','Только для этого табеля и Excel. Ничего не сохраняется в расчётных листках. Введённые ставки не сохраняются после закрытия табеля.','Работник','Оплачиваемое время','Ставка брутто, PLN/ч','Удержания, PLN','Брутто, PLN','К выплате (нетто), PLN','Для нетто укажи удержания или введи 0, если их нет.','Введи удержания от 0 до суммы брутто.'],
- pl:['Wstępne rozliczenie','Tylko w tej ewidencji i pliku Excel. Nie zmienia pasków wynagrodzeń. Stawki nie zapisują się po zamknięciu ewidencji.','Pracownik','Czas płatny','Stawka brutto, PLN/h','Potrącenia, PLN','Brutto, PLN','Do wypłaty (netto), PLN','Wpisz potrącenia lub 0, jeśli ich nie ma.','Wpisz potrącenia od 0 do kwoty brutto.'],
- uk:['Попередній розрахунок','Тільки для цього табеля та Excel. Не змінює розрахункові листки. Ставки не зберігаються після закриття табеля.','Працівник','Оплачуваний час','Ставка брутто, PLN/год','Утримання, PLN','Брутто, PLN','До виплати (нетто), PLN','Вкажи утримання або введи 0, якщо їх немає.','Вкажи утримання від 0 до суми брутто.'],
- en:['Preliminary pay','For this timesheet and Excel only. It does not change payslips. Rates are not saved when you close the timesheet.','Worker','Paid time','Gross rate, PLN/h','Deductions, PLN','Gross, PLN','Payable (net), PLN','Enter deductions or 0 if none.','Enter deductions from 0 to the gross amount.'],
+ ru:['Предварительный расчёт','Только для этого табеля и Excel. Ничего не сохраняется в расчётных листках. Введённые ставки действуют до обновления страницы или перехода в другой раздел.','Работник','Оплачиваемое время','Ставка брутто, PLN/ч','Удержания, PLN','Брутто, PLN','К выплате (нетто), PLN','Для нетто укажи удержания или введи 0, если их нет.','Введи удержания от 0 до суммы брутто.'],
+ pl:['Wstępne rozliczenie','Tylko w tej ewidencji i pliku Excel. Nie zmienia pasków wynagrodzeń. Stawki pozostają do odświeżenia strony lub przejścia do innej sekcji.','Pracownik','Czas płatny','Stawka brutto, PLN/h','Potrącenia, PLN','Brutto, PLN','Do wypłaty (netto), PLN','Wpisz potrącenia lub 0, jeśli ich nie ma.','Wpisz potrącenia od 0 do kwoty brutto.'],
+ uk:['Попередній розрахунок','Тільки для цього табеля та Excel. Не змінює розрахункові листки. Ставки діють до оновлення сторінки або переходу в інший розділ.','Працівник','Оплачуваний час','Ставка брутто, PLN/год','Утримання, PLN','Брутто, PLN','До виплати (нетто), PLN','Вкажи утримання або введи 0, якщо їх немає.','Вкажи утримання від 0 до суми брутто.'],
+ en:['Preliminary pay','For this timesheet and Excel only. It does not change payslips. Rates are cleared when you refresh or leave this section.','Worker','Paid time','Gross rate, PLN/h','Deductions, PLN','Gross, PLN','Payable (net), PLN','Enter deductions or 0 if none.','Enter deductions from 0 to the gross amount.'],
 } as const;
 export const receivedWageWords=(locale:string)=>words[locale.split('-')[0] as keyof typeof words]??words.en;
+
+/** In-memory drafts follow one exact received document, never a site/month rollup. */
+export function receiptWageScope(snapshot:TimecardReport,receiptId:string){
+ if(snapshot.source!=='connected-factory'||snapshot.status!=='received')return;
+ return JSON.stringify([snapshot.organizationId,snapshot.worksiteId,receiptId,snapshot.dateFrom,snapshot.dateTo,
+  snapshot.rows.map(r=>[r.id,r.membershipId,r.revision,r.data.localDate,r.data.startAt,r.data.endAt,r.data.paidMinutes]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+}
