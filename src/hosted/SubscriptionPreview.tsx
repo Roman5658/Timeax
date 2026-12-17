@@ -56,7 +56,7 @@ export function SubscriptionLauncher({organizationId,settingsHref}:{organization
   <button type="button" className="button button--primary button--small" aria-haspopup="dialog" ref={trigger}
    onClick={()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}}}>{labels.activate}</button>
   <dialog ref={dialog} className="timeax-subscription-dialog" aria-labelledby={id}
-   onClose={()=>{setOpened(false);trigger.current?.focus()}}
+   onClose={event=>{if(event.target===event.currentTarget){setOpened(false);trigger.current?.focus()}}}
    onClick={e=>{if(e.target===e.currentTarget)close()}}>
    <div className="timeax-subscription-sheet">
     <header><h2 id={id}>{c.title}</h2><button type="button" className="button button--outline button--small" onClick={close}>{b.modalClose}</button></header>

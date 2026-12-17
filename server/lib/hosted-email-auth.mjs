@@ -1,3 +1,4 @@
+import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL,createEnterpriseQuoteService,createEnterpriseQuoteHandler} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL,createBillingProfileHandler} from './billing-profile.server.mjs';
 import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
 import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
@@ -159,6 +160,18 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
   }catch{/* Keep existing sign-in and invitations available. */}
  }
+ let enterpriseQuotes=null,enterpriseQuoteFactory=null;
+ const enterpriseKey=env.TIMEAX_ENTERPRISE_QUOTE_DB,enterpriseSha=env.TIMEAX_ENTERPRISE_QUOTE_RPC_SHA256;
+ if(sessionStore&&config.accountAdmin&&config.webSessions?.persistent&&env.TIMEAX_ENTERPRISE_QUOTE_MODE==='quote-only-v1'&&
+  /^[-_A-Za-z0-9]{43,128}$/.test(enterpriseKey??'')&&/^[a-f0-9]{64}$/.test(enterpriseSha??'')&&
+  Object.entries(env).every(([key,value])=>key==='TIMEAX_ENTERPRISE_QUOTE_DB'||value!==enterpriseKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:ENTERPRISE_ROLE,password:enterpriseKey,namespace:'timeax_api',
+    functions:[{signature:ENTERPRISE_RPC,owner:'postgres',sha256:enterpriseSha}],statements:[ENTERPRISE_SQL]});
+   enterpriseQuotes=createEnterpriseQuoteService(lane);
+   enterpriseQuoteFactory=resolveSession=>createEnterpriseQuoteHandler({origin:config.origin,service:enterpriseQuotes,resolveSession,now});
+  }catch{console.warn('[timeax-enterprise-quote] configuration unavailable')}
+ }
  let billingProfileFactory=null;
  const billingKey=env.TIMEAX_BILLING_PROFILE_DB,billingSha=env.TIMEAX_BILLING_PROFILE_RPC_SHA256;
  if(sessionStore&&config.webSessions?.persistent&&env.TIMEAX_BILLING_PROFILE_MODE==='buyer-profile-v1'&&
@@ -241,7 +254,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
       usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
        config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
     :null;
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,enterpriseQuotes,
     testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
@@ -265,6 +278,5 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory});
 }
-

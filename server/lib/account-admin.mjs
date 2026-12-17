@@ -1,3 +1,4 @@
+import {administerEnterpriseQuote} from './enterprise-quotes.server.mjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readBody} from './session-router.mjs';
 import {WORKER_TERMS_METHOD} from './worker-terms.mjs';
@@ -52,7 +53,7 @@ export function managedAccountAdmin(env){
   typeof supportSha==='string'&&/^[a-f0-9]{64}$/.test(supportSha)?{password:supportPassword,sha:supportSha}:null;
  return {keySha,password,functionSha,...(support?{support}:{})};
 }
-export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null,testCohortEnabled=false}){
+export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null,enterpriseQuotes=null,testCohortEnabled=false}){
  const hash=Buffer.from(keySha,'hex');
  if(hash.length!==32||typeof lane?.query!=='function'||typeof revoked!=='function')throw Error('Account admin configuration invalid');
  let failures=0,windowStart=now();
@@ -67,6 +68,10 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,n
   if(!token||!timingSafeEqual(hash,createHash('sha256').update(token).digest())){failures++;return failures>15?reply(429,{error:'wait'}):reply(401,{error:'denied'})}
   let v;try{v=JSON.parse(await readBody(r,2048))}catch{}
   try{
+   if(['enterprise-quote-list','enterprise-quote-offer'].includes(v?.action)){
+    const result=await administerEnterpriseQuote(enterpriseQuotes,v);
+    return reply(result.status,result.body);
+   }
    if(v?.action==='incidents'&&exact(v,['action']))return incidents?reply(200,incidents.list()):reply(503,{error:'unavailable'});
    if(v?.action==='incident-state'&&exact(v,['action','id','revision','state'])&&uuid(v.id)&&validCount(v.revision)&&v.revision>0&&['open','resolved'].includes(v.state)){
     if(!incidents)return reply(503,{error:'unavailable'});

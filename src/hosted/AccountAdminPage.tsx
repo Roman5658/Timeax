@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {OwnerEnterpriseInbox} from './EnterpriseQuote';
+import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RegistrationFrame } from "../components/PublicExperience";
@@ -68,6 +69,7 @@ export function AccountAdminPage() {
   sectionRef.current = section;
   const [draftKey, setDraftKey] = useState("");
   const [key, setKey] = useState("");
+  const quoteCommand=useCallback(<T,>(body:object,signal?:AbortSignal)=>ownerCall<T>(key,body,signal),[key]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [incidents, setIncidents] = useState<IncidentList | null>(null);
@@ -238,6 +240,7 @@ export function AccountAdminPage() {
           <h1>{section === "incidents" ? incidentText.title : tx(section)}</h1>
           <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => refresh(n => n + 1)}>{tx("refresh")}</button>
         </header>
+        {(section==="overview"||section==="organizations")&&<OwnerEnterpriseInbox lang={lang} run={quoteCommand}/>}
         {listBusy && <p role="status">{tx("loading")}</p>}
         {listError && <p role="alert">{tx(listError)}</p>}
         {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} onChange={changeIncident} disabled={controlsDisabled} />}
