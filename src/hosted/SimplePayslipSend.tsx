@@ -1,3 +1,4 @@
+import {payrollNameMatches,receivedPayrollCopy} from './received-payroll-scope';
 import {payslipTimecardCopy} from './payslip-timecard-copy';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import {loadPayEstimateSettings,type PayEstimateSetting} from './pay-estimate-settings';
@@ -19,7 +20,7 @@ import {payslipWorkflowCopy} from './payslip-workflow-copy';
 
 type Placement={left:number;top:number;width:number;side:'left'|'right'};
 type Edit={ids:string[];input:SimplePayInput;rateRanges?:DraftRateRange[];individual:boolean;deductionsEdited?:boolean;placement?:Placement};
-export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null,siteSheet}:{requestedId:string|null;requestedMonth?:string|null;siteSheet?:SiteSheetPayrollWorkers;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
+export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,requestedId,onDeleteDraft,requestedMonth=null,siteSheet,fromReceipt=false}:{requestedId:string|null;requestedMonth?:string|null;siteSheet?:SiteSheetPayrollWorkers;fromReceipt?:boolean;context:PayContext;busy:boolean;label:(id:string)=>string;onBusy:(value:boolean)=>void;onContext:(value:PayContext)=>void;onEnable:()=>void;onDeleteDraft:(id:string,revision:number)=>void}){
  const {t,i18n}=useTranslation(),tx=(key:string,args?:Record<string,unknown>)=>t('canonicalPayslips.simple.'+key,args??{}),k=(key:string)=>t('canonicalPayslips.'+key);
  const c=payslipWorkflowCopy(i18n.resolvedLanguage??'en');
  const words=payrollWorkspaceCopy(i18n.resolvedLanguage??'en');
@@ -39,6 +40,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  const pending=list.filter(target=>!target.draft);
  const drafts=list.filter(target=>!!target.draft);
  const ready=drafts.filter(target=>target.draft?.calculation&&simplePayValues(target,existingSimpleValues(target.draft)));
+ const receiptCopy=receivedPayrollCopy(i18n.resolvedLanguage??'en');
  const locked=busy||!!phase||context.settings?.enabled!==true;
  const activeOrg=context.organizationId;
  const [base,Base]=useState<PayEstimateSetting[]>([]),[loadFailed,LoadFailed]=useState(false),[baseLoaded,BaseLoaded]=useState(false),[termsRetry,TermsRetry]=useState(0),[payGroup,PayGroup]=useState(''),[query,Query]=useState(''),[focused,Focus]=useState(''),[focusedSent,FocusSent]=useState('');
@@ -155,7 +157,8 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  }
  function update(next:(input:SimplePayInput)=>SimplePayInput,deduction=false){E(old=>old?{...old,input:next(old.input),deductionsEdited:old.deductionsEdited||deduction}:old)}
  const requestPublish=(ids:string[])=>{if(!locked&&!edit&&!confirmation.length&&ids.length&&ids.length<=MAX_SIMPLE_PAYSLIPS){E(undefined);Confirm(ids);Notice('');Result([])}};
- const matches=(target:SimpleTarget)=>inGroup(target.source.workerKey)&&name(target).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+ const matches=(target:SimpleTarget)=>inGroup(target.source.workerKey)&&payrollNameMatches(name(target),query);
+ const sentShown=sent.filter(p=>{const s=p.document.source;return inGroup(s.workerKey)&&payrollNameMatches(s.workerLabel?.name||label(s.workerKey),query)});
  const pendingShown=pending.filter(matches),draftsShown=drafts.filter(matches),readyShown=ready.filter(matches);
  const previewTarget=list.find(x=>x.source.workerKey===focused&&(!edit||edit.ids.includes(focused)))??(edit?list.find(x=>x.source.workerKey===edit.ids[0]):undefined);
  const sentPreview=sent.find(p=>p.id===focusedSent);
@@ -180,7 +183,7 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
  }
  const draftSelection=readyShown.map(x=>x.source.workerKey).filter(id=>draftPicked.includes(id));
  return <section className="notice-box simple-payslip-send" aria-busy={!!phase}>
-  <h3>{c.title}</h3>{siteSheet?<><p><strong>{siteCopy.heading}: {siteSheet.name}, {siteSheet.month}</strong></p><p>{siteCopy.note}</p></>:<p>{c.intro}</p>}
+  <h3>{c.title}</h3>{siteSheet?<><p><strong>{fromReceipt?receiptCopy.heading:siteCopy.heading}: {siteSheet.name}, {siteSheet.month}</strong></p><p>{siteCopy.note}</p></>:<p>{c.intro}</p>}
   {!context.settings?.enabled&&(requestedId===null||groups.length>0)&&<p role="status">{tx('disabled')} <button type="button" className="button button--outline button--small" disabled={busy||!context.settings} onClick={onEnable}>{k('enabled')}</button></p>}
   {(requestedId!==null||requestedMonth!==null)&&<Link className="button button--outline" to={'/workspace/'+activeOrg+'/payslips'}>{t('timecards.allPayslips')}</Link>}
   {(requestedId!==null||requestedMonth!==null)&&!groups.length?<p role="status">{t('timecards.requestedTimecardUnavailable')}</p>:!groups.length?<><p>{tx(context.sources.length?'notEligible':'noSource')}</p><Link className="button button--outline" to={'/workspace/'+activeOrg+'/timecards'}>{k('openTimecards')}</Link></>:
@@ -258,8 +261,9 @@ export function SimplePayslipSend({context,busy,label,onBusy,onContext,onEnable,
     <section className="payroll-flow-panel">
      {selectedPeriodKey&&!periodResult&&<p role={periodResult===null?'alert':'status'}>{t('timecards.'+(periodResult===null?'unavailable':'checking'))}{periodResult===null&&
       <> <button type="button" className="button button--outline button--small" onClick={()=>ReloadPeriod(n=>n+1)}>{k('refresh')}</button></>}</p>}
-     <h4>{words.sent} ({sent.filter(p=>inGroup(p.document.source.workerKey)).length})</h4>
-     <ul className="payroll-flow-list">{sent.filter(p=>inGroup(p.document.source.workerKey)).map(p=>{
+     <h4>{words.sent} ({sentShown.length})</h4>
+     {group.factoryMonthly&&sentShown.length>0&&<p className="muted-copy">{receiptCopy.issued}</p>}
+     <ul className="payroll-flow-list">{sentShown.map(p=>{
       const source=p.document.source;
       return <li key={p.id}><button type="button" className="monthly-worker-toggle" aria-pressed={focusedSent===p.id} onClick={()=>{Focus('');FocusSent(p.id);requestAnimationFrame(()=>previewCard.current?.focus({preventScroll:true}))}}>{source.workerLabel?.name||label(source.workerKey)}</button><span>{groupName(source.workerKey)} · {payslipMoney(p.document.calculation.netCents)} · {new Date(p.issued_at).toLocaleDateString(i18n.language)}</span></li>;
      })}</ul>

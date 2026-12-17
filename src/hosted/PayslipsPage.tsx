@@ -1,3 +1,6 @@
+import {receiptPayrollRequest,receivedPayrollWorkers} from './received-payroll-scope';
+import {factoryHoursCall} from './factory-timecards';
+import {parseAgencyReceiptDetail} from './factory-receipt-history';
 import {useAccountants} from './accountant-access-client';
 import {payslipTimecardCopy} from './payslip-timecard-copy';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
@@ -81,9 +84,11 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  },[hash,c,organizationId,busy]);
  const requestedId=c?.role==='agency_admin'?new URLSearchParams(where.search).get('timecard'):null;
  const requestedMonth=c?.role==='agency_admin'?new URLSearchParams(where.search).get('factoryMonth'):null;
- const sitePayroll=c?.role==='agency_admin'?siteSheetPayrollRequest(where.search):undefined;
+ const receiptPayroll=c?.role==='agency_admin'?receiptPayrollRequest(where.search):undefined;
+ const sitePayroll=receiptPayroll!==undefined?receiptPayroll:c?.role==='agency_admin'?siteSheetPayrollRequest(where.search):undefined;
+ const fromReceipt=receiptPayroll!==undefined;
  const siteId=sitePayroll?.id,siteMonth=sitePayroll?.month;
- const siteKey=siteId&&siteMonth&&c?.organizationId===organizationId?organizationId+':'+c.membershipId+':'+siteId+':'+siteMonth:undefined;
+ const siteKey=siteId&&siteMonth&&c?.organizationId===organizationId?organizationId+':'+c.membershipId+':'+(fromReceipt?'receipt':'site')+':'+siteId+':'+siteMonth:undefined;
  const [scopedSite,setScopedSite]=useState<{key:string;value:SiteSheetPayrollWorkers|null}>();
  const savedPayroll=scopedSite?.key===siteKey?scopedSite?.value:undefined;
  const siteWords=getSiteSheetPayrollCopy(i18n.resolvedLanguage??'en');
@@ -91,12 +96,14 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   if(!siteKey||!siteId||!siteMonth)return;
   const controller=new AbortController();
   setScopedSite(undefined);
-  void readWithRetry(signal=>loadAgencySiteSheet(organizationId,siteId,signal),controller.signal,0,12000)
-   .then(saved=>siteSheetPayrollWorkers(saved,organizationId,{id:siteId,month:siteMonth}))
+  const request={id:siteId,month:siteMonth};
+  void readWithRetry(async signal=>fromReceipt?
+   receivedPayrollWorkers(parseAgencyReceiptDetail(await factoryHoursCall(organizationId,'read/'+siteId,undefined,signal),organizationId,siteId),organizationId,request):
+   siteSheetPayrollWorkers(await loadAgencySiteSheet(organizationId,siteId,signal),organizationId,request),controller.signal,0,12000)
    .then(value=>{if(!controller.signal.aborted)setScopedSite({key:siteKey,value})})
    .catch(()=>{if(!controller.signal.aborted)setScopedSite({key:siteKey,value:null})});
   return()=>controller.abort();
- },[organizationId,siteKey,siteId,siteMonth,revision,refresh]);
+ },[organizationId,siteKey,siteId,siteMonth,fromReceipt,revision,refresh]);
  const configuringBase=sitePayroll===undefined&&c?.role==='agency_admin'&&requestedId===null&&requestedMonth===null&&hash==='#base-payroll';
  const simpleDrafts=new Set(c?.role==='agency_admin'?simpleSourceGroups(c).flatMap(g=>g.targets.flatMap(x=>x.draft?[x.draft.id]:[])):[]);
  const monthlyActive=c?.sources.some(s=>s.kind==='factory'&&s.factoryMonthly===true);
@@ -107,7 +114,7 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
  {c.role==='agency_admin'&&sitePayroll!==undefined&&!savedPayroll&&(sitePayroll===null||savedPayroll===null?<>
   <p role="alert">{siteWords.missing}</p><Link className="button button--outline" to={'/workspace/'+organizationId+'/payslips'}>{tt('allPayslips')}</Link></>:<p role="status">{siteWords.loading}</p>)}
  {c.role==='agency_admin'&&(sitePayroll===undefined||savedPayroll)&&<SimplePayslipSend key={c.organizationId+':'+c.membershipId+':'+(requestedMonth??requestedId??'all')+':'+(siteKey??'')}
-  requestedId={requestedId} requestedMonth={requestedMonth} siteSheet={savedPayroll??undefined} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
+  requestedId={requestedId} requestedMonth={requestedMonth} siteSheet={savedPayroll??undefined} fromReceipt={fromReceipt} context={c} busy={busy} label={label} onBusy={value=>{pending.current=value;B(value)}} onContext={C} onDeleteDraft={deleteDraft} onEnable={()=>{if(c.settings&&!c.settings.enabled)void act('settings',{enabled:true,autoDraft:c.settings.auto_draft,revision:c.settings.revision})}}/>}
  {(c.role==='accountant'||c.role==='agency_admin'&&sitePayroll===undefined&&requestedId===null&&requestedMonth===null&&remainingDrafts.length>0)&&<details className="notice-box" open={c.role==='accountant'?true:undefined}><summary>{tx('drafts')} ({remainingDrafts.length})</summary>{!remainingDrafts.length&&<p>{tx('noDrafts')}</p>}{remainingDrafts.map(d=><PayslipDraftEditor key={d.id+':'+d.revision} draft={d} context={c} busy={busy} act={act} onDeleteDraft={deleteDraft} label={id=>accountantName(id)??(c.accountants.findIndex(a=>a.id===id)>=0?t('canonicalPayslips.accountantNumber',{number:c.accountants.findIndex(a=>a.id===id)+1}):label(id))}><Source s={d.source}/></PayslipDraftEditor>)}</details>}
  {c.role==='agency_admin'&&c.accountants.length>0&&c.drafts.some(d=>simpleDrafts.has(d.id))&&<details className="notice-box">
   <summary>{tx('assignee')}</summary>
