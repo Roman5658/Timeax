@@ -21,15 +21,6 @@
     "issued": "Wystawione zaproszenia"
   },
   "selfService": {
-    "locationAddressTitle": "Zarejestruj lokalizację",
-    "locationAddressHelp": "Ten NIP jest już zarejestrowany. Podaj adres swojej lokalizacji, aby otworzyć osobny, prywatny panel. Nie połączy to kont ani nie udostępni lokalizacji pracownikom w wyszukiwarce.",
-    "locationCity": "Miejscowość",
-    "locationPostalCode": "Kod pocztowy",
-    "locationStreet": "Ulica i numer budynku, ewentualnie numer lokalu",
-    "location-address-already-registered": "Ten adres jest już używany dla tego NIP-u. Sprawdź adres lub skontaktuj się z pomocą.",
-    "location-invalid-address": "Sprawdź miejscowość, kod pocztowy i adres.",
-    "location-unavailable": "Nie udało się utworzyć lokalizacji. Sprawdź typ firmy lub skontaktuj się z pomocą.",
-    "nip-already-registered": "Ten NIP jest już zarejestrowany. Skontaktuj się z pomocą.",
     "terms-required": "Aby utworzyć panel firmy, zapoznaj się z aktualnym regulaminem i zaakceptuj go.",
     "password": "Hasło",
     "open": "Utwórz panel firmy",
@@ -42,7 +33,7 @@
     "registration-required": "Aby utworzyć panel, rozpocznij rejestrację i potwierdź adres e-mail.",
     "service-unavailable": "Nie udało się kontynuować. Spróbuj ponownie."
   },
-  "agencySettings": {"addressRequired": "Aby zapisać ustawienia, podaj adres firmowy.", "useRegisteredAddress": "Użyj adresu z rejestracji", "nipMissing": "Brak numeru NIP", "nipHelp": "Jak uzupełnić NIP", "registeredAddress": "Adres z rejestracji", "title": "Ustawienia firmy", "name": "Nazwa firmy", "nipVerified": "Zweryfikowany", "nipClaimed": "Podany przy rejestracji, bez weryfikacji", "email": "E-mail do logowania", "save": "Zapisz", "saved": "Ustawienia zapisane.", "error": "Nie udało się wczytać lub zapisać ustawień."},
+  "agencySettings": {"title": "Ustawienia firmy", "name": "Nazwa firmy", "nipVerified": "Zweryfikowany", "nipClaimed": "Podany przy rejestracji, bez weryfikacji", "email": "E-mail do logowania", "save": "Zapisz", "saved": "Ustawienia zapisane.", "error": "Nie udało się wczytać lub zapisać ustawień."},
   "agencyProductions": {
     "legacyConnectionLinks": "Linki zaproszeń",
     "assignmentChanged": "Przydział zaktualizowany.",
@@ -126,6 +117,7 @@
     "notifications": "Powiadomienia"
   },
   "nav": {
+    "nfcCardJournal": "Dziennik NFC",
     "notifications": "Powiadomienia",
     "product": "Możliwości",
     "howItWorks": "Jak to działa",

@@ -140,7 +140,7 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  }
  return <section className="notice-box" aria-busy={busy}><h3>{c[0]}</h3>
   {site.cards.map(card=><div key={card.id}><small>{new Date(card.verifiedAt).toLocaleString(language)}</small>
-   {showSetup&&isCardBreakConfig(card.breakConfig)&&<StationaryBreakSettings key={organizationId+':'+worksiteId+':'+card.id} config={card.breakConfig}
+   {isCardBreakConfig(card.breakConfig)&&<StationaryBreakSettings key={organizationId+':'+worksiteId+':'+card.id} config={card.breakConfig}
     language={language} busy={busy||disabled===true} cardId={card.id}
     save={(mode,revision)=>void act(async()=>{
      try{setSite(settings(await request({action:'save-break-mode',cardId:card.id,mode,revision})))}

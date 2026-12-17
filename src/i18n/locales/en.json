@@ -21,15 +21,6 @@
     "issued": "Issued invitations"
   },
   "selfService": {
-    "locationAddressTitle": "Register a location",
-    "locationAddressHelp": "This NIP is already registered. Enter your own location’s address to open a separate private workspace. This won’t connect you to an existing account or publish your location for workers.",
-    "locationCity": "City",
-    "locationPostalCode": "Postal code",
-    "locationStreet": "Street and building number, unit if applicable",
-    "location-address-already-registered": "This address is already in use for this NIP. Check the address or contact support.",
-    "location-invalid-address": "Check your city, postal code and street address.",
-    "location-unavailable": "Could not create this location. Check your company type or contact support.",
-    "nip-already-registered": "This NIP is already registered. Contact support.",
     "terms-required": "Read and accept the current terms to create your workspace.",
     "password": "Password",
     "open": "Create company workspace",
@@ -42,7 +33,7 @@
     "registration-required": "To create a workspace, register and verify your email.",
     "service-unavailable": "Could not continue. Try again."
   },
-  "agencySettings": {"addressRequired": "Enter a business address to save your settings.", "useRegisteredAddress": "Use the registration address", "nipMissing": "No NIP on file", "nipHelp": "Ask about adding a NIP", "registeredAddress": "Registration address", "title": "Company settings", "name": "Company name", "nipVerified": "Verified", "nipClaimed": "Provided at registration, not verified", "email": "Sign-in email", "save": "Save", "saved": "Settings saved.", "error": "Could not load or save the settings."},
+  "agencySettings": {"title": "Company settings", "name": "Company name", "nipVerified": "Verified", "nipClaimed": "Provided at registration, not verified", "email": "Sign-in email", "save": "Save", "saved": "Settings saved.", "error": "Could not load or save the settings."},
   "agencyProductions": {
     "legacyConnectionLinks": "Invitation links",
     "assignmentChanged": "Assignment updated.",
@@ -126,6 +117,7 @@
     "notifications": "Notifications"
   },
   "nav": {
+    "nfcCardJournal": "NFC journal",
     "notifications": "Notifications",
     "product": "Product",
     "howItWorks": "How it works",

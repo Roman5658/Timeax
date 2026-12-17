@@ -120,7 +120,7 @@ test('existing card settings can change only the verified card revision; old sto
     }
     if(action==='read-break-journal')return {organizationId:id(1),worksiteId:id(2),cardId:scope.cardId,day:journalDay,more:false,
      items:[{membershipId:id(4),name:'Fixture',at:now,event:'verified-tap',secretProof:'not returned'}]};
-    return {organizationId:id(1),worksiteId:id(2),mode:'nfc_stationary',cards:[{id:scope.cardId,verifiedAt:new Date(now).toISOString(),breakConfig:config}]};
+    return {organizationId:id(1),worksiteId:id(2),mode:'nfc_stationary',cards:[{id:scope.cardId,verifiedAt:new Date(now).toISOString(),journalReady:true,breakConfig:config}]};
    }},
   vault:{seal(){throw Error()},open(){throw Error()}},
  });
@@ -128,10 +128,12 @@ test('existing card settings can change only the verified card revision; old sto
  const post=(h,body)=>h(new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}));
  const save={action:'save-break-mode',cardId:scope.cardId,mode:'track-paid',revision:0};
  const old=build(false),newer=build(true);
- assert.equal((await (await read(old)).json()).cards[0].breakConfig,undefined);
+ const legacyCard=(await (await read(old)).json()).cards[0];
+ assert.equal(legacyCard.breakConfig,undefined);assert.equal(legacyCard.journalReady,undefined);
  assert.equal((await post(old,save)).status,400);
  assert.equal(calls,0);
- assert.deepEqual((await (await read(newer)).json()).cards[0].breakConfig,config);
+ const newCard=(await (await read(newer)).json()).cards[0];
+ assert.deepEqual(newCard.breakConfig,config);assert.equal(newCard.journalReady,true);
  assert.equal((await post(newer,{...save,cardId:id(45)})).status,403);
  assert.deepEqual((await (await post(newer,save)).json()).cards[0].breakConfig,{mode:'track-paid',revision:1});
  assert.equal((await post(newer,save)).status,409);

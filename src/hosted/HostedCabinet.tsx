@@ -1,3 +1,4 @@
+import {canOpenNfcJournal} from './stationary-journal-scope';
 import {BillingProfileSettings} from './BillingProfileSettings';
 import {PublicNipSettings} from './PublicNipSettings';
 import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
@@ -58,6 +59,7 @@ import {useWorkerConnections} from './use-worker-connections';
 import {shouldOfferAgencyJoin} from './worker-account-navigation';
 import '../styles/hosted-cabinet.css';
 
+const NfcJournalCabinet=lazy(()=>import('./NfcJournalCabinet').then(m=>({default:m.NfcJournalCabinet})));
 const loadProductions=()=>import('./AgencyProductions');
 const AccountantLinksManager=lazy(()=>import('./AccountantLinks').then(m=>({default:m.AccountantLinksManager})));
 const AccountantShortcut=lazy(()=>import('./AccountantLinks').then(m=>({default:m.AccountantShortcut})));
@@ -209,11 +211,14 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const {t}=useTranslation();
  const where=useLocation(),navigate=useNavigate();
  const [menuOpen,setMenuOpen]=useState(false);
+ const [journalOpen,setJournalOpen]=useState(false);
  const [overviewSite,setOverviewSite]=useState<string>();
- useEffect(()=>{if(section!=='home')setOverviewSite(undefined)},[section]);
+ useEffect(()=>{if(section!=='home'){setOverviewSite(undefined);setJournalOpen(false)}},[section,access.membership.id]);
+ useEffect(()=>{setJournalOpen(false)},[access.membership.id]);
  const agency=access.membership.role==='agency_admin';
  const factoryAdmin=access.membership.role==='factory_admin',foreman=access.membership.role==='team_leader';
  const production=hasProductionRole(access),worker=!agency&&!production;
+ const journalAvailable=canOpenNfcJournal(access.membership.role,access.organization.kind,agencyProfile?.ops??[]);
  const agencyWorker=worker&&access.organization.kind==='agency';
  const payRateKey=agencyWorker?personalHourlyRateKey(access.organization.id,access.membership.id):undefined;
  const [payRate,setPayRate]=useState(()=>{try{return payRateKey?readPersonalHourlyRate(localStorage.getItem(payRateKey)):undefined}catch{return undefined}});
@@ -386,11 +391,15 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
    </header>
    <main className="portal-content">
     <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
+    {section==='home'&&journalAvailable&&<div className="form-actions"><button type="button" className="button button--outline" aria-haspopup="dialog"
+     onClick={()=>setJournalOpen(true)}>{t('nav.nfcCardJournal')}</button></div>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} home/>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationSiteSelection')&&<PublicNipSettings key={'nip-'+org} organizationId={org}/>}
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
      <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={retryProfile}>{t('team.refresh')}</button></section>)}
     <Suspense fallback={<WorkspaceSectionLoading/>}>
+    {journalAvailable&&journalOpen&&section==='home'&&<NfcJournalCabinet key={org+':'+access.membership.id} organizationId={org} kind={access.organization.kind}
+     sites={access.worksites} onClose={()=>setJournalOpen(false)}/>}
     {(agency||factoryAdmin)&&section==='subscription'&&<SubscriptionPreview key={org} kind={agency?'agency':'factory'} organizationId={org} settingsHref={route('settings')}/>}
     {factoryAdmin&&section==='own-workers'&&<nav className="form-actions" aria-label={ownCopy.title}>
      <Link className={'button '+(!staffAdminView?'button--primary':'button--outline')} aria-current={!staffAdminView?'page':undefined} to={ownStaffViewLink()}>{t('nav.workers')}</Link>
@@ -482,5 +491,3 @@ function CabinetSignOut({allowedByCabinet}:{allowedByCabinet?:boolean}){
  }
  return <><button className="button button--outline button--small" type="button" disabled={busy} onClick={()=>void signOut()}>{t('agencyProductions.signOut')}</button>{failed&&<span role="status">{t('workspaceRead.unavailable')}</span>}</>;
 }
-
-

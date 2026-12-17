@@ -54,7 +54,7 @@ function settings(value,scope,breaks=false){
  return {organizationId:scope.organizationId,worksiteId:scope.worksiteId,mode:value.mode,
   ...(validPlanWindow(value.planWindow)?{planWindow:{enabled:value.planWindow.enabled,
     earlyMinutes:value.planWindow.earlyMinutes,lateMinutes:value.planWindow.lateMinutes}}:{}),
-  cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt,...(breaks&&breakConfig(c.breakConfig)?{breakConfig:{mode:c.breakConfig.mode,revision:c.breakConfig.revision}}:{})}))};
+  cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt,...(breaks&&c.journalReady===true?{journalReady:true}:{}),...(breaks&&breakConfig(c.breakConfig)?{breakConfig:{mode:c.breakConfig.mode,revision:c.breakConfig.revision}}:{})}))};
 }
 
 // Site authority, expiry, replay and record activation are decided in the

@@ -47,3 +47,10 @@ This branch deliberately does not install a shadow timesheet or guessed DB patch
    Use native disposable PostgreSQL to test simultaneous taps, retry/timeout
    and historical reads. Last check on spare NTAG on iPhone and Android;
    don't reprogram or toggle the current working card.
+
+The separate cabinet journal shortcut is also gated. Advertise
+`nfcCardJournal` in verified cabinet capabilities only when the reviewed
+durable journal adapter is ready. That adapter must return `journalReady`
+only for cards that the current cabinet may audit and authorize the actual
+card/day again on read. Merely enabling the shortcut's UI flag cannot surface
+cached or cross-cabinet data. Loading the home cabinet must not fetch journals.
