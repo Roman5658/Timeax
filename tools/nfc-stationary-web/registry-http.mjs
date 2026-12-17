@@ -1,3 +1,4 @@
+import {BREAK_MODES,BREAK_PROTOCOL} from './break-scope.mjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {verifyNtag424SampleProfile} from './sdm-verifier.mjs';
 
@@ -41,7 +42,11 @@ const recoveryReason=x=>typeof x==='string'&&x.length>=3&&x.length<=120&&x===x.t
 const validMinutes=x=>Number.isSafeInteger(x)&&x>=0&&x<=60;
 const validPlanWindow=x=>exact(x,['enabled','earlyMinutes','lateMinutes'])&&typeof x.enabled==='boolean'&&
  validMinutes(x.earlyMinutes)&&validMinutes(x.lateMinutes);
-function settings(value,scope){
+const breakRevision=v=>Number.isSafeInteger(v)&&v>=0;
+const breakConfig=v=>exact(v,['mode','revision'])&&BREAK_MODES.includes(v.mode)&&breakRevision(v.revision);
+const journalEvents=new Set(['verified-tap','start','break-start','break-end','end']);
+const civilDay=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+function settings(value,scope,breaks=false){
  if(!value||value.organizationId!==scope.organizationId||value.worksiteId!==scope.worksiteId||
    ![null,'manual','leader','nfc_terminal','nfc_stationary'].includes(value.mode)||
    !Array.isArray(value.cards)||value.cards.length>50||
@@ -49,7 +54,7 @@ function settings(value,scope){
  return {organizationId:scope.organizationId,worksiteId:scope.worksiteId,mode:value.mode,
   ...(validPlanWindow(value.planWindow)?{planWindow:{enabled:value.planWindow.enabled,
     earlyMinutes:value.planWindow.earlyMinutes,lateMinutes:value.planWindow.lateMinutes}}:{}),
-  cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt}))};
+  cards:value.cards.map(c=>({id:c.id,verifiedAt:c.verifiedAt,...(breaks&&breakConfig(c.breakConfig)?{breakConfig:{mode:c.breakConfig.mode,revision:c.breakConfig.revision}}:{})}))};
 }
 
 // Site authority, expiry, replay and record activation are decided in the
@@ -59,6 +64,7 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
  if(origin!=='https://timeax.pl'||typeof issuer!=='string'||!issuer||typeof resolveManagedSession!=='function'||
    ['settings','begin','readPending','verifyCounter'].some(k=>typeof store?.[k]!=='function')||
    typeof vault?.seal!=='function'||typeof vault?.open!=='function')throw Error('Stationary provisioning is not configured');
+ const breaks=store.breaksProtocol===BREAK_PROTOCOL;
  return async request=>{
   const u=new URL(request.url),m=(factoryOwn?factoryMatch:match).exec(u.pathname);
   if(!m||u.origin!==origin||u.search||u.hash||!uuid(m[1])||!uuid(m[2]))return reply(404,{error:'unavailable'});
@@ -73,13 +79,29 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
       !uuid(s.subject)||!hex(s.pushSessionKey,64)||s.expiresAt<=now())return reply(401,{error:'sign-in'});
    const actor={issuer,subject:s.subject,sessionDigest:s.pushSessionKey};
    if(method==='GET'){
-    const result=settings(await store.settings(actor,scope,'status',{}),scope);
+    const result=settings(await store.settings(actor,scope,'status',{}),scope,breaks);
     if(!result)return reply(403,{error:'denied'});
     const recoveryHint=factoryOwn?null:recovery?.offer(s,scope);
     return reply(200,recoveryHint&&result.cards.some(c=>c.id===recoveryHint.cardId)?{...result,recovery:recoveryHint}:result);
    }
    let p;
    try{p=await smallBody(request);}catch{return reply(400,{error:'invalid'});}
+   if(breaks&&p?.action==='save-break-mode'&&exact(p,['action','cardId','mode','revision'])&&uuid(p.cardId)&&
+      BREAK_MODES.includes(p.mode)&&breakRevision(p.revision)){
+    const result=await store.settings(actor,scope,'save-break-mode',{cardId:p.cardId,mode:p.mode,revision:p.revision});
+    if(result?.error==='changed')return reply(409,{error:'changed'});
+    const clean=settings(result,scope,true),applied=clean?.cards.find(c=>c.id===p.cardId)?.breakConfig;
+    return applied?.mode===p.mode&&applied.revision>p.revision?reply(200,clean):reply(403,{error:'denied'});
+   }
+   if(breaks&&p?.action==='read-break-journal'&&exact(p,['action','cardId','day'])&&uuid(p.cardId)&&civilDay(p.day)){
+    const v=await store.settings(actor,scope,'read-break-journal',{cardId:p.cardId,day:p.day});
+    const zone=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'});
+    if(v?.organizationId!==scope.organizationId||v?.worksiteId!==scope.worksiteId||v?.cardId!==p.cardId||v?.day!==p.day||
+     !Array.isArray(v.items)||v.items.length>200||typeof v.more!=='boolean'||v.items.some(r=>!uuid(r?.membershipId)||typeof r.name!=='string'||
+     !r.name.trim()||r.name.length>160||!overdueMs(r.at)||zone.format(new Date(r.at))!==p.day||!journalEvents.has(r.event)))
+     return reply(403,{error:'denied'});
+    return reply(200,{cardId:p.cardId,day:p.day,more:v.more,items:v.items.map(({membershipId,name,at,event})=>({membershipId,name,at,event}))});
+   }
    if(factoryOwn&&p?.action==='list-overdue'&&exact(p,['action'])){
     const result=await store.settings(actor,scope,'status',{readAbandoned:true});
     if(result?.state!=='overdue'||!Array.isArray(result.items)||result.items.length>30||
@@ -107,7 +129,7 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
      cardUrl:origin+'/nfc/stationary-clock#tap='+card.binding+'.'+'0'.repeat(32)+'.'+'0'.repeat(16)});
    }
    if(!factoryOwn&&p?.action==='save-plan-window'&&exact(p,['action','planWindow'])&&validPlanWindow(p.planWindow)){
-    const result=settings(await store.settings(actor,scope,'status',{savePlanWindow:p.planWindow}),scope);
+    const result=settings(await store.settings(actor,scope,'status',{savePlanWindow:p.planWindow}),scope,breaks);
     return result?.planWindow?reply(200,result):reply(403,{error:'denied'});
    }
    if(p?.action==='prepare'&&exact(p,['action','uid'])&&hex(p.uid,14)){
@@ -144,7 +166,7 @@ export function createStationaryAgencyHandler({origin,issuer,resolveManagedSessi
       p?.action==='disable'&&exact(p,['action','cardId','fallback'])&&uuid(p.cardId)&&[null,'manual','leader'].includes(p.fallback)){
     const {action,...input}=p,result=await store.settings(actor,scope,action,input);
     if(['shift-open','choose-fallback','changed'].includes(result?.error))return reply(409,{error:result.error});
-    const clean=settings(result,scope);
+    const clean=settings(result,scope,breaks);
     return clean?reply(200,clean):reply(403,{error:'denied'});
    }
    return reply(400,{error:'invalid'});

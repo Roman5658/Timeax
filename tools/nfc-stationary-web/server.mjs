@@ -1,3 +1,4 @@
+import {BREAK_PROTOCOL,isBreakAction} from './break-scope.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 
@@ -60,6 +61,7 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
   throw Error('A canonical HTTPS origin is required');
  if(enabled&&(typeof issuer!=='string'||!issuer||typeof resolveSession!=='function'||typeof verifyTap!=='function'||
    typeof store?.reserve!=='function'||typeof store?.record!=='function'||policy==='direct-calendar'&&store.policy!=='direct-calendar'))throw Error('Verified NFC dependencies required');
+ const breaks=policy==='direct-calendar'&&store?.breaksProtocol===BREAK_PROTOCOL;
  const assets=await readAssets();
  return async function handle(request){
   const u=new URL(request.url);
@@ -81,7 +83,7 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
   let body;
   try{body=await smallJson(request)}catch{return issue(400,'invalid')}
   if(claim&&(!exact(body,['tagEntry'])||!tagEntry(body.tagEntry))||
-     !claim&&(!exact(body,['offer','action'])||!opaque(body.offer)||!action(body.action)))
+     !claim&&(!exact(body,['offer','action'])||!opaque(body.offer)||(!action(body.action)&&!(breaks&&isBreakAction(body.action)))))
    return issue(400,'invalid');
   try{
    const session=await resolveSession(request);
@@ -111,7 +113,8 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
     if(!action(reserved?.action)||!Number.isSafeInteger(reserved.expiresAt)||
        reserved.expiresAt<=now()||reserved.expiresAt>time+10000||
        !direct&&reserved.expiresAt>attested.presenceExpiresAt)return issue(409,'retap');
-    return json(200,{offer,action:reserved.action,expiresInMs:reserved.expiresAt-now()});
+    const alternative=breaks&&reserved.action==='end'&&isBreakAction(reserved.alternative)?reserved.alternative:undefined;
+    return json(200,{offer,action:reserved.action,expiresInMs:reserved.expiresAt-now(),...(alternative?{alternative}:{})});
    }
    // record is atomic: consume session-bound offer, recheck all authorizations
    // and the expected shift revision, derive time from DB, and use the same
@@ -122,6 +125,8 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
     return issue(409,'shift-already-recorded');
    if(body.action==='start'&&result?.state==='started')return json(200,{state:'started'});
    if(body.action==='end'&&result?.state==='ended'&&id(result.canonicalShiftId))return json(200,{state:'ended'});
+   if(breaks&&isBreakAction(body.action)&&exact(result,['state'])&&result.state===(body.action==='break-start'?'break-started':'break-ended'))
+    return json(200,{state:result.state});
    return issue(409,'check-status');
   }catch{return issue(503,'check-status')}
  };

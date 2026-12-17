@@ -1,3 +1,4 @@
+import {StationaryBreakSettings,isCardBreakConfig,type CardBreakConfig} from './StationaryBreakSettings';
 import {stationaryNavigation} from './stationary-card-navigation-copy';
 import {useEffect,useState} from 'react';
 import {NfcPlanWindow,type PlanWindow} from './NfcPlanWindow';
@@ -6,7 +7,7 @@ import {stationaryCardTapEvidence,stationaryCardWriteTemplate,stationaryCardScan
 import {stationaryDetachCopy,stationaryDetachFallback} from './stationary-card-detach';
 import {sdmCopy} from './stationary-card-setup-copy';
 type Mode=null|'manual'|'leader'|'nfc_stationary'|'nfc_terminal';
-type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string}[]};
+type Site={organizationId:string;worksiteId:string;mode:Mode;planWindow?:PlanWindow;recovery?:{cardId:string;fresh:boolean};cards:{id:string;verifiedAt:string;breakConfig?:CardBreakConfig}[]};
 type Grant={setup:string;expiresAt:string;cardUrl:string;metaKey?:string;readKey?:string;firstRead?:boolean};
 const labels={
  ru:['Карта на производстве','Привязать карту','Заводской номер NTAG 424 DNA','Открой настройку NTAG 424 DNA в приложении для записи карты. Защищённую ссылку и два ключа используй только там. Мастер-ключ не меняй без резервной копии.','Ссылка для карты','Ключ метаданных','Ключ подписи','Ссылка после касания','Проверить касание','Нужно ещё одно касание карты.','Карта привязана. Теперь можно включить запись через карту.','Включить запись через карту','Отключить карту','Не получилось. Проверь данные и текущий статус карты.','Метка NFC ещё недоступна на этой площадке. Режим записи не изменён.','Режим без карты','Не менять режим','Ручная запись','Запись руководителем','Открытая смена не даёт отключить карту. Сначала закройте её.','Выбери, кто будет записывать часы после отключения карты.','Ручная запись отключится только для этой площадки.','Отменить настройку','Проверяем карты…'],
@@ -139,6 +140,13 @@ export function StationaryCardSettings({organizationId,worksiteId,language,disab
  }
  return <section className="notice-box" aria-busy={busy}><h3>{c[0]}</h3>
   {site.cards.map(card=><div key={card.id}><small>{new Date(card.verifiedAt).toLocaleString(language)}</small>
+   {showSetup&&isCardBreakConfig(card.breakConfig)&&<StationaryBreakSettings key={organizationId+':'+worksiteId+':'+card.id} config={card.breakConfig}
+    language={language} busy={busy||disabled===true} cardId={card.id}
+    save={(mode,revision)=>void act(async()=>{
+     try{setSite(settings(await request({action:'save-break-mode',cardId:card.id,mode,revision})))}
+     catch(e){if(e instanceof Error&&e.message==='changed'){setSite(settings(await request()))}throw e}
+    })}
+    read={(day,signal)=>request({action:'read-break-journal',cardId:card.id,day},signal)}/>}
    {showSetup&&site.mode!=='nfc_stationary'&&<button type="button" className="button button--primary" disabled={busy||disabled} onClick={()=>void act(async()=>{
     const result=settings(await request({action:'activate',cardId:card.id}));
     setSite(result);onMode(result.mode);

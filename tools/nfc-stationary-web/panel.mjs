@@ -19,6 +19,13 @@ const helpCopy={
  "uk": "Як працює NFC? Дотик не списує гроші.",
  "en": "How does NFC work? Tapping does not trigger a payment."
 };
+const breakCopy={
+ pl:['Rozpocznij przerwę','Zakończ przerwę','Zakończ przerwę i zmianę','Przerwa rozpoczęta.','Przerwa zakończona.','Wybierz, co chcesz zapisać.'],
+ ru:['Начать перерыв','Закончить перерыв','Закончить перерыв и смену','Начало перерыва записано.','Конец перерыва записан.','Выбери, что отметить.'],
+ uk:['Почати перерву','Завершити перерву','Завершити перерву і зміну','Початок перерви записано.','Кінець перерви записано.','Вибери, що відмітити.'],
+ en:['Start break','End break','End break and shift','Break started.','Break ended.','Choose what to record.'],
+};
+const breakChoice=a=>a==='break-start'||a==='break-end';
 const languageKey='timeax-language';
 const langNames={pl:'Język',ru:'Язык',uk:'Мова',en:'Language'};
 const normalizeLanguage=value=>{
@@ -37,13 +44,13 @@ export function parseTagEntry(fragment){
  return m?.[1]??null;
 }
 const isOffer=x=>x&&(x.action==='start'||x.action==='end')&&typeof x.offer==='string'&&
- /^[A-Za-z0-9_-]{43}$/.test(x.offer)&&Number.isSafeInteger(x.expiresInMs)&&x.expiresInMs>0&&x.expiresInMs<=10000;
+ /^[A-Za-z0-9_-]{43}$/.test(x.offer)&&Number.isSafeInteger(x.expiresInMs)&&x.expiresInMs>0&&x.expiresInMs<=10000&&(!Object.hasOwn(x,'alternative')||x.action==='end'&&breakChoice(x.alternative));
 // Do not try to close a normal browsing tab or an installed app.
 export const mayCloseNewNfcTab=({openedWithTap,historyLength,standalone})=>
  openedWithTap===true&&historyLength===1&&standalone===false;
 export function setupNfcPanel(){
  const $=id=>document.getElementById(id);
- const status=$('status'),button=$('record'),login=$('login');
+ const status=$('status'),button=$('record'),breakButton=$('break-record'),login=$('login');
  const openedWithTap=parseTagEntry(location.hash)!==null;
  const languagePicker=$('language');
  let storage;
@@ -51,7 +58,15 @@ export function setupNfcPanel(){
  let lang=resolveNfcLanguage(storage,navigator),c=copy[lang],statusKey='locked';
  let saved=false,closeTimer;
  let offer,timer,deadline,busy=false,pending,controller;
- const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];};
+ const note=key=>{statusKey=key;status.textContent=key==='complete'?'':key==='break-started'?breakCopy[lang][3]:key==='break-ended'?breakCopy[lang][4]:key==='choose'?breakCopy[lang][5]:c[key];};
+ function renderButtons(){
+  button.textContent=offer?.alternative==='break-end'?breakCopy[lang][2]:offer?c[offer.action]:c.confirm;
+  if(breakButton){
+   breakButton.hidden=!offer?.alternative;
+   breakButton.disabled=breakButton.hidden;
+   breakButton.textContent=offer?.alternative?breakCopy[lang][offer.alternative==='break-start'?0:1]:'';
+  }
+ }
  function renderLanguage(){
   c=copy[lang];
   document.documentElement.lang=lang;
@@ -60,7 +75,7 @@ export function setupNfcPanel(){
   login.textContent=c.login;$('cabinet').textContent=c.cabinet;
   const help=$('nfc-help');if(help)help.textContent=helpCopy[lang];
   languagePicker.value=lang;languagePicker.setAttribute('aria-label',langNames[lang]);
-  button.textContent=offer?c[offer.action]:c.confirm;
+  renderButtons();
   note(statusKey);
  }
  languagePicker.addEventListener('change',()=>{
@@ -97,7 +112,7 @@ export function setupNfcPanel(){
   if(canLeave())closeTimer=setTimeout(closeScanTab,180);
  }
  function clear({abort=true}={}){
-  offer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
+  offer=null;deadline=0;button.disabled=true;renderButtons();
   clearTimeout(timer);
   if(abort)controller?.abort();
  }
@@ -115,21 +130,25 @@ export function setupNfcPanel(){
    body:JSON.stringify(value),signal});
   return {status:res.status,value:await res.json()};
  }
- button.addEventListener('click',async()=>{
+ async function confirmAction(chosen){
   if(button.disabled||busy||!offer||document.hidden||performance.now()>=deadline){clear();return;}
-  const item=offer;
+  if(chosen===undefined||chosen!==offer.action&&chosen!==offer.alternative)return;
+  const item={...offer,action:chosen};
   busy=true;pending=true;clear();
   note('saving');
   try{
-   const expected=item.action==='start'?'started':'ended';
+   const expected=({start:'started',end:'ended','break-start':'break-started','break-end':'break-ended'})[item.action];
    const r=await api('/api/nfc/stationary-clock/record',{offer:item.offer,action:item.action},AbortSignal.timeout(10000));
    if(r.status===200&&r.value?.state===expected){
-    note('complete');saved=true;finishScan();
+    if(breakChoice(item.action))note(expected);
+    else{note('complete');saved=true;finishScan();}
    }else if(item.action==='start'&&r.status===409&&r.value?.error==='shift-already-recorded')note('overlap');
    else note('unknown');
   }catch{note('unknown')}
   finally{pending=false;busy=false;}
- });
+ }
+ button.addEventListener('click',()=>confirmAction(offer?.action));
+ breakButton?.addEventListener('click',()=>confirmAction(offer?.alternative));
  button.textContent=c.confirm;
  note('locked');
  async function consumeTap(){
@@ -155,8 +174,8 @@ export function setupNfcPanel(){
    if(r.value?.error==='not-enabled'){note('off');return;}
    if(r.status!==200||!isOffer(r.value)){note('retap');return;}
    offer=r.value;deadline=performance.now()+offer.expiresInMs;
-   button.textContent=c[offer.action];button.disabled=false;
-   note('ready');
+   renderButtons();button.disabled=false;
+   note(offer.alternative?'choose':'ready');
    timer=setTimeout(()=>{clear();note('retap');},offer.expiresInMs);
   }catch{if(controller===claim&&!document.hidden)note('retap')}
   finally{
