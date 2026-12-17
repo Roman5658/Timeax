@@ -169,7 +169,11 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
     functions:[{signature:BILLING_PROFILE_RPC,owner:'postgres',sha256:billingSha}],statements:[BILLING_PROFILE_SQL]});
    await lane.preflight();
    billingProfileFactory=resolveSession=>createBillingProfileHandler({origin:config.origin,lane,resolveSession,now});
-  }catch{console.warn('[timeax-billing-profile] configuration unavailable')}
+  }catch(error){
+   const code=['28P01','28000','53300','57P03','ETIMEDOUT','ECONNREFUSED','ENOTFOUND','ECONNRESET'].includes(error?.code)?error.code:
+    ['DB TLS identity not verified','DB role preflight denied','RPC definition missing','RPC fingerprint preflight denied','Approved RPC fingerprint missing','DB lane configuration denied','DB CA invalid'].includes(error?.message)?error.message:'connection-or-permission';
+   console.warn('[timeax-billing-profile] configuration unavailable',code);
+  }
  }
  let factoryProfileFactory=null;
  const factoryProfileKey=env.TIMEAX_FACTORY_PROFILE_DB,factoryProfileSha=env.TIMEAX_FACTORY_PROFILE_RPC_SHA256;
