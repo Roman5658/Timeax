@@ -254,7 +254,9 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const waitingForForeman=visibleFactory.filter(s=>factoryShiftReview(s)==='checked-unsent').length;
   const pendingAtFactory=visibleFactory.length-waitingForForeman;
   const scopedNames=useMemo(()=>new Map(names?.workers.filter(w=>w.organizationId===organizationId).map(w=>[w.membershipId,w])),[names,organizationId]);
-  const absences=internal?scopedReportedAbsences(team,{organizationId,membershipId:internal.membershipId,site,worker,bounds,days,search,label,language:i18n.language})?.map(a=>({...a,name:label(a.membershipId)})):undefined;
+  const ownedInternalSites=new Set([...(internal?.worksites??[]),...(internal?.archiveSites??[])].map(w=>w.id));
+  const absences=internal?scopedReportedAbsences(team,{organizationId,membershipId:internal.membershipId,
+   allowedSiteIds:ownedInternalSites,site,worker,bounds,days,search,label,language:i18n.language})?.map(a=>({...a,name:label(a.membershipId)})):undefined;
   const reportLabel=(id:string)=>{
    const entry=scopedNames.get(id);return entry?{...entry,source:'current' as const}:undefined;
   };

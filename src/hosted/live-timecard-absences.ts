@@ -2,14 +2,16 @@ import {agencyPeriodMatches,agencyPeriodOverlaps,type AgencyBounds} from './agen
 import type {TeamContext} from './team-workflow.ts';
 
 export type VisibleAbsence={id:string;membershipId:string;worksiteId:string;worksiteName:string;dateFrom:string;dateTo:string;ranges:Array<{from:string;to:string}>};
-export function scopedReportedAbsences(team:TeamContext|undefined,{organizationId,membershipId,site,worker,bounds,days,search,label,language}:{
- organizationId:string;membershipId:string;site:string;worker:string;bounds:AgencyBounds|undefined;
+export function scopedReportedAbsences(team:TeamContext|undefined,{organizationId,membershipId,allowedSiteIds,site,worker,bounds,days,search,label,language}:{
+ organizationId:string;membershipId:string;allowedSiteIds:ReadonlySet<string>;site:string;worker:string;bounds:AgencyBounds|undefined;
  days:readonly number[];search:string;label:(id:string)=>string;language:string;
 }):VisibleAbsence[]|undefined{
  if(!team||team.role!=='agency_admin'||team.organizationId!==organizationId||team.membershipId!==membershipId||
   !Array.isArray(team.entries)||!Array.isArray(team.sites)||!Array.isArray(team.recipients))return;
  if(bounds===undefined||!days.length)return [];
- const sites=new Map(team.sites.map(s=>[s.id,s.name]));
+ // Team messaging may include a connected factory. The report caller must
+ // supply its authoritative ownership scope, not the messaging site list.
+ const sites=new Map(team.sites.filter(s=>allowedSiteIds.has(s.id)).map(s=>[s.id,s.name]));
  const people=new Set(team.recipients.filter(r=>r.role==='worker'&&r.organizationId===organizationId).map(r=>r.id));
  const query=search.trim().toLocaleLowerCase(language);
  const results:VisibleAbsence[]=[],seen=new Set<string>();

@@ -22,7 +22,7 @@ export function productionTimecardExport(context:TimecardContext,setup:SetupCont
   if(agencyPeriodOverlaps(localDay.format(start),end===undefined?bounds.to:localDay.format(end-1),bounds))assigned.add(a.membershipId);
  }
  const groups=agencyShiftGroups(context.shifts,{site:siteId,bounds,days:weekdays,search:'',worker:'',label,locale});
- const absences=scopedReportedAbsences(team,{organizationId:org,membershipId:member,site:siteId,worker:'',bounds,days:weekdays,search:'',label,language:locale})
+ const absences=scopedReportedAbsences(team,{organizationId:org,membershipId:member,allowedSiteIds:new Set([siteId]),site:siteId,worker:'',bounds,days:weekdays,search:'',label,language:locale})
   ?.map(a=>({...a,name:label(a.membershipId)}));
  const exportRoster=[...assigned].map(id=>({id,name:label(id)})).sort((a,b)=>a.name.localeCompare(b.name,locale)||a.id.localeCompare(b.id));
  const report=liveTimekeepingReport(context,groups,bounds,site.name,workerLabel,absences);
