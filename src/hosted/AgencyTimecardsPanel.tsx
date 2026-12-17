@@ -11,7 +11,6 @@ import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGro
 import {readWithRetry} from './retry-read';
 import {AgencyReceiptReconciliation,receiptReconcileWords} from './AgencyReceiptReconciliation';
 import {receivedPayrollScopes} from './received-payroll-scope';
-import {FactoryReceiptPayrollRatePanel} from './FactoryReceiptPayrollRatePanel';
 import {AgencySiteSheetsHistory,ChooseOneSiteToSave,SaveAgencySiteSheet,SavedAgencySiteActions} from './AgencyProductionSheets';
 import {agencySiteReport,loadAgencySiteSheet,type SavedAgencySiteSheet} from './agency-site-sheets';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
@@ -636,7 +635,8 @@ if(updated)setSnapshot(updated);
         </nav>}
        </>}
       </>}
-      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} issuedArchiveAmounts={archivedAmounts} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading||!!(snapshot.source==='internal-agency'&&snapshotId&&archiveScopeId&&(issuedArchive?.archive!==snapshot||issuedArchive?.id!==snapshotId||issuedArchive?.member!==archiveScopeId))} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
+      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshotId??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} issuedArchiveAmounts={archivedAmounts} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading||!!(snapshot.source==='internal-agency'&&snapshotId&&archiveScopeId&&(issuedArchive?.archive!==snapshot||issuedArchive?.id!==snapshotId||issuedArchive?.member!==archiveScopeId))} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
+        receiptPreviewEnabled={factory?.role==='agency_admin'&&!!openReceipt&&(openReceipt.agencyApproval==='approved'||openReceipt.agencyApproval===null)&&snapshot.source==='connected-factory'}
         pay={snapshot.source==='internal-live'?pay:undefined}
         filterProductions={snapshot.source==='factory-monthly'&&!savedSite}
         renderProductionActions={snapshot.source==='factory-monthly'&&!savedSite&&factory?.agencySiteSheetsEnabled===true?scope=>{
@@ -664,8 +664,6 @@ if(updated)setSnapshot(updated);
          </section>:snapshot.source==='connected-factory'&&openReceipt?.agencyApproval==='returned'?<div className="notice-box"><strong>{returnWords[3]}</strong>{openReceipt.returnReason&&<p>{returnWords[5]}: {openReceipt.returnReason}</p>}</div>:snapshot.source==='factory-monthly'?(savedSite?payslipsEnabled?<SavedAgencySiteActions sheet={savedSite} workerIds={[...new Set(savedSite.snapshot.rows.map(r=>r.membershipId))]} busy={busy} onSavingChange={setMonthlyRateSaving}/>:null:monthlyActions('drawer',snapshot)):payslipsEnabled&&openReceipt&&snapshot.source==='connected-factory'?receivedPayrollScopes({id:openReceipt.id,snapshot,agencyApproval:openReceipt.agencyApproval??null,reconcileRows:openReceipt.reconcileRows??[]},organizationId).map(scope=><section className="timecards-row" key={scope.month}>
           <Link className="button button--primary" to={'/workspace/'+organizationId+'/payslips?'+new URLSearchParams({factoryMonth:scope.month,receipt:scope.id})}
            aria-disabled={busy||monthlyRateSaving} onClick={e=>{if(busy||monthlyRateSaving)e.preventDefault()}}>{tt('preparePayslips')} · {scope.month}</Link>
-          <FactoryReceiptPayrollRatePanel organizationId={organizationId} month={scope.month} workerIds={scope.workerIds}
-           language={i18n.language} busy={busy||monthlyRateSaving} onSavingChange={setMonthlyRateSaving}/>
          </section>):payslipsEnabled&&snapshotId&&snapshot.source!=='connected-factory'?<Link className="button button--outline" to={payslipLink(snapshotId)}>{tt('preparePayslips')}</Link>:null}/>}
         {closeTarget&&<AgencyBookDrawer centered title={tt('saveTimecard')} closeLabel={tt('close')} busy={busy}
           onClose={()=>{setCloseTarget(undefined);setNotice('')}}>

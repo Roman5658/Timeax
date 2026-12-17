@@ -1,3 +1,5 @@
+import {ReceivedWagePreviewPanel} from './ReceivedWagePreviewPanel';
+import {receiptWagePreview,type ReceiptWageInput} from './received-wage-preview';
 import {timesheetSenderLabel,timesheetSenderName} from './timesheet-sender.ts';
 import type {ShiftDayMark} from './shift-day-marks';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
@@ -39,12 +41,13 @@ const workbookReloadCopy={
  en:['The Excel export could not load. Refresh the page, then reopen the timecard.','Refresh page'],
 };
 
-export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction,shiftMarks,filters,renderRowActions,renderProvisionalActions,scopeManaged=false,filterProductions=false,renderProductionActions,issuedArchiveAmounts}:{shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode;filters?:ReactNode;renderRowActions?:(row:ReportRow)=>ReactNode;renderProvisionalActions?:(id:string)=>ReactNode;scopeManaged?:boolean;filterProductions?:boolean;renderProductionActions?:(scope:FactoryProductionReadScope)=>ReactNode;issuedArchiveAmounts?:IssuedArchiveAmounts}){
+export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,csv,title,lockedWorker,extra,actionBusy=false,estimates,exportWaiting=false,pay,reportAction,shiftMarks,filters,renderRowActions,renderProvisionalActions,scopeManaged=false,filterProductions=false,renderProductionActions,issuedArchiveAmounts,receiptPreviewEnabled=false}:{receiptPreviewEnabled?:boolean;shiftMarks?:ReadonlyMap<string,ShiftDayMark>;snapshot:TimecardReport;sent?:boolean;onClose:()=>void;csv?:{url:string;filename:string};title?:string;lockedWorker?:string;extra?:ReactNode;actionBusy?:boolean;estimates?:PayEstimates;exportWaiting?:boolean;pay?:{settings?:PayEstimateSetting[];unavailable:boolean;onSaved:(setting:PayEstimateSetting)=>void};reportAction?:ReactNode;filters?:ReactNode;renderRowActions?:(row:ReportRow)=>ReactNode;renderProvisionalActions?:(id:string)=>ReactNode;scopeManaged?:boolean;filterProductions?:boolean;renderProductionActions?:(scope:FactoryProductionReadScope)=>ReactNode;issuedArchiveAmounts?:IssuedArchiveAmounts}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k),m=(k:string)=>t('monthlyTimesheets.'+k);
   const saving=useRef(false);
   const workbook=useRef<ReturnType<typeof loadWorkbook>|undefined>(undefined);
   const [busy,setBusy]=useState(false),[failure,setFailure]=useState<'load'|'generate'>(),[selectedWorker,setWorker]=useState('');
   const [editing,setEditing]=useState<{workerId:string;name:string;month:string}>();
+  const [receiptEdit,editReceipt]=useState<{snapshot:TimecardReport;inputs:Map<string,ReceiptWageInput>}>();
   const [paySaving,setPaySaving]=useState(false),[productionIds,setProductionIds]=useState<string[]|null>(null);
   const [workerIds,setWorkerIds]=useState<string[]|null>(null);
   const legacyWorker=lockedWorker??selectedWorker;
@@ -80,6 +83,8 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
    const existing=new Set(workerOptions.map(w=>w.id));
    for(const a of baseSnapshot.absences??[])if(!existing.has(a.membershipId)){existing.add(a.membershipId);workerOptions.push({id:a.membershipId,name:a.name,rows:[],totals:{shiftCount:0,paidMinutes:0,grossMinutes:0,breakMinutes:0}})}
   }
+  const receiptInputs=receiptEdit?.snapshot===snapshot?receiptEdit.inputs:new Map<string,ReceiptWageInput>();
+  const receiptPreview=receiptPreviewEnabled&&!sent?receiptWagePreview(snapshot,receiptInputs):undefined;
   const labelCounts=new Map<string,number>();
   for(const {name} of workerOptions)labelCounts.set(name,(labelCounts.get(name)??0)+1);
   async function download(){
@@ -90,7 +95,7 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
       const exporter=await workbook.current.catch(()=>undefined);
       if(!exporter){setFailure('load');return}
       const {downloadAgencyTimecardWorkbook}=exporter;
-      await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,estimates,!sent&&!scopeManaged?issuedArchiveAmounts:undefined);
+      await downloadAgencyTimecardWorkbook(snapshot,timecardWorkbookCopy(t,locale,sent),worker||undefined,undefined,estimates,!sent&&!scopeManaged?issuedArchiveAmounts:undefined,receiptPreview);
     }catch{setFailure('generate')}finally{saving.current=false;setBusy(false)}
   }
   return <AgencyBookDrawer centered title={title??(snapshot.source==='factory-monthly'?factoryMonthlyCopy(locale).title:preview?c.timesheetPreview:m('title'))} closeLabel={tt('close')} busy={busy||actionBusy||paySaving||!!editing} onClose={onClose}>
@@ -132,6 +137,9 @@ export function TimecardReportDrawer({snapshot:baseSnapshot,sent=false,onClose,c
      {narrowed?productionActions:reportAction}
      {csv&&!worker&&!narrowed&&<a className="button button--outline" href={csv.url} download={csv.filename}>{tt('download')}</a>}
     </div>
+    {receiptPreviewEnabled&&!sent&&snapshot.source==='connected-factory'&&<ReceivedWagePreviewPanel
+     workers={workerOptions.filter(p=>!worker||p.id===worker)} inputs={receiptInputs} locale={locale} busy={busy||actionBusy}
+     change={(id,value)=>editReceipt({snapshot,inputs:new Map(receiptInputs).set(id,value)})}/>}
     {narrowed&&!productionActions&&reportAction&&<p className="muted-copy">{productionNarrowed?production.readOnly:people.readOnly}</p>}
     {estimates?.size? <p className="muted-copy">{payrollWorkspaceCopy(locale).privateExport}</p>:null}
     {preview&&<p className="muted-copy">{c.liveNotice}</p>}

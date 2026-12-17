@@ -1,3 +1,4 @@
+import {receiptWagePreview,receiptWageValues} from '../src/hosted/received-wage-preview.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
@@ -111,4 +112,24 @@ test('December live export lists every calendar date, with explicit absences and
  assert.equal(extract.getWorksheet('Recording worker'),undefined);
  assert.equal(extract.getWorksheet('No records'),undefined);
  assert.equal(extract.getWorksheet('Absence only').getCell('L7').value,'Reported absence');
+});
+test('received timesheet preliminary estimates round-trip to a private worksheet, isolated from other receipts and workers',async()=>{
+ const source={...snapshot,source:'connected-factory',status:'received',factoryName:'Factory',agencyName:'Recipient'};
+ const [a,b]=source.rows, supplied=new Map([[a.membershipId,{rate:'30,50',deduction:'15,75'}],[b.membershipId,{rate:'25',deduction:''}],['other-org-worker',{rate:'100',deduction:'0'}]]);
+ const estimate=receiptWagePreview(source,supplied);
+ assert.deepEqual(estimate.byWorker.get(a.membershipId),{paidMinutes:450,rateCents:3050,grossCents:22875,deductionCents:1575,netCents:21300});
+ assert.equal(estimate.byWorker.get(b.membershipId).netCents,undefined);
+ assert.equal(estimate.byWorker.size,2);
+ const file=await roundtrip(buildAgencyTimecardWorkbook(source,copy,a.membershipId,undefined,undefined,estimate));
+ const sheet=file.getWorksheet('Preliminary pay');
+ assert.equal(sheet.getCell('C4').value,30.50);
+ assert.equal(sheet.getCell('E4').value,228.75);
+ assert.equal(sheet.getCell('F4').value,213);
+ assert.equal(sheet.rowCount,4,'another worker must not be included in the exported preview');
+ assert.equal(buildAgencyTimecardWorkbook({...source},copy,undefined,undefined,undefined,estimate).getWorksheet('Preliminary pay'),undefined);
+ assert.equal(buildAgencyTimecardWorkbook(source,copy).getWorksheet('Preliminary pay'),undefined);
+ assert.equal(receiptWagePreview(snapshot,supplied),undefined);
+ assert.equal(receiptWagePreview({...source,rows:[a,a]},supplied),undefined);
+ assert.equal(receiptWageValues(1,{rate:'0.3',deduction:'0'}).grossCents,1);
+ assert.equal(receiptWageValues(60,{rate:'30',deduction:'600'}).netCents,undefined);
 });
