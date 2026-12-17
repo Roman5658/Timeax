@@ -1,6 +1,7 @@
 import {SubscriptionCatalog} from './SubscriptionCatalog';
-import {useId} from 'react';
-import {Link} from 'react-router-dom';
+import {useId,useRef,useState} from 'react';
+import {billingSettingsCopy} from './billing-settings-copy';
+import './subscription-dialog.css';
 import {useTranslation} from 'react-i18next';
 
 const copy={
@@ -23,7 +24,7 @@ function useLabels(){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'pl').split('-')[0];
  return {lang,c:hostedSubscriptionCopy(lang),labels:cardLabels[lang as keyof typeof cardLabels]??cardLabels.en};
 }
-export function SubscriptionSummary({kind,used,href}:{kind:'agency'|'factory';used:number|null;href:string}){
+export function SubscriptionSummary({kind,used,organizationId,settingsHref}:{kind:'agency'|'factory';used:number|null;organizationId:string;settingsHref:string}){
  const {c,labels}=useLabels(),id=useId();
  return <section className="dashboard-panel agency-subscription-preview" aria-labelledby={id+'-summary'}>
   <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2><span className="status-pill status-pill--pending">{labels.noPlan}</span></div>
@@ -32,19 +33,36 @@ export function SubscriptionSummary({kind,used,href}:{kind:'agency'|'factory';us
    <div><span>{labels.free}</span><strong aria-label={labels.noPlan}>—</strong></div>
   </div>
   <p className="muted-copy">{c[kind]}</p>
-  <Link className="button button--primary button--small" to={href}>{labels.activate}</Link>
+  <SubscriptionLauncher organizationId={organizationId} settingsHref={settingsHref}/>
  </section>;
 }
 export function SubscriptionPreview({kind,organizationId,settingsHref}:{kind:'agency'|'factory';organizationId:string;settingsHref:string}){
- const {c,labels,lang}=useLabels(),id=useId();
+ const {c,labels,lang}=useLabels(),id=useId(),b=billingSettingsCopy(lang);
  return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
-  <div className="panel-heading"><h2 id={id+'-status'}>{c.status}</h2></div>
-  <p>{c.access}</p><p>{c[kind]}</p>
-  <SubscriptionCatalog lang={lang} kind={kind} organizationId={organizationId} settingsHref={settingsHref}/>
+  <div className="panel-heading"><h2 id={id+'-status'}>{c.title}</h2></div>
+  <p><strong>{c.status}</strong></p><p>{c.access}</p><p>{c[kind]}</p>
+  <SubscriptionLauncher organizationId={organizationId} settingsHref={settingsHref}/>
   <ul><li>{c.trial}</li><li>{c.grace}</li></ul>
-  <p id={id+'-activation'} className="muted-copy">{labels.reason}</p>
-  <button type="button" className="button button--primary" disabled aria-describedby={id+'-activation'}>{labels.activate}</button>
+  <p className="muted-copy">{labels.reason}</p>
+  <section><h3>{b.history}</h3><p>{b.empty}</p></section>
  </section>;
 }
 
-
+export function SubscriptionLauncher({organizationId,settingsHref}:{organizationId:string;settingsHref:string}){
+ const {c,lang,labels}=useLabels(),b=billingSettingsCopy(lang),id=useId();
+ const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),[opened,setOpened]=useState(false);
+ const close=()=>dialog.current?.close();
+ return <>
+  <button type="button" className="button button--primary button--small" aria-haspopup="dialog" ref={trigger}
+   onClick={()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}}}>{labels.activate}</button>
+  <dialog ref={dialog} className="timeax-subscription-dialog" aria-labelledby={id}
+   onClose={()=>{setOpened(false);trigger.current?.focus()}}
+   onClick={e=>{if(e.target===e.currentTarget)close()}}>
+   <div className="timeax-subscription-sheet">
+    <header><h2 id={id}>{c.title}</h2><button type="button" className="button button--outline button--small" onClick={close}>{b.modalClose}</button></header>
+    <p>{c.status}</p>
+    {opened&&<SubscriptionCatalog lang={lang} organizationId={organizationId} settingsHref={settingsHref}/>}
+   </div>
+  </dialog>
+ </>;
+}

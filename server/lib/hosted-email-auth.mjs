@@ -1,3 +1,4 @@
+import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL,createBillingProfileHandler} from './billing-profile.server.mjs';
 import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
 import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC,BRANCH_SIGNUP_SQL,createBranchSignupStore} from './company-location-self-signup.server.mjs';
 import {CABINET_ONLY_MODE,CABINET_ONLY_SHA,CABINET_SITE_MODE,CABINET_SITE_SHA,LOCATION_ROLE,LOCATION_RPC,LOCATION_SQL,createLocationStore} from './company-location.server.mjs';
@@ -158,6 +159,18 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
   }catch{/* Keep existing sign-in and invitations available. */}
  }
+ let billingProfileFactory=null;
+ const billingKey=env.TIMEAX_BILLING_PROFILE_DB,billingSha=env.TIMEAX_BILLING_PROFILE_RPC_SHA256;
+ if(sessionStore&&config.webSessions?.persistent&&env.TIMEAX_BILLING_PROFILE_MODE==='buyer-profile-v1'&&
+  /^[-_A-Za-z0-9]{43,128}$/.test(billingKey??'')&&/^[a-f0-9]{64}$/.test(billingSha??'')&&
+  Object.entries(env).every(([key,value])=>key==='TIMEAX_BILLING_PROFILE_DB'||value!==billingKey)){
+  try{
+   const lane=scoped({host:config.host,ca:config.ca,role:BILLING_PROFILE_ROLE,password:billingKey,namespace:'timeax_api',
+    functions:[{signature:BILLING_PROFILE_RPC,owner:'postgres',sha256:billingSha}],statements:[BILLING_PROFILE_SQL]});
+   await lane.preflight();
+   billingProfileFactory=resolveSession=>createBillingProfileHandler({origin:config.origin,lane,resolveSession,now});
+  }catch{console.warn('[timeax-billing-profile] configuration unavailable')}
+ }
  let factoryProfileFactory=null;
  const factoryProfileKey=env.TIMEAX_FACTORY_PROFILE_DB,factoryProfileSha=env.TIMEAX_FACTORY_PROFILE_RPC_SHA256;
  if(sessionStore&&/^[-_A-Za-z0-9]{43,128}$/.test(factoryProfileKey??'')&&/^[a-f0-9]{64}$/.test(factoryProfileSha??'')&&
@@ -247,5 +260,6 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  }
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory});
 }
+

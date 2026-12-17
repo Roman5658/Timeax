@@ -125,7 +125,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  }));
  const pager=<div className="agency-overview__month"><button className="icon-button" type="button" aria-label={t('workflow.calendar.previous')} onClick={()=>updateMonth(-1)}><ChevronLeft size={18}/></button><strong aria-live="polite">{title}</strong><button className="icon-button" type="button" aria-label={t('workflow.calendar.next')} onClick={()=>updateMonth(1)}><ChevronRight size={18}/></button></div>;
  return <section className="agency-overview" aria-label={t('nav.agencyHome')}>
-  <SubscriptionSummary kind="agency" used={named?workers.length:null} href={root+'/subscription'}/>
+  <SubscriptionSummary kind="agency" used={named?workers.length:null} organizationId={org} settingsHref={root+'/settings'}/>
   {pager}
   <p className="muted-copy agency-overview__status">{description}</p>
   {loading&&<p role="status" className="muted-copy">{t('memberNames.checking')}</p>}

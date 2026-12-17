@@ -1,3 +1,4 @@
+import {billingProfilePath} from './billing-profile.server.mjs';
 import {isScopedFactoryReceiptRead} from './factory-receipt-history.server.mjs';
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
 import {createOperationalErrorJournal} from './operational-error-journal.mjs';
@@ -31,7 +32,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,billingProfileFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -127,6 +128,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const nipManagement=onboarding&&publicNipManagementFactory?.(resolve);
  const leaderProvisioning=onboarding&&leaderAccess?.handler(resolve);
  const factoryProfile=onboarding&&factoryProfileFactory?.(resolve);
+ const billingProfile=billingProfileFactory?.(resolve);
  ops=onboarding&&agencyOperationsFactory?.(resolve);
  const workerPassword=ops?.workerPassword&&createWorkerPasswordHandler({origin,now,provider,resolveSession:resolve,
   eligible:workerPasswordEligible,
@@ -223,6 +225,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(onboarding&&onboarding.matches(url.pathname))return onboarding.handler(request);
   if(workspace&&url.pathname.startsWith('/api/workspace-access/'))return workspace(request);
   if(productions&&url.pathname.startsWith('/api/factory-setup/'))return productions(request);
+  if(billingProfilePath(url.pathname)){if(!billingProfile)incidents?.suppress(request);return billingProfile?billingProfile(request):reply(503,{error:'not-enabled'});}
   if(factoryProfilePath(url.pathname))return factoryProfile?factoryProfile(request):reply(503,{error:'not-enabled'});
   if(leaderAccessPath(url.pathname))return leaderProvisioning?leaderProvisioning(request):reply(404,{error:'not-enabled'});
   const operational=ops?.find(url.pathname);
@@ -276,3 +279,4 @@ export async function assembleScopedPendingStore(config,{laneFactory=createScope
  await lane.preflight();
  return createPendingStore(lane,{role});
 }
+

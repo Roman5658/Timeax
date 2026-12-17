@@ -1,3 +1,4 @@
+import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL} from './billing-profile.server.mjs';
 import {ISSUED_ARCHIVE_ROLE,ISSUED_ARCHIVE_OWNER,ISSUED_ARCHIVE_RPC,ISSUED_ARCHIVE_SHA} from './issued-archive-amounts.server.mjs';
 import {NIP_MANAGE_ROLE,NIP_MANAGE_RPC,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC} from './public-nip.server.mjs';
 import {BRANCH_SIGNUP_ROLE,BRANCH_SIGNUP_RPC} from './company-location-self-signup.server.mjs';
@@ -133,6 +134,7 @@ const NFC_RPC_LANES=new Map([
 ]);
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
+ if(role===BILLING_PROFILE_ROLE||signature===BILLING_PROFILE_RPC)return role===BILLING_PROFILE_ROLE&&signature===BILLING_PROFILE_RPC&&owner==='postgres';
  if(role===ISSUED_ARCHIVE_ROLE||signature===ISSUED_ARCHIVE_RPC)return role===ISSUED_ARCHIVE_ROLE&&owner===ISSUED_ARCHIVE_OWNER&&signature===ISSUED_ARCHIVE_RPC;
  if(role===NIP_MANAGE_ROLE||signature===NIP_MANAGE_RPC)return role===NIP_MANAGE_ROLE&&signature===NIP_MANAGE_RPC&&owner==='postgres';
  if(role===PUBLIC_NIP_ROLE||signature===PUBLIC_NIP_RPC)return role===PUBLIC_NIP_ROLE&&signature===PUBLIC_NIP_RPC&&owner==='postgres';
@@ -361,6 +363,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
  if(role===ISSUED_ARCHIVE_ROLE&&(functions.length!==1||functions[0]?.sha256!==ISSUED_ARCHIVE_SHA))throw Error('Issued archive requires exact fingerprint');
  if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE||role===FACTORY_PROFILE_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
+ if(role===BILLING_PROFILE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==BILLING_PROFILE_SQL))throw Error('Billing profile lane requires exactly one statement');
  const cert=new X509Certificate(ca);
  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw Error('DB CA invalid');
  for(const f of functions)if(typeof f.signature!=='string'||!f.signature.startsWith(namespace+'.')
@@ -447,3 +450,4 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
   })}:{}),
  });
 }
+

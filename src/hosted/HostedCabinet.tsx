@@ -1,3 +1,4 @@
+import {BillingProfileSettings} from './BillingProfileSettings';
 import {PublicNipSettings} from './PublicNipSettings';
 import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
 import {timesheetSenderName} from './timesheet-sender.ts';
@@ -416,6 +417,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}
+    {(publicAgency||factoryAdmin)&&section==='settings'&&<BillingProfileSettings key={'invoice-profile:'+org} organizationId={org}/>}
     {canonical&&section==='settings'&&(production||publicAgency)&&<section className="dashboard-panel" aria-label={t('factoryIndependent.passwordSetup')}>
      <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>
      <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
@@ -480,4 +482,5 @@ function CabinetSignOut({allowedByCabinet}:{allowedByCabinet?:boolean}){
  }
  return <><button className="button button--outline button--small" type="button" disabled={busy} onClick={()=>void signOut()}>{t('agencyProductions.signOut')}</button>{failed&&<span role="status">{t('workspaceRead.unavailable')}</span>}</>;
 }
+
 
