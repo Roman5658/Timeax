@@ -3,7 +3,7 @@ import {parseFactoryHours,type FactoryHoursContext,type FactoryShift} from './fa
 import type {TeamEntry} from './team-workflow';
 
 export type WorkerActivityScope={organizationId:string;membershipId:string;siteId?:string};
-export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;cancelSite?:string;factoryState?:FactoryShift['state'];tentative?:boolean};
+export type ActivityShift={id:string;siteName:string;revision:number;data:ShiftData;cancelSite?:string;factoryState?:FactoryShift['state'];tentative?:boolean;wageEligible?:true};
 export type ActivityAbsence={id:string;siteName:string;dateFrom:string;dateTo:string;state:'active'|'cancelled'};
 const day=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
  Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -38,7 +38,8 @@ export function factoryWorkerActivityRows(context:FactoryHoursContext,organizati
   if(receipt.agencyId!==organizationId||snapshot.organizationId!==organizationId||snapshot.worksiteId!==receipt.worksiteId)continue;
   for(const row of snapshot.rows){
    const current=archived.get(row.id);
-   if(!current||current.revision<row.revision)archived.set(row.id,{...row,worksiteId:receipt.worksiteId,siteName:snapshot.worksiteName});
+   if(!current||current.revision<row.revision)archived.set(row.id,{...row,worksiteId:receipt.worksiteId,siteName:snapshot.worksiteName,
+    ...(receipt.agencyApproval==='approved'||receipt.agencyApproval==null?{wageEligible:true}:{})});
   }
  }
  const knownSites=new Map((context.sites??[]).map(s=>[s.id,s.name]));
@@ -77,4 +78,12 @@ export function selectWorkerAbsences(response:unknown,{organizationId,membership
   if(!id(row.id)||!day(dateFrom)||!day(dateTo)||dateTo<dateFrom||row.state!=='active'&&row.state!=='cancelled')throw Error('unavailable');
   return [{id:row.id,siteName:row.siteId?names.get(row.siteId)??'':'',dateFrom,dateTo,state:row.state as ActivityAbsence['state']}];
  }).sort((a,b)=>b.dateFrom.localeCompare(a.dateFrom)||b.dateTo.localeCompare(a.dateTo)||a.id.localeCompare(b.id));
+}
+
+
+/** Combine authorized recorded internal shifts and accepted received shifts, never unsent/returned hours. */
+export function linkedActivityWageRows(internalRows:readonly ActivityShift[],factoryRows:readonly ActivityShift[]){
+ const rows=new Map(internalRows.map(row=>[row.id,row]));
+ for(const row of factoryRows)if(row.wageEligible===true&&!rows.has(row.id))rows.set(row.id,row);
+ return [...rows.values()];
 }

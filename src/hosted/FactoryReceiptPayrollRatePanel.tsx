@@ -1,7 +1,6 @@
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {getSiteSheetPayrollCopy} from './site-sheet-payroll-scope';
 import {payslipsCall,parsePayslips} from './payslips';
-import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {payslipCents} from './payroll-simple';
 import {factoryDraftHasDatedRates,factoryReceiptGrossRate,factoryReceiptPayrollGroup,saveFactoryReceiptGrossRate,type ReceiptPayrollRead,type ReceiptPayrollScope} from './factory-receipt-payroll-rate';
 
@@ -13,11 +12,8 @@ const copy={
 } as const;
 
 async function read(organizationId:string,signal:AbortSignal):Promise<ReceiptPayrollRead>{
- const [value,defaults]=await Promise.all([
-  payslipsCall(organizationId,'context',undefined,signal),
-  loadPayEstimateSettings(organizationId,signal)
- ]);
- return {context:parsePayslips(value,organizationId),defaults};
+ const value=await payslipsCall(organizationId,'context',undefined,signal);
+ return {context:parsePayslips(value,organizationId)};
 }
 
 export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapshot,month,workerIds,agencyApproval,busy=false,language,onSavingChange}:ReceiptPayrollScope&{
@@ -44,7 +40,7 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
  const group=displayed&&factoryReceiptPayrollGroup(scope,displayed.context);
  const target=group?.targets.find(t=>t.source.workerKey===workerId)??group?.targets[0];
  const selected=target?.source.workerKey??'';
- const shown=target&&displayed?(workerId===selected?rate:factoryReceiptGrossRate(displayed,target)):'';
+ const shown=target&&displayed?(workerId===selected?rate:factoryReceiptGrossRate(target)):'';
  const parsed=payslipCents(shown),dated=factoryDraftHasDatedRates(target);
  const datedHint=({ru:'В черновике уже есть ставки по датам. Изменить их можно в самом черновике.',pl:'Szkic ma już stawki według dat. Zmień je w szkicu.',uk:'У чернетці вже є ставки за датами. Змінити їх можна в самій чернетці.',en:'The draft already has rates by date. Edit them in the draft.'} as const)[language.split('-')[0] as 'ru'|'pl'|'uk'|'en']??'Edit dated rates in the draft.';
  const inProgress=state==='saving';
@@ -79,7 +75,7 @@ export function FactoryReceiptPayrollRatePanel({organizationId,receiptId,snapsho
    {displayed?.context.settings?.enabled===true&&!target&&state!=='error'&&<p role="status">{c.empty}</p>}
    {target&&<form className="form-actions" onSubmit={submit}>
     <label className="field-label">{c.worker}<select value={selected} disabled={disabled}
-     onChange={event=>{const chosen=group?.targets.find(t=>t.source.workerKey===event.target.value);if(chosen&&displayed){select(chosen.source.workerKey);setRate(factoryReceiptGrossRate(displayed,chosen));setState('idle')}}}>
+     onChange={event=>{const chosen=group?.targets.find(t=>t.source.workerKey===event.target.value);if(chosen&&displayed){select(chosen.source.workerKey);setRate(factoryReceiptGrossRate(chosen));setState('idle')}}}>
      {group?.targets.map(t=><option key={t.source.workerKey} value={t.source.workerKey}>{t.source.workerLabel?.name||t.source.workerName||c.work} · {t.source.workerLabel?.reference||t.source.workerKey.slice(-8)}</option>)}
     </select></label>
     {dated?<p role="status">{datedHint}</p>:<><label className="field-label">{c.rate}<input inputMode="decimal" maxLength={10} required value={shown} disabled={disabled}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences} from '../src/hosted/agency-worker-activity.ts';
+import {linkedActivityWageRows,selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences} from '../src/hosted/agency-worker-activity.ts';
 const id=n=>'11000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [organizationId,admin,membershipId,other,siteId,otherSite,otherAgency,factory]=Array.from({length:8},(_,i)=>id(i+1));
 const scope={organizationId,membershipId},date='2026-11-24';
@@ -53,4 +53,12 @@ test('live factory worker hours preserve exact agency/site, archive wins at hand
  assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[{...live(46,membershipId,siteId,20),agency_id:otherAgency}]},scope),/unavailable/);
  assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[live(46,membershipId,id(99),20)]},scope),/unavailable/);
  assert.throws(()=>selectReceivedWorkerShifts({...factoryContext,liveAgencyShifts:[{...live(46,membershipId,siteId,20),sent:true}]},scope),/unavailable/);
+});
+
+test('the card estimates recorded/internal and approved received hours once, not pending, returned or live amounts',()=>{
+ const found=[{id:'one',data:{paidMinutes:100}},{id:'internal',data:{paidMinutes:400}}];
+ const factory=[{id:'one',wageEligible:true,data:{paidMinutes:100}},{id:'confirmed',wageEligible:true,data:{paidMinutes:200}},
+  {id:'pending',data:{paidMinutes:900}},{id:'live',factoryState:'ready',data:{paidMinutes:600}}];
+ assert.deepEqual(linkedActivityWageRows(found,factory).map(x=>x.id),['one','internal','confirmed']);
+ assert.equal(linkedActivityWageRows(found,factory).reduce((sum,x)=>sum+x.data.paidMinutes,0),700);
 });

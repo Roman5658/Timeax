@@ -56,7 +56,8 @@ export function WorkerPayEstimateSettings({organizationId,workerId,disabled=fals
    if(!sameEstimateTerms(candidate,response)||response.revision!==candidate.revision+1)throw Error('uncertain');
    setRows(list=>[...list.filter(r=>r.effectiveMonth!==response.effectiveMonth),response]);
    setDraft(makeEstimateDraft(response));setEdited(false);setStatus('saved');
-   if(onSaved)onSaved(response);else window.dispatchEvent(new Event('timeax-pay-estimate-settings-changed'));
+   onSaved?.(response);
+   window.dispatchEvent(new CustomEvent('timeax-pay-estimate-settings-changed',{detail:{organizationId}}));
   }catch(e){
    if(!controller.signal.aborted)setStatus(e instanceof Error&&e.message==='conflict'?'conflict':'unsafe');
   }finally{

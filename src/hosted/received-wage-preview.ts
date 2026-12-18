@@ -1,3 +1,5 @@
+import {applicableEstimate} from './worker-pay-estimate-form.ts';
+import type {PayEstimateSetting} from './pay-estimate-settings.ts';
 import type {TimecardReport} from './timecard-document.ts';
 const amount=(v:string,max:number)=>{
  const clean=v.trim().replace(',','.');
@@ -44,4 +46,21 @@ export function receiptWageScope(snapshot:TimecardReport,receiptId:string){
  if(snapshot.source!=='connected-factory'||snapshot.status!=='received')return;
  return JSON.stringify([snapshot.organizationId,snapshot.worksiteId,receiptId,snapshot.dateFrom,snapshot.dateTo,
   snapshot.rows.map(r=>[r.id,r.membershipId,r.revision,r.data.localDate,r.data.startAt,r.data.endAt,r.data.paidMinutes]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+}
+
+
+export function receiptSingleRateMonth(snapshot:TimecardReport){
+ const from=snapshot.dateFrom.slice(0,7);
+ return snapshot.source==='connected-factory'&&snapshot.status==='received'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(from)&&
+  snapshot.dateTo.slice(0,7)===from&&snapshot.rows.every(row=>row.data.localDate.startsWith(from+'-'))?from:undefined;
+}
+/** Rates match the authorized worker and report month. Per-receipt deductions are never shared. */
+export function receiptInputsFromSharedRates(snapshot:TimecardReport,settings:readonly PayEstimateSetting[],drafts:ReadonlyMap<string,ReceiptWageInput>){
+ const result=new Map<string,ReceiptWageInput>(),month=receiptSingleRateMonth(snapshot);
+ if(!month)return result;
+ for(const workerId of new Set(snapshot.rows.map(row=>row.membershipId))){
+  const term=applicableEstimate(settings,workerId,month);
+  if(term?.basis==='gross')result.set(workerId,{rate:(term.rateCents/100).toFixed(2),deduction:drafts.get(workerId)?.deduction??''});
+ }
+ return result;
 }

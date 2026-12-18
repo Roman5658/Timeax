@@ -28,9 +28,9 @@ test('refuses other agency, mismatched receipt scope, missing approved canonical
  ]) assert.equal(factoryReceiptPayrollGroup(scope,ctx),undefined);
 });
 
-test('actual receipt gross rate prepares a canonical draft, keeps eligible monthly deductions, never issues',async()=>{
+test('actual receipt gross rate prepares its own draft without preliminary terms and never issues',async()=>{
  const target=factoryReceiptPayrollGroup(scope,base).targets[0];
- assert.equal(factoryReceiptGrossRate(initial,target),'29.00');
+ assert.equal(factoryReceiptGrossRate(target),'');
  const writes=[];
  const outcome=await saveFactoryReceiptGrossRate(scope,initial,initial,worker,'31,25',async(action,body)=>{
   writes.push(action);
@@ -39,8 +39,8 @@ test('actual receipt gross rate prepares a canonical draft, keeps eligible month
    return draft;
   }
   assert.equal(action,'save');assert.equal(body.id,draftId);assert.equal(body.revision,1);
-  assert.deepEqual(body.values,{mode:'gross-rate',amountCents:3125,knownNetCents:null,deductions:[{name:'Named deduction',cents:425}],note:SIMPLE_PAY_NOTE});
-  return {...draft,revision:2,calculation:calculations(body.values,425)};
+  assert.deepEqual(body.values,{mode:'gross-rate',amountCents:3125,knownNetCents:null,deductions:[],note:SIMPLE_PAY_NOTE});
+  return {...draft,revision:2,calculation:calculations(body.values,0)};
  },()=>id(writes.length+40));
  assert.deepEqual([outcome,writes],['saved',['create','save']]);
 });
@@ -61,8 +61,6 @@ test('updates only an existing compatible draft, keeps its deductions and reject
  assert.equal(await saveFactoryReceiptGrossRate(scope,observed,stale,worker,'32',never),'invalid-or-changed');
  const issued={...observed,context:{...base,published:[{document:{source}}]}};
  assert.equal(await saveFactoryReceiptGrossRate(scope,observed,issued,worker,'32',never),'conflict');
- const replacedDefaults={...initial,defaults:[]};
- assert.equal(await saveFactoryReceiptGrossRate(scope,initial,replacedDefaults,worker,'32',never),'conflict');
  assert.equal(await saveFactoryReceiptGrossRate(scope,observed,observed,worker,'-1',never),'invalid-or-changed');
 });
 
@@ -85,7 +83,7 @@ test('use the month source, preserving one common deduction from the old deliver
  const current={context:{...base,drafts:[original1,original2],sources:[monthlySource]},defaults:[]};
  const monthlyScope={organizationId:org,month:'2026-12'};
  const target=factoryReceiptPayrollGroup(monthlyScope,current.context).targets[0];
- assert.equal(factoryReceiptGrossRate(current,target),'30.00');
+ assert.equal(factoryReceiptGrossRate(target),'30.00');
  const canonicalDraft={...draft,id:id(17),source_id:monthly,source:monthlySource};
  const expected={...savedValues,amountCents:3200};
  const outcome=await saveFactoryReceiptGrossRate(monthlyScope,current,current,worker,'32',async(action,body)=>{

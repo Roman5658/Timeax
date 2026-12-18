@@ -1,11 +1,10 @@
 import {scopeCanonicalMonthPayroll} from './site-sheet-payroll-scope.ts';
 import type {FactorySnapshot} from './factory-timecards.ts';
 import type {PayContext,PaySource} from './payslips.ts';
-import type {PayEstimateSetting} from './pay-estimate-settings.ts';
-import {buildSimpleIssuePlan,existingSimpleValues,issueSimplePlans,scopeSimplePayslipGroups,simpleSavedGrossRate,simpleSourceGroups,simpleTimecardDefaults,type SimpleTarget} from './payslips-send.ts';
+import {buildSimpleIssuePlan,issueSimplePlans,scopeSimplePayslipGroups,simpleSavedGrossRate,simpleSourceGroups,independentPayslipInput,type SimpleTarget} from './payslips-send.ts';
 
 export type ReceiptPayrollScope={organizationId:string}&({receiptId:string;snapshot:FactorySnapshot;month?:never;workerIds?:never}|{month:string;receiptId?:never;snapshot?:never;workerIds?:readonly string[]});
-export type ReceiptPayrollRead={context:PayContext;defaults:PayEstimateSetting[]};
+export type ReceiptPayrollRead={context:PayContext};
 const uid=(v:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 
 function sameReceiptWorker(source:PaySource,snapshot:FactorySnapshot){
@@ -37,15 +36,12 @@ export function factoryReceiptPayrollGroup(scope:ReceiptPayrollScope,context:Pay
  const targets=group.targets.filter(t=>sameReceiptWorker(t.source,snapshot));
  return targets.length?{...group,targets}:undefined;
 }
-const defaultInput=(read:ReceiptPayrollRead,target:SimpleTarget)=>(target.draft?.calculation||target.suggestedCalculation)
- ?existingSimpleValues(target.draft,target.suggestedCalculation)
- :simpleTimecardDefaults(target.source,read.defaults,read.context.sources).input;
 export function factoryDraftHasDatedRates(target:SimpleTarget|undefined){
  return String((target?.draft?.calculation??target?.suggestedCalculation)?.mode)==='gross-periods';
 }
-export function factoryReceiptGrossRate(read:ReceiptPayrollRead,target:SimpleTarget){
+export function factoryReceiptGrossRate(target:SimpleTarget){
  if(factoryDraftHasDatedRates(target))return '';
- return defaultInput(read,target).grossRateOverride??simpleSavedGrossRate(target)??'';
+ return independentPayslipInput(target).grossRateOverride??simpleSavedGrossRate(target)??'';
 }
 
 type Write=(action:'create'|'save',body:Record<string,unknown>)=>Promise<unknown>;
@@ -58,7 +54,7 @@ export async function saveFactoryReceiptGrossRate(scope:ReceiptPayrollScope,disp
  const current=latest?.targets.find(t=>t.source.workerKey===workerId);
  if(!group||!latest||!earlier||!current||displayed.context.membershipId!==fresh.context.membershipId||
   !displayed.context.settings?.enabled||!fresh.context.settings?.enabled||factoryDraftHasDatedRates(earlier)||factoryDraftHasDatedRates(current))return 'conflict';
- const oldDefaults=defaultInput(displayed,earlier),newDefaults=defaultInput(fresh,current);
+ const oldDefaults=independentPayslipInput(earlier),newDefaults=independentPayslipInput(current);
  if(JSON.stringify(oldDefaults)!==JSON.stringify(newDefaults))return 'conflict';
  const batch=buildSimpleIssuePlan(group,fresh.context,new Map([[workerId,{...oldDefaults,grossRateOverride:grossRate}]]));
  if(!batch)return 'invalid-or-changed';

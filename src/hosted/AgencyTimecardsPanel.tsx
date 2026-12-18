@@ -1,4 +1,4 @@
-import {receiptWagePreview,receiptWageScope,type ReceiptWageInput} from './received-wage-preview';
+import {receiptInputsFromSharedRates,receiptSingleRateMonth,receiptWagePreview,receiptWageScope,type ReceiptWageInput} from './received-wage-preview';
 import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
 import {payrollWorkspaceCopy} from './payroll-workspace-copy';
 import {useEffect,useId,useMemo,useState,useRef,type ReactNode} from 'react';
@@ -181,7 +181,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const periodValid=bounds!==undefined;
   const internal=data&&'worksites' in data?data:undefined;
   const factory=data&&'sites' in data?data:undefined;
-  const canReadWages=estimatesEnabled&&source==='internal'&&internal?.role==='agency_admin';
+  const canReadWages=estimatesEnabled&&data?.role==='agency_admin'&&data.organizationId===organizationId;
   const archiveScopeId=payslipsEnabled&&source==='internal'&&internal?.issuedArchiveAmountsEnabled===true&&internal.role==='agency_admin'&&internal.organizationId===organizationId?internal.membershipId:undefined;
   const [issuedArchive,setIssuedArchive]=useState<{archive:TimecardReport;id:string;member:string;result:IssuedArchiveAmounts|undefined}>();
   const archivedAmounts=issuedArchive?.archive===snapshot&&issuedArchive?.id===snapshotId&&issuedArchive?.member===archiveScopeId?issuedArchive?.result:undefined;
@@ -204,8 +204,12 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     try{const values=await loadPayEstimateSettings(organizationId,active.signal);if(!active.signal.aborted)setPaySettings(values)}
     catch{if(!active.signal.aborted)setPayUnavailable(true)}finally{window.clearTimeout(deadline)}
    }
-   void reloadWages();window.addEventListener('timeax-pay-estimate-settings-changed',reloadWages);
-   return()=>{controller?.abort();window.removeEventListener('timeax-pay-estimate-settings-changed',reloadWages)};
+   const onRateChange=(event:Event)=>{
+    const org=(event as CustomEvent<{organizationId?:string}>).detail?.organizationId;
+    if(!org||org===organizationId)void reloadWages();
+   };
+   void reloadWages();window.addEventListener('timeax-pay-estimate-settings-changed',onRateChange);
+   return()=>{controller?.abort();window.removeEventListener('timeax-pay-estimate-settings-changed',onRateChange)};
   },[organizationId,canReadWages,revision]);
   const ratesLoading=canReadWages&&!paySettings&&!payUnavailable;
   const baseScope={site,bounds,days,search,label,locale:i18n.language};
@@ -245,11 +249,18 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const openReceipt=openFactoryDocument?.id===snapshotId?openFactoryDocument:undefined;
   const currentWageScope=source==='factory'&&expectedAgencyMembership&&snapshot&&openReceipt&&
    (openReceipt.agencyApproval==='approved'||openReceipt.agencyApproval===null)?receiptWageScope(snapshot,openReceipt.id):undefined;
-  const receiptWage=currentWageScope&&expectedAgencyMembership?{
-   inputs:receiptWageDraft?.scope===currentWageScope&&receiptWageDraft.membership===expectedAgencyMembership?receiptWageDraft.inputs:new Map<string,ReceiptWageInput>(),
+  const exactReceiptInputs=(report:TimecardReport,id:string)=>{
+   const key=receiptWageScope(report,id),draft=receiptWageDraft;
+   const local=draft&&draft.scope===key&&draft.membership===expectedAgencyMembership?draft.inputs:new Map<string,ReceiptWageInput>();
+   return canReadWages?receiptInputsFromSharedRates(report,paySettings??[],local):local;
+  };
+  const sharedReceipt=canReadWages&&!!currentWageScope;
+  const receiptWage=currentWageScope&&expectedAgencyMembership&&snapshot&&openReceipt&&(!sharedReceipt||receiptSingleRateMonth(snapshot))?{
+   inputs:exactReceiptInputs(snapshot,openReceipt.id),sharedRate:sharedReceipt?true as const:undefined,
    change:(id:string,value:ReceiptWageInput)=>setReceiptWageDraft(previous=>({scope:currentWageScope,membership:expectedAgencyMembership,
-    inputs:new Map(previous?.scope===currentWageScope&&previous.membership===expectedAgencyMembership?previous.inputs:[]).set(id,value)}))
+    inputs:new Map(previous?.scope===currentWageScope&&previous.membership===expectedAgencyMembership?previous.inputs:[]).set(id,sharedReceipt?{rate:'',deduction:value.deduction}:value)}))
   }:undefined;
+  const sharedFactoryWage=sharedReceipt||snapshot?.source==='factory-monthly'&&!savedSite;
 
   const sites=source==='internal'?new Map([...(internal?.archiveSites??[]).map(s=>[s.id,s.name] as const),...(internal?.worksites??[]).map(s=>[s.id,s.name] as const)]):new Map([...(factory?.sites??[]).map(s=>[s.id,s.name] as const),...documents.map(d=>[d.worksiteId,d.name] as const),...historyDocuments.map(d=>[d.worksiteId,d.name] as const)]);
   const liveFactory=(factory?.liveAgencyShifts??[]).filter(row=>(!site||row.worksite_id===site)&&
@@ -363,16 +374,16 @@ if(updated)setSnapshot(updated);
     const controller=new AbortController();pending.current=controller;
     setExporting(true);setBusy(true);setExcelError(false);
     try{
-      const receipt=source==='factory'&&!('rows' in target)&&receiptWageDraft?await readFactoryReceipt(target.id,controller,target):undefined;
+      const receipt=source==='factory'&&!('rows' in target)&&(canReadWages||receiptWageDraft)?await readFactoryReceipt(target.id,controller,target):undefined;
       const data='rows' in target?target:receipt?.snapshot??await readDocument(target.id,controller,target);
-      const estimatesForReceipt=receipt&&(receipt.agencyApproval==='approved'||receipt.agencyApproval===null)&&receiptWageDraft&&
-       receiptWageDraft.membership===expectedAgencyMembership&&receiptWageDraft.scope===receiptWageScope(data,receipt.id)
-       ?receiptWagePreview(data,receiptWageDraft.inputs):undefined;
+      const estimateReceipt=!!receipt&&(receipt.agencyApproval==='approved'||receipt.agencyApproval===null);
+      const estimatesForReceipt=receipt&&estimateReceipt?receiptWagePreview(data,exactReceiptInputs(data,receipt.id)):undefined;
+      const connectedEstimates=canReadWages&&paySettings&&(estimateReceipt||data.source==='factory-monthly')?agencyPayEstimates(data,paySettings):undefined;
       const {downloadAgencyTimecardWorkbook}=await import('./timecard-xlsx');
       const issued='rows' in target||!archiveScopeId?undefined:await readIssuedArchiveAmounts(data,target.id,
        {organizationId,membershipId:archiveScopeId,role:'agency_admin'},controller.signal);
       if(!controller.signal.aborted)await downloadAgencyTimecardWorkbook(data,timecardWorkbookCopy(t,i18n.resolvedLanguage||i18n.language||'pl'),undefined,controller.signal,
-       data.source==='internal-live'&&canReadWages?wageEstimates:undefined,issued,estimatesForReceipt);
+       data.source==='internal-live'&&canReadWages?wageEstimates:connectedEstimates,issued,estimatesForReceipt);
     }catch{if(!controller.signal.aborted)setExcelError(true)}
     finally{if(pending.current===controller)pending.current=null;if(!controller.signal.aborted){setBusy(false);setExporting(false)}}
   }
@@ -648,9 +659,9 @@ if(updated)setSnapshot(updated);
         </nav>}
        </>}
       </>}
-      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshotId??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} issuedArchiveAmounts={archivedAmounts} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={snapshot.source==='internal-live'&&ratesLoading||!!(snapshot.source==='internal-agency'&&snapshotId&&archiveScopeId&&(issuedArchive?.archive!==snapshot||issuedArchive?.id!==snapshotId||issuedArchive?.member!==archiveScopeId))} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
+      {snapshot&&<TimecardReportDrawer key={savedSite?.id??snapshotId??snapshot.source+snapshot.worksiteId+snapshot.dateFrom+snapshot.dateTo} snapshot={snapshot} title={savedSite?.worksiteName} issuedArchiveAmounts={archivedAmounts} shiftMarks={snapshot.source==='internal-live'?shiftMarks:undefined} estimates={snapshot.source==='internal-live'?wageEstimates:undefined} exportWaiting={(snapshot.source==='internal-live'||sharedFactoryWage)&&ratesLoading||!!(snapshot.source==='internal-agency'&&snapshotId&&archiveScopeId&&(issuedArchive?.archive!==snapshot||issuedArchive?.id!==snapshotId||issuedArchive?.member!==archiveScopeId))} actionBusy={busy||monthlyRateSaving} onClose={()=>{if(!monthlyRateSaving){setSnapshot(undefined);setSavedSite(undefined)}}}
         receiptWage={receiptWage}
-        pay={snapshot.source==='internal-live'?pay:undefined}
+        pay={snapshot.source==='internal-live'||sharedFactoryWage?pay:undefined}
         filterProductions={snapshot.source==='factory-monthly'&&!savedSite}
         renderProductionActions={snapshot.source==='factory-monthly'&&!savedSite&&factory?.agencySiteSheetsEnabled===true?scope=>{
          if(scope.siteIds.length!==1)return <ChooseOneSiteToSave/>;
