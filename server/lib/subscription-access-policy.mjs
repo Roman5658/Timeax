@@ -6,7 +6,7 @@ const same=(v,id)=>typeof id==='string'&&id.length>0&&v?.organizationId===id;
  * source-version timestamps, never request timestamps, selected plans or provider redirect status.
  * Scope must describe the recipient workspace even for records sent by another organization.
  */
-export function createAgencyCommercialAccess({organizationId,ledger,now}){
+export function createWorkspaceCommercialAccess({organizationId,ledger,now}){
  const noAccess={mode:'unavailable',mayWrite:false,mayReadVersion:()=>false};
  if(!same(ledger,organizationId)||ledger.confirmed!==true||!time(now)||!Array.isArray(ledger.periods))return noAccess;
  const periods=[];
@@ -26,7 +26,7 @@ export function createAgencyCommercialAccess({organizationId,ledger,now}){
   mode:active?'active':continuous.length?'archive':'inactive',
   mayWrite:active,
   mayReadVersion(row){
-   if(!same(row,organizationId)||typeof row.versionId!=='string'||!row.versionId||!time(row.workStartedAt)||
+   if(!same(row,organizationId)||row.billingWorkspaceId!==organizationId||typeof row.versionId!=='string'||!row.versionId||!time(row.workStartedAt)||
       !time(row.workEndedAt)||row.workStartedAt>=row.workEndedAt||!time(row.versionAvailableAt)||
       row.versionAvailableAt<row.workEndedAt||row.versionAvailableAt>now)return false;
    return continuous.some(p=>p.from<=row.workStartedAt&&row.workEndedAt<=p.to&&row.versionAvailableAt<p.to);

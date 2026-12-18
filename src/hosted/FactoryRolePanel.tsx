@@ -1,3 +1,4 @@
+import {factoryOwnSeatEstimate} from '../modules/subscriptions/domain/factory-seat-estimate.mjs';
 import {useWorkspaceBootPending} from "./HostedLoading";
 import {FactoryNamedWorkerInvites} from './FactoryNamedWorkerInvites';
 import {FactoryWorkerApplications} from './FactoryWorkerApplications';
@@ -211,7 +212,7 @@ function FactoryManagement({access,section,ownForeman,locations}:{access:Workspa
   {section!=='home'&&<header><h2>{sectionTitle}</h2>{orgName&&<p>{orgName}</p>}</header>}
   {section!=='home'&&section!=='settings'&&(admin||!listPeople)&&locationSelect}
   {section==='home'&&admin&&<>
-   <SubscriptionSummary kind="factory" used={actionReady?countPeople(ownWorkers):null} organizationId={org}/>
+   <SubscriptionSummary kind="factory" used={actionReady?factoryOwnSeatEstimate(setup.value,org,access.membership.id,Date.now()):null} organizationId={org}/>
    <section className="dashboard-panel leader-context-panel">
     <div><span className="eyebrow">{orgName||sectionTitle}</span><h2>{t('nav.factoryHome')}</h2>
     <p className="muted-copy">{filterSite?siteLabel(filterSite):sites.length>1?c.allSites:sites[0]?.name??c.noSites}</p></div>

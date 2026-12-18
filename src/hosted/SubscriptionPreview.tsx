@@ -1,3 +1,5 @@
+import {factoryOwnSeatEstimate} from '../modules/subscriptions/domain/factory-seat-estimate.mjs';
+import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {DisableSubscriptionRenewal,SubscriptionBillingNotice} from './SubscriptionBillingControls';
 import type {BillingManagementSnapshot} from '../modules/subscriptions/domain/billing-management.mjs';
 import {capacityAgainstRoster} from '../modules/subscriptions/domain/package-pricing';
@@ -49,13 +51,23 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
   {billing?.organizationId===organizationId&&billing.autoRenew===true&&cancelRenewal&&<DisableSubscriptionRenewal key={organizationId} lang={lang} cancel={cancelRenewal}/>} 
  </section>;
 }
-export function SubscriptionPreview({kind,organizationId,namesEnabled=false,billing,cancelRenewal,paymentForSeats}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean;billing?:BillingManagementSnapshot;cancelRenewal?:()=>Promise<{autoRenew:false;accessUntil:number}>;paymentForSeats?:PaymentForSeats}){
+export function SubscriptionPreview({kind,organizationId,namesEnabled=false,factoryMembershipId,billing,cancelRenewal,paymentForSeats}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean;factoryMembershipId?:string;billing?:BillingManagementSnapshot;cancelRenewal?:()=>Promise<{autoRenew:false;accessUntil:number}>;paymentForSeats?:PaymentForSeats}){
  const {labels,lang}=useLabels();
  const members=useMemberNames(kind==='agency'&&namesEnabled?organizationId:undefined);
- const used=kind==='agency'&&namesEnabled&&members.state==='ready'&&members.context?.organizationId===organizationId
+ const [factoryCount,setFactoryCount]=useState<{organizationId:string;membershipId:string;count:number|null}>();
+ useEffect(()=>{
+  if(kind!=='factory'||!factoryMembershipId)return;
+  const ac=new AbortController();
+  void factoryCall('context',undefined,ac.signal).then(parseSetupContext).then(setup=>{
+   if(!ac.signal.aborted)setFactoryCount({organizationId,membershipId:factoryMembershipId,count:factoryOwnSeatEstimate(setup,organizationId,factoryMembershipId,Date.now())});
+  }).catch(()=>{if(!ac.signal.aborted)setFactoryCount(undefined)});
+  return()=>ac.abort();
+ },[kind,organizationId,factoryMembershipId]);
+ const used=kind==='factory'?(factoryCount?.organizationId===organizationId&&factoryCount.membershipId===factoryMembershipId?factoryCount.count:null):
+ kind==='agency'&&namesEnabled&&members.state==='ready'&&members.context?.organizationId===organizationId
   ?new Set(members.context.workers.filter(w=>w.organizationId===organizationId&&w.state==='active').map(w=>w.membershipId)).size:null;
  return <section className="dashboard-panel">
-  {used!==null&&<div className="monthly-summary-grid"><div><span>{labels.used}</span><strong>{used}</strong></div></div>}
+  {used!==null&&<div className="monthly-summary-grid"><div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div></div>}
   <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used} billing={billing} paymentForSeats={paymentForSeats}/>
   {billing?.organizationId===organizationId&&billing.autoRenew===true&&cancelRenewal&&<DisableSubscriptionRenewal key={organizationId} lang={lang} cancel={cancelRenewal}/>}
  </section>;
