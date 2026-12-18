@@ -32,12 +32,20 @@ export function promotionalGross(gross:number,percent:number,settledPromoMonths:
 
 
 
-// Separate order intent. Normal plan checkout never includes an extra seat.
+export function initialSubscriptionQuote(plan:StandardPackage,extraSeats:number){
+ const total=packageTotal(plan,extraSeats);
+ return {...total,baseGross:plan.gross,extraSeats,extrasGross:extraSeats*extraSeatGross};
+}
+
+// Incremental order against an already paid plan, independent of initial checkout.
 // The production caller must obtain this snapshot from verified billing state.
 export type ActiveSeatPlan={status:'paid-active';baseSeats:StandardPackage['seats'];extraSeats:number};
 export function quoteAdditionalSeats(active:ActiveSeatPlan|null,quantity:number){
  if(!active||active.status!=='paid-active'||!standardPackages.some(p=>p.seats===active.baseSeats)||
    !Number.isInteger(active.extraSeats)||active.extraSeats<0||active.extraSeats>capacityForExtras(active.baseSeats)||
    !Number.isInteger(quantity)||quantity<1||quantity>capacityForExtras(active.baseSeats)-active.extraSeats)return null;
- return {quantity,extraSeats:active.extraSeats+quantity,seats:active.baseSeats+active.extraSeats+quantity,monthlyGross:quantity*extraSeatGross};
+ const plan=standardPackages.find(p=>p.seats===active.baseSeats)!;
+ const next=initialSubscriptionQuote(plan,active.extraSeats+quantity);
+ return {quantity,extraSeats:next.extraSeats,seats:next.seats,monthlyGross:quantity*extraSeatGross,recurringGross:next.gross};
 }
+

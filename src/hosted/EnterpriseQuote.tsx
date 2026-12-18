@@ -21,7 +21,7 @@ async function requestQuote(org:string,signal:AbortSignal,body?:object){
  if(!r.ok)throw Error(r.status===503?'off':'failed');
  return parseQuote(await r.json(),org);
 }
-export function EnterpriseQuote({organizationId,settingsHref,lang}:{organizationId:string;settingsHref:string;lang:string}){
+export function EnterpriseQuote({organizationId,kind,lang}:{organizationId:string;kind:'agency'|'factory';lang:string}){
  const c=quoteCopy(lang),id=useId(),[snapshot,setSnapshot]=useState<Quote>(),[error,setError]=useState<'off'|'failed'|null>(null);
  const [seats,setSeats]=useState(''),[busy,setBusy]=useState(false),[review,setReview]=useState(false),[load,reload]=useState(0);
  const acRef=useRef<AbortController|null>(null);
@@ -58,7 +58,7 @@ export function EnterpriseQuote({organizationId,settingsHref,lang}:{organization
    <p>{c.workers}: {new Intl.NumberFormat(lang).format(snapshot.seats)} · <strong>{formatPln(snapshot.gross,lang)}</strong> · {c.terms} · {c.gross}</p>
    <button type="button" className="button button--outline" disabled={busy} onClick={()=>setReview(true)}>{c.review}</button>
    {review&&<SubscriptionCheckoutPreview key={snapshot.revision} plan={{seats:snapshot.seats,gross:snapshot.gross}} organizationId={organizationId}
-    settingsHref={settingsHref} lang={lang} onBack={()=>setReview(false)} individual
+    kind={kind} lang={lang} onBack={()=>setReview(false)}
     reviewAction={snapshot.stage==='offered'?{label:c.accept,disabled:busy,run:()=>void send('accept')}:undefined}/>}
   </>}
  </section>;
@@ -106,3 +106,4 @@ export function OwnerEnterpriseInbox({lang,run}:{lang:string;run:<T>(body:object
   </article>)}
  </section>;
 }
+

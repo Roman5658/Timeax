@@ -24,3 +24,19 @@
 .timeax-payment-cta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .timeax-payment-cta .button:disabled{opacity:1;background:var(--surface);border-color:var(--line);color:var(--text);cursor:not-allowed;box-shadow:none}
 @media(max-width:480px){.timeax-payment-cta{width:100%;margin-top:8px}.timeax-payment-cta>.button{min-height:44px}}
+
+
+.timeax-order-header{margin-block-end:16px;flex-wrap:wrap}
+.timeax-order-header h2{margin:0;min-width:0}
+.timeax-order-controls{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.timeax-package-grid>div{min-width:0}
+.timeax-package-grid{margin-block-end:16px}
+.timeax-seat-box,.timeax-order-checkout{margin-block:12px;padding:clamp(10px,2.5vw,16px);border:1px solid var(--line);border-radius:12px}
+.timeax-seat-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.timeax-seat-line strong{display:block;font-variant-numeric:tabular-nums}
+.timeax-seat-picker:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:8px 14px;margin-top:12px}
+.timeax-seat-picker label{min-width:min(100%,160px);flex:1}
+.timeax-seat-picker select{width:100%}
+.timeax-seat-picker small{align-self:center}
+.timeax-order-checkout .timeax-order-buyer{margin-block-start:0}
+@media(max-width:480px){.timeax-order-controls .button,.timeax-seat-line .button,.timeax-seat-picker .button{min-height:44px}}

@@ -28,7 +28,9 @@ export async function suggestedBillingProfile(organizationId:string,kind:Cabinet
  }catch{return null}
 }
 
-export function BillingProfileSettings({organizationId,kind='agency'}:{organizationId:string;kind?:CabinetKind}){
+export function BillingProfileSettings({organizationId,kind='agency',dialogButton,onSaved}:{
+ organizationId:string;kind?:CabinetKind;dialogButton?:string;onSaved?:(profile:BuyerProfile)=>void
+}){
  const {i18n}=useTranslation(),c=billingSettingsCopy((i18n.resolvedLanguage??i18n.language??'pl').split('-')[0]),id=useId();
  const route=useLocation();
  const [snap,setSnap]=useState<Snapshot>(),[draft,setDraft]=useState<BuyerProfile>(emptyBuyerProfile);
@@ -42,8 +44,8 @@ export function BillingProfileSettings({organizationId,kind='agency'}:{organizat
   setSnap(undefined);setStatus('loading');setOpened(true);setSaved(false);el.showModal();
  }
  useEffect(()=>{
-  if(route.hash==='#billing-profile')open();
- },[route.hash,route.key]);
+  if(dialogButton===undefined&&route.hash==='#billing-profile')open();
+ },[dialogButton,route.hash,route.key]);
  useEffect(()=>{
   if(!opened)return;
   const ac=new AbortController();touched.current.clear();
@@ -74,17 +76,15 @@ export function BillingProfileSettings({organizationId,kind='agency'}:{organizat
    const p=await savedBillingProfile(organizationId,ac.signal,{revision:snap.revision,profile});
    if(ac.signal.aborted)return;
    if(!p.profile||p.revision<=snap.revision)throw Error('error');
-   setSnap(p);setDraft(p.profile);setStatus('ready');setSaved(true);
+   setSnap(p);setDraft(p.profile);setStatus('ready');setSaved(true);onSaved?.(p.profile);
    window.dispatchEvent(new CustomEvent(BILLING_PROFILE_SAVED_EVENT,{detail:{organizationId}}));
    dialog.current?.close();
   }catch(e){if(!ac.signal.aborted)setStatus(e instanceof Error&&e.message==='changed'?'changed':'error')}
   finally{if(saveAC.current===ac)saveAC.current=null}
  }
- return <section id="billing-profile" className="dashboard-panel" aria-labelledby={id+'-panel'}>
-  <div className="panel-heading">
-   <h2 id={id+'-panel'}>{c.title}</h2>
-   <button ref={trigger} type="button" className="button button--outline" aria-haspopup="dialog" aria-controls={id+'-dialog'} onClick={open}>{c.edit}</button>
-  </div>
+ const editButton=<button ref={trigger} type="button" className="button button--outline button--small" aria-haspopup="dialog"
+  aria-controls={id+'-dialog'} onClick={open}>{dialogButton??c.edit}</button>;
+ const popup=<>
   <div role="status">{saved&&<p>{c.saved}</p>}</div>
   <dialog ref={dialog} id={id+'-dialog'} aria-labelledby={id} className="timeax-subscription-dialog"
    style={{width:'min(640px, calc(100vw - 24px))'}}
@@ -126,5 +126,9 @@ export function BillingProfileSettings({organizationId,kind='agency'}:{organizat
     </>}
    </div>
   </dialog>
+ </>;
+ return dialogButton!==undefined?<>{editButton}{popup}</>:<section id="billing-profile" className="dashboard-panel" aria-labelledby={id+'-panel'}>
+  <div className="panel-heading"><h2 id={id+'-panel'}>{c.title}</h2>{editButton}</div>{popup}
  </section>;
 }
+
