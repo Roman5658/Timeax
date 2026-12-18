@@ -7,10 +7,10 @@ import {billingSettingsCopy} from './billing-settings-copy';
 import {quoteCopy} from './quote-copy';
 
 const messages={
- pl:{title:'Pakiety miesięczne',vat:'Ceny brutto. Zawierają 23% VAT.',upTo:'Do {n} miejsc',extras:'Dodatkowe miejsca w pakiecie',each:'za miejsce miesięcznie',month:'mies.',pilot:'Pilotaż: 14 dni bezpłatnie, bez karty. 50% zniżki na pierwsze trzy płatne miesiące dla pierwszych 10 płacących firm, z wyłączeniem kont testowych. Później obowiązuje cena standardowa.',pilotLabel:'Cena w pilotażu',custom:'Od 1 001 miejsc: cena ustalana indywidualnie.'},
- ru:{title:'Месячные тарифы',vat:'В итоговую цену уже входит VAT 23%.',upTo:'До {n} мест',extras:'Дополнительные места в пакете',each:'за место в месяц',month:'мес.',pilot:'Пилот: 14 дней бесплатно, без карты. Первым 10 компаниям-плательщикам (кроме тестовых) скидка 50% на первые три платных месяца. Дальше действует обычная цена.',pilotLabel:'Цена в пилоте',custom:'От 1 001 места: индивидуальная цена.'},
- uk:{title:'Місячні тарифи',vat:'Кінцева ціна вже містить 23% VAT.',upTo:'До {n} місць',extras:'Додаткові місця в пакеті',each:'за місце на місяць',month:'міс.',pilot:'Пілот: 14 днів безплатно, без картки. Перші 10 компаній-платників (крім тестових) отримають 50% знижки на перші три платні місяці. Далі діє звичайна ціна.',pilotLabel:'Ціна в пілоті',custom:'Від 1 001 місця: індивідуальна ціна.'},
- en:{title:'Monthly plans',vat:'All prices include 23% VAT.',upTo:'Up to {n} seats',extras:'Extra seats in the plan',each:'per seat per month',month:'mo.',pilot:'Pilot: 14 days free, no card. 50% off the first three paid months for the first 10 paying companies, excluding test accounts. Standard prices apply after that.',pilotLabel:'Pilot price',custom:'From 1,001 seats: individual pricing.'}
+ pl:{title:'Pakiety miesięczne',vat:'Ceny brutto. Zawierają 23% VAT.',upTo:'Do {n} miejsc',extras:'Dodatkowe miejsca w pakiecie',each:'za miejsce miesięcznie',month:'mies.',pilot:'Pilotaż: 14 dni bezpłatnie, bez karty. 50% zniżki na pierwsze trzy płatne miesiące dla pierwszych 10 płacących firm. Później obowiązuje cena standardowa.',pilotLabel:'Cena w pilotażu',custom:'Od 1 001 miejsc: cena ustalana indywidualnie.'},
+ ru:{title:'Месячные тарифы',vat:'В итоговую цену уже входит VAT 23%.',upTo:'До {n} мест',extras:'Дополнительные места в пакете',each:'за место в месяц',month:'мес.',pilot:'Пилот: 14 дней бесплатно, без карты. Первым 10 компаниям-плательщикам скидка 50% на первые три платных месяца. Дальше действует обычная цена.',pilotLabel:'Цена в пилоте',custom:'От 1 001 места: индивидуальная цена.'},
+ uk:{title:'Місячні тарифи',vat:'Кінцева ціна вже містить 23% VAT.',upTo:'До {n} місць',extras:'Додаткові місця в пакеті',each:'за місце на місяць',month:'міс.',pilot:'Пілот: 14 днів безплатно, без картки. Перші 10 компаній-платників отримають 50% знижки на перші три платні місяці. Далі діє звичайна ціна.',pilotLabel:'Ціна в пілоті',custom:'Від 1 001 місця: індивідуальна ціна.'},
+ en:{title:'Monthly plans',vat:'All prices include 23% VAT.',upTo:'Up to {n} seats',extras:'Extra seats in the plan',each:'per seat per month',month:'mo.',pilot:'Pilot: 14 days free, no card. 50% off the first three paid months for the first 10 paying companies. Standard prices apply after that.',pilotLabel:'Pilot price',custom:'From 1,001 seats: individual pricing.'}
 };
 const quickStart={
  "pl": [
@@ -84,11 +84,12 @@ export function ExtraSeatsPreview({lang,active}:{lang:string;active:ActiveSeatPl
  const remaining=(active&&Number.isInteger(active.extraSeats)&&active.extraSeats>=0)?Math.max(0,capacityForExtras(active.baseSeats)-active.extraSeats):0;
  const [quantity,setQuantity]=useState(1),[show,setShow]=useState(false);
  const quote=quoteAdditionalSeats(active,quantity);
+ if(!active)return null;
  return <section className="notice-box" aria-labelledby={id}>
   <h4 id={id}>{b.extraTitle}</h4>
   <p><strong>{formatPln(extraSeatGross,lang)}</strong> · {quoteCopy(lang).gross} ({formatPln(netFromGross(extraSeatGross),lang)} · {quoteCopy(lang).net}) {b.extraPrice}</p>
   <p>{b.extraLimit}</p>
-  {!active?<p>{b.extrasLock}</p>:remaining===0?<p>{b.extrasFull}</p>:<>
+  {remaining===0?<p>{b.extrasFull}</p>:<>
    <label className="field-label">{b.extraSelect}<select value={quantity} onChange={e=>{setQuantity(Number(e.target.value));setShow(false)}}>
     <option value={0}>{quoteCopy(lang).noExtras}</option>
     {Array.from({length:remaining},(_,n)=><option key={n+1} value={n+1}>{n+1}</option>)}

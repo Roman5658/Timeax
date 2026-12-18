@@ -23,16 +23,16 @@ export type {FactoryProductionReadScope} from './factory-report-production-filte
 
 const loadWorkbook=()=>import('./timecard-xlsx');
 const productionCopy={
- pl:{label:'Produkcje w ewidencji',all:'Wszystkie produkcje',selected:'Wybrane produkcje',clear:'Wyczyść wybór',readOnly:'Filtr stosuje się do podglądu i Excela. Pełne rozliczenie jest dostępne bez filtra produkcji.'},
- en:{label:'Productions in the timesheet',all:'All productions',selected:'Selected productions',clear:'Clear selection',readOnly:'The filter applies to the preview and Excel. Full payroll is available without the production filter.'},
- ru:{label:'Производства в табеле',all:'Все производства',selected:'Выбранные производства',clear:'Снять выбор',readOnly:'Фильтр действует для просмотра и Excel. Общий расчёт доступен без фильтра по производству.'},
- uk:{label:'Виробництва в табелі',all:'Усі виробництва',selected:'Вибрані виробництва',clear:'Зняти вибір',readOnly:'Фільтр діє для перегляду й Excel. Загальний розрахунок доступний без фільтра за виробництвом.'},
+ pl:{label:'Produkcje w ewidencji',all:'Wszystkie produkcje',selected:'Wybrane produkcje',clear:'Wyczyść wybór',readOnly:'Filtr obejmuje ewidencję i plik Excel. Pełne rozliczenie jest dostępne bez filtra produkcji.'},
+ en:{label:'Productions in the timesheet',all:'All productions',selected:'Selected productions',clear:'Clear selection',readOnly:'The filter applies to the timecard and Excel. Full payroll is available without the production filter.'},
+ ru:{label:'Производства в табеле',all:'Все производства',selected:'Выбранные производства',clear:'Снять выбор',readOnly:'Фильтр применяется к табелю и Excel. Общий расчёт доступен без фильтра по производству.'},
+ uk:{label:'Виробництва в табелі',all:'Усі виробництва',selected:'Вибрані виробництва',clear:'Зняти вибір',readOnly:'Фільтр застосовується до табеля й Excel. Загальний розрахунок доступний без фільтра за виробництвом.'},
 } as const;
 const workersCopy={
- pl:{label:'Pracownicy w ewidencji',all:'Wszyscy pracownicy',selected:'Wybrani pracownicy',clear:'Wyczyść wybór',readOnly:'Filtr pracowników stosuje się do podglądu i Excela. Pełne rozliczenie jest dostępne bez filtrów.'},
- en:{label:'Workers in the timesheet',all:'All workers',selected:'Selected workers',clear:'Clear selection',readOnly:'The worker filter applies to the preview and Excel. Full payroll is available without filters.'},
- ru:{label:'Работники в табеле',all:'Все работники',selected:'Выбранные работники',clear:'Снять выбор',readOnly:'Фильтр работников применяется к просмотру и Excel. Полный расчёт доступен без фильтров.'},
- uk:{label:'Працівники в табелі',all:'Усі працівники',selected:'Вибрані працівники',clear:'Зняти вибір',readOnly:'Фільтр працівників діє для перегляду й Excel. Повний розрахунок доступний без фільтрів.'},
+ pl:{label:'Pracownicy w ewidencji',all:'Wszyscy pracownicy',selected:'Wybrani pracownicy',clear:'Wyczyść wybór',readOnly:'Filtr pracowników obejmuje ewidencję i plik Excel. Pełne rozliczenie jest dostępne bez filtrów.'},
+ en:{label:'Workers in the timesheet',all:'All workers',selected:'Selected workers',clear:'Clear selection',readOnly:'The worker filter applies to the timecard and Excel. Full payroll is available without filters.'},
+ ru:{label:'Работники в табеле',all:'Все работники',selected:'Выбранные работники',clear:'Снять выбор',readOnly:'Фильтр работников применяется к табелю и Excel. Полный расчёт доступен без фильтров.'},
+ uk:{label:'Працівники в табелі',all:'Усі працівники',selected:'Вибрані працівники',clear:'Зняти вибір',readOnly:'Фільтр працівників застосовується до табеля й Excel. Повний розрахунок доступний без фільтрів.'},
 } as const;
 const workbookReloadCopy={
  pl:['Nie udało się wczytać eksportu Excel. Odśwież stronę, potem otwórz ewidencję ponownie.','Odśwież stronę'],

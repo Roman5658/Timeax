@@ -6,10 +6,10 @@ import {useTranslation} from 'react-i18next';
 import type {AgencyPlan,TeamContext} from './team-workflow';
 
 const copy={
- en:{description:'View-only. The schedule shows planned shifts, not hours worked.',all:'All worksites',empty:'No planned shifts for your workers here yet.',workers:'Workers'},
- pl:{description:'Tylko podgląd. Grafik pokazuje planowane zmiany, a nie przepracowane godziny.',all:'Wszystkie miejsca pracy',empty:'Nie ma jeszcze zaplanowanych zmian dla Twoich pracowników.',workers:'Pracownicy'},
- ru:{description:'Только просмотр. Здесь запланированные смены, а не отработанные часы.',all:'Все производства',empty:'Здесь пока нет запланированных смен для ваших работников.',workers:'Работники'},
- uk:{description:'Лише перегляд. Тут заплановані зміни, а не відпрацьовані години.',all:'Усі виробництва',empty:'Тут поки немає запланованих змін для ваших працівників.',workers:'Працівники'}
+ en:{description:'The schedule shows planned shifts, not hours worked.',all:'All worksites',empty:'No planned shifts for your workers here yet.',workers:'Workers'},
+ pl:{description:'Grafik pokazuje planowane zmiany, a nie przepracowane godziny.',all:'Wszystkie miejsca pracy',empty:'Nie ma jeszcze zaplanowanych zmian dla Twoich pracowników.',workers:'Pracownicy'},
+ ru:{description:'Здесь запланированные смены, а не отработанные часы.',all:'Все производства',empty:'Здесь пока нет запланированных смен для ваших работников.',workers:'Работники'},
+ uk:{description:'Тут заплановані зміни, а не відпрацьовані години.',all:'Усі виробництва',empty:'Тут поки немає запланованих змін для ваших працівників.',workers:'Працівники'}
 };
 
 export function AgencySchedule({context,workerLabel}:{context:TeamContext;workerLabel:(id:string)=>string}){

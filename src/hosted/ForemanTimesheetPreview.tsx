@@ -25,10 +25,10 @@ const copies={
  en:{agency:'Agency',workers:'Choose workers',allWorkers:'All workers',selected:'Selected',limit:'Choose up to 100 workers or show everyone.',choose:'To send a timesheet, choose a worksite and agency.',hint:'These are your workers’ shifts. The table and Excel use the same filters. Only ready-to-send shifts in the selected period and worker list go to the agency.',sent:'Timesheet sent. Shifts',changed:'The timesheet has changed. Check the refreshed rows before trying again.',refresh:'Could not refresh the timesheet. Refresh the data before editing again.',prompt:'Worker request'},
 } as const;
 const recipientSelectionCopy={
- pl:{label:'Wysyłka ewidencji',agency:'Wybierz agencję, do której chcesz wysłać ewidencję.',preview:'Wszystkie agencje (tylko podgląd)'},
- en:{label:'Send timesheet',agency:'Choose the agency that should receive this timesheet.',preview:'All agencies (preview only)'},
- ru:{label:'Отправка табеля',agency:'Выбери агентство, которому нужно отправить табель.',preview:'Все агентства (только просмотр)'},
- uk:{label:'Надсилання табеля',agency:'Вибери агентство, якому потрібно надіслати табель.',preview:'Усі агентства (лише перегляд)'},
+ pl:{label:'Wysyłka ewidencji',agency:'Wybierz agencję, do której chcesz wysłać ewidencję.',allAgencies:'Wszystkie agencje'},
+ en:{label:'Send timesheet',agency:'Choose the agency that should receive this timesheet.',allAgencies:'All agencies'},
+ ru:{label:'Отправка табеля',agency:'Выбери агентство, которому нужно отправить табель.',allAgencies:'Все агентства'},
+ uk:{label:'Надсилання табеля',agency:'Вибери агентство, якому потрібно надіслати табель.',allAgencies:'Усі агентства'},
 } as const;
 const assignmentError={
  ru:'Не удалось сохранить: это время вне периода назначения работника на площадку. Проверь дату и часы.',
@@ -194,7 +194,7 @@ export function ForemanTimesheetPreview({initial,siteId,workerId,initialMonth,in
    <p>{c.hint}</p>
    <div className="timecards-pair">
     <label className="field-label">{tt('site')}<select value={validSite} aria-describedby={!validSite?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{S(e.target.value);A('');changedScope()}}><option value="">{t('common.all')}</option>{context.sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-    <label className="field-label">{c.agency}<select value={validAgency} aria-describedby={recipientMissing?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{A(e.target.value);changedScope()}}><option value="">{recipientCopy.preview}</option>{[...agencyNames].sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label className="field-label">{c.agency}<select value={validAgency} aria-describedby={recipientMissing?recipientNotice:undefined} disabled={controlsDisabled} onChange={e=>{A(e.target.value);changedScope()}}><option value="">{recipientCopy.allAgencies}</option>{[...agencyNames].sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label className="field-label">{t('exports.periodMonth')}<input type="month" value={monthValue} disabled={controlsDisabled} onChange={e=>{const target=e.target.value;if(target!==monthValue&&factoryMonthBounds(target)){M(target);F('');T('');changedScope();void retry(target)}}}/></label>
    </div>
    <div className="timecards-pair">

@@ -1,5 +1,6 @@
 import {BillingProfileSettings} from './BillingProfileSettings';
 import {BillingProfileReminder} from './BillingProfileReminder';
+import {isAgencySectionOffered} from './agency-menu-availability';
 import {PublicNipSettings} from './PublicNipSettings';
 import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
 import {timesheetSenderName} from './timesheet-sender.ts';
@@ -84,7 +85,6 @@ const WorkerShiftHistory=lazy(()=>loadWorkerHistory().then(m=>({default:m.Worker
 const WorkerCalendar=lazy(()=>loadWorkerCalendar().then(m=>({default:m.WorkerCalendar})));
 const FactoryRolePanel=lazy(()=>loadFactoryRole().then(m=>({default:m.FactoryRolePanel})));
 
-const sectionLane:Record<string,string>={settings:'profile',workers:'worker',timecards:'timecards','factory-timecards':'factoryTimecards',payslips:'payroll',messages:'team',notifications:'team',schedule:'team',accountants:'team'};
 type Section = TeamSection | FactoryRoleSection | 'timecards' | 'payslips' | 'subscription';
 type Item = {section: Section; label: string; group: 'workspace'|'people'|'operations'|'communication'|'reports'|'account'; Icon: typeof LayoutDashboard};
 const item = (section: Section, label: string, group: Item['group'], Icon: Item['Icon']): Item => ({section, label, group, Icon});
@@ -237,7 +237,6 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  useWorkspaceBootPending(canonical&&agency&&agencyProfile===undefined);
  const loadModules=!agency||agencyProfile?.public===false;
  const uses=(lane:string)=>loadModules||agencyProfile?.ops.includes(lane)===true;
- const sectionReady=uses(sectionLane[section]);
  const notices=section==='notifications', communication=section==='messages'||notices;
  const root='/workspace/'+access.organization.id;
  const route=(id:Section)=>root+(id==='home'?'':'/'+id);
@@ -346,7 +345,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  }
  const unifiedHours=publicAgency&&(section==='timecards'||section==='factory-timecards');
  const directory=publicAgency&&section==='workers';
- const visibleMenu=menu.filter(entry=>(entry.section!=='settings'||publicAgency||production)&&(!publicAgency||entry.section!=='factory-timecards'));
+ const sectionOffered=(id:Section)=>!publicAgency||isAgencySectionOffered(id,uses);
+ const visibleMenu=menu.filter(entry=>(entry.section!=='settings'||publicAgency||production)&&(!publicAgency||entry.section!=='factory-timecards')&&sectionOffered(entry.section));
  const {label,organizationLabel}=useMemberNames(worker?org:undefined);
  useEffect(()=>{
   if(!menuOpen)return;
@@ -410,7 +410,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     </section>}
     {production&&section!=='subscription'&&!staffAdminView&&!communication&&!(foremanTimesheets&&timesheetDestination==='own')&&!(ownForeman&&['home','own-workers'].includes(section))&&(!['schedule','settings'].includes(section)||factoryAdmin)&&<FactoryRolePanel key={org+section} access={access} section={section as FactoryRoleSection} ownForeman={ownForeman} locations={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
     {access.organization.kind==='factory'&&(section==='own-workers'&&(!factoryAdmin||staffAdminView)||ownForeman&&section==='home'||foremanTimesheets&&timesheetDestination==='own')&&<OwnStaffPanel key={org+access.membership.id+(foremanTimesheets?'timesheets':staffAdminView??'')} organizationId={org} membershipId={access.membership.id} role={factoryAdmin?'factory_admin':foreman?'team_leader':'worker'} initialMode={foremanTimesheets?'sheets':staffAdminView}/>}
-    {publicAgency&&section!=='home'&&section!=='setup'&&section!=='subscription'&&!directory&&!unifiedHours&&!sectionReady&&<p className="notice-box" role="status">{t('agencyProductions.moduleNotEnabled')}</p>}
+    {!sectionOffered(section)&&<Link className="button button--outline" to={route('home')}>{t('nav.agencyHome')}</Link>}
 
     {(notices&&(publicAgency||agencyWorker)&&nfcEnds.ready)&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
       rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
@@ -439,7 +439,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {publicAgency&&<Suspense fallback={<WorkspaceSectionLoading/>}><AgencyOverview key={org+access.membership.id} org={org} member={access.membership.id} sites={access.worksites}
       productions={agencyProfile?.productions===true} names={uses('names')} internal={uses('timecards')} factory={uses('factoryTimecards')}
       teamEnabled={uses('team')} reviews={requests} reviewsReady={!!(inbox.data||backdated.feed)} messageStates={inbox.data?.states} selectedSite={overviewSite} onSelectSite={setOverviewSite}/></Suspense>}
-     <div className="form-actions agency-overview-actions">{menu.filter(x=>x.section==='timecards'||x.section==='payslips'||x.section==='workers').map(x=><Link key={x.section} className="button button--outline button--small" to={route(x.section)}>{t(x.label)}</Link>)}</div>
+     <div className="form-actions agency-overview-actions">{visibleMenu.filter(x=>x.section==='timecards'||x.section==='payslips'||x.section==='workers').map(x=><Link key={x.section} className="button button--outline button--small" to={route(x.section)}>{t(x.label)}</Link>)}</div>
     </>}
     {directory&&<AgencyWorkersPanel key={org+(agencySearch.get('site')??'')} organizationId={org} siteId={agencySearch.get('site')??undefined} initialSection={agencySearch.get('tab')==='applications'?'applications':'roster'} enrollmentEnabled={uses('worker')} applicationQueue={applications} provisioningEnabled={publicAgency&&uses('workerProvisioning')} productionsEnabled={agencyProfile?.productions===true} factoryHoursEnabled={uses('factoryTimecards')} timecardsEnabled={uses('timecards')} absencesEnabled={uses('team')} estimatesEnabled={publicAgency&&uses('estimates')} namesEnabled={uses('names')} lifecycleEnabled={uses('account')}/>}
     {!production&&!directory&&uses('worker')&&section==='workers'&&<AgencyWorkerPanel organizationId={org} verifiedAgency={publicAgency} namesEnabled={uses('names')} lifecycleEnabled={uses('account')}/> }

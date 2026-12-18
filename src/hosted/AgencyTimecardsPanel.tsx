@@ -103,10 +103,10 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
   const source=enabled[selected]?selected:enabled.internal?'internal':'factory';
   if(!internalEnabled&&!factoryEnabled)return <><p role="status">{t('timecards.unavailable')}</p>{reviewPanel}</>;
   return <section className="agency-hours">
-    <div className="agency-hours__sources" role="group" aria-label={c.source}>
-      <button type="button" className={'button '+(source==='internal'?'button--primary':'button--outline')} aria-pressed={source==='internal'} disabled={!internalEnabled} onClick={()=>setSelected('internal')}>{c.internal}</button>
-      <button type="button" className={'button '+(source==='factory'?'button--primary':'button--outline')} aria-pressed={source==='factory'} disabled={!factoryEnabled} onClick={()=>setSelected('factory')}>{c.factory}</button>
-    </div>
+    {internalEnabled&&factoryEnabled&&<div className="agency-hours__sources" role="group" aria-label={c.source}>
+      <button type="button" className={'button '+(source==='internal'?'button--primary':'button--outline')} aria-pressed={source==='internal'} onClick={()=>setSelected('internal')}>{c.internal}</button>
+      <button type="button" className={'button '+(source==='factory'?'button--primary':'button--outline')} aria-pressed={source==='factory'} onClick={()=>setSelected('factory')}>{c.factory}</button>
+    </div>}
     <AgencySource key={organizationId+':'+source} organizationId={organizationId} source={source} c={c} reviewPanel={reviewPanel} estimatesEnabled={estimatesEnabled} payslipsEnabled={payslipsEnabled} onFactoryReceiptOpened={onFactoryReceiptOpened} renderFactoryMonthlyActions={renderFactoryMonthlyActions}/>
   </section>;
 }

@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LegalLink } from "../../../components/PublicExperience";
 import { useTranslation } from "react-i18next";
-import { createWorkingRegistrationClient, isEmailIdentityOrigin, validEmail, validOtp, type AccessContext } from "../registration/contract/registration-client";
+import { createWorkingRegistrationClient, isCanonicalEmailOrigin, isEmailIdentityOrigin, validEmail, validOtp, type AccessContext } from "../registration/contract/registration-client";
 
 const codeErrorNotice=(notice:string)=>notice==="invalid"||notice==="verifyUnavailable";
+const publicCodeCopy={
+  pl:{unavailable:"Nie można teraz poprosić o kod.",retry:"Spróbuj ponownie"},
+  ru:{unavailable:"Сейчас нельзя запросить код.",retry:"Попробовать ещё раз"},
+  uk:{unavailable:"Зараз не можна запросити код.",retry:"Спробувати ще раз"},
+  en:{unavailable:"You can't request a code right now.",retry:"Try again"},
+} as const;
 
 export function StagingSessionPanel({ onChanged, purpose = "enrollment", audience = "agency", guided = false, signup = false, simple = signup, termsHref }: { termsHref?: string; simple?: boolean; signup?: boolean; guided?: boolean; onChanged: () => void; purpose?: "enrollment" | "existing"; audience?: "agency" | "worker" | "workspace" }) {
-  const { t } = useTranslation();
+  const {t,i18n}=useTranslation();
+  const canonical=isCanonicalEmailOrigin(window.location.origin);
+  const language=(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0];
+  const publicCopy=publicCodeCopy[language as keyof typeof publicCodeCopy]??publicCodeCopy.en;
   const emailIdentity=isEmailIdentityOrigin(window.location.origin);
   const client = useMemo(() => window.location.protocol === "https:" || emailIdentity ? createWorkingRegistrationClient(window.location.origin, window.fetch.bind(window), purpose) : undefined, [purpose,emailIdentity]);
   const sessionText = (key: string) => t(simple && ["accepted","enterCode","verified","logout"].includes(key) ? "publicSignup."+key : audience === "workspace" && key === "verified" ? "localWorkspace.sessionVerified" : audience === "workspace" && key === "scope" ? "localWorkspace.sessionScope" : audience === "worker" && key === "verified" ? "workerJoin.sessionVerified" : audience === "worker" && key === "scope" ? "workerJoin.sessionScope" : (purpose === "existing" ? "existingSession." : "stagingSession.") + (otpLength === 8 && (key === "code" || key === "enterCode") ? key + "8" : key));
@@ -66,6 +75,14 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
   const codeError = codeErrorNotice(notice);
   const otpLength = scope?.otpLength ?? 6;
   const awaitingCode=pendingForPurpose(scope);
+  // A verified backend capability enables the form; a failed check is recoverable, not an inert form.
+  const checkingInitially=busy&&!scope&&notice==="checking";
+  const showForm=!verified&&(!canonical||checkingInitially||awaitingCode||scope?.capabilities.login===true);
+  const effectiveNotice=!simple&&busy?"checking":notice;
+  const showNotice=!codeError&&(canonical
+    ?effectiveNotice!=="ready"&&(effectiveNotice!=="checking"||!showForm)
+    :!simple||!["checking","ready"].includes(notice));
+  const offerRetry=canonical?!busy&&!verified&&(notice==="closed"||!showForm):!simple||(!scope&&!busy);
   const awaitingAgencyCode=Boolean(termsHref&&awaitingCode);
   useEffect(()=>{
     setCanResendAgencyCode(false);
@@ -81,9 +98,9 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
   if (simple && verified) return null;
   return <section aria-label={sessionText("title")} className="registration-session">
     {!simple && <h2>{sessionText("title")}</h2>}
-    {!codeError && (!simple || !["checking", "ready"].includes(notice)) && <p className="notice-box" role="status" data-testid="session-status">{sessionText(!simple && busy ? "checking" : notice)}</p>}
+    {showNotice&&<p className="notice-box" role="status" data-testid="session-status">{canonical&&effectiveNotice==="closed"?publicCopy.unavailable:sessionText(effectiveNotice)}</p>}
     {!guided&&<p className="muted-copy">{sessionText("scope")}</p>}
-    {!verified && <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+    {showForm && <form className="auth-form" onSubmit={submit} aria-busy={busy}>
       {!guided&&<p className="muted-copy">{t("publicExperience.codePurpose")}</p>}
       {termsHref&&<p className="muted-copy" id="agency-email-use">{t("publicSignup.agencyEmailUse")}</p>}
       <div className={simple?"public-legal-links":"muted-copy"} id="enrollment-privacy">
@@ -102,13 +119,13 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
         disabled={busy || (awaitingCode ? !validOtp(code, otpLength) || !emailIdentity && !validEmail(email.trim()) : !scope?.capabilities.login || !validEmail(email.trim()))}>
         {sessionText(awaitingCode ? "verifyAction" : "sendAction")}
       </button>
-      {emailIdentity && awaitingCode && (!termsHref||canResendAgencyCode) &&
+      {emailIdentity && awaitingCode && (!canonical||scope?.capabilities.login===true) && (!termsHref||canResendAgencyCode) &&
         <button type="button" className="button button--outline button--full" disabled={busy || !validEmail(email.trim())} onClick={() => void act("send")}>
           {termsHref?t("publicSignup.resendAgencyCode"):sessionText("sendAction")}
         </button>}
     </form>}
-    {guided&&!simple&&!verified&&<details className="enrollment-code-help"><summary>{t("publicExperience.codesHelp")}</summary><p>{t("publicExperience.codePurpose")}</p></details>}
-    {(!simple || (!scope && !busy)) && <button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("check")}>{simple?t("publicSignup.retry"):sessionText("recheck")}</button>}
+    {guided&&!simple&&!verified&&(!canonical||showForm)&&<details className="enrollment-code-help"><summary>{t("publicExperience.codesHelp")}</summary><p>{t("publicExperience.codePurpose")}</p></details>}
+    {offerRetry&&<button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("check")}>{canonical?publicCopy.retry:simple?t("publicSignup.retry"):sessionText("recheck")}</button>}
     {verified && scope.capabilities.logout && <button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("logout")}>{sessionText("logout")}</button>}
   </section>;
 }

@@ -15,10 +15,10 @@ export function hostedSubscriptionCopy(language?:string){
  return copy[lang as keyof typeof copy]??copy.en;
 }
 const cardLabels={
- pl:{used:'Aktywni pracownicy',factoryUsed:'Własni przypisani pracownicy',free:'Wolne miejsca',noPlan:'Brak aktywnego planu',empty:'Nie wystawiono jeszcze faktur.',activate:'Wybierz abonament'},
- ru:{used:'Активные работники',factoryUsed:'Свои назначенные работники',free:'Свободные места',noPlan:'Тариф не активирован',empty:'Фактур пока нет.',activate:'Выбрать подписку'},
- uk:{used:'Активні працівники',factoryUsed:'Власні призначені працівники',free:'Вільні місця',noPlan:'Тариф не активовано',empty:'Рахунків ще немає.',activate:'Обрати підписку'},
- en:{used:'Active workers',factoryUsed:'Own assigned workers',free:'Free seats',noPlan:'No active plan',empty:'No invoices yet.',activate:'Choose subscription'}
+ pl:{used:'Aktywni pracownicy',factoryUsed:'Własni przypisani pracownicy',activate:'Wybierz abonament'},
+ ru:{used:'Активные работники',factoryUsed:'Свои назначенные работники',activate:'Выбрать подписку'},
+ uk:{used:'Активні працівники',factoryUsed:'Власні призначені працівники',activate:'Обрати підписку'},
+ en:{used:'Active workers',factoryUsed:'Own assigned workers',activate:'Choose subscription'}
 };
 function useLabels(){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'pl').split('-')[0];
@@ -27,22 +27,20 @@ function useLabels(){
 export function SubscriptionSummary({kind,used,organizationId,settingsHref}:{kind:'agency'|'factory';used:number|null;organizationId:string;settingsHref:string}){
  const {c,labels}=useLabels(),id=useId();
  return <section className="dashboard-panel agency-subscription-preview" aria-labelledby={id+'-summary'}>
-  <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2><span className="status-pill status-pill--pending">{labels.noPlan}</span></div>
-  <div className="monthly-summary-grid">
-   <div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used??'—'}</strong></div>
-   <div><span>{labels.free}</span><strong aria-label={labels.noPlan}>—</strong></div>
-  </div>
+  <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2></div>
+  {used!==null&&<div className="monthly-summary-grid">
+   <div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>
+  </div>}
   <p className="muted-copy">{c[kind]}</p>
   <SubscriptionLauncher organizationId={organizationId} settingsHref={settingsHref}/>
  </section>;
 }
 export function SubscriptionPreview({kind,organizationId,settingsHref}:{kind:'agency'|'factory';organizationId:string;settingsHref:string}){
- const {c,lang,labels}=useLabels(),id=useId(),b=billingSettingsCopy(lang);
+ const {c}=useLabels(),id=useId();
  return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
   <div className="panel-heading"><h2 id={id+'-status'}>{c.title}</h2></div>
   <p>{c[kind]}</p>
   <SubscriptionLauncher organizationId={organizationId} settingsHref={settingsHref}/>
-  <section><h3>{b.history}</h3><p>{labels.empty}</p></section>
  </section>;
 }
 

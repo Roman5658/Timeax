@@ -108,11 +108,10 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  const notice=status&&<p role={status==='saveError'?'alert':'status'}>{status==='renamed'?copy.renamed:tx(status)}</p>;
  return <section className="dashboard-panel worker-enrollment agency-site-panel" aria-busy={busy||enabled&&!value&&!loadError}>
   <h2>{tx('internalList')}</h2>
-  <div className="form-actions agency-production-actions">
+  {enabled&&<div className="form-actions agency-production-actions">
    <button type="button" className="button button--primary" disabled={!value||busy} onClick={()=>{setStatus('');setCreateOpen(true)}}>{tx('create')}</button>
    <button type="button" className="button button--outline" disabled={!value||busy} onClick={()=>setConnectOpen(true)}>{t('agencyFactoryConnect.title')}</button>
-  </div>
-  {!enabled&&<p className="notice-box" role="status">{tx('notEnabled')}</p>}
+  </div>}
   {enabled&&!value&&!loadError&&<p role="status">{t('workspaceRead.checking')}</p>}
   {loadError&&<p role="alert">{tx('loadError')} <button type="button" className="button button--outline" onClick={()=>setAttempt(n=>n+1)}>{copy.retry}</button></p>}
   <div className="agency-production-leaf">

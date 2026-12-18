@@ -71,8 +71,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,settingsHref,la
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}
      <div className="timeax-payment-cta">
-      <button disabled type="button" className="button button--outline" aria-describedby={id+'-payment-status'}>{c.pay}</button>
-      <span id={id+'-payment-status'} className="muted-copy">{c.paymentUnavailable}</span>
+      <button disabled type="button" className="button button--outline">{c.pay}</button>
      </div>
     </div>
    </div>
