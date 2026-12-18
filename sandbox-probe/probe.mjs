@@ -15,15 +15,16 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='GET'&&req.url==='/health')return send(200,'ok');
  if(req.url!=='/probe')return send(404,'Not found');
  if(used)return send(410,'Sandbox probe closed');
- if(req.method==='GET')return send(200,'<h1>Timeax Sandbox</h1><p>Temporary private check. Sandbox credentials only.</p><form method="post" autocomplete="off"><p><label>Probe access <input name="access" type="password" maxlength="64" required></label></p><p><label>Sandbox Client ID <input name="client" type="password" maxlength="200" required></label></p><p><label>Sandbox API Secret <input name="secret" type="password" maxlength="200" required></label></p><button>Create Sandbox order</button></form>');
+ if(req.method==='GET')return send(200,'<h1>Timeax Sandbox</h1><p>Temporary private check. API credentials are only accepted through Render environment settings.</p><form method="post" autocomplete="off"><p><label>Probe access <input name="access" type="password" maxlength="64" required></label></p><button>Create Sandbox order</button></form>');
  if(req.method!=='POST'||req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/x-www-form-urlencoded'))return send(403,'Denied');
  const b=[];let size=0;
  try{
   for await(const x of req){size+=x.length;if(size>4096)throw Error();b.push(x);}
   const form=new URLSearchParams(Buffer.concat(b).toString()),g=Buffer.from(form.get('access')??'');
   if(g.length!==gate.length||!timingSafeEqual(g,gate))return send(403,'Denied');
-  const client=form.get('client'),secret=form.get('secret');
-  if(!valid(client)||!valid(secret))return send(400,'Invalid Sandbox keys format');
+  if(form.size!==1) return send(400,'API keys are not accepted here');
+  const client=process.env.TIMEAX_SANDBOX_CLIENT_ID,secret=process.env.TIMEAX_SANDBOX_CLIENT_SECRET;
+  if(!valid(client)||!valid(secret))return send(503,'Sandbox keys are not configured in Render');
   if(used)return send(410,'Sandbox probe closed');
   used=true;
   const auth=await fetch(base+'/v1/oauth2/token',{method:'POST',redirect:'error',headers:{Authorization:'Basic '+Buffer.from(client+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials',signal:AbortSignal.timeout(12000)});
