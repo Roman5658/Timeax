@@ -9,3 +9,18 @@
 .timeax-subscription-sheet .monthly-summary-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .timeax-subscription-sheet .monthly-summary-grid button{white-space:normal;min-height:44px}
 @media(max-width:480px){.timeax-subscription-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}}
+
+.timeax-checkout-summary{max-width:640px;margin-inline:auto}
+.timeax-checkout-summary>header h4,.timeax-order-buyer>h5{margin:0}
+.timeax-order-buyer{margin-block:14px}
+.timeax-order-details,.timeax-order-totals{display:grid;row-gap:6px;margin-block:12px}
+.timeax-order-details{grid-template-columns:minmax(90px,1fr) minmax(0,2fr);column-gap:12px}
+.timeax-order-details dd,.timeax-order-totals dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.timeax-order-totals{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.timeax-order-totals>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;align-items:baseline}
+.timeax-order-totals dd{text-align:end;font-variant-numeric:tabular-nums}
+.timeax-order-payable{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;font-weight:650}
+.timeax-order-payable strong{font-size:clamp(1.15rem,4vw,1.5rem)}
+.timeax-payment-cta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.timeax-payment-cta .button:disabled{opacity:1;background:var(--surface);border-color:var(--line);color:var(--text);cursor:not-allowed;box-shadow:none}
+@media(max-width:480px){.timeax-payment-cta{width:100%;margin-top:8px}.timeax-payment-cta>.button{min-height:44px}}

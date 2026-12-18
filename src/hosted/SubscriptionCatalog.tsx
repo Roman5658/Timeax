@@ -7,10 +7,10 @@ import {billingSettingsCopy} from './billing-settings-copy';
 import {quoteCopy} from './quote-copy';
 
 const messages={
- pl:{title:'Pakiety miesięczne',vat:'Ceny brutto. Zawierają 23% VAT.',upTo:'Do {n} miejsc',extras:'Dodatkowe miejsca w pakiecie',each:'za miejsce miesięcznie',month:'mies.',pilot:'Planowany pilotaż: 50% zniżki na pierwsze trzy płatne miesiące dla pierwszych 10 płacących firm, z wyłączeniem kont testowych. Później obowiązuje cena standardowa.',pilotLabel:'Cena w pilotażu',custom:'Od 1 001 miejsc: cena ustalana indywidualnie.'},
- ru:{title:'Месячные тарифы',vat:'В итоговую цену уже входит VAT 23%.',upTo:'До {n} мест',extras:'Дополнительные места в пакете',each:'за место в месяц',month:'мес.',pilot:'План пилота: первым 10 компаниям-плательщикам, кроме тестовых скидка 50% на первые три платных месяца. Дальше действует обычная цена.',pilotLabel:'Цена в пилоте',custom:'От 1 001 места: индивидуальная цена.'},
- uk:{title:'Місячні тарифи',vat:'Кінцева ціна вже містить 23% VAT.',upTo:'До {n} місць',extras:'Додаткові місця в пакеті',each:'за місце на місяць',month:'міс.',pilot:'План пілоту: перші 10 компаній-платників (крім тестових) отримають 50% знижки на перші три платні місяці. Далі діє звичайна ціна.',pilotLabel:'Ціна в пілоті',custom:'Від 1 001 місця: індивідуальна ціна.'},
- en:{title:'Monthly plans',vat:'All prices include 23% VAT.',upTo:'Up to {n} seats',extras:'Extra seats in the plan',each:'per seat per month',month:'mo.',pilot:'Planned pilot: 50% off the first three paid months for the first 10 paying companies, excluding test accounts. Standard prices apply after that.',pilotLabel:'Pilot price',custom:'From 1,001 seats: individual pricing.'}
+ pl:{title:'Pakiety miesięczne',vat:'Ceny brutto. Zawierają 23% VAT.',upTo:'Do {n} miejsc',extras:'Dodatkowe miejsca w pakiecie',each:'za miejsce miesięcznie',month:'mies.',pilot:'Pilotaż: 14 dni bezpłatnie, bez karty. 50% zniżki na pierwsze trzy płatne miesiące dla pierwszych 10 płacących firm, z wyłączeniem kont testowych. Później obowiązuje cena standardowa.',pilotLabel:'Cena w pilotażu',custom:'Od 1 001 miejsc: cena ustalana indywidualnie.'},
+ ru:{title:'Месячные тарифы',vat:'В итоговую цену уже входит VAT 23%.',upTo:'До {n} мест',extras:'Дополнительные места в пакете',each:'за место в месяц',month:'мес.',pilot:'Пилот: 14 дней бесплатно, без карты. Первым 10 компаниям-плательщикам (кроме тестовых) скидка 50% на первые три платных месяца. Дальше действует обычная цена.',pilotLabel:'Цена в пилоте',custom:'От 1 001 места: индивидуальная цена.'},
+ uk:{title:'Місячні тарифи',vat:'Кінцева ціна вже містить 23% VAT.',upTo:'До {n} місць',extras:'Додаткові місця в пакеті',each:'за місце на місяць',month:'міс.',pilot:'Пілот: 14 днів безплатно, без картки. Перші 10 компаній-платників (крім тестових) отримають 50% знижки на перші три платні місяці. Далі діє звичайна ціна.',pilotLabel:'Ціна в пілоті',custom:'Від 1 001 місця: індивідуальна ціна.'},
+ en:{title:'Monthly plans',vat:'All prices include 23% VAT.',upTo:'Up to {n} seats',extras:'Extra seats in the plan',each:'per seat per month',month:'mo.',pilot:'Pilot: 14 days free, no card. 50% off the first three paid months for the first 10 paying companies, excluding test accounts. Standard prices apply after that.',pilotLabel:'Pilot price',custom:'From 1,001 seats: individual pricing.'}
 };
 const quickStart={
  "pl": [
@@ -33,7 +33,7 @@ const quickStart={
 export function SubscriptionCatalog({lang,organizationId,settingsHref}:{lang:string;organizationId:string;settingsHref:string}){
  const c=messages[lang as keyof typeof messages]??messages.en,id=useId(),[selection,setSelection]=useState<StandardPackage|null>(null);
  const [chosen,seatsChosen]=useState<number|null>(null);
- const b=checkoutCopy(lang),copy=billingSettingsCopy(lang),seats=new Intl.NumberFormat(lang),fmt=(gross:number)=>formatPln(gross,lang);
+ const b=checkoutCopy(lang),seats=new Intl.NumberFormat(lang),fmt=(gross:number)=>formatPln(gross,lang);
  return <section aria-labelledby={id}>
   <h3 id={id}>{c.title}</h3>
   <p>{c.vat}</p>
@@ -60,7 +60,7 @@ export function SubscriptionCatalog({lang,organizationId,settingsHref}:{lang:str
     </div>)}
    </div>}
   <EnterpriseQuote organizationId={organizationId} settingsHref={settingsHref} lang={lang}/>
-  <p>{copy.extrasExplain}</p>
+  <p>{b.extras}</p>
  </section>;
 }
 
@@ -75,7 +75,6 @@ function ExtrasEstimate({plan,lang,onClose}:{plan:StandardPackage;lang:string;on
    {Array.from({length:capacityForExtras(plan.seats)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}
   </select></label>
   <p aria-live="polite">{c.total}: <strong>{formatPln(total.gross,lang)} · {q.gross}</strong> ({formatPln(netFromGross(total.gross),lang)} · {q.net}) · {total.seats}</p>
-  <p>{c.extrasExplain}</p>
  </section>;
 }
 // Active payment state must later come from a verified server subscription.
@@ -95,7 +94,7 @@ export function ExtraSeatsPreview({lang,active}:{lang:string;active:ActiveSeatPl
     {Array.from({length:remaining},(_,n)=><option key={n+1} value={n+1}>{n+1}</option>)}
    </select></label>
    <button className="button button--outline" type="button" disabled={!quote} onClick={()=>setShow(true)}>{b.extraReview}</button>
-   {show&&quote&&<p role="status">{b.futureSubtotal}: {formatPln(quote.monthlyGross,lang)} · {quoteCopy(lang).gross} ({formatPln(netFromGross(quote.monthlyGross),lang)} · {quoteCopy(lang).net}) · {quote.seats} · {b.onlyPreview}</p>}
+   {show&&quote&&<p role="status">{b.futureSubtotal}: {formatPln(quote.monthlyGross,lang)} · {quoteCopy(lang).gross} ({formatPln(netFromGross(quote.monthlyGross),lang)} · {quoteCopy(lang).net}) · {quote.seats}</p>}
   </>}
  </section>;
 }

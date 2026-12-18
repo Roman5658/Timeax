@@ -28,9 +28,7 @@ export function WorkspacePreview({id}:{id?:string}) {
           </div>
           <p>{t("home.weekEmpty")}</p>
         </div>
-        <div className="workspace-footer"><span className="avatar-stack"><i /><i /><i /></span><span>{t("dashboard.scopeNote")}</span></div>
       </div>
-      <div className="floating-chip floating-chip--top"><span className="chip-pulse" />{t("common.planned")}</div>
       <div className="floating-chip floating-chip--bottom"><FileSpreadsheet size={15} /> Excel</div>
       <div className="preview-spark preview-spark--a"><ArrowDownRight size={27} /></div>
     </div>

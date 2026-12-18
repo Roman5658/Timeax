@@ -1,4 +1,5 @@
 import {BillingProfileSettings} from './BillingProfileSettings';
+import {BillingProfileReminder} from './BillingProfileReminder';
 import {PublicNipSettings} from './PublicNipSettings';
 import {BranchLocationAddress,CompanyLocations} from './CompanyLocations';
 import {timesheetSenderName} from './timesheet-sender.ts';
@@ -386,6 +387,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
    </header>
    <main className="portal-content">
     <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
+    {section==='home'&&wave>=2&&(publicAgency||factoryAdmin)&&<BillingProfileReminder key={'invoice-reminder:'+org+access.membership.id} organizationId={org} membershipId={access.membership.id} settingsHref={route('settings')}/>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} home/>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationSiteSelection')&&<PublicNipSettings key={'nip-'+org} organizationId={org}/>}
     {canonical&&!agencyProfile&&(agency||communication)&&(agencyProfile===undefined?<HostedLoading compact/>:
@@ -417,7 +419,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
     {/* Both panels are siblings: distinguish their keys even within the same agency. */}
     {showAgencyProfile&&<AgencyProfile key={'profile:'+org} organizationId={org} onSaved={setAgencyName}/>}
-    {(publicAgency||factoryAdmin)&&section==='settings'&&<BillingProfileSettings key={'invoice-profile:'+org} organizationId={org}/>}
+    {(publicAgency||factoryAdmin)&&section==='settings'&&<BillingProfileSettings key={'invoice-profile:'+org} organizationId={org} kind={agency?'agency':'factory'}/>}
     {canonical&&section==='settings'&&(production||publicAgency)&&<section className="dashboard-panel" aria-label={t('factoryIndependent.passwordSetup')}>
      <h2>{t('factoryIndependent.passwordSetup')}</h2><p>{t('factoryIndependent.passwordSetupHint')}</p>
      <Link className="button button--outline" to={PASSWORD_RESET_PATH}>{t('factoryIndependent.passwordSetup')}</Link>
@@ -482,5 +484,3 @@ function CabinetSignOut({allowedByCabinet}:{allowedByCabinet?:boolean}){
  }
  return <><button className="button button--outline button--small" type="button" disabled={busy} onClick={()=>void signOut()}>{t('agencyProductions.signOut')}</button>{failed&&<span role="status">{t('workspaceRead.unavailable')}</span>}</>;
 }
-
-

@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
 import {formatPln,parseGross} from '../modules/subscriptions/domain/package-pricing';
 import {quoteCopy} from './quote-copy';
 import {SubscriptionCheckoutPreview} from './SubscriptionCheckoutPreview';
@@ -44,7 +45,8 @@ export function EnterpriseQuote({organizationId,settingsHref,lang}:{organization
  }
  return <section className="notice-box" aria-labelledby={id} aria-busy={busy}>
   <h4 id={id}>{c.enterprise}</h4>
-  {error&&<p role="status">{c[error]}</p>}
+  {error==='failed'&&<p role="alert">{c.failed}</p>}
+  {error==='off'&&<p><Link className="button button--outline" to="/support" onClick={e=>e.currentTarget.closest('dialog')?.close()}>{c.contactForQuote}</Link></p>}
   {(!snapshot||error)&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>reload(v=>v+1)}>{c.refresh}</button>}
   {snapshot?.stage&&<p role="status"><strong>{c[snapshot.stage==='requested'?'pending':snapshot.stage]}</strong></p>}
   {snapshot&&(snapshot.stage===null||snapshot.stage==='requested')&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void send('request')}}>
