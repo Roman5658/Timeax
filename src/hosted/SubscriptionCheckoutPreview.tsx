@@ -1,3 +1,4 @@
+import {type PromoPrice} from '../modules/subscriptions/domain/promo-quote';
 import {useEffect,useId,useRef,useState} from 'react';
 import {formatPln,netFromGross,vatPercent} from '../modules/subscriptions/domain/package-pricing';
 import {checkoutCopy} from './subscription-checkout-copy';
@@ -6,13 +7,14 @@ import {BillingProfileSettings,savedBillingProfile} from './BillingProfileSettin
 import {billingSettingsCopy} from './billing-settings-copy';
 import {subscriptionOrderCopy} from './subscription-order-copy';
 import {quoteCopy} from './quote-copy';
+import {subscriptionPromoCopy,SubscriptionPromoTotals} from './SubscriptionPromo';
 import type {BuyerProfile} from '../modules/subscriptions/domain/billing-profile.mjs';
 type ProfileState={buyer:BuyerProfile|null;status:'loading'|'ready'|'error'};
 
-export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction}:{
+export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo}:{
  plan:{seats:number;gross:number;baseGross?:number;extraSeats?:number;extrasGross?:number};
  organizationId:string;kind:'agency'|'factory';lang:string;onBack?:()=>void;
- reviewAction?:{label:string;disabled:boolean;run:()=>void}
+ promo?:PromoPrice|null;reviewAction?:{label:string;disabled:boolean;run:()=>void}
 }){
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
@@ -67,10 +69,12 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
      <div><dt>{q.terms}</dt><dd>{order.upTo.replace('{n}',seats)}</dd></div>
      {plan.baseGross!==undefined&&<div><dt>{order.base}</dt><dd>{formatPln(plan.baseGross,lang)}</dd></div>}
      {!!plan.extraSeats&&plan.extrasGross!==undefined&&<div><dt>{order.extras} · {plan.extraSeats}</dt><dd>{formatPln(plan.extrasGross,lang)}</dd></div>}
+     {promo&&<div><dt>{subscriptionPromoCopy(lang).discount}</dt><dd>{formatPln(plan.gross-promo.regularGross,lang)}</dd></div>}
      <div><dt>{q.net}</dt><dd>{formatPln(net,lang)}</dd></div>
      <div><dt>{q.vat} {vatPercent}%</dt><dd>{formatPln(plan.gross-net,lang)}</dd></div>
      <div className="timeax-order-payable"><dt>{c.amountDue} · {q.gross}</dt><dd><strong>{total}</strong></dd></div>
     </dl>
+    {promo&&<SubscriptionPromoTotals quote={promo} lang={lang}/>}
     {buyerDetails(true)}
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}
