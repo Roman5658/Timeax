@@ -1,3 +1,4 @@
+import {assembleStagingCheckout} from './paypal-checkout-staging.mjs';
 import {OWNER_SELLER_ROLE,OWNER_SELLER_SIGNATURE,ownerSellerSQL} from './owner-seller-profile.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL,createEnterpriseQuoteService,createEnterpriseQuoteHandler} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL,createBillingProfileHandler} from './billing-profile.server.mjs';
@@ -287,10 +288,11 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    });
   }catch{}
  }
+ const firstPurchaseFactory=assembleStagingCheckout({env,config,scoped,workspaces:sharedWorkspaceStore,fetchImpl,now});
  const promoTest=sharedWorkspaceStore?ownerPromoTestConfig(env):null;
  const ownerPromoTestFactory=promoTest?resolveSession=>createOwnerPromoTestHandler({origin:config.origin,config:promoTest,
   store:sharedWorkspaceStore,resolveSession,now}):null;
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory,ownerPromoTestFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory,ownerPromoTestFactory,firstPurchaseFactory});
 }

@@ -1,3 +1,4 @@
+import {CHECKOUT_ROLE,CHECKOUT_RPC,CHECKOUT_SQL} from './paypal-first-purchase.mjs';
 import {OWNER_SELLER_ROLE,OWNER_SELLER_SIGNATURE} from './owner-seller-profile.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL} from './billing-profile.server.mjs';
@@ -136,6 +137,7 @@ const NFC_RPC_LANES=new Map([
 ]);
 const NFC_RPC_SIGNATURES=new Set(Array.from(NFC_RPC_LANES.values(),([signature])=>signature));
 export function isApprovedRpcOwner(signature,owner,role){
+ if(role===CHECKOUT_ROLE||signature===CHECKOUT_RPC)return role===CHECKOUT_ROLE&&signature===CHECKOUT_RPC&&owner==='postgres';
  if(role===OWNER_SELLER_ROLE||signature===OWNER_SELLER_SIGNATURE)return role===OWNER_SELLER_ROLE&&signature===OWNER_SELLER_SIGNATURE&&owner==='postgres';
  if(role===ENTERPRISE_ROLE||signature===ENTERPRISE_RPC)return role===ENTERPRISE_ROLE&&signature===ENTERPRISE_RPC&&owner==='postgres';
  if(role===BILLING_PROFILE_ROLE||signature===BILLING_PROFILE_RPC)return role===BILLING_PROFILE_ROLE&&signature===BILLING_PROFILE_RPC&&owner==='postgres';
@@ -367,6 +369,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
  if(role===ISSUED_ARCHIVE_ROLE&&(functions.length!==1||functions[0]?.sha256!==ISSUED_ARCHIVE_SHA))throw Error('Issued archive requires exact fingerprint');
  if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE||role===FACTORY_PROFILE_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
+ if(role===CHECKOUT_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==CHECKOUT_SQL))throw Error('Checkout lane requires exactly one statement');
  if(role===BILLING_PROFILE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==BILLING_PROFILE_SQL))throw Error('Billing profile lane requires exactly one statement');
  if(role===ENTERPRISE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==ENTERPRISE_SQL))throw Error('Enterprise quote lane requires exactly one statement');
  const cert=new X509Certificate(ca);

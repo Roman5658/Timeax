@@ -8,7 +8,7 @@ const secretPattern=/^[A-Za-z0-9_-]{12,200}$/;
 const money=x=>(x/100).toFixed(2);
 const exact=(v,o)=>v?.currency_code==='PLN'&&v?.value===money(o.gross);
 function verifyQuote(o,remote=false){
- if(!uuid.test(o?.orderId)||!uuid.test(o?.createKey)||!uuid.test(o?.captureKey)||
+ if(!uuid.test(o?.organizationId)||!uuid.test(o?.orderId)||!uuid.test(o?.createKey)||!uuid.test(o?.captureKey)||
     o.createKey===o.captureKey||!id.test(o?.merchant)||!Number.isSafeInteger(o.gross)||o.gross<21900||
     o.gross>399900||(remote&&!id.test(o.providerOrder)))throw Error('Invalid persisted checkout quote');
 }
@@ -52,18 +52,19 @@ export function createPayPalCheckoutProvider({mode,clientId,clientSecret,merchan
   mode,
   async create(o){
    check(o,false);
+   const back=returnOrigin+'/billing/paypal-return?order='+o.orderId+'&org='+o.organizationId;
    return approval(await call('',await token(),{intent:'CAPTURE',purchase_units:[
     {reference_id:o.orderId,amount:{value:money(o.gross),currency_code:'PLN'},payee:{merchant_id:o.merchant}}
    ],payment_source:{paypal:{experience_context:{landing_page:'LOGIN',shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',
-    return_url:returnOrigin+'/billing/paypal-return?order='+o.orderId,cancel_url:returnOrigin+'/billing/paypal-return?order='+o.orderId+'&cancel=1'
+    return_url:back,cancel_url:back+'&cancel=1'
    }}}},o.createKey),o);
   },
   async getApproval(o){check(o,true);return approval(await call('/'+o.providerOrder,await token()),o);},
-  async confirm(o){
+  async confirm(o,{beforeCapture}={}){
    check(o,true);
    const a=await token(),v=await call('/'+o.providerOrder,a);
    if(!exact(requireScope(v,o).amount,o))throw Error('Wrong provider total');
-   if(!['APPROVED','COMPLETED'].includes(v.status))return null;
+   if(!['APPROVED','COMPLETED'].includes(v.status)||typeof beforeCapture!=='function'||!await beforeCapture())return null;
    const f=v.status==='COMPLETED'?v:await call('/'+o.providerOrder+'/capture',a,{},o.captureKey);
    const captures=requireScope(f,o).payments?.captures,c=captures?.[0];
    if(f.status!=='COMPLETED'||captures?.length!==1||!id.test(c?.id)||c.status!=='COMPLETED'||

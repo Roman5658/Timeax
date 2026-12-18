@@ -24,12 +24,14 @@ create table timeax_billing_private.paypal_first_purchase(
   when 100 then 59900 when 200 then 104900 when 500 then 229900 when 1000 then 399900 end + 490*extras),
  create_key uuid not null unique default gen_random_uuid(),
  capture_key uuid not null unique default gen_random_uuid(),
+ lifecycle text not null default 'open' check(lifecycle in ('open','capturing','cancelled')),
  provider_order text check(provider_order ~ '^[A-Z0-9]{8,32}$'),
  created_at timestamptz not null default now(),
  check(create_key<>capture_key),
- unique(mode,payer_kind,payer_id),
  unique(mode,provider_order)
 );
+create unique index paypal_first_purchase_one_open_per_payer
+ on timeax_billing_private.paypal_first_purchase (mode,payer_kind,payer_id) where lifecycle<>'cancelled';
 create table timeax_billing_private.paypal_purchased_term(
  order_id uuid primary key references timeax_billing_private.paypal_first_purchase(order_id),
  mode text not null check(mode in ('sandbox','live')),
@@ -50,8 +52,7 @@ revoke all on timeax_billing_private.paypal_first_purchase,timeax_billing_privat
 create function timeax_api.paypal_first_purchase(
  p_action text, p_mode text, p_kind text, p_payer uuid, p_order uuid, p_data jsonb, p_issuer text, p_subject text)
 returns jsonb language plpgsql security definer
-set search_path = pg_catalog, pg_temp
-set timezone = 'UTC' as $$
+set search_path = pg_catalog, pg_temp as $$
 declare q timeax_billing_private.paypal_first_purchase%rowtype;
         term timeax_billing_private.paypal_purchased_term%rowtype;
         paid_at timestamptz;
@@ -71,28 +72,44 @@ begin
    and ((o.kind='agency' and m.role='agency_admin') or (o.kind='factory' and m.role='factory_admin'))
   for share of i,u,m,o;
  if not found then raise exception 'checkout membership denied' using errcode='42501'; end if;
- if p_action='create' then
+ if p_action='summary' then
+  select t.* into term from timeax_billing_private.paypal_purchased_term t
+   join timeax_billing_private.paypal_first_purchase o using(order_id)
+   where o.mode=p_mode and t.mode=p_mode and o.payer_kind=p_kind and o.payer_id=p_payer;
+  return jsonb_build_object('state',case when term.order_id is null then 'available'
+   when term.starts_at<=now() and now()<term.ends_at then 'active' else 'expired' end,
+   'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at);
+ elsif p_action='create' then
   if p_order is not null or not (p_data ?& array['sellerRevision','merchant','baseSeats','extras','gross']) then
    raise exception 'invalid checkout quote' using errcode='22023';
   end if;
   insert into timeax_billing_private.paypal_first_purchase(mode,payer_kind,payer_id,seller_revision,merchant,base_seats,extras,gross)
   values(p_mode,p_kind,p_payer,(p_data->>'sellerRevision')::int,p_data->>'merchant',
    (p_data->>'baseSeats')::int,(p_data->>'extras')::int,(p_data->>'gross')::int)
-  on conflict(mode,payer_kind,payer_id) do nothing;
+  on conflict(mode,payer_kind,payer_id) where lifecycle<>'cancelled' do nothing;
   select * into q from timeax_billing_private.paypal_first_purchase
-   where mode=p_mode and payer_kind=p_kind and payer_id=p_payer for update;
-  if q.seller_revision is distinct from (p_data->>'sellerRevision')::int
-   or q.merchant is distinct from p_data->>'merchant'
-   or q.base_seats is distinct from (p_data->>'baseSeats')::int
+   where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle<>'cancelled' for update;
+  if not found or q.base_seats is distinct from (p_data->>'baseSeats')::int
    or q.extras is distinct from (p_data->>'extras')::int
    or q.gross is distinct from (p_data->>'gross')::int then
-   return jsonb_build_object('state','another-order-exists');
+   return jsonb_build_object('state','another-order-exists','orderId',q.order_id);
   end if;
- elsif p_action in ('read','attach','settle') then
+ elsif p_action in ('read','attach','claim','cancel','settle') then
   select * into q from timeax_billing_private.paypal_first_purchase
    where order_id=p_order and mode=p_mode and payer_kind=p_kind and payer_id=p_payer for update;
   if not found then return jsonb_build_object('state','not-found'); end if;
-  if p_action='attach' then
+  if q.lifecycle='cancelled' then return jsonb_build_object('state','cancelled','orderId',q.order_id); end if;
+  if p_action='cancel' then
+   if q.lifecycle<>'open' then return jsonb_build_object('state','cannot-cancel','orderId',q.order_id); end if;
+   update timeax_billing_private.paypal_first_purchase set lifecycle='cancelled' where order_id=q.order_id;
+   return jsonb_build_object('state','cancelled','orderId',q.order_id);
+  elsif p_action='claim' then
+   if q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder' then
+    raise exception 'cannot claim checkout capture' using errcode='22023';
+   end if;
+   update timeax_billing_private.paypal_first_purchase set lifecycle='capturing' where order_id=q.order_id;
+   return jsonb_build_object('state','capturing','orderId',q.order_id);
+  elsif p_action='attach' then
    if coalesce(p_data->>'providerOrder','') !~ '^[A-Z0-9]{8,32}$'
     or (q.provider_order is not null and q.provider_order is distinct from p_data->>'providerOrder') then
     raise exception 'unexpected provider order' using errcode='22023';
@@ -102,7 +119,7 @@ begin
      where order_id=q.order_id returning * into q;
    end if;
   elsif p_action='settle' then
-   if q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder'
+   if q.lifecycle<>'capturing' or q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder'
     or q.merchant is distinct from p_data->>'merchant' or q.gross is distinct from (p_data->>'gross')::int
     or p_data->>'currency' is distinct from 'PLN' or p_data->>'status' is distinct from 'COMPLETED'
     or p_data->'final' is distinct from 'true'::jsonb
@@ -115,7 +132,7 @@ begin
     raise exception 'unexpected settlement timestamp' using errcode='22023';
    end if;
    insert into timeax_billing_private.paypal_purchased_term(order_id,mode,provider_capture,seats,starts_at,ends_at)
-   values(q.order_id,q.mode,p_data->>'capture',q.base_seats+q.extras,paid_at,paid_at+interval '1 month')
+   values(q.order_id,q.mode,p_data->>'capture',q.base_seats+q.extras,paid_at,((paid_at at time zone 'UTC')+interval '1 month') at time zone 'UTC')
    on conflict(order_id) do nothing;
    select * into term from timeax_billing_private.paypal_purchased_term where order_id=q.order_id;
    if term.provider_capture is distinct from p_data->>'capture' or term.starts_at is distinct from paid_at then
@@ -127,9 +144,9 @@ begin
  end if;
  select * into term from timeax_billing_private.paypal_purchased_term where order_id=q.order_id;
  return jsonb_build_object('state',case when term.order_id is not null then 'settled'
-  when q.provider_order is not null then 'awaiting-approval' else 'quoted' end,
+  when q.lifecycle='capturing' then 'capturing' when q.provider_order is not null then 'awaiting-approval' else 'quoted' end,
   'orderId',q.order_id,'sellerRevision',q.seller_revision,'merchant',q.merchant,
-  'gross',q.gross,'planSeats',q.base_seats+q.extras,'providerOrder',q.provider_order,
+  'organizationId',q.payer_id,'gross',q.gross,'planSeats',q.base_seats+q.extras,'providerOrder',q.provider_order,
   'createKey',q.create_key,'captureKey',q.capture_key,
   'startsAt',term.starts_at,'endsAt',term.ends_at);
 end

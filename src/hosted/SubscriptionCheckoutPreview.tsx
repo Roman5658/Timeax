@@ -1,3 +1,4 @@
+import {beginFirstPurchase,cancelUnpaidOrder,discardUnpaidCopy,usePurchaseSummary} from './PayPalPurchase';
 import {type PromoPrice} from '../modules/subscriptions/domain/promo-quote';
 import {useEffect,useId,useRef,useState} from 'react';
 import {formatPln,netFromGross,vatPercent} from '../modules/subscriptions/domain/package-pricing';
@@ -25,6 +26,33 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
  const [autoRenew,setAutoRenew]=useState(false);
+ const summary=usePurchaseSummary(organizationId);
+ const [buying,setBuying]=useState(false),[paymentError,setPaymentError]=useState(false),buyLock=useRef(false);
+ const [pendingOrder,setPendingOrder]=useState<string|null>(null);
+ const discard=discardUnpaidCopy[lang.split('-')[0] as keyof typeof discardUnpaidCopy]??discardUnpaidCopy.en;
+ const extras=plan.extraSeats??0;
+ const paymentEnabled=summary?.state==='available'&&profile.status==='ready'&&!!profile.buyer&&
+  !promo&&!autoRenew&&!reviewAction&&!reviewBlocked&&!buying&&!pendingOrder;
+ async function startPayment(){
+  if(!paymentEnabled||buyLock.current)return;
+  buyLock.current=true;setBuying(true);setPaymentError(false);
+  try{
+   const result=await beginFirstPurchase(organizationId,plan.seats-extras,extras,plan.gross);
+   if(result.state==='redirected')return;
+   if(result.state==='replace-required'){setPendingOrder(result.orderId);return;}
+   setPaymentError(true);
+  }catch{setPaymentError(true);}
+  finally{buyLock.current=false;setBuying(false);}
+ }
+ async function discardOrder(){
+  if(!pendingOrder||buyLock.current)return;
+  buyLock.current=true;setBuying(true);setPaymentError(false);
+  try{
+   if(await cancelUnpaidOrder(organizationId,pendingOrder))setPendingOrder(null);
+   else setPaymentError(true);
+  }catch{setPaymentError(true);}
+  finally{buyLock.current=false;setBuying(false);}
+ }
  const renewalText=renewalLabel[lang.split('-')[0] as keyof typeof renewalLabel]??renewalLabel.en;
  const [email,setEmail]=useState(''),[attempt,retry]=useState(0);
  const reviewDialog=useRef<HTMLDialogElement>(null),reviewButton=useRef<HTMLButtonElement>(null),q=quoteCopy(lang);
@@ -91,7 +119,9 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}
      <div className="timeax-payment-cta">
-      <button disabled type="button" className="button button--outline">{c.pay}</button>
+      <button disabled={!paymentEnabled} type="button" className="button button--outline" onClick={()=>void startPayment()}>{c.pay}</button>
+      {pendingOrder&&<button type="button" className="button button--outline" disabled={buying} onClick={()=>void discardOrder()}>{discard}</button>}
+      {paymentError&&<p role="alert">{c.unavailable}</p>}
      </div>
     </div>
    </div>

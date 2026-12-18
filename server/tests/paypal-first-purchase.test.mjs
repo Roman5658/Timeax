@@ -39,7 +39,8 @@ test('private purchase journal pins quote and records exactly one approved term 
   const o=await op('create',{data:quote});
   assert.equal(o.state,'quoted'); assert.notEqual(o.createKey,o.captureKey);assert.equal(o.planSeats,32);
   assert.deepEqual(await op('create',{data:quote}),o);
-  assert.equal((await op('create',{data:{...quote,sellerRevision:2}})).state,'another-order-exists');
+  assert.deepEqual(await op('create',{data:{...quote,sellerRevision:2}}),o);
+  assert.equal((await op('create',{data:{...quote,baseSeats:50,gross:34880}})).state,'another-order-exists');
   const id=o.orderId;
   assert.equal((await op('read',{org:other,id})).state,'not-found');
   await assert.rejects(op('read',{kind:'factory',id}),{code:'42501'});
@@ -49,6 +50,9 @@ test('private purchase journal pins quote and records exactly one approved term 
   await assert.rejects(op('settle',{id,data:settled}),{code:'22023'});
   assert.equal((await op('attach',{id,data:settled})).state,'awaiting-approval');
   await assert.rejects(op('attach',{id,data:{providerOrder:'OTHER12345'}}),{code:'22023'});
+  await assert.rejects(op('settle',{id,data:settled}),{code:'22023'});
+  assert.equal((await op('claim',{id,data:settled})).state,'capturing');
+  assert.equal((await op('cancel',{id})).state,'cannot-cancel');
   for(const fields of [{merchant:'WRONG12345'},{status:'APPROVED'},{gross:quote.gross+1},{currency:'USD'},{final:false}])
    await assert.rejects(op('settle',{id,data:{...settled,...fields}}),{code:'22023'});
   const result=await op('settle',{id,data:settled});
@@ -57,7 +61,16 @@ test('private purchase journal pins quote and records exactly one approved term 
   await assert.rejects(op('settle',{id,data:{...settled,capture:'CAPTURE456ABC'}}),{code:'22023'});
   const o2=await op('create',{org:other,data:quote});
   await op('attach',{org:other,id:o2.orderId,data:{providerOrder:'ORDER456ABC'}});
+  await op('claim',{org:other,id:o2.orderId,data:{providerOrder:'ORDER456ABC'}});
   await assert.rejects(op('settle',{org:other,id:o2.orderId,data:{...settled,providerOrder:'ORDER456ABC'}}),{code:'23505'});
+  const toCancel=await op('create',{org:other,mode:'live',data:quote});
+  await op('attach',{org:other,mode:'live',id:toCancel.orderId,data:{providerOrder:'OLDCANCEL11'}});
+  assert.equal((await op('cancel',{org:other,mode:'live',id:toCancel.orderId})).state,'cancelled');
+  assert.equal((await op('claim',{org:other,mode:'live',id:toCancel.orderId,data:{providerOrder:'OLDCANCEL11'}})).state,'cancelled');
+  const replacement=await op('create',{org:other,mode:'live',data:{...quote,sellerRevision:2,merchant:'NEWSELLER111'}});
+  assert.notEqual(replacement.orderId,toCancel.orderId);
+  assert.equal(replacement.merchant,'NEWSELLER111');
+  assert.equal((await op('summary',{org:other,mode:'live'})).state,'available');
   await db.exec('reset role');
   assert.equal((await db.query('select count(*)::int as n from timeax_billing_private.paypal_purchased_term')).rows[0].n,1);
  }finally{await db.close()}

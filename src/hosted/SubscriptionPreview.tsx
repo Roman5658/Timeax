@@ -1,3 +1,4 @@
+import {usePurchaseSummary} from './PayPalPurchase';
 import {capacityAgainstRoster} from '../modules/subscriptions/domain/package-pricing';
 import {requestSubscriptionPromo,subscriptionPromoAvailable} from '../modules/subscriptions/domain/promo-quote';
 import {SubscriptionCatalog} from './SubscriptionCatalog';
@@ -32,9 +33,10 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
  confirmedSeatLimit?:number|null
 }){
  const {c,lang,labels}=useLabels(),id=useId();
- const remaining=confirmedSeatLimit===null?null:capacityAgainstRoster(confirmedSeatLimit,used);
- const freeSeats=remaining?new Intl.NumberFormat(lang).format(remaining.available):
-  confirmedSeatLimit===null?labels.noPlan:labels.unknown;
+ const firstPurchase=usePurchaseSummary(organizationId);
+ const limit=confirmedSeatLimit??(firstPurchase?.state==='active'?firstPurchase.seats??null:null);
+ const remaining=limit===null?null:capacityAgainstRoster(limit,used);
+ const freeSeats=remaining?new Intl.NumberFormat(lang).format(remaining.available):limit===null?labels.noPlan:labels.unknown;
  return <section className="dashboard-panel agency-subscription-preview" aria-labelledby={id+'-summary'}>
   <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2></div>
   <div className="monthly-summary-grid">

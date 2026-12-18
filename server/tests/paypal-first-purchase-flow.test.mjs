@@ -66,7 +66,8 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   assert.equal(o.state,'awaiting-approval');assert.equal(o.gross,22880);assert.equal(o.seats,32);
   assert.equal(o.approvalUrl,'https://www.sandbox.paypal.com/checkoutnow?token='+remote);
   assert.equal(o.captureKey,undefined);assert.equal(o.merchant,undefined);
-  const done={action:'finish',organizationId:org,orderId:o.orderId};
+  const done={action:'finish',organizationId:org,orderId:o.orderId,providerToken:remote};
+  assert.equal((await call({...done,providerToken:'WRONG12345'})).status,409);
   assert.equal((await call(done)).status,409);
   assert.equal(paymentCalls,0);
   approved=true;sellerRevision=2;
@@ -74,5 +75,8 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   assert.equal(receipt.state,'settled');assert.equal(receipt.seats,32);
   assert.deepEqual(await (await call(done)).json(),receipt);
   assert.equal(paymentCalls,1);
+  const summary=await (await call({action:'summary',organizationId:org})).json();
+  assert.equal(summary.state,'active');assert.equal(summary.seats,32);
+  assert.equal((await call({action:'summary',organizationId:other})).status,403);
  }finally{await db.close();}
 });

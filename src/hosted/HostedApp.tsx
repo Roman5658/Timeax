@@ -1,3 +1,4 @@
+import {PayPalPurchaseReturn} from './PayPalPurchase';
 import {LocationInvitePage} from './CompanyLocations';
 import '../styles/notification-target.css';
 import {loadHostedCabinetModule} from "./load-hosted-cabinet";
@@ -179,6 +180,7 @@ function HostedRoutes(){
  }
  if(teamRoute)return <HostedCabinetRoute key={teamRoute[1]} organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection} fallback={<TeamStandalone organizationId={teamRoute[1]} section={teamRoute[2] as TeamSection}/>}/>;
  if(loc.pathname==='/location-invite'&&isEmailIdentityOrigin(location.origin))return <LocationInvitePage/>;
+ if(loc.pathname==='/billing/paypal-return')return <PayPalPurchaseReturn key={loc.search}/>;
  if(loc.pathname==='/accountant/access')return <AccountantLinkPage/>;
  if(loc.pathname==='/accountant/invitation')return <AccountantInvitePage/>;
  const subscription=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/subscription$/);
@@ -226,3 +228,4 @@ function HostedRoutes(){
   {workspace?<WorkspaceStep key={loc.pathname} organizationId={workspace[1]}/>:existing||register?<AgencyStep key={loc.pathname} existing={existing}/>:<Link className="button button--primary" to="/register/agency">{tx("registerTitle")}</Link>}
  </RegistrationFrame>;
 }
+
