@@ -1,3 +1,4 @@
+import {capacityAgainstRoster} from '../modules/subscriptions/domain/package-pricing';
 import {requestSubscriptionPromo,subscriptionPromoAvailable} from '../modules/subscriptions/domain/promo-quote';
 import {SubscriptionCatalog} from './SubscriptionCatalog';
 import {useEffect,useId,useRef,useState} from 'react';
@@ -16,22 +17,30 @@ export function hostedSubscriptionCopy(language?:string){
  return copy[lang as keyof typeof copy]??copy.en;
 }
 const cardLabels={
- pl:{used:'Aktywni pracownicy',factoryUsed:'Własni przypisani pracownicy',activate:'Wybierz abonament'},
- ru:{used:'Активные работники',factoryUsed:'Свои назначенные работники',activate:'Выбрать подписку'},
- uk:{used:'Активні працівники',factoryUsed:'Власні призначені працівники',activate:'Обрати підписку'},
- en:{used:'Active workers',factoryUsed:'Own assigned workers',activate:'Choose subscription'}
+ pl:{used:'Aktywni pracownicy',free:'Wolne miejsca',noPlan:'Brak aktywnego pakietu',unknown:'Brak danych o liczbie miejsc',factoryUsed:'Własni przypisani pracownicy',activate:'Wybierz abonament'},
+ ru:{used:'Активные работники',free:'Свободные места',noPlan:'Тариф не активирован',unknown:'Количество мест недоступно',factoryUsed:'Свои назначенные работники',activate:'Выбрать подписку'},
+ uk:{used:'Активні працівники',free:'Вільні місця',noPlan:'Тариф не активовано',unknown:'Кількість місць недоступна',factoryUsed:'Власні призначені працівники',activate:'Обрати підписку'},
+ en:{used:'Active workers',free:'Available seats',noPlan:'No active plan',unknown:'Seat count unavailable',factoryUsed:'Own assigned workers',activate:'Choose subscription'}
 };
 function useLabels(){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'pl').split('-')[0];
  return {lang,c:hostedSubscriptionCopy(lang),labels:cardLabels[lang as keyof typeof cardLabels]??cardLabels.en};
 }
-export function SubscriptionSummary({kind,used,organizationId}:{kind:'agency'|'factory';used:number|null;organizationId:string}){
- const {c,labels}=useLabels(),id=useId();
+export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit=null}:{
+ kind:'agency'|'factory';used:number|null;organizationId:string;
+ // Only an active entitlement can supply this limit, not a catalog selection or an unaccepted offer.
+ confirmedSeatLimit?:number|null
+}){
+ const {c,lang,labels}=useLabels(),id=useId();
+ const remaining=confirmedSeatLimit===null?null:capacityAgainstRoster(confirmedSeatLimit,used);
+ const freeSeats=remaining?new Intl.NumberFormat(lang).format(remaining.available):
+  confirmedSeatLimit===null?labels.noPlan:labels.unknown;
  return <section className="dashboard-panel agency-subscription-preview" aria-labelledby={id+'-summary'}>
   <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2></div>
-  {used!==null&&<div className="monthly-summary-grid">
-   <div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>
-  </div>}
+  <div className="monthly-summary-grid">
+   {used!==null&&<div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>}
+   <div><span>{labels.free}</span>{remaining?<strong>{freeSeats}</strong>:<small>{freeSeats}</small>}</div>
+  </div>
   <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
  </section>;
 }
