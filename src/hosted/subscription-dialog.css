@@ -34,12 +34,8 @@
 .timeax-seat-box,.timeax-order-checkout{margin-block:12px;padding:clamp(10px,2.5vw,16px);border:1px solid var(--line);border-radius:12px}
 .timeax-seat-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
 .timeax-seat-line strong{display:block;font-variant-numeric:tabular-nums}
-.timeax-seat-picker:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:8px 14px;margin-top:12px}
-.timeax-seat-picker label{min-width:min(100%,160px);flex:1}
-.timeax-seat-picker select{width:100%}
-.timeax-seat-picker small{align-self:center}
 .timeax-order-checkout .timeax-order-buyer{margin-block-start:0}
-@media(max-width:480px){.timeax-order-controls .button,.timeax-seat-line .button,.timeax-seat-picker .button{min-height:44px}}
+@media(max-width:480px){.timeax-order-controls .button,.timeax-seat-line .button{min-height:44px}}
 .timeax-seat-count{margin-block:10px 0}
 /* Keep the purchase dialog anchored while controls expand inside it. */
 .timeax-plan-dialog{position:fixed;inset:clamp(10px,6dvh,60px) 0 auto;margin:0 auto;
@@ -68,3 +64,24 @@
 .timeax-enterprise-card .button{min-height:44px}
 .timeax-enterprise-dialog{width:min(540px,calc(100vw - 24px))}
 @media(max-width:480px){.timeax-enterprise-card>.button{width:100%}}
+.timeax-extra-trigger{min-width:min(165px,100%);min-height:44px}
+.timeax-extra-drawer{position:fixed;inset:50% 20px auto auto;transform:translateY(-50%);
+ width:min(440px,calc(100vw - 40px));max-height:calc(100dvh - 40px);margin:0;overscroll-behavior:contain}
+.timeax-extra-drawer[open]{animation:timeax-extra-in .18s ease-out both}
+.timeax-extra-drawer[open][data-closing=true]{animation:timeax-extra-out .16s ease-in both}
+.timeax-seat-stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center}
+.timeax-seat-stepper .button{padding:0;min-height:44px}
+.timeax-seat-stepper input{width:100%;min-width:0;min-height:44px;text-align:center}
+@keyframes timeax-extra-in{from{transform:translate(24px,-50%);opacity:0}to{transform:translate(0,-50%);opacity:1}}
+@keyframes timeax-extra-out{from{transform:translate(0,-50%);opacity:1}to{transform:translate(24px,-50%);opacity:0}}
+@media(max-width:640px){
+ .timeax-extra-drawer{inset:auto 0 0;width:100%;max-height:calc(100dvh - 16px);border-radius:18px 18px 0 0;transform:none;
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+ .timeax-extra-drawer[open]{animation-name:timeax-extra-up}
+ .timeax-extra-drawer[open][data-closing=true]{animation-name:timeax-extra-down}
+}
+@keyframes timeax-extra-up{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes timeax-extra-down{from{transform:none;opacity:1}to{transform:translateY(28px);opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ .timeax-extra-drawer[open],.timeax-extra-drawer[open][data-closing=true]{animation:none}
+}
