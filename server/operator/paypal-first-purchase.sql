@@ -44,11 +44,11 @@ alter table timeax_billing_private.paypal_purchased_term enable row level securi
 revoke all on timeax_billing_private.paypal_first_purchase,timeax_billing_private.paypal_purchased_term
  from public,anon,authenticated,service_role,timeax_checkout_login;
 
--- The caller MUST bind mode to trusted configuration and payer to the
--- authenticated billing administrator's exact organization, never the body.
+-- The caller MUST bind mode to trusted configuration and actor to the
+-- verified server session. Postgres rechecks exact organization membership.
 -- Settlements must be verified via Orders API; a browser return is not proof.
 create function timeax_api.paypal_first_purchase(
- p_action text, p_mode text, p_kind text, p_payer uuid, p_order uuid, p_data jsonb)
+ p_action text, p_mode text, p_kind text, p_payer uuid, p_order uuid, p_data jsonb, p_issuer text, p_subject text)
 returns jsonb language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 set timezone = 'UTC' as $$
@@ -61,6 +61,16 @@ begin
   or jsonb_typeof(p_data) is distinct from 'object' or octet_length(p_data::text)>900 then
   raise exception 'invalid checkout context' using errcode='22023';
  end if;
+ if p_issuer is distinct from 'https://rohgpgogsdtiltbocdao.supabase.co/auth/v1' or p_subject is null then
+  raise exception 'checkout membership denied' using errcode='42501';
+ end if;
+ perform 1 from timeax_core.identities i join timeax_core.identity_issuers u on u.issuer=i.issuer
+  join timeax_core.memberships m on m.identity_id=i.id join timeax_core.organizations o on o.id=m.organization_id
+  where i.issuer=p_issuer and i.subject=p_subject and i.active and u.active
+   and m.state='active' and o.state='active' and o.id=p_payer and o.kind=p_kind
+   and ((o.kind='agency' and m.role='agency_admin') or (o.kind='factory' and m.role='factory_admin'))
+  for share of i,u,m,o;
+ if not found then raise exception 'checkout membership denied' using errcode='42501'; end if;
  if p_action='create' then
   if p_order is not null or not (p_data ?& array['sellerRevision','merchant','baseSeats','extras','gross']) then
    raise exception 'invalid checkout quote' using errcode='22023';
@@ -124,7 +134,7 @@ begin
   'startsAt',term.starts_at,'endsAt',term.ends_at);
 end
 $$;
-revoke all on function timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb)
+revoke all on function timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb,text,text)
  from public,anon,authenticated,service_role;
-grant execute on function timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb) to timeax_checkout_login;
+grant execute on function timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb,text,text) to timeax_checkout_login;
 commit;
