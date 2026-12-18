@@ -14,7 +14,8 @@ const scopedPromoUrl=(organizationId:string)=>'/api/timeax/subscription-promo/'+
 
 export async function subscriptionPromoAvailable(organizationId:string,signal:AbortSignal){
  const r=await fetch(scopedPromoUrl(organizationId),{signal,credentials:'same-origin',cache:'no-store',redirect:'error'});
- if(!r.ok)return false;
+ if(r.status===404||r.status===401||r.status===403)return false;
+ if(!r.ok)throw new Error('Unavailable');
  const v=await r.json();
  return v?.available===true&&v.organizationId===organizationId;
 }

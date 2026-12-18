@@ -41,3 +41,23 @@
 .timeax-order-checkout .timeax-order-buyer{margin-block-start:0}
 @media(max-width:480px){.timeax-order-controls .button,.timeax-seat-line .button,.timeax-seat-picker .button{min-height:44px}}
 .timeax-seat-count{margin-block:10px 0}
+/* Keep the purchase dialog anchored while controls expand inside it. */
+.timeax-plan-dialog{position:fixed;inset:clamp(10px,6dvh,60px) 0 auto;margin:0 auto;
+ max-height:calc(100dvh - clamp(20px,12dvh,120px));scrollbar-gutter:stable;overflow-anchor:none}
+.timeax-order-collapse{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+ transition:grid-template-rows .22s ease,opacity .18s ease,visibility 0s linear .22s}
+.timeax-order-collapse[data-expanded=true]{grid-template-rows:1fr;opacity:1;visibility:visible;
+ transition:grid-template-rows .22s ease,opacity .18s ease,visibility 0s}
+.timeax-order-collapse>div{min-height:0;overflow:hidden}
+.timeax-order-collapse .field-label:focus-within{position:relative}
+.timeax-order-promo{margin-top:12px}
+.timeax-order-promo>small{margin-inline-start:8px}
+.timeax-order-promo>small[role=alert]{display:block;margin:.5rem 0 0}
+.timeax-promo-form{padding:10px 3px 4px}
+.timeax-order-promo-dates{margin:10px 0}
+.timeax-order-promo-dates dl{margin:4px 0}
+.timeax-order-promo-dates dl>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px}
+.timeax-order-promo-dates dd{text-align:end;margin:0}
+.timeax-order-totals{font-variant-numeric:tabular-nums}
+@media (max-width:480px){.timeax-plan-dialog{top:8px;max-height:calc(100dvh - 16px)}}
+@media (prefers-reduced-motion:reduce){.timeax-order-collapse,.timeax-order-collapse[data-expanded=true]{transition:none}}

@@ -11,10 +11,10 @@ import {subscriptionPromoCopy,SubscriptionPromoTotals} from './SubscriptionPromo
 import type {BuyerProfile} from '../modules/subscriptions/domain/billing-profile.mjs';
 type ProfileState={buyer:BuyerProfile|null;status:'loading'|'ready'|'error'};
 
-export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo}:{
+export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo,firstPaid,reviewBlocked=false}:{
  plan:{seats:number;gross:number;baseGross?:number;extraSeats?:number;extrasGross?:number};
  organizationId:string;kind:'agency'|'factory';lang:string;onBack?:()=>void;
- promo?:PromoPrice|null;reviewAction?:{label:string;disabled:boolean;run:()=>void}
+ promo?:PromoPrice|null;firstPaid?:string;reviewBlocked?:boolean;reviewAction?:{label:string;disabled:boolean;run:()=>void}
 }){
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
@@ -55,10 +55,10 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  return <section className="timeax-order-checkout" aria-label={c.checkout}>
   {onBack&&<p>{q.terms} · {order.upTo.replace('{n}',seats)} · <strong>{total}</strong></p>}
   {buyerDetails()}
-  <form className="auth-form" onSubmit={e=>{e.preventDefault();if(profile.status!=='loading')reviewDialog.current?.showModal()}}>
+  <form className="auth-form" onSubmit={e=>{e.preventDefault();if(profile.status!=='loading'&&!reviewBlocked)reviewDialog.current?.showModal()}}>
    {profile.buyer&&<label className="field-label">{b.emailOrder}<input type="email" autoComplete="email" value={email} maxLength={254}
     onChange={e=>setEmail(e.target.value)}/></label>}
-   <div className="form-actions"><button ref={reviewButton} type="submit" className="button button--primary" disabled={profile.status==='loading'}>{q.col}</button>
+   <div className="form-actions"><button ref={reviewButton} type="submit" className="button button--primary" disabled={profile.status==='loading'||reviewBlocked}>{q.col}</button>
     {onBack&&<button type="button" className="button button--outline" onClick={onBack}>{order.back}</button>}</div>
   </form>
   <dialog ref={reviewDialog} className="timeax-subscription-dialog" aria-labelledby={id+'-summary'}
@@ -74,7 +74,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
      <div><dt>{q.vat} {vatPercent}%</dt><dd>{formatPln(plan.gross-net,lang)}</dd></div>
      <div className="timeax-order-payable"><dt>{c.amountDue} · {q.gross}</dt><dd><strong>{total}</strong></dd></div>
     </dl>
-    {promo&&<SubscriptionPromoTotals quote={promo} lang={lang}/>}
+    {promo&&firstPaid&&<SubscriptionPromoTotals quote={promo} lang={lang} firstPaid={firstPaid} prices/>}
     {buyerDetails(true)}
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}

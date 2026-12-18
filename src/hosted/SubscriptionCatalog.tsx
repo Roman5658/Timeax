@@ -1,4 +1,4 @@
-import {type PromoPrice,type PromoValidator} from '../modules/subscriptions/domain/promo-quote';
+import type {PromoValidator} from '../modules/subscriptions/domain/promo-quote';
 import {useEffect,useId,useRef,useState} from 'react';
 import {capacityForExtras,capacityAgainstRoster,extraSeatGross,formatPln,initialSubscriptionQuote,quoteAdditionalSeats,standardPackages,type ActiveSeatPlan,type StandardPackage} from '../modules/subscriptions/domain/package-pricing';
 import {SubscriptionCheckoutPreview} from './SubscriptionCheckoutPreview';
@@ -6,19 +6,23 @@ import {EnterpriseQuote} from './EnterpriseQuote';
 import {checkoutCopy} from './subscription-checkout-copy';
 import {billingSettingsCopy} from './billing-settings-copy';
 import {subscriptionOrderCopy} from './subscription-order-copy';
-import {SubscriptionPromo,subscriptionPromoCopy} from './SubscriptionPromo';
+import {OrderDisclosure,SubscriptionPromo,SubscriptionPromoTotals,subscriptionPromoCopy,useSubscriptionPromo} from './SubscriptionPromo';
+import {warsawBillingDate} from '../modules/subscriptions/domain/billing-preview-dates';
 import {quoteCopy} from './quote-copy';
 
-export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,validatePromo,used=null}:{lang:string;organizationId:string;used?:number|null;kind:'agency'|'factory';headingId:string;onClose:()=>void;validatePromo?:PromoValidator}){
+export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,validatePromo,used=null,promoCode='',onPromoCode}:{lang:string;organizationId:string;used?:number|null;kind:'agency'|'factory';headingId:string;onClose:()=>void;validatePromo?:PromoValidator;promoCode?:string;onPromoCode?:(code:string)=>void}){
  const c=subscriptionOrderCopy(lang),b=checkoutCopy(lang),q=quoteCopy(lang),p=subscriptionPromoCopy(lang),id=useId();
  const [selection,setSelection]=useState<StandardPackage|null>(null);
  const [count,setCount]=useState(0),[expanded,setExpanded]=useState(false);
  const orderDrafts=useRef(new Map<number,{count:number;expanded:boolean}>());
- const [promo,setPromo]=useState<PromoPrice|null>(null);
+ const firstPaid=useRef(warsawBillingDate()).current;
  const heading=useRef<HTMLHeadingElement>(null),planButtons=useRef(new Map<number,HTMLButtonElement>()),restorePlan=useRef<number|null>(null);
  const fmt=(gross:number)=>formatPln(gross,lang),seats=new Intl.NumberFormat(lang);
  const label=(n:number)=>c.upTo.replace('{n}',seats.format(n));
  const order=selection&&initialSubscriptionQuote(selection,count);
+ const {promo,status:promoStatus,retry}=useSubscriptionPromo({organizationId,baseSeats:selection?.seats??0,extraSeats:count,
+  regularGross:order?.gross??0,code:promoCode,validate:validatePromo});
+ const pendingPromo=promoStatus!=='idle'&&promoStatus!=='applied';
  const capacity=order&&capacityAgainstRoster(order.seats,used);
  const max=selection?capacityForExtras(selection.seats):0;
  useEffect(()=>{
@@ -29,7 +33,7 @@ export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,
   <header className="timeax-order-header">
    <h2 id={headingId} ref={heading} tabIndex={-1}>{selection?label(selection.seats):c.plans}</h2>
    <div className="timeax-order-controls">
-    {selection&&<button type="button" className="button button--outline button--small" onClick={()=>{restorePlan.current=selection.seats;orderDrafts.current.set(selection.seats,{count,expanded});setPromo(null);setSelection(null)}}>{c.back}</button>}
+    {selection&&<button type="button" className="button button--outline button--small" onClick={()=>{restorePlan.current=selection.seats;orderDrafts.current.set(selection.seats,{count,expanded});setSelection(null)}}>{c.back}</button>}
     <button type="button" className="button button--outline button--small" onClick={onClose}>{billingSettingsCopy(lang).modalClose}</button>
    </div>
   </header>
@@ -40,26 +44,26 @@ export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,
      {max>0&&<button type="button" className="button button--outline button--small" aria-expanded={expanded}
       aria-controls={id+'-extras'} onClick={()=>setExpanded(v=>!v)}>{c.add}{count>0?' · '+count:''}</button>}
     </div>
-    {max>0&&<div id={id+'-extras'} hidden={!expanded} className="timeax-seat-picker">
-     <label className="field-label">{c.number}<select value={count} onChange={e=>{setPromo(null);setCount(Number(e.currentTarget.value))}}>
+    {max>0&&<OrderDisclosure id={id+'-extras'} open={expanded}><div className="timeax-seat-picker">
+     <label className="field-label">{c.number}<select value={count} onChange={e=>{setCount(Number(e.currentTarget.value))}}>
       <option value={0}>{q.noExtras}</option>
       {Array.from({length:max},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}
      </select></label>
      <small>{fmt(extraSeatGross)} {b.extraPrice}</small>
-     {count>0&&<button type="button" className="button button--outline button--small" onClick={()=>{setPromo(null);setCount(0)}}>{q.clearExtras}</button>}
-    </div>}
+     {count>0&&<button type="button" className="button button--outline button--small" onClick={()=>{setCount(0)}}>{q.clearExtras}</button>}
+    </div></OrderDisclosure>}
     {capacity&&<p role="status" className="timeax-seat-count">{capacity.shortfall>0?c.shortfall:c.available}: <strong>{seats.format(capacity.shortfall||capacity.available)}</strong></p>}
-    {(expanded||count>0||promo)&&<dl className="timeax-order-totals" aria-live="polite">
+    {(expanded||count>0||promo||pendingPromo)&&<dl className="timeax-order-totals" aria-live="polite">
      {(expanded||count>0)&&<div><dt>{c.extras} · {count}</dt><dd>{fmt(order.extrasGross)}</dd></div>}
      {promo&&<div><dt>{p.discount}</dt><dd>{fmt(promo.monthlyGross-order.gross)}</dd></div>}
-     <div className="timeax-order-payable"><dt>{promo?p.first:c.monthly}</dt><dd><strong>{fmt(promo?.monthlyGross??order.gross)}</strong></dd></div>
+     <div className="timeax-order-payable"><dt>{promo||pendingPromo?p.first:c.monthly}</dt><dd><strong>{pendingPromo?'—':fmt(promo?.monthlyGross??order.gross)}</strong></dd></div>
      {promo&&<div><dt>{p.renewal}</dt><dd>{fmt(order.gross)} / {c.month}</dd></div>}
     </dl>}
-    {validatePromo&&<SubscriptionPromo key={organizationId+':'+selection.seats+':'+count}
-     organizationId={organizationId} baseSeats={selection.seats} extraSeats={count} regularGross={order.gross}
-     lang={lang} validate={validatePromo} onApplied={setPromo}/>}
+    {validatePromo&&onPromoCode&&<SubscriptionPromo lang={lang} code={promoCode} status={promoStatus}
+     onApply={value=>{if(value===promoCode)retry();else onPromoCode(value)}} onClear={()=>onPromoCode('')}/>}
+    {promo&&<SubscriptionPromoTotals quote={promo} lang={lang} firstPaid={firstPaid}/>}
    </section>
-   <SubscriptionCheckoutPreview key={organizationId+':'+selection.seats} plan={promo?{...order,gross:promo.monthlyGross}:order} promo={promo} organizationId={organizationId}
+   <SubscriptionCheckoutPreview key={organizationId+':'+selection.seats} plan={promo?{...order,gross:promo.monthlyGross}:order} promo={promo} firstPaid={firstPaid} reviewBlocked={pendingPromo} organizationId={organizationId}
     kind={kind} lang={lang}/>
   </div>:<>
    <div className="monthly-summary-grid timeax-package-grid">

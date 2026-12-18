@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {HostedSupportContent} from './HostedSupportPage';
 import {formatPln,parseGross} from '../modules/subscriptions/domain/package-pricing';
 import {quoteCopy} from './quote-copy';
 import {SubscriptionCheckoutPreview} from './SubscriptionCheckoutPreview';
@@ -25,6 +25,8 @@ export function EnterpriseQuote({organizationId,kind,lang}:{organizationId:strin
  const c=quoteCopy(lang),id=useId(),[snapshot,setSnapshot]=useState<Quote>(),[error,setError]=useState<'off'|'failed'|null>(null);
  const [seats,setSeats]=useState(''),[busy,setBusy]=useState(false),[review,setReview]=useState(false),[load,reload]=useState(0);
  const acRef=useRef<AbortController|null>(null);
+ const contact=useRef<HTMLDialogElement>(null),contactTrigger=useRef<HTMLButtonElement>(null);
+ const closeContact=()=>contact.current?.close();
  useEffect(()=>{
   const ac=new AbortController();setSnapshot(undefined);setError(null);setBusy(true);setReview(false);
   void requestQuote(organizationId,ac.signal).then(p=>{if(!ac.signal.aborted){setSnapshot(p);setSeats(p.seats?String(p.seats):'')}})
@@ -46,7 +48,22 @@ export function EnterpriseQuote({organizationId,kind,lang}:{organizationId:strin
  return <section className="notice-box" aria-labelledby={id} aria-busy={busy}>
   <h4 id={id}>{c.enterprise}</h4>
   {error==='failed'&&<p role="alert">{c.failed}</p>}
-  {error==='off'&&<p><Link className="button button--outline" to="/support" onClick={e=>e.currentTarget.closest('dialog')?.close()}>{c.contactForQuote}</Link></p>}
+  {error==='off'&&<>
+   <p><button ref={contactTrigger} type="button" className="button button--outline" aria-haspopup="dialog"
+    aria-controls={id+'-contact'} onClick={()=>{const dialog=contact.current;if(dialog&&!dialog.open)dialog.showModal()}}>{c.contactForQuote}</button></p>
+   <dialog id={id+'-contact'} ref={contact} className="timeax-subscription-dialog" aria-labelledby={id+'-contact-heading'}
+    onCancel={e=>{e.preventDefault();e.stopPropagation();closeContact()}}
+    onClick={e=>{if(e.target===e.currentTarget){e.stopPropagation();closeContact()}}}
+    onClose={e=>{e.stopPropagation();contactTrigger.current?.focus()}}>
+    <div className="timeax-subscription-sheet timeax-checkout-summary">
+     <header className="timeax-order-header">
+      <h2 id={id+'-contact-heading'}>{c.contactForQuote}</h2>
+      <button type="button" className="button button--outline button--small" onClick={closeContact}>{c.contactBack}</button>
+     </header>
+     <HostedSupportContent context="quote"/>
+    </div>
+   </dialog>
+  </>}
   {(!snapshot||error)&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>reload(v=>v+1)}>{c.refresh}</button>}
   {snapshot?.stage&&<p role="status"><strong>{c[snapshot.stage==='requested'?'pending':snapshot.stage]}</strong></p>}
   {snapshot&&(snapshot.stage===null||snapshot.stage==='requested')&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void send('request')}}>
@@ -106,4 +123,3 @@ export function OwnerEnterpriseInbox({lang,run}:{lang:string;run:<T>(body:object
   </article>)}
  </section>;
 }
-

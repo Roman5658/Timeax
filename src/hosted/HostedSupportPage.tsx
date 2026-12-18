@@ -10,6 +10,13 @@ const copy={
  en:{lead:"Email us if you can't sign in or something isn't working in Timeax.",cta:"Email technical support",subject:"Timeax: technical support",fields:["Account type:","What happened:","When it happened and which device you used:"],privacy:"Do not send passwords, sign-in codes or worker documents. Hide other people's information in any screenshot you attach."},
 };
 
+const quoteCopy={
+ pl:{lead:"Podaj nazwę firmy i liczbę potrzebnych miejsc.",cta:"Napisz w sprawie oferty",subject:"Timeax: indywidualna oferta",fields:["Nazwa firmy:","Liczba potrzebnych miejsc:"]},
+ ru:{lead:"Укажи название компании и сколько рабочих мест нужно.",cta:"Написать по тарифу",subject:"Timeax: индивидуальный тариф",fields:["Название компании:","Количество рабочих мест:"]},
+ uk:{lead:"Укажи назву компанії та кількість потрібних місць.",cta:"Написати щодо тарифу",subject:"Timeax: індивідуальний тариф",fields:["Назва компанії:","Кількість потрібних місць:"]},
+ en:{lead:"Include your company name and the number of seats you need.",cta:"Email about pricing",subject:"Timeax: custom pricing",fields:["Company name:","Number of seats needed:"]},
+};
+
 const nfcHelp={
  "pl": [
   "Jak Timeax używa NFC",
@@ -37,24 +44,25 @@ const nfcHelp={
  ]
 } as const;
 
-export function HostedSupportContent(){
+export function HostedSupportContent({context='support'}:{context?:'support'|'quote'}={}){
  const {i18n,t}=useTranslation();
  const lang=(i18n.resolvedLanguage??"pl").toLowerCase().split("-")[0];
- const c=lang==="pl"||lang==="ru"||lang==="uk"?copy[lang]:copy.en;
+ const key=lang==="pl"||lang==="ru"||lang==="uk"?lang:"en";
+ const c=copy[key],contact=context==='quote'?quoteCopy[key]:c;
  const nfc=nfcHelp[lang as keyof typeof nfcHelp]??nfcHelp.en;
- const href="mailto:"+hostedSupportEmail+"?subject="+encodeURIComponent(c.subject)+"&body="+encodeURIComponent(c.fields.join("\r\n\r\n"));
+ const href="mailto:"+hostedSupportEmail+"?subject="+encodeURIComponent(contact.subject)+"&body="+encodeURIComponent(contact.fields.join("\r\n\r\n"));
  return <>
-  <p>{c.lead}</p>
-  <section id="nfc" aria-labelledby="nfc-help-heading">
+  <p>{contact.lead}</p>
+  {context==='support'&&<section id="nfc" aria-labelledby="nfc-help-heading">
    <h2 id="nfc-help-heading">{nfc[0]}</h2>
    <p>{nfc[1]}</p>
    <h3>{nfc[2]}</h3>
    <p>{nfc[3]}</p>
-  </section>
-  <ul>{c.fields.map(field=><li key={field}>{field.replace(/:$/,"")}</li>)}</ul>
+  </section>}
+  {context==='support'&&<ul>{contact.fields.map(field=><li key={field}>{field.replace(/:$/,"")}</li>)}</ul>}
   <p>{c.privacy}</p>
-  <p><a className="button button--primary" href={href}>{c.cta}</a></p>
-  <p><a href={href}>{hostedSupportEmail}</a> · <Link to="/privacy">{t("hostedPrivacy.link")}</Link></p>
+  <p><a className="button button--primary" href={href}>{contact.cta}</a></p>
+  {context==='support'&&<p><a href={href}>{hostedSupportEmail}</a> · <Link to="/privacy">{t("hostedPrivacy.link")}</Link></p>}
  </>;
 }
 
