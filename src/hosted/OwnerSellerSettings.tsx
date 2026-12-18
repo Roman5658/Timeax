@@ -1,50 +1,62 @@
-import {useId,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {isPolishNip} from '../modules/subscriptions/domain/billing-profile.mjs';
 
 const translations={
- ru:{title:'Реквизиты продавца',fields:['Компания-продавец','NIP','Юридический адрес','Почта по фактурам','Платёжный оператор','Кто выставляет фактуры'],export:'Скачать реквизиты',load:'Загрузить сохранённые реквизиты',invalid:'Не удалось прочитать файл реквизитов Timeax.',instruction:'Как перейти на реальные платежи',steps:['Подтверди с инкубатором продавца, способ выставления фактур и аккаунт получателя платежей.','Добавь ключи согласованного оператора в защищённые настройки сервера, не в этот файл и не в код. Подключение оператора должно быть готово отдельно.','Проверь оплату, автопродление, отмену и фактуру в песочнице.','В Render открой сервис Timeax → Manual Deploy → Deploy latest commit. Проверь, что релиз Live. Один деплой не включает оплату и не переносит действующие подписки.'],draft:'Сохранение файла не меняет получателя платежей.',pick:'Выбрать оператора',ok:'Реквизиты загружены'},
- pl:{title:'Dane sprzedawcy',fields:['Nazwa sprzedawcy','NIP','Adres siedziby','E-mail do spraw faktur','Operator płatności','Wystawca faktur'],export:'Pobierz dane',load:'Wczytaj zapisane dane',invalid:'Nie udało się odczytać pliku danych Timeax.',instruction:'Jak przejść na płatności rzeczywiste',steps:['Potwierdź z inkubatorem sprzedawcę, sposób wystawiania faktur i konto odbiorcy płatności.','Wprowadź klucze operatora w chronionej konfiguracji serwera, nie w tym pliku i nie w kodzie. Integrację operatora trzeba przygotować osobno.','W środowisku testowym sprawdź płatność, odnowienie, rezygnację i fakturę.','W Render otwórz Timeax → Manual Deploy → Deploy latest commit. Sprawdź status Live. Samo wdrożenie nie uruchamia płatności i nie przenosi abonamentów.'],draft:'Zapis pliku nie zmienia odbiorcy płatności.',pick:'Wybierz operatora',ok:'Wczytano dane'},
- uk:{title:'Реквізити продавця',fields:['Назва продавця','NIP','Юридична адреса','Електронна пошта для рахунків','Платіжний оператор','Хто виставляє рахунки'],export:'Завантажити реквізити',load:'Відкрити збережені реквізити',invalid:'Не вдалося прочитати файл Timeax.',instruction:'Як перейти на реальні платежі',steps:['Підтвердьте з інкубатором продавця, виставлення рахунків та рахунок отримувача платежів.','Додайте ключі в захищені параметри сервера, не в цей файл і не в код. Спочатку підключіть оператора.','У тестовому середовищі перевірте оплату, поновлення, скасування і рахунок.','У Render відкрийте Timeax → Manual Deploy → Deploy latest commit. Перевірте статус Live. Розгортання не вмикає платежі й не переносить підписки.'],draft:'Збереження файлу не змінює отримувача платежів.',pick:'Обрати оператора',ok:'Реквізити відкрито'},
- en:{title:'Seller details',fields:['Seller name','NIP','Registered address','Invoice contact email','Payment provider','Invoice issuer'],export:'Download details',load:'Open saved details',invalid:'Could not read the Timeax details file.',instruction:'How to switch to live payments',steps:['Confirm the seller, invoice process and payment recipient with the incubator.','Put provider keys in protected server settings, not this file or the code. Integrate the provider separately first.','Test payment, renewal, cancellation and invoices in the sandbox.','In Render open Timeax → Manual Deploy → Deploy latest commit. Verify the release is Live. Deploying does not turn on payments or migrate subscriptions.'],draft:'Saving this file does not change the payment recipient.',pick:'Choose a provider',ok:'Details loaded'},
+ ru:{title:'Реквизиты продавца',fields:['Компания-продавец','NIP','Юридический адрес','Почта по фактурам','Платёжный оператор','Кто выставляет фактуры'],instruction:'Как перейти на реальные платежи',steps:['Подтверди с инкубатором продавца, способ выставления фактур и аккаунт получателя платежей.','Добавь ключи согласованного оператора в защищённые настройки сервера, не на эту страницу и не в код. Подключение оператора должно быть готово отдельно.','Проверь оплату, автопродление, отмену и фактуру в песочнице.','В Render открой сервис Timeax → Manual Deploy → Deploy latest commit. Проверь, что релиз Live. Один деплой не включает оплату и не переносит действующие подписки.'],pick:'Выбрать оператора'},
+ pl:{title:'Dane sprzedawcy',fields:['Nazwa sprzedawcy','NIP','Adres siedziby','E-mail do spraw faktur','Operator płatności','Wystawca faktur'],instruction:'Jak przejść na płatności rzeczywiste',steps:['Potwierdź z inkubatorem sprzedawcę, sposób wystawiania faktur i konto odbiorcy płatności.','Wprowadź klucze operatora w chronionej konfiguracji serwera, nie na tej stronie i nie w kodzie. Integrację operatora trzeba przygotować osobno.','W środowisku testowym sprawdź płatność, odnowienie, rezygnację i fakturę.','W Render otwórz Timeax → Manual Deploy → Deploy latest commit. Sprawdź status Live. Samo wdrożenie nie uruchamia płatności i nie przenosi abonamentów.'],pick:'Wybierz operatora'},
+ uk:{title:'Реквізити продавця',fields:['Назва продавця','NIP','Юридична адреса','Електронна пошта для рахунків','Платіжний оператор','Хто виставляє рахунки'],instruction:'Як перейти на реальні платежі',steps:['Підтвердьте з інкубатором продавця, виставлення рахунків та рахунок отримувача платежів.','Додайте ключі в захищені параметри сервера, не на цій сторінці й не в коді. Спочатку підключіть оператора.','У тестовому середовищі перевірте оплату, поновлення, скасування і рахунок.','У Render відкрийте Timeax → Manual Deploy → Deploy latest commit. Перевірте статус Live. Розгортання не вмикає платежі й не переносить підписки.'],pick:'Обрати оператора'},
+ en:{title:'Seller details',fields:['Seller name','NIP','Registered address','Invoice contact email','Payment provider','Invoice issuer'],instruction:'How to switch to live payments',steps:['Confirm the seller, invoice process and payment recipient with the incubator.','Put provider keys in protected server settings, not this page or the code. Integrate the provider separately first.','Test payment, renewal, cancellation and invoices in the sandbox.','In Render open Timeax → Manual Deploy → Deploy latest commit. Verify the release is Live. Deploying does not turn on payments or migrate subscriptions.'],pick:'Choose a provider'},
 };
 export function ownerSellerCopy(lang:string){return translations[lang as keyof typeof translations]??translations.en;}
 const fields=['legalName','nip','registeredAddress','invoiceEmail','provider','invoiceIssuer'] as const;
 type Seller=Record<typeof fields[number],string>;
 const blank:Seller={legalName:'',nip:'',registeredAddress:'',invoiceEmail:'',provider:'',invoiceIssuer:''};
 const providers=['PayPal Business','Przelewy24','Other'];
-export function parseOwnerSellerFile(input:unknown):Seller{
- if(!input||typeof input!=='object')throw Error('invalid');
- const doc=input as {version?:unknown;seller?:Partial<Seller>};
- if(doc.version!==1||!doc.seller||typeof doc.seller!=='object'||Object.keys(doc.seller).length!==fields.length)throw Error('invalid');
- const seller={...blank};
- for(const k of fields){const value=doc.seller[k];if(typeof value!=='string'||value.length>240||/[\u0000-\u001f\u007f]/.test(value))throw Error('invalid');seller[k]=value.trim()}
- if(seller.nip&&!isPolishNip(seller.nip)||seller.provider&&!providers.includes(seller.provider))throw Error('invalid');
- return seller;
-}
-
-export function OwnerSellerSettings({lang}:{lang:string}){
- const c=ownerSellerCopy(lang),id=useId(),[seller,setSeller]=useState({...blank}),[notice,setNotice]=useState('');
+const stateCopy={
+ ru:{save:'Сохранить продавца',saved:'Реквизиты сохранены',error:'Не удалось сохранить реквизиты',changed:'Реквизиты уже изменены. Обнови их и попробуй снова.',loading:'Загружаем реквизиты…',unavailable:'Не удалось загрузить реквизиты.',refresh:'Обновить',note:'Сохранение меняет реквизиты продавца, но не платёжный аккаунт.'},
+ pl:{save:'Zapisz sprzedawcę',saved:'Dane zapisane',error:'Nie udało się zapisać danych.',changed:'Dane zmieniono. Odśwież i spróbuj ponownie.',loading:'Wczytuję dane…',unavailable:'Nie udało się wczytać danych.',refresh:'Odśwież',note:'Zapis zmienia dane sprzedawcy, ale nie konto płatnicze.'},
+ uk:{save:'Зберегти продавця',saved:'Реквізити збережено',error:'Не вдалося зберегти реквізити.',changed:'Реквізити вже змінено. Онови їх і спробуй ще раз.',loading:'Завантажуємо реквізити…',unavailable:'Не вдалося завантажити реквізити.',refresh:'Оновити',note:'Збереження змінює реквізити продавця, але не платіжний акаунт.'},
+ en:{save:'Save seller',saved:'Seller details saved',error:'Could not save seller details.',changed:'Details have changed. Refresh and try again.',loading:'Loading seller details…',unavailable:'Could not load seller details.',refresh:'Refresh',note:'Saving changes seller details, not the payment account.'},
+};
+type Reply={profile:Seller|null;revision:number};
+export function OwnerSellerSettings({lang,run}:{lang:string;run:<T>(body:object,signal?:AbortSignal)=>Promise<T>}){
+ const c=ownerSellerCopy(lang),d=stateCopy[lang as keyof typeof stateCopy]??stateCopy.en;
+ const [seller,setSeller]=useState({...blank}),[notice,setNotice]=useState(''),[revision,setRevision]=useState<number|null>(null);
+ const [busy,setBusy]=useState(false),[unavailable,setUnavailable]=useState(false),[reload,reloadSeller]=useState(0);
+ useEffect(()=>{
+  const ac=new AbortController();setRevision(null);setUnavailable(false);setNotice('');
+  void run<Reply>({action:'seller-profile-read'},ac.signal).then(result=>{
+   if(ac.signal.aborted)return;
+   setSeller(result.profile??{...blank});setRevision(result.revision);
+  }).catch(()=>{if(!ac.signal.aborted)setUnavailable(true)});
+  return()=>ac.abort();
+ },[run,reload]);
+ if(revision===null)return <section className="owner-panel__card" aria-label={c.title}>
+  <p role="status">{unavailable?d.unavailable:d.loading}</p>
+  {unavailable&&<button type="button" className="button button--outline" onClick={()=>reloadSeller(i=>i+1)}>{d.refresh}</button>}
+ </section>;
  const update=(k:typeof fields[number],v:string)=>{setNotice('');setSeller(s=>({...s,[k]:v}))};
- const exportFile=()=>{
-  const data=parseOwnerSellerFile({version:1,seller});
-  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,seller:data},null,2)],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download='timeax-seller-draft.json';document.body.append(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),4000);
+ const save=async()=>{
+  if(busy||revision===null)return;
+  if(!isPolishNip(seller.nip)){setNotice(c.fields[1]+': '+d.error);return;}
+  setBusy(true);setNotice('');
+  try{
+   const result=await run<Reply>({action:'seller-profile-save',revision,profile:seller});
+   if(!result.profile||result.revision!==revision+1)throw Error();
+   setSeller(result.profile);setRevision(result.revision);setNotice(d.saved);
+  }catch(error){setNotice((error as Error).message==='changed'?d.changed:d.error)}
+  finally{setBusy(false)}
  };
  return <section className="owner-panel__card" aria-label={c.title}>
-  <form className="auth-form" onSubmit={e=>{e.preventDefault();try{exportFile()}catch{setNotice(c.invalid)}}}>
+  <form className="auth-form" onSubmit={e=>{e.preventDefault();void save()}}>
    {fields.map((k,i)=><label className="field-label" key={k}>{c.fields[i]}{k==='provider'?
-    <select value={seller[k]} onChange={e=>update(k,e.target.value)}><option value="">{c.pick}</option>{providers.map(p=><option key={p}>{p}</option>)}</select>:
+    <select value={seller[k]} disabled={busy} required onChange={e=>update(k,e.target.value)}><option value="">{c.pick}</option>{providers.map(p=><option key={p}>{p}</option>)}</select>:
     <input type={k==='invoiceEmail'?'email':'text'} inputMode={k==='nip'?'numeric':undefined} autoComplete="off" maxLength={k==='nip'?10:240}
-     value={seller[k]} onChange={e=>update(k,k==='nip'?e.target.value.replace(/\D/g,''):e.target.value)}/>}</label>)}
-   <p>{c.draft}</p>
-   <div className="form-actions"><button type="submit" className="button button--primary">{c.export}</button></div>
+     value={seller[k]} disabled={busy} required onChange={e=>update(k,k==='nip'?e.target.value.replace(/\D/g,''):e.target.value)}/>}</label>)}
+   <p>{d.note}</p>
+   <div className="form-actions"><button type="submit" className="button button--primary" disabled={busy}>{d.save}</button>
+    <button type="button" className="button button--outline" disabled={busy} onClick={()=>reloadSeller(i=>i+1)}>{d.refresh}</button></div>
   </form>
-  <label className="field-label" htmlFor={id}>{c.load}</label>
-  <input id={id} type="file" accept=".json,application/json" onChange={async e=>{
-   const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(!f)return;
-   try{if(f.size>4000)throw Error();setSeller(parseOwnerSellerFile(JSON.parse(await f.text())));setNotice(c.ok)}catch{setNotice(c.invalid)}
-  }}/>
   {notice&&<p role="status">{notice}</p>}
   <details><summary>{c.instruction}</summary><ol>{c.steps.map(s=><li key={s}>{s}</li>)}</ol></details>
  </section>;

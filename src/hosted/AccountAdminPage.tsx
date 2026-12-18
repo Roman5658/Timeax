@@ -245,7 +245,7 @@ export function AccountAdminPage() {
         {(section==="overview"||section==="organizations")&&<OwnerEnterpriseInbox lang={lang} run={quoteCommand}/>}
         {listBusy && <p role="status">{tx("loading")}</p>}
         {listError && <p role="alert">{tx(listError)}</p>}
-        {section === "seller" && !listBusy && !listError && summary && <OwnerSellerSettings lang={lang}/>}
+        {section === "seller" && !listBusy && !listError && summary && <OwnerSellerSettings lang={lang} run={quoteCommand}/>}
         {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} onChange={changeIncident} disabled={controlsDisabled} />}
         {!listError && section === "overview" && summary && <>
           <dl className="owner-panel__stats">
@@ -371,3 +371,4 @@ export function AccountAdminPage() {
     </main>
   </div>;
 }
+

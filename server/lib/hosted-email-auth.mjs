@@ -1,3 +1,4 @@
+import {OWNER_SELLER_ROLE,OWNER_SELLER_SIGNATURE,ownerSellerSQL} from './owner-seller-profile.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL,createEnterpriseQuoteService,createEnterpriseQuoteHandler} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL,createBillingProfileHandler} from './billing-profile.server.mjs';
 import {createPublicNipHandler,createPublicNipManagementHandler,NIP_MANAGE_ROLE,NIP_MANAGE_RPC,NIP_MANAGE_SQL,PUBLIC_NIP_ROLE,PUBLIC_NIP_RPC,PUBLIC_NIP_SQL} from './public-nip.server.mjs';
@@ -255,7 +256,16 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
       usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
        config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
     :null;
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,enterpriseQuotes,
+   let sellerLane=null;
+   const sellerPassword=env.TIMEAX_OWNER_SELLER_DB,sellerSha=env.TIMEAX_OWNER_SELLER_RPC_SHA256;
+   if(/^[-_A-Za-z0-9]{43,128}$/.test(sellerPassword??'')&&/^[a-f0-9]{64}$/.test(sellerSha??'')&&
+      ![password,config.password,support?.password,config.workspaceReadPassword,config.agencyOnboardingPassword].includes(sellerPassword)){
+    try{
+     sellerLane=scoped({host:config.host,ca:config.ca,role:OWNER_SELLER_ROLE,password:sellerPassword,namespace:'timeax_api',
+      functions:[{signature:OWNER_SELLER_SIGNATURE,owner:'postgres',sha256:sellerSha}],statements:[ownerSellerSQL]});
+    }catch{/* seller setup must not block other owner tools */}
+   }
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,sellerLane,supportLane,revoked,now,incidents,enterpriseQuotes,
     testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
