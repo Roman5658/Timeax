@@ -1,44 +1,91 @@
 import http from 'node:http';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 const base='https://api-m.sandbox.paypal.com';
-const guard=process.env.TIMEAX_PROBE_GUARD??'';
-const host=process.env.RENDER_EXTERNAL_HOSTNAME??'';
-if(!/^[a-f0-9]{64}$/.test(guard)||!/^[a-z0-9-]+\.onrender\.com$/.test(host))throw Error('Isolated probe configuration missing');
-const origin='https://'+host;
-const gate=Buffer.from(guard);
-const valid=(s)=>typeof s==='string'&&/^[A-Za-z0-9_-]{12,200}$/.test(s);
-let used=false;
-const server=http.createServer(async(req,res)=>{
- res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
- res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
- const send=(status,html)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end('<!doctype html><meta charset="utf-8"><title>Timeax Sandbox</title>'+html)};
- if(req.method==='GET'&&req.url==='/health')return send(200,'ok');
- if(req.url!=='/probe')return send(404,'Not found');
- if(used)return send(410,'Sandbox probe closed');
- if(req.method==='GET')return send(200,'<h1>Timeax Sandbox</h1><p>Temporary private check. API credentials are only accepted through Render environment settings.</p><form method="post" autocomplete="off"><p><label>Probe access <input name="access" type="password" maxlength="64" required></label></p><button>Create Sandbox order</button></form>');
- if(req.method!=='POST'||req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/x-www-form-urlencoded'))return send(403,'Denied');
- const b=[];let size=0;
- try{
-  for await(const x of req){size+=x.length;if(size>4096)throw Error();b.push(x);}
-  const form=new URLSearchParams(Buffer.concat(b).toString()),g=Buffer.from(form.get('access')??'');
-  if(g.length!==gate.length||!timingSafeEqual(g,gate))return send(403,'Denied');
-  if(form.size!==1) return send(400,'API keys are not accepted here');
-  const client=process.env.TIMEAX_SANDBOX_CLIENT_ID,secret=process.env.TIMEAX_SANDBOX_CLIENT_SECRET;
-  if(!valid(client)||!valid(secret))return send(503,'Sandbox keys are not configured in Render');
-  if(used)return send(410,'Sandbox probe closed');
-  used=true;
-  const auth=await fetch(base+'/v1/oauth2/token',{method:'POST',redirect:'error',headers:{Authorization:'Basic '+Buffer.from(client+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials',signal:AbortSignal.timeout(12000)});
-  if(!auth.ok){console.log('sandbox oauth HTTP',auth.status);return send(502,'Sandbox authentication failed');}
-  const a=await auth.json();if(typeof a.access_token!=='string')throw Error();
-  const r=await fetch(base+'/v2/checkout/orders',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+a.access_token,'Content-Type':'application/json','PayPal-Request-Id':randomUUID(),Prefer:'return=representation'},body:JSON.stringify({intent:'CAPTURE',purchase_units:[{reference_id:'timeax-sandbox-probe',amount:{currency_code:'PLN',value:'114.40'}}]}),signal:AbortSignal.timeout(12000)});
-  if(!r.ok){console.log('sandbox orders HTTP',r.status); return send(502,'Sandbox order request failed');}
-  const o=await r.json(), unit=o.purchase_units?.[0], candidate=(o.links??[]).find(x=>['approve','payer-action'].includes(x.rel));
-  const link=new URL(candidate?.href??'https://invalid.invalid');
-  if(!['CREATED','PAYER_ACTION_REQUIRED'].includes(o.status)||link.origin!=='https://www.sandbox.paypal.com'||!/^[A-Z0-9]{8,32}$/.test(o.id??'')||unit?.amount?.value!=='114.40'||unit?.amount?.currency_code!=='PLN')throw Error();
-  console.log('Sandbox order created',o.status,unit.amount.currency_code,unit.amount.value);
-  const escape=str=>str.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-  return send(200,'<h1>Sandbox order created</h1><p>114.40 PLN, awaiting test-buyer approval. No real money.</p><a rel="noreferrer" href="'+escape(link.href)+'">Open PayPal Sandbox approval</a>');
- }catch{console.log('Sandbox check failed without logging sensitive details');send(502,'Sandbox check failed');}
- finally{for(const x of b)x.fill(0);}
-});
-server.listen(Number(process.env.PORT??10000),'0.0.0.0');
+const sku='timeax-sandbox-plan-30';
+const value='219.00';
+const validId=s=>typeof s==='string'&&/^[A-Z0-9]{8,32}$/.test(s);
+const validKey=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{12,200}$/.test(s);
+const isMoney=m=>m?.currency_code==='PLN'&&m.value===value;
+const allowHost=s=>/^[a-z0-9-]+\.onrender\.com$/.test(s);
+export function createProbe({guard,host,client,secret,fetcher=globalThis.fetch}){
+ if(!/^[a-f0-9]{64}$/.test(guard??'')||!allowHost(host??''))throw Error('Missing isolated probe configuration');
+ const origin='https://'+host;
+ const gate=Buffer.from(guard);
+ const createKey=randomUUID(),captureKey=randomUUID();
+ const quoteRef=randomUUID();
+ let order,receipt,pending=false;
+ async function call(path,method,payload,key){
+  const tokenRes=await fetcher(base+'/v1/oauth2/token',{method:'POST',redirect:'error',headers:{
+   Authorization:'Basic '+Buffer.from(client+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials',signal:AbortSignal.timeout(10_000)});
+  if(!tokenRes.ok)throw Error('sandbox-auth');
+  const auth=await tokenRes.json();
+  if(typeof auth.access_token!=='string'||!/^[a-zA-Z0-9._~-]{12,3000}$/.test(auth.access_token))throw Error('sandbox-auth-invalid');
+  const headers={Authorization:'Bearer '+auth.access_token,Prefer:'return=representation'};
+  if(payload){headers['Content-Type']='application/json';headers['PayPal-Request-Id']=key;}
+  const res=await fetcher(base+path,{method,headers,redirect:'error',body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(10_000)});
+  if(!res.ok)throw Error('sandbox-request');
+  return res.json();
+ }
+ function checkScope(result,expectedId,merchant){
+  const unit=result?.purchase_units?.[0];
+  if(!validId(result?.id)||(expectedId&&result.id!==expectedId)||result.purchase_units.length!==1||
+     unit.reference_id!==quoteRef||!validId(unit.payee?.merchant_id)||
+     (merchant&&unit.payee.merchant_id!==merchant))throw Error('sandbox-scope');
+  return unit;
+ }
+ return http.createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  const send=(code,json)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(json))};
+  if(req.method==='GET'&&req.url==='/health')return send(200,{service:'sandbox-capture-proof'});
+  if(req.method!=='POST'||!['/create','/capture','/status'].includes(req.url))return send(404,{state:'not-found'});
+  const header=req.headers.authorization;
+  const given=Buffer.from(typeof header==='string'?header:'');
+  const expected=Buffer.concat([Buffer.from('Bearer '),gate]);
+  if(given.length!==expected.length||!timingSafeEqual(given,expected))return send(403,{state:'denied'});
+  if(!validKey(client)||!validKey(secret))return send(503,{state:'sandbox-config-missing'});
+  if(req.url==='/status')return send(200,receipt??{state:order?'awaiting-buyer':'not-started'});
+  if(receipt)return send(200,receipt);
+  if(pending)return send(409,{state:'try-after-current-request'});
+  pending=true;
+  try{
+   if(req.url==='/create'){
+    if(!order){
+     const result=await call('/v2/checkout/orders','POST',{intent:'CAPTURE',purchase_units:[
+      {reference_id:quoteRef,description:'Timeax Sandbox: 30 seats',amount:{value,currency_code:'PLN'}}
+     ]},createKey);
+     const unit=checkScope(result);
+     const href=new URL((result.links??[]).find(x=>['approve','payer-action'].includes(x.rel))?.href??'https://invalid.invalid');
+     if(!['CREATED','PAYER_ACTION_REQUIRED'].includes(result.status)||!isMoney(unit.amount)||
+        href.origin!=='https://www.sandbox.paypal.com'||href.username||href.password||
+        href.searchParams.get('token')!==result.id)throw Error('sandbox-create-mismatch');
+     order={id:result.id,merchant:unit.payee.merchant_id,approvalUrl:href.href};
+    }
+    return send(200,{state:'awaiting-buyer',currency:'PLN',amount:value,approvalUrl:order.approvalUrl});
+   }
+   if(!order)return send(409,{state:'create-first'});
+   const path='/v2/checkout/orders/'+order.id;
+   const check=await call(path,'GET');
+   const saved=checkScope(check,order.id,order.merchant);
+   if(!isMoney(saved.amount))throw Error('sandbox-order-total');
+   if(!['APPROVED','COMPLETED'].includes(check.status))return send(409,{state:'awaiting-buyer'});
+   const result=check.status==='COMPLETED'?check:await call(path+'/capture','POST',{},captureKey);
+   const unit=checkScope(result,order.id,order.merchant);
+   const payment=unit.payments?.captures?.[0];
+   if(result.status!=='COMPLETED'||unit.payments?.captures?.length!==1||
+      payment.status!=='COMPLETED'||payment.final_capture!==true||!validId(payment.id)||!isMoney(payment.amount))
+    throw Error('sandbox-capture-unconfirmed');
+   receipt={state:'sandbox-payment-completed',amount:value,currency:'PLN',fixturePlan:sku,fixtureSeats:30};
+   return send(200,receipt);
+  }catch(e){
+   const code=typeof e?.message==='string'&&/^sandbox-[a-z-]+$/.test(e.message)?e.message:'sandbox-unexpected';
+   return send(502,{state:'not-confirmed',code});
+  }finally{pending=false}
+ });
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ createProbe({guard:process.env.TIMEAX_PROBE_GUARD,host:process.env.RENDER_EXTERNAL_HOSTNAME,
+ client:process.env.TIMEAX_SANDBOX_CLIENT_ID,secret:process.env.TIMEAX_SANDBOX_CLIENT_SECRET})
+ .listen(Number(process.env.PORT??10000),'0.0.0.0');
+}
