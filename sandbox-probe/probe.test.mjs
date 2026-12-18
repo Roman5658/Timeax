@@ -11,7 +11,13 @@ function fixture(t,patch=()=>{}){
    const u=new URL(url);assert.equal(u.origin,'https://api-m.sandbox.paypal.com');
    if(u.pathname.endsWith('/token'))return Response.json({access_token:'sandbox_token_12345'});
    if(u.pathname.endsWith('/orders')){
-    ref=JSON.parse(request.body).purchase_units[0].reference_id;
+    const input=JSON.parse(request.body);
+    ref=input.purchase_units[0].reference_id;
+    assert.deepEqual(input.payment_source.paypal.experience_context,{
+     landing_page:'LOGIN',shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',
+     return_url:'https://test-123.onrender.com/sandbox/return',
+     cancel_url:'https://test-123.onrender.com/sandbox/cancel'
+    });
     keys.push(request.headers['PayPal-Request-Id']);
     return Response.json({id,status:'CREATED',purchase_units:[purchase()],links:[{rel:'approve',href:'https://www.sandbox.paypal.com/checkoutnow?token='+id}]});
    }
@@ -23,7 +29,10 @@ function fixture(t,patch=()=>{}){
  });
  t.after(()=>server.close());
  const ready=once(server.listen(0,'127.0.0.1'),'listening');
- return {approve(){approved=true},captures:()=>captures,keys,async send(path,token=guard){
+ return {async returnPage(){
+  await ready;
+  return fetch('http://127.0.0.1:'+server.address().port+'/sandbox/return?token=fake').then(r=>r.text());
+ },approve(){approved=true},captures:()=>captures,keys,async send(path,token=guard){
   await ready;
   const r=await fetch('http://127.0.0.1:'+server.address().port+path,{method:'POST',headers:{Authorization:token}});
   return [r.status,await r.json()];
@@ -34,6 +43,7 @@ test('approval is required; completion yields one isolated 30-seat fixture even 
  assert.equal((await f.send('/create','bad'))[0],403);
  assert.equal((await f.send('/capture'))[1].state,'create-first');
  assert.equal((await f.send('/create'))[1].amount,'219.00');
+ assert.match(await f.returnPage(),/Poczekaj na weryfikację/);
  assert.equal((await f.send('/capture'))[1].state,'awaiting-buyer');assert.equal(f.captures(),0);
  f.approve();
  const [,receipt]=await f.send('/capture');assert.equal(receipt.fixtureSeats,30);
