@@ -37,8 +37,20 @@ export function createProbe({guard,host,client,secret,fetcher=globalThis.fetch})
  return http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
   const send=(code,json)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(json))};
   if(req.method==='GET'&&req.url==='/health')return send(200,{service:'sandbox-capture-proof'});
+  if(req.method==='GET'){
+   const page=new URL(req.url,origin);
+   if(page.pathname==='/sandbox/return'||page.pathname==='/sandbox/cancel'){
+    const cancelled=page.pathname==='/sandbox/cancel';
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+    return res.end('<!doctype html><meta charset="utf-8"><title>Timeax PayPal Sandbox</title><h1>'+
+     (cancelled?'Test anulowany':'Powrót z PayPal Sandbox')+'</h1><p>'+
+     (cancelled?'Nie potwierdzono żadnej płatności.':'To jest test. Poczekaj na weryfikację płatności przez Timeax.')+'</p>');
+   }
+  }
   if(req.method!=='POST'||!['/create','/capture','/status'].includes(req.url))return send(404,{state:'not-found'});
   const header=req.headers.authorization;
   const given=Buffer.from(typeof header==='string'?header:'');
@@ -54,7 +66,10 @@ export function createProbe({guard,host,client,secret,fetcher=globalThis.fetch})
     if(!order){
      const result=await call('/v2/checkout/orders','POST',{intent:'CAPTURE',purchase_units:[
       {reference_id:quoteRef,description:'Timeax Sandbox: 30 seats',amount:{value,currency_code:'PLN'}}
-     ]},createKey);
+     ],payment_source:{paypal:{experience_context:{
+      landing_page:'LOGIN',shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',
+      return_url:origin+'/sandbox/return',cancel_url:origin+'/sandbox/cancel'
+     }}}},createKey);
      const unit=checkScope(result);
      const href=new URL((result.links??[]).find(x=>['approve','payer-action'].includes(x.rel))?.href??'https://invalid.invalid');
      if(!['CREATED','PAYER_ACTION_REQUIRED'].includes(result.status)||!isMoney(unit.amount)||
