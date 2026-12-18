@@ -40,3 +40,4 @@
 .timeax-seat-picker small{align-self:center}
 .timeax-order-checkout .timeax-order-buyer{margin-block-start:0}
 @media(max-width:480px){.timeax-order-controls .button,.timeax-seat-line .button,.timeax-seat-picker .button{min-height:44px}}
+.timeax-seat-count{margin-block:10px 0}

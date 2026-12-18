@@ -48,10 +48,10 @@ const factoryReceiptPageText={
  en:['Previous 10','Next 10','Could not load receipt history.'],
 } as const;
 const monthlyAgencyCopy={
- pl:['Zbiorcza ewidencja miesięczna','Jedno zestawienie ze wszystkich połączonych zakładów w wybranym miesiącu. Przekazania z zakładów są w historii.','Otwórz zbiorczą ewidencję','Przekazania z zakładów i historia','Tutaj sprawdzisz przekazane ewidencje, potwierdzisz godziny i pobierzesz dokumenty źródłowe. Filtry poniżej nie zmieniają zbiorczej ewidencji.','Sprawdź przekazania','Brak zmian w wybranym miesiącu.'],
- ru:['Общий месячный табель','Все подключённые производства за выбранный месяц в одном табеле. Отдельные документы руководителей остаются в истории.','Открыть общий табель','Поступления от заводов и история','Здесь можно проверить полученные документы, подтвердить часы и скачать исходные табели. Фильтры ниже не меняют общий табель.','Проверить поступления','За выбранный месяц пока нет смен.'],
- uk:['Загальний місячний табель','Усі підключені виробництва за вибраний місяць в одному табелі. Окремі документи керівників залишаються в історії.','Відкрити загальний табель','Надходження з виробництв та історія','Тут можна перевірити документи, підтвердити години та завантажити вихідні табелі. Фільтри нижче не змінюють загальний табель.','Перевірити надходження','За вибраний місяць змін ще немає.'],
- en:['Consolidated monthly timesheet','One timesheet for all connected factories in the selected month. Individual foreman submissions remain in the history.','Open consolidated timesheet','Factory submissions and history','Review and approve received hours or download their source documents. Filters below do not change the consolidated timesheet.','Review submissions','No shifts for the selected month yet.']
+ pl:['Zbiorcza ewidencja miesięczna','Jedno zestawienie ze wszystkich połączonych zakładów w wybranym miesiącu. Przekazania z zakładów są w historii.','Otwórz zbiorczą ewidencję','Przekazania z zakładów i historia','Te filtry nie zmieniają zbiorczej ewidencji.','Sprawdź przekazania','Brak zmian w wybranym miesiącu.'],
+ ru:['Общий месячный табель','Все подключённые производства за выбранный месяц в одном табеле. Отдельные документы руководителей остаются в истории.','Открыть общий табель','Поступления от заводов и история','Эти фильтры не меняют общий табель.','Проверить поступления','За выбранный месяц пока нет смен.'],
+ uk:['Загальний місячний табель','Усі підключені виробництва за вибраний місяць в одному табелі. Окремі документи керівників залишаються в історії.','Відкрити загальний табель','Надходження з виробництв та історія','Ці фільтри не змінюють загальний табель.','Перевірити надходження','За вибраний місяць змін ще немає.'],
+ en:['Consolidated monthly timesheet','One timesheet for all connected factories in the selected month. Individual foreman submissions remain in the history.','Open consolidated timesheet','Factory submissions and history','These filters do not change the consolidated timesheet.','Review submissions','No shifts for the selected month yet.']
 } as const;
 export type FactoryMonthlyActionsScope={
  organizationId:string;month:string;report:FactoryMonthlyReport|undefined;location:'card'|'drawer';
@@ -536,7 +536,6 @@ if(updated)setSnapshot(updated);
       </article>)}</div>
   </>;
   return <section className="agency-hours__source worker-enrollment timecards" aria-busy={busy||status==='checking'}>
-    <p className="notice-box">{source==='internal'?c.internalHint:c.factoryHint}</p>
     {!data?<><p role="status">{tt(status)}</p>{status==='login'&&<Link to="/login">{t('common.login')}</Link>}{reviewPanel}</>:<>
       {source==='factory'&&<section className="dashboard-panel agency-hours__monthly" aria-labelledby={deliveriesId+'-month'}>
        <div className="agency-hours__heading">

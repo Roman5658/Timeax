@@ -62,7 +62,6 @@ export function FactorySetupPanel({organizationId,revision=0,leader=false}:{orga
  {context.invitations.length>0&&<><h2>{tx('invitations')}</h2>{context.invitations.map(v=><article className="notice-box" key={v.id}><p>{siteLabel(v.worksiteId)} · {tx(v.state)}</p>{v.state==='pending'&&<button className="button button--outline button--full" disabled={busy} onClick={()=>void act('revoke-invitation',{id:v.id})}>{tx('revokeInvite')}</button>}</article>)}</>}
  <h2>{tx('visibleSites')}</h2>{context.worksites.length?<ul>{context.worksites.map(w=><li key={w.organizationId+w.id}>{w.name} · {tx(w.ownerKind==='agency'?'internal':'connected')}</li>)}</ul>:<p data-testid="no-sites">{tx('noSites')}</p>}
  {context.assignments.length>0&&<><h2>{tx('assignments')}</h2>{context.assignments.map(g=><article className="notice-box" key={g.organizationId+g.worksiteId+g.membershipId}><p>{siteLabel(g.worksiteId)}</p><span>{label(g.membershipId)}</span><p>{tx(g.state)} · {new Date(g.startsAt).toLocaleDateString()}</p>{g.state==='active'&&admins.some(m=>m.organizationId===g.organizationId)&&<button className="button button--outline button--full" disabled={busy} onClick={()=>void act('revoke-assignment',{worksiteId:g.worksiteId,membershipId:g.membershipId})}>{tx('revokeAssignment')}</button>}</article>)}</>}
- <p className="muted-copy">{tx('scope')}</p>
  </>}
  {notice&&<p role={notice==='saved'?'status':'alert'}>{tx(notice)}</p>}
  <button className="button button--outline button--full" disabled={busy||status==='checking'} onClick={reload}>{t('workerEnrollment.refresh')}</button>

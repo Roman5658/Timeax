@@ -1,13 +1,15 @@
+import {requestSubscriptionPromo,subscriptionPromoAvailable} from '../modules/subscriptions/domain/promo-quote';
 import {SubscriptionCatalog} from './SubscriptionCatalog';
-import {useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import './subscription-dialog.css';
+import {useMemberNames} from './MemberNames';
 import {useTranslation} from 'react-i18next';
 
 const copy={
- pl:{title:'Abonament',agency:'Limit agencji obejmuje jej pracowników niezależnie od zakładu.',factory:'Limit zakładu obejmuje tylko własnych pracowników. Pracownicy agencji nie zajmują miejsc.'},
- ru:{title:'Подписка',agency:'В лимит входят сотрудники агентства на всех его производствах.',factory:'В лимит завода входят только свои сотрудники. Работники от агентств не занимают места.'},
- uk:{title:'Підписка',agency:'До ліміту входять працівники агенції на всіх її виробництвах.',factory:'До ліміту заводу входять лише власні працівники. Працівники від агенцій не займають місця.'},
- en:{title:'Subscription',agency:'The agency limit covers its workers across all worksites.',factory:'The factory limit covers its own workers only. Agency workers do not use factory seats.'}
+ pl:{title:'Abonament'},
+ ru:{title:'Подписка'},
+ uk:{title:'Підписка'},
+ en:{title:'Subscription'}
 };
 export function hostedSubscriptionCopy(language?:string){
  const lang=(language??'pl').split('-')[0];
@@ -30,31 +32,41 @@ export function SubscriptionSummary({kind,used,organizationId}:{kind:'agency'|'f
   {used!==null&&<div className="monthly-summary-grid">
    <div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>
   </div>}
-  <p className="muted-copy">{c[kind]}</p>
-  <SubscriptionLauncher organizationId={organizationId} kind={kind}/>
+  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
  </section>;
 }
-export function SubscriptionPreview({kind,organizationId}:{kind:'agency'|'factory';organizationId:string}){
- const {c}=useLabels(),id=useId();
- return <section className="dashboard-panel" aria-labelledby={id+'-status'}>
-  <div className="panel-heading"><h2 id={id+'-status'}>{c.title}</h2></div>
-  <p>{c[kind]}</p>
-  <SubscriptionLauncher organizationId={organizationId} kind={kind}/>
+export function SubscriptionPreview({kind,organizationId,namesEnabled=false}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean}){
+ const {labels}=useLabels();
+ const members=useMemberNames(kind==='agency'&&namesEnabled?organizationId:undefined);
+ const used=kind==='agency'&&namesEnabled&&members.state==='ready'&&members.context?.organizationId===organizationId
+  ?new Set(members.context.workers.filter(w=>w.organizationId===organizationId&&w.state==='active').map(w=>w.membershipId)).size:null;
+ return <section className="dashboard-panel">
+  {used!==null&&<div className="monthly-summary-grid"><div><span>{labels.used}</span><strong>{used}</strong></div></div>}
+  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
  </section>;
 }
 
-export function SubscriptionLauncher({organizationId,kind}:{organizationId:string;kind:'agency'|'factory'}){
+export function SubscriptionLauncher({organizationId,kind,used=null}:{organizationId:string;kind:'agency'|'factory';used?:number|null}){
  const {lang,labels}=useLabels(),id=useId();
  const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),[opened,setOpened]=useState(false);
+ const [promoOrg,setPromoOrg]=useState<string|null>(null);
+ useEffect(()=>{
+  if(!opened)return;
+  const abort=new AbortController();
+  void subscriptionPromoAvailable(organizationId,abort.signal)
+   .then(available=>{if(!abort.signal.aborted)setPromoOrg(available?organizationId:null)})
+   .catch(()=>{if(!abort.signal.aborted)setPromoOrg(null)});
+  return()=>abort.abort();
+ },[opened,organizationId]);
  const close=()=>dialog.current?.close();
  return <>
   <button type="button" className="button button--primary button--small" aria-haspopup="dialog" ref={trigger}
    onClick={()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}}}>{labels.activate}</button>
   <dialog ref={dialog} className="timeax-subscription-dialog" aria-labelledby={id}
-   onClose={event=>{if(event.target===event.currentTarget){setOpened(false);trigger.current?.focus()}}}
+   onClose={event=>{if(event.target===event.currentTarget){setOpened(false);setPromoOrg(null);trigger.current?.focus()}}}
    onClick={e=>{if(e.target===e.currentTarget)close()}}>
    <div className="timeax-subscription-sheet">
-    {opened&&<SubscriptionCatalog key={organizationId} lang={lang} organizationId={organizationId} kind={kind} headingId={id} onClose={close}/>}
+    {opened&&<SubscriptionCatalog key={organizationId} lang={lang} organizationId={organizationId} kind={kind} used={used} headingId={id} onClose={close} validatePromo={promoOrg===organizationId?requestSubscriptionPromo:undefined}/>}
    </div>
   </dialog>
  </>;

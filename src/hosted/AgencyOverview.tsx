@@ -34,10 +34,10 @@ const productionCountLabels={
  uk:{planned:'Очікується (не враховано)',details:'Показати зміни'},
 };
 const factoryHoursStatus={
- en:{description:'Hours include internal shifts and connected factory records. Unsent records are marked in the calendar. Expected checkout times do not count as worked hours.',live:'Unsent factory record',awaiting:'Awaiting verification',expected:'Expected checkout'},
- ru:{description:'Здесь внутренние смены и записи с подключённых заводов. Неотправленные смены отмечены в календаре. Ожидаемое время окончания не входит в отработанные часы.',live:'Завод ещё не отправил смену',awaiting:'Ожидает проверки',expected:'Ожидаемое окончание'},
- pl:{description:'Godziny obejmują zmiany wewnętrzne i wpisy połączonych zakładów. Niewysłane wpisy oznaczono w kalendarzu. Przewidywane zakończenie nie wlicza się do przepracowanych godzin.',live:'Niewysłany wpis zakładu',awaiting:'Do sprawdzenia',expected:'Przewidywane zakończenie'},
- uk:{description:'Тут показано внутрішні зміни й записи підключених заводів. Ненадіслані зміни позначено в календарі. Очікуване завершення не зараховується до відпрацьованих годин.',live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
+ en:{live:'Unsent factory record',awaiting:'Awaiting verification',expected:'Expected checkout'},
+ ru:{live:'Завод ещё не отправил смену',awaiting:'Ожидает проверки',expected:'Ожидаемое окончание'},
+ pl:{live:'Niewysłany wpis zakładu',awaiting:'Do sprawdzenia',expected:'Przewidywane zakończenie'},
+ uk:{live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
 };
 type Read<T>={data?:T;error?:true};
 function useRead<T>(org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>){
@@ -58,7 +58,6 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const c=words[lang as keyof typeof words]??words.en;
  const pc=productionWords[lang as keyof typeof productionWords]??productionWords.en;
  const hoursStatus=factoryHoursStatus[lang as keyof typeof factoryHoursStatus]??factoryHoursStatus.en;
- const description=hoursStatus.description;
  const productionCounts=productionCountLabels[lang as keyof typeof productionCountLabels]??productionCountLabels.en;
  const [month,setMonth]=useState(warsawEstimateMonth),[revision,reload]=useState(0);
  const [siteLimit,moreSites]=useState(8),[workerLimit,moreWorkers]=useState(8);
@@ -125,9 +124,8 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  }));
  const pager=<div className="agency-overview__month"><button className="icon-button" type="button" aria-label={t('workflow.calendar.previous')} onClick={()=>updateMonth(-1)}><ChevronLeft size={18}/></button><strong aria-live="polite">{title}</strong><button className="icon-button" type="button" aria-label={t('workflow.calendar.next')} onClick={()=>updateMonth(1)}><ChevronRight size={18}/></button></div>;
  return <section className="agency-overview" aria-label={t('nav.agencyHome')}>
-  <SubscriptionSummary kind="agency" used={named?workers.length:null} organizationId={org}/>
+  <SubscriptionSummary kind="agency" used={named&&memberNames.state==='ready'?workers.length:null} organizationId={org}/>
   {pager}
-  <p className="muted-copy agency-overview__status">{description}</p>
   {loading&&<p role="status" className="muted-copy">{t('memberNames.checking')}</p>}
   {error&&<p role="status" className="agency-overview__status">{c[10]} <button type="button" className="button button--outline button--small" onClick={()=>{reload(n=>n+1);team.refresh()}}>{c[11]}</button></p>}
   <div className="agency-overview__panels">
@@ -165,7 +163,6 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
      <div><dt>{pc.stats} · {title}</dt><dd>{amount(production.totalMinutes,siteHasHours(site.kind))}</dd></div>
      {!!production.totalExpectedMinutes&&siteHasHours(site.kind)&&<div><dt>{productionCounts.planned}</dt><dd>{minutesLabel(production.totalExpectedMinutes)}</dd></div>}
     </dl>
-    {site.kind==='connected'&&<p className="muted-copy">{description}</p>}
     {loading&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{t('memberNames.checking')}</p>}
     {!loading&&error&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{c[10]}</p>}
     <h3>{c[1]}</h3>

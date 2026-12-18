@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {capacityForExtras,standardPackages,packageTotal,initialSubscriptionQuote,quoteAdditionalSeats,netFromGross,subscriptionTrialDays,promotionalGross} from '../src/modules/subscriptions/domain/package-pricing.ts';
+import {capacityForExtras,capacityAgainstRoster,standardPackages,packageTotal,initialSubscriptionQuote,quoteAdditionalSeats,netFromGross,subscriptionTrialDays,promotionalGross} from '../src/modules/subscriptions/domain/package-pricing.ts';
 
 test('only the 30-seat plan gets up to 10 extras, standard prices stay gross',()=>{
  assert.deepEqual(standardPackages.map(p=>[p.seats,p.gross,capacityForExtras(p.seats)]),[[30,21900,10],[50,33900,3],[100,59900,3],[200,104900,3],[500,229900,3],[1000,399900,0]]);
@@ -35,4 +35,12 @@ test('initial order includes extras; later purchases yield the same recurring to
  assert.equal(later.monthlyGross,1960);
  assert.equal(later.recurringGross,initialSubscriptionQuote(small,4).gross);
  assert.equal(netFromGross(later.recurringGross),19398);
+});
+
+test('free seats are projected only against a verified roster and exact selected capacity',()=>{
+ assert.deepEqual(capacityAgainstRoster(34,12),{available:22,shortfall:0});
+ assert.deepEqual(capacityAgainstRoster(30,30),{available:0,shortfall:0});
+ assert.deepEqual(capacityAgainstRoster(30,34),{available:0,shortfall:4});
+ assert.deepEqual(capacityAgainstRoster(30,0),{available:30,shortfall:0});
+ for(const unavailable of [null,NaN,-1,1.5])assert.equal(capacityAgainstRoster(30,unavailable),null);
 });

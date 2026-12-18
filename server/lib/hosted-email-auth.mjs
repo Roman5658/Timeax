@@ -25,6 +25,7 @@ import {assembleDirectCalendar,calendarPaths,readSingleCalendarCard} from '../..
 import {assembleStationaryRegistry} from '../../tools/nfc-stationary-web/registry-hosted.mjs';
 import {createHmac} from 'node:crypto';
 import {openIncidentFile} from './operational-error-storage.mjs';
+import {createOwnerPromoTestHandler,ownerPromoTestConfig} from './owner-promo-test.server.mjs';
 
 // Explicit single-process profile. A separate hourly budget bounds aggregate
 // email traffic alongside the per-recipient/minute and verification limits.
@@ -276,7 +277,10 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    });
   }catch{}
  }
+ const promoTest=sharedWorkspaceStore?ownerPromoTestConfig(env):null;
+ const ownerPromoTestFactory=promoTest?resolveSession=>createOwnerPromoTestHandler({origin:config.origin,config:promoTest,
+  store:sharedWorkspaceStore,resolveSession,now}):null;
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory});
+ return createEmailIdentityRuntime({captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory,ownerPromoTestFactory});
 }

@@ -49,3 +49,9 @@ export function quoteAdditionalSeats(active:ActiveSeatPlan|null,quantity:number)
  return {quantity,extraSeats:next.extraSeats,seats:next.seats,monthlyGross:quantity*extraSeatGross,recurringGross:next.gross};
 }
 
+
+// Compare a selected package (not an active entitlement) against the current scoped roster.
+export function capacityAgainstRoster(seats:number,used:number|null){
+ if(!Number.isSafeInteger(seats)||seats<1||used===null||!Number.isSafeInteger(used)||used<0)return null;
+ return {available:Math.max(0,seats-used),shortfall:Math.max(0,used-seats)};
+}

@@ -67,7 +67,7 @@ export function RegistrationFrame({ children, title, lead, back = "/register", b
       {!hideExisting&&<p className="enrollment-existing">{t("publicExperience.already")} <Link to="/login">{t("common.login")} <ArrowRight size={16} /></Link></p>}
     </aside>
     <section className="enrollment-card"><Link className="back-link" to={back}><ArrowLeft size={16} />{backLabel??t(back === "/" ? "common.backHome" : "common.back")}</Link>
-      <h1>{title}</h1><p className="enrollment-lead">{lead}</p>{children}
+      <h1>{title}</h1>{lead&&<p className="enrollment-lead">{lead}</p>}{children}
     </section>
   </main><PublicFooter /></div>;
 }
@@ -79,7 +79,7 @@ export function RegistrationProgress({ current = 0, twoSteps = false }: { curren
 }
 export function RegistrationChoices() {
   const { t } = useTranslation();
-  return <RegistrationFrame title={t("agencyRegistration.startTitle")} lead={t("publicExperience.chooseLead")} back="/">
+  return <RegistrationFrame title={t("agencyRegistration.startTitle")} lead="" back="/">
     <div className="registration-options">
       {[{role:"agency", icon:Building2}, {role:"factory", icon:Factory}, {role:"worker", icon:UserRound}].map(({role,icon:Icon}) =>
         <Link key={role} className="registration-option" to={"/register/" + role}><span className="registration-option-icon"><Icon size={23} /></span><span><strong>{t("publicExperience." + role)}</strong><small>{t("publicExperience." + role + "Hint")}</small></span><ArrowRight size={18} /></Link>)}
