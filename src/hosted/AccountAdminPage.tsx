@@ -1,3 +1,4 @@
+import {OwnerSellerSettings,ownerSellerCopy} from './OwnerSellerSettings';
 import {OwnerEnterpriseInbox} from './EnterpriseQuote';
 import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -62,7 +63,7 @@ export function AccountAdminPage() {
   const location = useLocation();
   const requestedSection = new URLSearchParams(location.search).get("section");
   const section = location.pathname.replace(/\/$/, "") === "/super-admin/accounts" ? "users"
-    : requestedSection === "organizations" ? "organizations" : requestedSection === "incidents" ? "incidents" : "overview";
+    : requestedSection === "seller" ? "seller" : requestedSection === "organizations" ? "organizations" : requestedSection === "incidents" ? "incidents" : "overview";
   const incidentText = incidentCopy[lang] ?? incidentCopy.en;
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const sectionRef = useRef(section);
@@ -135,7 +136,7 @@ export function AccountAdminPage() {
     setNext(null);
     async function load() {
       try {
-        if (section === "overview") {
+        if (section === "overview" || section === "seller") {
           const value = await ownerCall<Summary>(key, { action: "summary" }, signal);
           if (!signal.aborted) setSummary(value);
         } else if (section === "incidents") {
@@ -229,6 +230,7 @@ export function AccountAdminPage() {
         <Link to="/super-admin" aria-current={section === "overview" ? "page" : undefined}>{tx("overview")}</Link>
         <Link to="/super-admin?section=organizations" aria-current={section === "organizations" ? "page" : undefined}>{tx("organizations")}</Link>
         <Link to="/factory/review" target="_blank" rel="noopener noreferrer">{t("factoryIndependent.pendingQueue")}</Link>
+        <Link to="/super-admin?section=seller" aria-current={section === "seller" ? "page" : undefined}>{ownerSellerCopy(lang).title}</Link>
         <Link to="/super-admin/accounts" aria-current={section === "users" ? "page" : undefined}>{tx("users")}</Link>
         <Link to="/super-admin?section=incidents" aria-current={section === "incidents" ? "page" : undefined}>{incidentText.title}</Link>
       </nav>
@@ -237,12 +239,13 @@ export function AccountAdminPage() {
     <main className="owner-panel__content">
       <div className="owner-panel__leaf" key={section}>
         <header className="owner-panel__heading">
-          <h1>{section === "incidents" ? incidentText.title : tx(section)}</h1>
+          <h1>{section === "incidents" ? incidentText.title : section === "seller" ? ownerSellerCopy(lang).title : tx(section)}</h1>
           <button type="button" className="button button--outline" disabled={controlsDisabled} onClick={() => refresh(n => n + 1)}>{tx("refresh")}</button>
         </header>
         {(section==="overview"||section==="organizations")&&<OwnerEnterpriseInbox lang={lang} run={quoteCommand}/>}
         {listBusy && <p role="status">{tx("loading")}</p>}
         {listError && <p role="alert">{tx(listError)}</p>}
+        {section === "seller" && !listBusy && !listError && summary && <OwnerSellerSettings lang={lang}/>}
         {section === "incidents" && !listError && incidents && <OwnerIncidentPanel data={incidents} lang={lang} onAccount={setSupportId} onChange={changeIncident} disabled={controlsDisabled} />}
         {!listError && section === "overview" && summary && <>
           <dl className="owner-panel__stats">
