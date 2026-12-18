@@ -9,6 +9,12 @@ import {subscriptionOrderCopy} from './subscription-order-copy';
 import {quoteCopy} from './quote-copy';
 import {subscriptionPromoCopy,SubscriptionPromoTotals} from './SubscriptionPromo';
 import type {BuyerProfile} from '../modules/subscriptions/domain/billing-profile.mjs';
+const renewalLabel={
+ pl:'Odnawiaj abonament automatycznie co miesiąc',
+ ru:'Продлевать подписку автоматически каждый месяц',
+ uk:'Автоматично поновлювати підписку щомісяця',
+ en:'Renew automatically each month'
+} as const;
 type ProfileState={buyer:BuyerProfile|null;status:'loading'|'ready'|'error'};
 
 export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo,firstPaid,reviewBlocked=false}:{
@@ -18,6 +24,8 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
 }){
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
+ const [autoRenew,setAutoRenew]=useState(false);
+ const renewalText=renewalLabel[lang.split('-')[0] as keyof typeof renewalLabel]??renewalLabel.en;
  const [email,setEmail]=useState(''),[attempt,retry]=useState(0);
  const reviewDialog=useRef<HTMLDialogElement>(null),reviewButton=useRef<HTMLButtonElement>(null),q=quoteCopy(lang);
  const net=netFromGross(plan.gross),b=billingSettingsCopy(lang);
@@ -76,6 +84,10 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
     </dl>
     {promo&&firstPaid&&<SubscriptionPromoTotals quote={promo} lang={lang} firstPaid={firstPaid} prices/>}
     {buyerDetails(true)}
+    <label style={{display:'flex',gap:'0.65rem',alignItems:'flex-start',paddingBlock:'0.6rem'}}>
+     <input type="checkbox" checked={autoRenew} onChange={event=>setAutoRenew(event.currentTarget.checked)}/>
+     <span>{renewalText}</span>
+    </label>
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}
      <div className="timeax-payment-cta">
