@@ -1,5 +1,5 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-import {capacityForExtras,initialSubscriptionQuote,promotionalGross,promotionalPaidMonths,standardPackages} from '../../src/modules/subscriptions/domain/package-pricing.ts';
+import {capacityForExtras,promotionalPaidMonths,standardPackages,standardSubscriptionPromoQuote} from '../../src/modules/subscriptions/domain/package-pricing.ts';
 import {ISSUER} from './provider-adapters.mjs';
 import {normalizePublicEmail} from './public-email-provider.mjs';
 import {readBody} from './session-router.mjs';
@@ -69,9 +69,9 @@ export function createOwnerPromoTestHandler({origin,config,store,resolveSession,
    if(!await active())return notFound();
    if(typeof b.code!=='string'||!codePattern.test(b.code)||!timingSafeEqual(expectedCode,digest(b.code)))
     return reply(200,{state:'invalid'});
-   const regularGross=initialSubscriptionQuote(plan,b.extraSeats).gross,percent=50;
+   const percent=50,amounts=standardSubscriptionPromoQuote(plan,b.extraSeats,percent,0);
    return reply(200,{state:'eligible',organizationId,baseSeats:plan.seats,extraSeats:b.extraSeats,currency:'PLN',percent,
-    paidMonths:promotionalPaidMonths,monthlyGross:promotionalGross(regularGross,percent,0),regularGross});
+    paidMonths:promotionalPaidMonths,...amounts});
   }catch{return reply(503,{error:'unavailable'})}
  };
 }

@@ -34,18 +34,18 @@ test('private test profile is disabled by default and malformed configuration ne
  assert.ok(ownerPromoTestConfig({...env,TIMEAX_OWNER_PROMO_TEST_EMAIL_SHA256:'',TIMEAX_OWNER_PROMO_TEST_SUBJECT:owner}));
 });
 
-test('configured verified owner gets capability and reusable 50% three-month quotes on all six plans',async()=>{
+test('configured verified owner gets capability and reusable 50% base-price-only three-month quotes on all six plans',async()=>{
  const {handle,reads}=setup();
  const gate=await handle(req());
  assert.equal(gate.headers.get('Cache-Control'),'private, no-store');
  assert.deepEqual(await gate.json(),{available:true,organizationId:org});
- for(const [baseSeats,extraSeats,regularGross] of [[30,10,26800],[50,3,35370],[100,1,60390],[200,0,104900],[500,0,229900],[1000,0,399900],[30,10,26800]]){
+ for(const [baseSeats,extraSeats,regularGross,monthlyGross] of [[30,10,26800,15850],[50,3,35370,18420],[100,1,60390,30440],[200,0,104900,52450],[500,0,229900,114950],[1000,0,399900,199950],[30,1,22390,11440],[30,0,21900,10950]]){
   const res=await handle(req({baseSeats,extraSeats,code}));
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{state:'eligible',organizationId:org,baseSeats,extraSeats,currency:'PLN',percent:50,paidMonths:3,
-   monthlyGross:Math.round(regularGross/2),regularGross});
+   monthlyGross,regularGross});
  }
- assert.equal(reads(),8);
+ assert.equal(reads(),9);
 });
 
 test('configuration and exact workspace reject unverified, wrong-user, worker, unauthenticated, spoofed, revoked and cross-origin cases',async()=>{

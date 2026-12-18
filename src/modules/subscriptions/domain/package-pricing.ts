@@ -55,3 +55,9 @@ export function capacityAgainstRoster(seats:number,used:number|null){
  if(!Number.isSafeInteger(seats)||seats<1||used===null||!Number.isSafeInteger(used)||used<0)return null;
  return {available:Math.max(0,seats-used),shortfall:Math.max(0,used-seats)};
 }
+
+// The promotion affects only the package; every extra seat keeps its full price.
+export function standardSubscriptionPromoQuote(plan:StandardPackage,extraSeats:number,discountPercent:number,settledPromoMonths:number){
+ const order=initialSubscriptionQuote(plan,extraSeats);
+ return {regularGross:order.gross,monthlyGross:promotionalGross(order.baseGross,discountPercent,settledPromoMonths)+order.extrasGross};
+}

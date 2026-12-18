@@ -1,6 +1,6 @@
 # Owner-only temporary subscription quote
 
-This opt-in test applies a reusable private code to any standard tier for the configured, verified Timeax owner who is also an active administrator of the exact agency/factory workspace. It returns 50% of the selected monthly gross, including selected extra seats, for the first 3 paid months, with the undiscounted rate shown for month 4 onward. It cannot buy, schedule, charge, send or create an invoice, enable an entitlement, or reserve any of the first-ten live offers. It performs only the existing read-only workspace ACL lookup.
+This opt-in test applies a reusable private code to any standard tier for the configured, verified Timeax owner who is also an active administrator of the exact agency/factory workspace. It returns 50% off the selected standard package while extra seats remain 4.90 PLN each, for the first 3 paid months, with the undiscounted rate shown for month 4 onward. It cannot buy, schedule, charge, send or create an invoice, enable an entitlement, or reserve any of the first-ten live offers. It performs only the existing read-only workspace ACL lookup.
 
 Server runtime only (never put these settings in Vite, repository, chat or telemetry):
 

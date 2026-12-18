@@ -1,3 +1,4 @@
+import {standardPackages,standardSubscriptionPromoQuote} from './package-pricing.ts';
 export type PromoPrice={monthlyGross:number;regularGross:number;paidMonths:3};
 export type PromoValidator=(request:{organizationId:string;code:string;baseSeats:number;extraSeats:number},signal:AbortSignal)=>Promise<unknown>;
 
@@ -27,8 +28,11 @@ export const requestSubscriptionPromo:PromoValidator=async ({organizationId,code
  });
  if(!r.ok)throw new Error('Unavailable');
  const result=await r.json();
- if(result?.state==='eligible'&&(result.organizationId!==organizationId||result.baseSeats!==baseSeats||result.extraSeats!==extraSeats||result.currency!=='PLN')){
-  throw new Error('Mismatched quote');
+ if(result?.state==='eligible'){
+  const plan=standardPackages.find(p=>p.seats===baseSeats);
+  if(!plan||result.organizationId!==organizationId||result.baseSeats!==baseSeats||result.extraSeats!==extraSeats||result.currency!=='PLN')throw new Error('Mismatched quote');
+  const expected=standardSubscriptionPromoQuote(plan,extraSeats,50,0);
+  if(result.regularGross!==expected.regularGross||result.monthlyGross!==expected.monthlyGross)throw new Error('Mismatched quote');
  }
  return result;
 };
