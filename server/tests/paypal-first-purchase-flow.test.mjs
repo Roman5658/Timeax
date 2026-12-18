@@ -9,9 +9,9 @@ import {createPayPalCheckoutProvider} from '../lib/paypal-checkout-provider.mjs'
 
 test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one stored term; no live I/O',async()=>{
  const db=new PGlite(), org=randomUUID(), other=randomUUID(), merchant='PLMERCHANT123', remote='ORDERTIMEAX123', capture='CAPTIMEAX123';
- const origin='https://timeax-fixture.invalid';
+ const origin='https://timeax-fixture.invalid',issuer=ISSUER,subject=randomUUID();
  let v,approved=false,remotePaid=null,paymentCalls=0,providerCalls=0,sellerRevision=1;
- const active={issuer:ISSUER,state:'verified',isAnonymous:false,emailConfirmed:true,expiresAt:Date.now()+60_000,isActive:async()=>true};
+ const active={issuer:ISSUER,subject,state:'verified',isAnonymous:false,emailConfirmed:true,expiresAt:Date.now()+60_000,isActive:async()=>true};
  const FakePayPal=createPayPalCheckoutProvider({mode:'sandbox',returnOrigin:origin,merchant,clientId:'sandbox_test_client',clientSecret:'sandbox_test_secret',
   fetcher:async(url,request)=>{
    providerCalls++;
@@ -34,6 +34,16 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
  });
  try{
   await db.exec('create schema timeax_api; create role anon; create role authenticated; create role service_role;');
+  await db.exec(`create schema timeax_core;
+   create table timeax_core.identities(id uuid primary key,issuer text,subject text, active boolean);
+   create table timeax_core.identity_issuers(issuer text primary key,active boolean);
+   create table timeax_core.organizations(id uuid primary key,kind text,state text);
+   create table timeax_core.memberships(identity_id uuid,organization_id uuid,state text,role text);`);
+  await db.query('insert into timeax_core.identity_issuers values($1,true)',[issuer]);
+  const actor=randomUUID();
+  await db.query('insert into timeax_core.identities values($1,$2,$3,true)',[actor,issuer,subject]);
+  await db.query("insert into timeax_core.organizations values($1,'agency','active')",[org]);
+  await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[actor,org]);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}'),(2,'{}'); set role timeax_checkout_login;");
