@@ -61,3 +61,10 @@
 .timeax-order-totals{font-variant-numeric:tabular-nums}
 @media (max-width:480px){.timeax-plan-dialog{top:8px;max-height:calc(100dvh - 16px)}}
 @media (prefers-reduced-motion:reduce){.timeax-order-collapse,.timeax-order-collapse[data-expanded=true]{transition:none}}
+.timeax-enterprise-card{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+ padding:clamp(12px,2.5vw,20px);border:1px solid var(--line);border-radius:12px;margin-block-start:12px}
+.timeax-enterprise-card h3{margin:0 0 4px}
+.timeax-enterprise-card small{display:block;margin-block-start:4px}
+.timeax-enterprise-card .button{min-height:44px}
+.timeax-enterprise-dialog{width:min(540px,calc(100vw - 24px))}
+@media(max-width:480px){.timeax-enterprise-card>.button{width:100%}}

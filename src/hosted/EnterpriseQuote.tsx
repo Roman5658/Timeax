@@ -21,63 +21,83 @@ async function requestQuote(org:string,signal:AbortSignal,body?:object){
  if(!r.ok)throw Error(r.status===503?'off':'failed');
  return parseQuote(await r.json(),org);
 }
+const inquiryLabels={
+ pl:{title:'Pakiet indywidualny',size:'Od 1 001 pracowników',open:'Poproś o ofertę',send:'Wyślij zapytanie do Timeax',update:'Zaktualizuj zapytanie',sent:'Zapytanie wysłane do Timeax',loading:'Wczytuję…'},
+ ru:{title:'Индивидуальный тариф',size:'От 1 001 работника',open:'Запросить предложение',send:'Отправить запрос в Timeax',update:'Обновить запрос',sent:'Запрос отправлен в Timeax',loading:'Загружаем…'},
+ uk:{title:'Індивідуальний тариф',size:'Від 1 001 працівника',open:'Запросити пропозицію',send:'Надіслати запит у Timeax',update:'Оновити запит',sent:'Запит надіслано в Timeax',loading:'Завантажуємо…'},
+ en:{title:'Custom plan',size:'From 1,001 workers',open:'Request a quote',send:'Send request to Timeax',update:'Update request',sent:'Request sent to Timeax',loading:'Loading…'}
+};
 export function EnterpriseQuote({organizationId,kind,lang}:{organizationId:string;kind:'agency'|'factory';lang:string}){
- const c=quoteCopy(lang),id=useId(),[snapshot,setSnapshot]=useState<Quote>(),[error,setError]=useState<'off'|'failed'|null>(null);
+ const c=quoteCopy(lang),words=inquiryLabels[lang as keyof typeof inquiryLabels]??inquiryLabels.en;
+ const id=useId(),[snapshot,setSnapshot]=useState<Quote>(),[error,setError]=useState<'off'|'failed'|null>(null);
  const [seats,setSeats]=useState(''),[busy,setBusy]=useState(false),[review,setReview]=useState(false),[load,reload]=useState(0);
+ const [opened,setOpened]=useState(false),[sent,setSent]=useState(false),[fallback,showFallback]=useState(false);
+ const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),contactTrigger=useRef<HTMLButtonElement>(null);
  const acRef=useRef<AbortController|null>(null);
- const contact=useRef<HTMLDialogElement>(null),contactTrigger=useRef<HTMLButtonElement>(null);
- const closeContact=()=>contact.current?.close();
+ const close=()=>{if(!acRef.current)dialog.current?.close()};
  useEffect(()=>{
-  const ac=new AbortController();setSnapshot(undefined);setError(null);setBusy(true);setReview(false);
-  void requestQuote(organizationId,ac.signal).then(p=>{if(!ac.signal.aborted){setSnapshot(p);setSeats(p.seats?String(p.seats):'')}})
-   .catch(e=>{if(!ac.signal.aborted)setError(e.message==='off'?'off':'failed')})
+  if(!opened)return;
+  const ac=new AbortController();setSnapshot(undefined);setError(null);setBusy(true);setReview(false);setSent(false);showFallback(false);
+  void requestQuote(organizationId,AbortSignal.any([ac.signal,AbortSignal.timeout(10000)])).then(p=>{
+   if(!ac.signal.aborted){setSnapshot(p);if(p.seats!==null)setSeats(String(p.seats))}
+  }).catch(e=>{if(!ac.signal.aborted)setError(e.message==='off'?'off':'failed')})
    .finally(()=>{if(!ac.signal.aborted)setBusy(false)});
   return()=>{ac.abort();acRef.current?.abort();acRef.current=null};
- },[organizationId,load]);
+ },[organizationId,load,opened]);
+ const count=Number(seats),validCount=/^\d{4,7}$/.test(seats)&&count>=1001&&count<=1000000;
  async function send(action:'request'|'accept'){
-  if(!snapshot||busy||acRef.current)return;
-  const count=Number(seats);
-  if(action==='request'&&(!/^\d{4,7}$/.test(seats)||count<1001||count>1000000))return;
-  const ac=new AbortController();acRef.current=ac;setBusy(true);setError(null);
+  if(!snapshot||busy||acRef.current||(action==='request'&&(!validCount||count===snapshot.seats)))return;
+  const ac=new AbortController();acRef.current=ac;setBusy(true);setError(null);setSent(false);
   try{
-   const next=await requestQuote(organizationId,ac.signal,{action,revision:snapshot.revision,...(action==='request'?{seats:count}:{})});
-   if(!ac.signal.aborted){setSnapshot(next);setReview(false)}
+   const next=await requestQuote(organizationId,AbortSignal.any([ac.signal,AbortSignal.timeout(12000)]),
+    {action,revision:snapshot.revision,...(action==='request'?{seats:count}:{})});
+   if(next.revision<=snapshot.revision||(action==='request'?next.stage!=='requested'||next.seats!==count:
+    next.stage!=='accepted'||next.seats!==snapshot.seats||next.gross!==snapshot.gross))throw Error('failed');
+   if(!ac.signal.aborted){setSnapshot(next);setReview(false);setSent(action==='request')}
   }catch{if(!ac.signal.aborted)setError('failed')}
   finally{if(acRef.current===ac){acRef.current=null;setBusy(false)}}
  }
- return <section className="notice-box" aria-labelledby={id} aria-busy={busy}>
-  <h4 id={id}>{c.enterprise}</h4>
-  {error==='failed'&&<p role="alert">{c.failed}</p>}
-  {error==='off'&&<>
-   <p><button ref={contactTrigger} type="button" className="button button--outline" aria-haspopup="dialog"
-    aria-controls={id+'-contact'} onClick={()=>{const dialog=contact.current;if(dialog&&!dialog.open)dialog.showModal()}}>{c.contactForQuote}</button></p>
-   <dialog id={id+'-contact'} ref={contact} className="timeax-subscription-dialog" aria-labelledby={id+'-contact-heading'}
-    onCancel={e=>{e.preventDefault();e.stopPropagation();closeContact()}}
-    onClick={e=>{if(e.target===e.currentTarget){e.stopPropagation();closeContact()}}}
-    onClose={e=>{e.stopPropagation();contactTrigger.current?.focus()}}>
-    <div className="timeax-subscription-sheet timeax-checkout-summary">
-     <header className="timeax-order-header">
-      <h2 id={id+'-contact-heading'}>{c.contactForQuote}</h2>
-      <button type="button" className="button button--outline button--small" onClick={closeContact}>{c.contactBack}</button>
-     </header>
-     <HostedSupportContent context="quote"/>
-    </div>
-   </dialog>
-  </>}
-  {(!snapshot||error)&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>reload(v=>v+1)}>{c.refresh}</button>}
-  {snapshot?.stage&&<p role="status"><strong>{c[snapshot.stage==='requested'?'pending':snapshot.stage]}</strong></p>}
-  {snapshot&&(snapshot.stage===null||snapshot.stage==='requested')&&<form className="auth-form" onSubmit={e=>{e.preventDefault();void send('request')}}>
-   <label className="field-label">{c.workers}<input type="number" min={1001} max={1000000} step={1} required value={seats}
-    onChange={e=>setSeats(e.target.value)}/></label>
-   <button type="submit" className="button button--primary" disabled={busy}>{c.request}</button>
-  </form>}
-  {snapshot&&snapshot.gross!==null&&snapshot.seats!==null&&<>
-   <p>{c.workers}: {new Intl.NumberFormat(lang).format(snapshot.seats)} · <strong>{formatPln(snapshot.gross,lang)}</strong> · {c.terms} · {c.gross}</p>
-   <button type="button" className="button button--outline" disabled={busy} onClick={()=>setReview(true)}>{c.review}</button>
-   {review&&<SubscriptionCheckoutPreview key={snapshot.revision} plan={{seats:snapshot.seats,gross:snapshot.gross}} organizationId={organizationId}
-    kind={kind} lang={lang} onBack={()=>setReview(false)}
-    reviewAction={snapshot.stage==='offered'?{label:c.accept,disabled:busy,run:()=>void send('accept')}:undefined}/>}
-  </>}
+ return <section className="timeax-enterprise-card" aria-labelledby={id}>
+  <div><h3 id={id}>{words.title}</h3><span>{words.size}</span>
+   {snapshot?.stage&&<small>{c[snapshot.stage==='requested'?'pending':snapshot.stage]}</small>}</div>
+  <button type="button" className="button button--outline" ref={trigger} aria-haspopup="dialog" aria-controls={id+'-inquiry'}
+   onClick={()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}}}>{snapshot?.stage==='offered'||snapshot?.stage==='accepted'?c.review:words.open}</button>
+  <dialog id={id+'-inquiry'} ref={dialog} className="timeax-subscription-dialog timeax-enterprise-dialog" aria-labelledby={id+'-heading'}
+   onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();e.stopPropagation();close()}}}
+   onClick={e=>{if(e.target===e.currentTarget){e.stopPropagation();close()}}}
+   onClose={e=>{if(e.target===e.currentTarget){e.stopPropagation();setOpened(false);trigger.current?.focus({preventScroll:true})}}}>
+   <div className="timeax-subscription-sheet" aria-busy={busy}>
+    <header className="timeax-order-header">
+     <h2 id={id+'-heading'}>{fallback?c.contactForQuote:words.title}</h2>
+     <button type="button" className="button button--outline button--small" disabled={!!acRef.current}
+      onClick={()=>{if(fallback){showFallback(false);requestAnimationFrame(()=>contactTrigger.current?.focus())}else close()}}>{c.contactBack}</button>
+    </header>
+    {opened&&(fallback?<HostedSupportContent context="quote"/>:<>
+     {busy&&!snapshot&&<p role="status">{words.loading}</p>}
+     {error&&<div role="alert">
+      <p>{error==='off'?c.off:c.failed}</p>
+      <div className="form-actions"><button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>reload(v=>v+1)}>{c.refresh}</button>
+       {error==='off'&&<button type="button" className="button button--outline button--small" ref={contactTrigger} onClick={()=>showFallback(true)}>{c.contactForQuote}</button>}
+      </div>
+     </div>}
+     {sent&&<p role="status">{words.sent}</p>}
+     {!sent&&snapshot?.stage&&<p role="status"><strong>{c[snapshot.stage==='requested'?'pending':snapshot.stage]}</strong></p>}
+     {snapshot&&!error&&(snapshot.stage===null||snapshot.stage==='requested')&&
+      <form className="auth-form" onSubmit={e=>{e.preventDefault();void send('request')}}>
+       <label className="field-label">{c.workers}<input autoFocus type="number" inputMode="numeric" min={1001} max={1000000} step={1} required value={seats}
+        disabled={busy} onChange={e=>{setSeats(e.target.value);setSent(false)}}/></label>
+       <button type="submit" className="button button--primary" disabled={busy||!validCount||count===snapshot.seats}>{snapshot.stage==='requested'?words.update:words.send}</button>
+      </form>}
+     {snapshot&&snapshot.gross!==null&&snapshot.seats!==null&&<>
+      <p>{c.workers}: {new Intl.NumberFormat(lang).format(snapshot.seats)} · <strong>{formatPln(snapshot.gross,lang)}</strong> · {c.terms} · {c.gross}</p>
+      {!review&&<button type="button" className="button button--outline" disabled={busy||!!error} onClick={()=>setReview(true)}>{c.review}</button>}
+      {review&&<SubscriptionCheckoutPreview key={snapshot.revision} plan={{seats:snapshot.seats,gross:snapshot.gross}} organizationId={organizationId}
+       kind={kind} lang={lang} onBack={()=>setReview(false)}
+       reviewAction={snapshot.stage==='offered'?{label:c.accept,disabled:busy||!!error,run:()=>void send('accept')}:undefined}/>}
+     </>}
+    </>)}
+   </div>
+  </dialog>
  </section>;
 }
 
