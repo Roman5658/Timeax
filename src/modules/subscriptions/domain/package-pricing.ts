@@ -6,7 +6,8 @@ export type StandardPackage=(typeof standardPackages)[number];
 export const extraSeatGross=490;
 export const maxExtraSeats=3;
 export const highestStandardSeats=1000;
-export const capacityForExtras=(baseSeats:number)=>Math.max(0,Math.min(maxExtraSeats,highestStandardSeats-baseSeats));
+export const capacityForExtras=(baseSeats:number)=>standardPackages.some(plan=>plan.seats===baseSeats)
+ ?Math.min(baseSeats===30?10:maxExtraSeats,highestStandardSeats-baseSeats):0;
 export const vatPercent=23;
 export function packageTotal(plan:StandardPackage,extras:number){
  if(!standardPackages.includes(plan)||!Number.isInteger(extras)||extras<0||extras>capacityForExtras(plan.seats))throw new RangeError('Invalid package');
@@ -36,7 +37,7 @@ export function promotionalGross(gross:number,percent:number,settledPromoMonths:
 export type ActiveSeatPlan={status:'paid-active';baseSeats:StandardPackage['seats'];extraSeats:number};
 export function quoteAdditionalSeats(active:ActiveSeatPlan|null,quantity:number){
  if(!active||active.status!=='paid-active'||!standardPackages.some(p=>p.seats===active.baseSeats)||
-   !Number.isInteger(active.extraSeats)||active.extraSeats<0||active.extraSeats>maxExtraSeats||
+   !Number.isInteger(active.extraSeats)||active.extraSeats<0||active.extraSeats>capacityForExtras(active.baseSeats)||
    !Number.isInteger(quantity)||quantity<1||quantity>capacityForExtras(active.baseSeats)-active.extraSeats)return null;
  return {quantity,extraSeats:active.extraSeats+quantity,seats:active.baseSeats+active.extraSeats+quantity,monthlyGross:quantity*extraSeatGross};
 }
