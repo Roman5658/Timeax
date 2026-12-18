@@ -2,8 +2,8 @@ import {readBody} from './session-router.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 
 export const CHECKOUT_ROLE='timeax_checkout_login';
-export const CHECKOUT_RPC='timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb)';
-export const CHECKOUT_SQL='SELECT timeax_api.paypal_first_purchase($1::text,$2::text,$3::text,$4::uuid,$5::uuid,$6::jsonb) AS result';
+export const CHECKOUT_RPC='timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb,text,text)';
+export const CHECKOUT_SQL='SELECT timeax_api.paypal_first_purchase($1::text,$2::text,$3::text,$4::uuid,$5::uuid,$6::jsonb,$7::text,$8::text) AS result';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const paypalId=/^[A-Z0-9]{8,32}$/;
 const base=new Map([[30,21900],[50,33900],[100,59900],[200,104900],[500,229900],[1000,399900]]);
@@ -21,8 +21,8 @@ function approvalLink(href,remote,mode){
  return parsed.href;
 }
 export function createCheckoutJournal(lane){
- return async(action,mode,payer,orderId=null,data={})=>{
-  const r=await lane.query(CHECKOUT_SQL,[action,mode,payer.kind,payer.id,orderId,JSON.stringify(data)]);
+ return async(action,mode,payer,actor,orderId=null,data={})=>{
+  const r=await lane.query(CHECKOUT_SQL,[action,mode,payer.kind,payer.id,orderId,JSON.stringify(data),actor.issuer,actor.subject]);
   if(r.rows?.length!==1||!r.rows[0].result)throw Error('Checkout journal unavailable');
   return r.rows[0].result;
  };
@@ -67,7 +67,7 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
     const seller=await currentSeller();
     if(!seller||!Number.isInteger(seller.revision)||seller.revision<1||!paypalId.test(seller.merchant))
      return response(503,{state:'payment-unavailable'});
-    o=await journal('create',mode,payer,null,{sellerRevision:seller.revision,merchant:seller.merchant,baseSeats:b.baseSeats,extras:b.extras,gross});
+    o=await journal('create',mode,payer,s,null,{sellerRevision:seller.revision,merchant:seller.merchant,baseSeats:b.baseSeats,extras:b.extras,gross});
     if(o.state==='another-order-exists')return response(409,{state:o.state});
     if(o.state==='settled')return response(200,publicOrder(o));
     provider=await providerFor(o.sellerRevision,o.merchant,mode);
@@ -75,11 +75,11 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
     const result=o.providerOrder?await provider.getApproval(o):await provider.create(o);
     if(!paypalId.test(result?.id)||(o.providerOrder&&result.id!==o.providerOrder))throw Error('Unexpected checkout order');
     const href=approvalLink(result.approvalUrl,result.id,mode);
-    if(!o.providerOrder)o=await journal('attach',mode,payer,o.orderId,{providerOrder:result.id});
+    if(!o.providerOrder)o=await journal('attach',mode,payer,s,o.orderId,{providerOrder:result.id});
     if(o.providerOrder!==result.id)throw Error('Order link not persisted');
     return response(200,{...publicOrder(o),approvalUrl:href});
    }
-   o=await journal('read',mode,payer,b.orderId);
+   o=await journal('read',mode,payer,s,b.orderId);
    if(o.state==='not-found')return response(404,{state:'not-found'});
    if(b.action==='status'||o.state==='settled')return response(200,publicOrder(o));
    if(!o.providerOrder)return response(409,{state:'order-not-created'});
@@ -89,7 +89,7 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
    if(!paid)return response(409,{state:'not-confirmed'});
    // Even if the web request is aborted after provider capture, persist first,
    // so replay can reconcile with the same provider order and idempotency key.
-   const result=await journal('settle',mode,payer,o.orderId,paid);
+   const result=await journal('settle',mode,payer,s,o.orderId,paid);
    return response(200,publicOrder(result));
   }catch(e){return response(e?.code==='42501'?403:503,{state:'payment-unavailable'});}
  };
