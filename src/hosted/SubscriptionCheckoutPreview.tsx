@@ -1,3 +1,4 @@
+import {subscriptionBillingCopy} from './SubscriptionBillingControls';
 import {type PromoPrice} from '../modules/subscriptions/domain/promo-quote';
 import {useEffect,useId,useRef,useState} from 'react';
 import {formatPln,netFromGross,vatPercent} from '../modules/subscriptions/domain/package-pricing';
@@ -9,15 +10,19 @@ import {subscriptionOrderCopy} from './subscription-order-copy';
 import {quoteCopy} from './quote-copy';
 import {subscriptionPromoCopy,SubscriptionPromoTotals} from './SubscriptionPromo';
 import type {BuyerProfile} from '../modules/subscriptions/domain/billing-profile.mjs';
+export type CheckoutPaymentAdapter={allowRecurring:boolean;start:(choice:{autoRenew:boolean})=>Promise<void>};
 type ProfileState={buyer:BuyerProfile|null;status:'loading'|'ready'|'error'};
 
-export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo,firstPaid,reviewBlocked=false}:{
+export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo,firstPaid,reviewBlocked=false,payment}:{
  plan:{seats:number;gross:number;baseGross?:number;extraSeats?:number;extrasGross?:number};
  organizationId:string;kind:'agency'|'factory';lang:string;onBack?:()=>void;
+ payment?:CheckoutPaymentAdapter;
  promo?:PromoPrice|null;firstPaid?:string;reviewBlocked?:boolean;reviewAction?:{label:string;disabled:boolean;run:()=>void}
 }){
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
+ const [autoRenew,setAutoRenew]=useState(false),[payState,setPayState]=useState<'ready'|'busy'|'failed'>('ready');
+ const paymentPending=useRef(false);
  const [email,setEmail]=useState(''),[attempt,retry]=useState(0);
  const reviewDialog=useRef<HTMLDialogElement>(null),reviewButton=useRef<HTMLButtonElement>(null),q=quoteCopy(lang);
  const net=netFromGross(plan.gross),b=billingSettingsCopy(lang);
@@ -76,10 +81,20 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
     </dl>
     {promo&&firstPaid&&<SubscriptionPromoTotals quote={promo} lang={lang} firstPaid={firstPaid} prices/>}
     {buyerDetails(true)}
+    {payment?.allowRecurring&&<label className="field-label">
+     <input type="checkbox" checked={autoRenew} onChange={event=>setAutoRenew(event.target.checked)} disabled={payState==='busy'}/>
+     {subscriptionBillingCopy(lang).consent}
+    </label>}
+    {payState==='failed'&&<p role="status">{b.retry}</p>}
     <div className="form-actions">
      {reviewAction&&<button type="button" className="button button--primary" disabled={reviewAction.disabled} onClick={reviewAction.run}>{reviewAction.label}</button>}
      <div className="timeax-payment-cta">
-      <button disabled type="button" className="button button--outline">{c.pay}</button>
+      <button disabled={!payment||!profile.buyer||reviewBlocked||payState==='busy'} type="button" className="button button--outline" onClick={async()=>{
+       if(!payment||!profile.buyer||reviewBlocked||paymentPending.current)return;
+       paymentPending.current=true;setPayState('busy');
+       try{await payment.start({autoRenew:payment.allowRecurring&&autoRenew});setPayState('ready')}
+       catch{setPayState('failed')}finally{paymentPending.current=false}
+      }}>{c.pay}</button>
      </div>
     </div>
    </div>

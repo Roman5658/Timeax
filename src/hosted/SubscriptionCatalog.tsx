@@ -1,7 +1,7 @@
 import type {PromoValidator} from '../modules/subscriptions/domain/promo-quote';
 import {useEffect,useId,useRef,useState} from 'react';
 import {capacityForExtras,capacityAgainstRoster,formatPln,initialSubscriptionQuote,quoteAdditionalSeats,standardPackages,type ActiveSeatPlan,type StandardPackage} from '../modules/subscriptions/domain/package-pricing';
-import {SubscriptionCheckoutPreview} from './SubscriptionCheckoutPreview';
+import {SubscriptionCheckoutPreview,type CheckoutPaymentAdapter} from './SubscriptionCheckoutPreview';
 import {EnterpriseQuote} from './EnterpriseQuote';
 import {checkoutCopy} from './subscription-checkout-copy';
 import {billingSettingsCopy} from './billing-settings-copy';
@@ -11,7 +11,7 @@ import {warsawBillingDate} from '../modules/subscriptions/domain/billing-preview
 import {ExtraSeatOrderDrawer} from './ExtraSeatOrderDrawer';
 import {quoteCopy} from './quote-copy';
 
-export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,validatePromo,used=null,promoCode='',onPromoCode}:{lang:string;organizationId:string;used?:number|null;kind:'agency'|'factory';headingId:string;onClose:()=>void;validatePromo?:PromoValidator;promoCode?:string;onPromoCode?:(code:string)=>void}){
+export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,validatePromo,used=null,promoCode='',onPromoCode,paymentForSeats}:{lang:string;organizationId:string;used?:number|null;kind:'agency'|'factory';headingId:string;onClose:()=>void;validatePromo?:PromoValidator;promoCode?:string;onPromoCode?:(code:string)=>void;paymentForSeats?:(baseSeats:number,extras:number)=>CheckoutPaymentAdapter|undefined}){
  const c=subscriptionOrderCopy(lang),b=checkoutCopy(lang),p=subscriptionPromoCopy(lang),id=useId();
  const [selection,setSelection]=useState<StandardPackage|null>(null);
  const [count,setCount]=useState(0);
@@ -55,7 +55,7 @@ export function SubscriptionCatalog({lang,organizationId,kind,headingId,onClose,
      onApply={value=>{if(value===promoCode)retry();else onPromoCode(value)}} onClear={()=>onPromoCode('')}/>}
     {promo&&<SubscriptionPromoTotals quote={promo} lang={lang} firstPaid={firstPaid}/>}
    </section>
-   <SubscriptionCheckoutPreview key={organizationId+':'+selection.seats} plan={promo?{...order,gross:promo.monthlyGross}:order} promo={promo} firstPaid={firstPaid} reviewBlocked={pendingPromo} organizationId={organizationId}
+   <SubscriptionCheckoutPreview payment={paymentForSeats?.(selection.seats,count)} key={organizationId+':'+selection.seats} plan={promo?{...order,gross:promo.monthlyGross}:order} promo={promo} firstPaid={firstPaid} reviewBlocked={pendingPromo} organizationId={organizationId}
     kind={kind} lang={lang}/>
   </div>:<>
    <div className="monthly-summary-grid timeax-package-grid">

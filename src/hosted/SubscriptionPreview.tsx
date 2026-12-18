@@ -1,5 +1,8 @@
+import {DisableSubscriptionRenewal,SubscriptionBillingNotice} from './SubscriptionBillingControls';
+import type {BillingManagementSnapshot} from '../modules/subscriptions/domain/billing-management.mjs';
 import {capacityAgainstRoster} from '../modules/subscriptions/domain/package-pricing';
 import {requestSubscriptionPromo,subscriptionPromoAvailable} from '../modules/subscriptions/domain/promo-quote';
+import type {CheckoutPaymentAdapter} from './SubscriptionCheckoutPreview';
 import {SubscriptionCatalog} from './SubscriptionCatalog';
 import {useEffect,useId,useRef,useState} from 'react';
 import './subscription-dialog.css';
@@ -16,6 +19,7 @@ export function hostedSubscriptionCopy(language?:string){
  const lang=(language??'pl').split('-')[0];
  return copy[lang as keyof typeof copy]??copy.en;
 }
+type PaymentForSeats=(baseSeats:number,extras:number)=>CheckoutPaymentAdapter|undefined;
 const cardLabels={
  pl:{used:'Aktywni pracownicy',free:'Wolne miejsca',noPlan:'Brak aktywnego pakietu',unknown:'Brak danych o liczbie miejsc',factoryUsed:'Własni przypisani pracownicy',activate:'Wybierz abonament'},
  ru:{used:'Активные работники',free:'Свободные места',noPlan:'Тариф не активирован',unknown:'Количество мест недоступно',factoryUsed:'Свои назначенные работники',activate:'Выбрать подписку'},
@@ -26,10 +30,10 @@ function useLabels(){
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??'pl').split('-')[0];
  return {lang,c:hostedSubscriptionCopy(lang),labels:cardLabels[lang as keyof typeof cardLabels]??cardLabels.en};
 }
-export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit=null}:{
+export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit=null,billing,cancelRenewal,paymentForSeats}:{
  kind:'agency'|'factory';used:number|null;organizationId:string;
  // Only an active entitlement can supply this limit, not a catalog selection or an unaccepted offer.
- confirmedSeatLimit?:number|null
+ confirmedSeatLimit?:number|null;billing?:BillingManagementSnapshot;cancelRenewal?:()=>Promise<{autoRenew:false;accessUntil:number}>;paymentForSeats?:PaymentForSeats
 }){
  const {c,lang,labels}=useLabels(),id=useId();
  const remaining=confirmedSeatLimit===null?null:capacityAgainstRoster(confirmedSeatLimit,used);
@@ -41,21 +45,23 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
    {used!==null&&<div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>}
    <div><span>{labels.free}</span>{remaining?<strong>{freeSeats}</strong>:<small>{freeSeats}</small>}</div>
   </div>
-  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
+  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used} billing={billing} paymentForSeats={paymentForSeats}/>
+  {billing?.organizationId===organizationId&&billing.autoRenew===true&&cancelRenewal&&<DisableSubscriptionRenewal key={organizationId} lang={lang} cancel={cancelRenewal}/>} 
  </section>;
 }
-export function SubscriptionPreview({kind,organizationId,namesEnabled=false}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean}){
- const {labels}=useLabels();
+export function SubscriptionPreview({kind,organizationId,namesEnabled=false,billing,cancelRenewal,paymentForSeats}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean;billing?:BillingManagementSnapshot;cancelRenewal?:()=>Promise<{autoRenew:false;accessUntil:number}>;paymentForSeats?:PaymentForSeats}){
+ const {labels,lang}=useLabels();
  const members=useMemberNames(kind==='agency'&&namesEnabled?organizationId:undefined);
  const used=kind==='agency'&&namesEnabled&&members.state==='ready'&&members.context?.organizationId===organizationId
   ?new Set(members.context.workers.filter(w=>w.organizationId===organizationId&&w.state==='active').map(w=>w.membershipId)).size:null;
  return <section className="dashboard-panel">
   {used!==null&&<div className="monthly-summary-grid"><div><span>{labels.used}</span><strong>{used}</strong></div></div>}
-  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
+  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used} billing={billing} paymentForSeats={paymentForSeats}/>
+  {billing?.organizationId===organizationId&&billing.autoRenew===true&&cancelRenewal&&<DisableSubscriptionRenewal key={organizationId} lang={lang} cancel={cancelRenewal}/>}
  </section>;
 }
 
-export function SubscriptionLauncher({organizationId,kind,used=null}:{organizationId:string;kind:'agency'|'factory';used?:number|null}){
+export function SubscriptionLauncher({organizationId,kind,used=null,billing,paymentForSeats}:{organizationId:string;kind:'agency'|'factory';used?:number|null;billing?:BillingManagementSnapshot;paymentForSeats?:PaymentForSeats}){
  const {lang,labels}=useLabels(),id=useId();
  const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),[opened,setOpened]=useState(false);
  const [promoOrg,setPromoOrg]=useState<string|null>(null);
@@ -72,14 +78,16 @@ export function SubscriptionLauncher({organizationId,kind,used=null}:{organizati
   return()=>abort.abort();
  },[opened,organizationId]);
  const close=()=>dialog.current?.close();
+ const open=()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}};
  return <>
   <button type="button" className="button button--primary button--small" aria-haspopup="dialog" ref={trigger}
-   onClick={()=>{const el=dialog.current;if(el&&!el.open){el.showModal();setOpened(true)}}}>{labels.activate}</button>
+   onClick={open}>{labels.activate}</button>
+  {billing&&<SubscriptionBillingNotice organizationId={organizationId} lang={lang} snapshot={billing} used={used} onReview={open}/>}
   <dialog ref={dialog} className="timeax-subscription-dialog timeax-plan-dialog" aria-labelledby={id}
    onClose={event=>{if(event.target===event.currentTarget){setOpened(false);trigger.current?.focus()}}}
    onClick={e=>{if(e.target===e.currentTarget)close()}}>
    <div className="timeax-subscription-sheet">
-    {opened&&<SubscriptionCatalog key={organizationId} lang={lang} organizationId={organizationId} kind={kind} used={used} headingId={id} onClose={close} promoCode={promoCode} onPromoCode={code=>setPromo(code?{organizationId,code}:undefined)} validatePromo={promoOrg===organizationId?requestSubscriptionPromo:undefined}/>}
+    {opened&&<SubscriptionCatalog paymentForSeats={paymentForSeats} key={organizationId} lang={lang} organizationId={organizationId} kind={kind} used={used} headingId={id} onClose={close} promoCode={promoCode} onPromoCode={code=>setPromo(code?{organizationId,code}:undefined)} validatePromo={promoOrg===organizationId?requestSubscriptionPromo:undefined}/>}
    </div>
   </dialog>
  </>;
