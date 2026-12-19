@@ -76,6 +76,11 @@ begin
   select t.* into term from timeax_billing_private.paypal_purchased_term t
    join timeax_billing_private.paypal_first_purchase o using(order_id)
    where o.mode=p_mode and t.mode=p_mode and o.payer_kind=p_kind and o.payer_id=p_payer;
+  if not found then
+   select * into q from timeax_billing_private.paypal_first_purchase
+    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle='capturing';
+   if found then return jsonb_build_object('state','pending','orderId',q.order_id); end if;
+  end if;
   return jsonb_build_object('state',case when term.order_id is null then 'available'
    when term.starts_at<=now() and now()<term.ends_at then 'active' else 'expired' end,
    'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at);

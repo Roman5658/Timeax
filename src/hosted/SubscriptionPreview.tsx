@@ -1,4 +1,4 @@
-import {usePurchaseSummary} from './PayPalPurchase';
+import {PendingPurchaseRecovery,usePurchaseSummary} from './PayPalPurchase';
 import {capacityAgainstRoster} from '../modules/subscriptions/domain/package-pricing';
 import {requestSubscriptionPromo,subscriptionPromoAvailable} from '../modules/subscriptions/domain/promo-quote';
 import {SubscriptionCatalog} from './SubscriptionCatalog';
@@ -33,7 +33,7 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
  confirmedSeatLimit?:number|null
 }){
  const {c,lang,labels}=useLabels(),id=useId();
- const firstPurchase=usePurchaseSummary(organizationId);
+ const {summary:firstPurchase,recheck}=usePurchaseSummary(organizationId);
  const limit=confirmedSeatLimit??(firstPurchase?.state==='active'?firstPurchase.seats??null:null);
  const remaining=limit===null?null:capacityAgainstRoster(limit,used);
  const freeSeats=remaining?new Intl.NumberFormat(lang).format(remaining.available):limit===null?labels.noPlan:labels.unknown;
@@ -43,17 +43,22 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
    {used!==null&&<div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>}
    <div><span>{labels.free}</span>{remaining?<strong>{freeSeats}</strong>:<small>{freeSeats}</small>}</div>
   </div>
-  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
+  {firstPurchase?.state==='pending'&&firstPurchase.orderId?
+   <PendingPurchaseRecovery key={firstPurchase.orderId} organizationId={organizationId} orderId={firstPurchase.orderId} lang={lang} onSettled={recheck}/>:
+   <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>}
  </section>;
 }
 export function SubscriptionPreview({kind,organizationId,namesEnabled=false}:{kind:'agency'|'factory';organizationId:string;namesEnabled?:boolean}){
- const {labels}=useLabels();
+ const {labels,lang}=useLabels();
+ const {summary:firstPurchase,recheck}=usePurchaseSummary(organizationId);
  const members=useMemberNames(kind==='agency'&&namesEnabled?organizationId:undefined);
  const used=kind==='agency'&&namesEnabled&&members.state==='ready'&&members.context?.organizationId===organizationId
   ?new Set(members.context.workers.filter(w=>w.organizationId===organizationId&&w.state==='active').map(w=>w.membershipId)).size:null;
  return <section className="dashboard-panel">
   {used!==null&&<div className="monthly-summary-grid"><div><span>{labels.used}</span><strong>{used}</strong></div></div>}
-  <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>
+  {firstPurchase?.state==='pending'&&firstPurchase.orderId?
+   <PendingPurchaseRecovery key={firstPurchase.orderId} organizationId={organizationId} orderId={firstPurchase.orderId} lang={lang} onSettled={recheck}/>:
+   <SubscriptionLauncher organizationId={organizationId} kind={kind} used={used}/>}
  </section>;
 }
 

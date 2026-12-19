@@ -6,7 +6,7 @@ import {formatPln} from '../modules/subscriptions/domain/package-pricing';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const paypalId=/^[A-Z0-9]{8,32}$/;
 type Receipt={seats:number;startsAt:string;endsAt:string};
-type Summary={state:'available'|'active'|'expired';seats?:number;startsAt?:string;endsAt?:string};
+type Summary={state:'available'|'active'|'expired'|'pending';orderId?:string;seats?:number;startsAt?:string;endsAt?:string};
 type PurchaseResponse={state:string;seats?:number;startsAt?:string;endsAt?:string;orderId?:string;gross?:number;approvalUrl?:string};
 async function payment(body:Record<string,string|number|boolean>,signal?:AbortSignal):Promise<PurchaseResponse>{
  const res=await fetch('/api/timeax/first-purchase',{
@@ -25,17 +25,44 @@ const isTerm=(r:PurchaseResponse):r is PurchaseResponse&Receipt=>
 
 export function usePurchaseSummary(organizationId:string){
  const [result,setResult]=useState<{organizationId:string;summary:Summary}>();
+ const [version,setVersion]=useState(0),recheck=()=>setVersion(x=>x+1);
  useEffect(()=>{
   if(!uuid.test(organizationId))return;
   const abort=new AbortController();
   void payment({action:'summary',organizationId},abort.signal).then(r=>{
    if(abort.signal.aborted)return;
    if(r.state==='available')setResult({organizationId,summary:{state:r.state}});
+   else if(r.state==='pending'&&uuid.test(r.orderId??''))setResult({organizationId,summary:{state:r.state,orderId:r.orderId}});
    else if((r.state==='active'||r.state==='expired')&&isTerm(r))setResult({organizationId,summary:{state:r.state,seats:r.seats,startsAt:r.startsAt,endsAt:r.endsAt}});
   }).catch(()=>{});
   return()=>abort.abort();
- },[organizationId]);
- return result?.organizationId===organizationId?result.summary:null;
+ },[organizationId,version]);
+ return {summary:result?.organizationId===organizationId?result.summary:null,recheck};
+}
+
+const recoveryCopy={
+ pl:{pending:'Płatność jest weryfikowana. Nie opłacaj zamówienia ponownie.',retry:'Sprawdź płatność'},
+ ru:{pending:'Проверяем платёж. Не оплачивай заказ повторно.',retry:'Проверить оплату'},
+ uk:{pending:'Платіж перевіряється. Не оплачуй замовлення повторно.',retry:'Перевірити оплату'},
+ en:{pending:'We are verifying the payment. Do not pay for this order again.',retry:'Check payment'}
+} as const;
+export function PendingPurchaseRecovery({organizationId,orderId,lang,onSettled}:{
+ organizationId:string;orderId:string;lang:string;onSettled:()=>void
+}){
+ const copy=recoveryCopy[lang as keyof typeof recoveryCopy]??recoveryCopy.en;
+ const [busy,setBusy]=useState(false),running=useRef(false);
+ async function check(){
+  if(running.current)return;
+  running.current=true;setBusy(true);
+  try{
+   const r=await payment({action:'reconcile',organizationId,orderId});
+   if(r.state==='settled'&&isTerm(r))onSettled();
+  }catch{/* The confirmed payment will be verified on a later check. */}
+  finally{running.current=false;setBusy(false);}
+ }
+ return <div className="notice-box" role="status"><p>{copy.pending}</p>
+  <button type="button" className="button button--outline" disabled={busy} onClick={()=>void check()}>{copy.retry}</button>
+ </div>;
 }
 
 export async function beginFirstPurchase(organizationId:string,baseSeats:number,extras:number,displayGross:number){

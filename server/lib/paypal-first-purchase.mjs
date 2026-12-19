@@ -51,7 +51,7 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
    const action=b?.action;
    const bodyOK=action==='create'?bodyIs(b,['action','organizationId','baseSeats','extras','displayGross','autoRenew']):
     action==='summary'?bodyIs(b,['action','organizationId']):
-    (action==='status'||action==='cancel')?bodyIs(b,['action','organizationId','orderId'])&&uuid.test(b.orderId??''):
+    (action==='status'||action==='cancel'||action==='reconcile')?bodyIs(b,['action','organizationId','orderId'])&&uuid.test(b.orderId??''):
     action==='finish'?bodyIs(b,['action','organizationId','orderId','providerToken'])&&
      typeof b.orderId==='string'&&uuid.test(b.orderId)&&typeof b.providerToken==='string'&&paypalId.test(b.providerToken):false;
    if(!bodyOK||typeof b.organizationId!=='string'||!uuid.test(b.organizationId))return response(400,{state:'invalid'});
@@ -91,11 +91,12 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
    if(o.state==='not-found')return response(404,{state:'not-found'});
    if(o.state==='cancelled')return response(409,{state:'cancelled'});
    if(action==='status')return response(200,publicOrder(o));
-   if(!o.providerOrder||o.providerOrder!==b.providerToken)return response(409,{state:'order-not-confirmed'});
+   if(action==='finish'&&(!o.providerOrder||o.providerOrder!==b.providerToken))return response(409,{state:'order-not-confirmed'});
+   if(action==='reconcile'&&o.state!=='settled'&&(o.state!=='capturing'||!o.providerOrder))return response(409,{state:'not-confirmed'});
    if(o.state==='settled')return response(200,publicOrder(o));
    provider=await providerFor(o.sellerRevision,o.merchant,mode);
    if(provider?.mode!==mode)return response(503,{state:'payment-unavailable'});
-   const paid=await provider.confirm(o,{beforeCapture:async()=>{
+   const paid=action==='reconcile'?await provider.inspectCompleted(o):await provider.confirm(o,{beforeCapture:async()=>{
     if(!await verifySession(req,s))return false;
     const locked=await journal('claim',mode,payer,s,o.orderId,{providerOrder:o.providerOrder});
     return locked.state==='capturing';

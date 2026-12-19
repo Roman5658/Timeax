@@ -48,8 +48,21 @@ export function createPayPalCheckoutProvider({mode,clientId,clientSecret,merchan
   return {id:v.id,approvalUrl:h.href};
  };
  const check=(o,hasRemote)=>{verifyQuote(o,hasRemote);if(o.merchant!==merchant)throw Error('Wrong seller adapter')};
+ const verifiedCapture=(f,o)=>{
+   const captures=requireScope(f,o).payments?.captures,c=captures?.[0];
+   if(f.status!=='COMPLETED'||captures?.length!==1||!id.test(c?.id)||c.status!=='COMPLETED'||
+      c.final_capture!==true||!exact(c.amount,o)||typeof c.create_time!=='string'||!Number.isFinite(Date.parse(c.create_time)))return null;
+   return {providerOrder:o.providerOrder,capture:c.id,merchant:o.merchant,gross:o.gross,currency:'PLN',
+    status:'COMPLETED',final:true,paidAt:new Date(c.create_time).toISOString()};
+ };
  return {
   mode,
+  async inspectCompleted(o){
+   check(o,true);
+   const v=await call('/'+o.providerOrder,await token());
+   if(!exact(requireScope(v,o).amount,o))throw Error('Wrong provider total');
+   return verifiedCapture(v,o);
+  },
   async create(o){
    check(o,false);
    const back=returnOrigin+'/billing/paypal-return?order='+o.orderId+'&org='+o.organizationId;
@@ -66,11 +79,7 @@ export function createPayPalCheckoutProvider({mode,clientId,clientSecret,merchan
    if(!exact(requireScope(v,o).amount,o))throw Error('Wrong provider total');
    if(!['APPROVED','COMPLETED'].includes(v.status)||typeof beforeCapture!=='function'||!await beforeCapture())return null;
    const f=v.status==='COMPLETED'?v:await call('/'+o.providerOrder+'/capture',a,{},o.captureKey);
-   const captures=requireScope(f,o).payments?.captures,c=captures?.[0];
-   if(f.status!=='COMPLETED'||captures?.length!==1||!id.test(c?.id)||c.status!=='COMPLETED'||
-      c.final_capture!==true||!exact(c.amount,o)||typeof c.create_time!=='string'||!Number.isFinite(Date.parse(c.create_time)))return null;
-   return {providerOrder:o.providerOrder,capture:c.id,merchant:o.merchant,gross:o.gross,currency:'PLN',
-    status:'COMPLETED',final:true,paidAt:new Date(c.create_time).toISOString()};
+   return verifiedCapture(f,o);
   }
  };
 }

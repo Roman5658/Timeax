@@ -10,7 +10,7 @@ import {createPayPalCheckoutProvider} from '../lib/paypal-checkout-provider.mjs'
 test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one stored term; no live I/O',async()=>{
  const db=new PGlite(), org=randomUUID(), other=randomUUID(), merchant='PLMERCHANT123', remote='ORDERTIMEAX123', capture='CAPTIMEAX123';
  const origin='https://timeax-fixture.invalid',issuer=ISSUER,subject=randomUUID();
- let v,approved=false,remotePaid=null,paymentCalls=0,providerCalls=0,sellerRevision=1;
+ let v,approved=false,remotePaid=null,paymentCalls=0,providerCalls=0,sellerRevision=1,failSettleOnce=true;
  const active={issuer:ISSUER,subject,state:'verified',isAnonymous:false,emailConfirmed:true,expiresAt:Date.now()+60_000,isActive:async()=>true};
  const FakePayPal=createPayPalCheckoutProvider({mode:'sandbox',returnOrigin:origin,merchant,clientId:'sandbox_test_client',clientSecret:'sandbox_test_secret',
   fetcher:async(url,request)=>{
@@ -47,7 +47,10 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}'),(2,'{}'); set role timeax_checkout_login;");
-  const journal=createCheckoutJournal(db), handler=createFirstPurchaseHandler({mode:'sandbox',origin,journal,
+  const journal=createCheckoutJournal(db), handler=createFirstPurchaseHandler({mode:'sandbox',origin,journal:async(...args)=>{
+    if(args[0]==='settle'&&failSettleOnce){failSettleOnce=false;throw Error('Temporary database disconnect');}
+    return journal(...args);
+   },
    resolveSession:async req=>req.headers.get('cookie')==='fixture-session=yes'?active:null,
    authorizePayer:async(s,id)=>s===active&&id===org?{id,kind:'agency'}:null,
    currentSeller:async()=>({revision:sellerRevision,merchant}),
@@ -71,7 +74,14 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   assert.equal((await call(done)).status,409);
   assert.equal(paymentCalls,0);
   approved=true;sellerRevision=2;
-  const paid=await call(done);assert.equal(paid.status,200);const receipt=await paid.json();
+  const renewLogin={action:'reconcile',organizationId:org,orderId:o.orderId};
+  assert.equal((await call(done)).status,503);
+  assert.equal(paymentCalls,1);
+  assert.equal((await (await call({action:'summary',organizationId:org})).json()).state,'pending');
+  assert.equal((await call(renewLogin,{cookie:''})).status,401);
+  assert.equal((await call({...renewLogin,organizationId:other})).status,403);
+  const paid=await call(renewLogin);assert.equal(paid.status,200);const receipt=await paid.json();
+  assert.deepEqual(await (await call(renewLogin)).json(),receipt);
   assert.equal(receipt.state,'settled');assert.equal(receipt.seats,32);
   assert.deepEqual(await (await call(done)).json(),receipt);
   assert.equal(paymentCalls,1);

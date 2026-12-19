@@ -26,7 +26,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  const c=checkoutCopy(lang),order=subscriptionOrderCopy(lang),id=useId();
  const [profile,setProfile]=useState<ProfileState>({buyer:null,status:'loading'});
  const [autoRenew,setAutoRenew]=useState(false);
- const summary=usePurchaseSummary(organizationId);
+ const {summary}=usePurchaseSummary(organizationId);
  const [buying,setBuying]=useState(false),[paymentError,setPaymentError]=useState(false),buyLock=useRef(false);
  const [pendingOrder,setPendingOrder]=useState<string|null>(null);
  const discard=discardUnpaidCopy[lang.split('-')[0] as keyof typeof discardUnpaidCopy]??discardUnpaidCopy.en;
