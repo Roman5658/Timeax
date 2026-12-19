@@ -31,7 +31,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  const [pendingOrder,setPendingOrder]=useState<string|null>(null);
  const discard=discardUnpaidCopy[lang.split('-')[0] as keyof typeof discardUnpaidCopy]??discardUnpaidCopy.en;
  const extras=plan.extraSeats??0;
- const paymentEnabled=summary?.state==='available'&&profile.status==='ready'&&!!profile.buyer&&
+ const paymentEnabled=(summary?.state==='available'||summary?.state==='expired')&&profile.status==='ready'&&!!profile.buyer&&
   !promo&&!autoRenew&&!reviewAction&&!reviewBlocked&&!buying&&!pendingOrder;
  async function startPayment(){
   if(!paymentEnabled||buyLock.current)return;

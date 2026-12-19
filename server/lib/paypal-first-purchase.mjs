@@ -76,6 +76,7 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
      route={sellerRevision:seller.revision,merchant:seller.merchant};
     }
     o=await journal('create',mode,payer,s,null,{...route,baseSeats:b.baseSeats,extras:b.extras,gross});
+    if(o.state==='plan-active')return response(409,{state:'plan-active'});
     if(o.state==='seller-unavailable')return response(503,{state:'payment-unavailable'});
     if(o.state==='another-order-exists'||o.state==='capturing')return response(409,{state:o.state,orderId:o.orderId});
     if(o.state==='settled')return response(200,publicOrder(o));

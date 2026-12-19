@@ -33,8 +33,8 @@ test('workspace cutover policy distinguishes two existing staff from an exact te
   const settle=async(w,mode,cap,from,until)=>{
    const id=randomUUID();
    await q(`insert into timeax_billing_private.paypal_first_purchase(order_id,mode,payer_kind,payer_id,seller_revision,merchant,base_seats,extras,gross,lifecycle)
-    values($1,$2,'agency',$3,1,'FIXTURESELLER11',30,0,21900,'capturing')`,[id,mode,w]);
-   await q('insert into timeax_billing_private.paypal_purchased_term values($1,$2,$3,30,$4,$5)',[id,mode,cap,from,until]);
+    values($1,$2,'agency',$3,1,'FIXTURESELLER11',30,0,21900,'settled')`,[id,mode,w]);
+   await q('insert into timeax_billing_private.paypal_purchased_term values($1,$2,$3,30,$4,$5,$4)',[id,mode,cap,from,until]);
   };
   await q("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}')");
   await settle(liveOnly,'live','LIVEFIXTURE11',at('23'),at('31'));

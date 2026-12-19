@@ -24,14 +24,14 @@ create table timeax_billing_private.paypal_first_purchase(
   when 100 then 59900 when 200 then 104900 when 500 then 229900 when 1000 then 399900 end + 490*extras),
  create_key uuid not null unique default gen_random_uuid(),
  capture_key uuid not null unique default gen_random_uuid(),
- lifecycle text not null default 'open' check(lifecycle in ('open','capturing','cancelled')),
+ lifecycle text not null default 'open' check(lifecycle in ('open','capturing','cancelled','settled')),
  provider_order text check(provider_order ~ '^[A-Z0-9]{8,32}$'),
  created_at timestamptz not null default now(),
  check(create_key<>capture_key),
  unique(mode,provider_order)
 );
 create unique index paypal_first_purchase_one_open_per_payer
- on timeax_billing_private.paypal_first_purchase (mode,payer_kind,payer_id) where lifecycle<>'cancelled';
+ on timeax_billing_private.paypal_first_purchase (mode,payer_kind,payer_id) where lifecycle in ('open','capturing');
 create table timeax_billing_private.paypal_purchased_term(
  order_id uuid primary key references timeax_billing_private.paypal_first_purchase(order_id),
  mode text not null check(mode in ('sandbox','live')),
@@ -39,6 +39,7 @@ create table timeax_billing_private.paypal_purchased_term(
  seats integer not null check(seats between 30 and 1000),
  starts_at timestamptz not null,
  ends_at timestamptz not null check(ends_at>starts_at),
+ provider_paid_at timestamptz not null,
  unique(mode,provider_capture)
 );
 alter table timeax_billing_private.paypal_first_purchase enable row level security;
@@ -57,6 +58,8 @@ declare q timeax_billing_private.paypal_first_purchase%rowtype;
         term timeax_billing_private.paypal_purchased_term%rowtype;
         paid_at timestamptz;
         seats_used bigint;
+        at_now timestamptz;
+        service_from timestamptz;
         route_revision integer;
         route_merchant text;
 begin
@@ -75,11 +78,21 @@ begin
    and ((o.kind='agency' and m.role='agency_admin') or (o.kind='factory' and m.role='factory_admin'))
   for share of i,u,m,o;
  if not found then raise exception 'checkout membership denied' using errcode='42501'; end if;
+ -- Serialize create and settlement by exact workspace and provider mode.
+ -- The partial index is also an independent invariant for unfinished orders.
+ if p_action in ('create','settle') then
+  if current_setting('transaction_isolation')<>'read committed' then
+   raise exception 'checkout writes require read committed' using errcode='40001';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('timeax:paypal-order:'||p_mode||':'||p_payer::text,0));
+ end if;
+ at_now:=clock_timestamp();
  if p_action='summary' then
   select t.* into term from timeax_billing_private.paypal_purchased_term t
    join timeax_billing_private.paypal_first_purchase o using(order_id)
-   where o.mode=p_mode and t.mode=p_mode and o.payer_kind=p_kind and o.payer_id=p_payer;
-  if not found then
+   where o.mode=p_mode and t.mode=p_mode and o.payer_kind=p_kind and o.payer_id=p_payer
+   order by t.ends_at desc,t.starts_at desc,o.order_id limit 1;
+  if term.order_id is null or term.ends_at<=at_now then
    select * into q from timeax_billing_private.paypal_first_purchase
     where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle='capturing';
    if found then return jsonb_build_object('state','pending','orderId',q.order_id); end if;
@@ -90,19 +103,26 @@ begin
     from timeax_billing_private.sandbox_seat_roster(p_payer,p_kind,null,clock_timestamp());
   end if;
   return jsonb_build_object('state',case when term.order_id is null then 'available'
-   when term.starts_at<=now() and now()<term.ends_at then 'active' else 'expired' end,
+   when term.starts_at<=at_now and at_now<term.ends_at then 'active' else 'expired' end,
    'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at)
    || case when seats_used is null then '{}'::jsonb else jsonb_build_object('seatsUsed',seats_used) end;
  elsif p_action='create' then
   if p_order is not null or not (p_data ?& array['baseSeats','extras','gross']) then
    raise exception 'invalid checkout quote' using errcode='22023';
   end if;
+  -- Checkout only resumes after expiry in this release; no early renewal,
+  -- duplicate charging or mid-term replacement. Settled history is immutable.
+  if exists(select 1 from timeax_billing_private.paypal_purchased_term t
+    join timeax_billing_private.paypal_first_purchase h on h.order_id=t.order_id and h.mode=t.mode
+    where h.mode=p_mode and h.payer_kind=p_kind and h.payer_id=p_payer and t.ends_at>at_now) then
+   return jsonb_build_object('state','plan-active');
+  end if;
   -- A completed or unfinished order is never re-pointed. Acquire the shared
   -- selection lock for new orders only; admin changes take an exclusive lock.
   if p_data->'useRouting'='true'::jsonb then
    if p_mode<>'sandbox' then raise exception 'Live seller routing is disabled' using errcode='42501'; end if;
    select * into q from timeax_billing_private.paypal_first_purchase
-    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle<>'cancelled' for update;
+    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle in ('open','capturing') for update;
    if not found then
     select s.revision,b.merchant into route_revision,route_merchant
      from timeax_billing_private.sandbox_paypal_selection s
@@ -118,9 +138,9 @@ begin
   insert into timeax_billing_private.paypal_first_purchase(mode,payer_kind,payer_id,seller_revision,merchant,base_seats,extras,gross)
   values(p_mode,p_kind,p_payer,route_revision,route_merchant,
    (p_data->>'baseSeats')::int,(p_data->>'extras')::int,(p_data->>'gross')::int)
-  on conflict(mode,payer_kind,payer_id) where lifecycle<>'cancelled' do nothing;
+  on conflict(mode,payer_kind,payer_id) where lifecycle in ('open','capturing') do nothing;
   select * into q from timeax_billing_private.paypal_first_purchase
-   where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle<>'cancelled' for update;
+   where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle in ('open','capturing') for update;
   end if;
   if q.order_id is null or q.base_seats is distinct from (p_data->>'baseSeats')::int
    or q.extras is distinct from (p_data->>'extras')::int
@@ -132,6 +152,9 @@ begin
    where order_id=p_order and mode=p_mode and payer_kind=p_kind and payer_id=p_payer for update;
   if not found then return jsonb_build_object('state','not-found'); end if;
   if q.lifecycle='cancelled' then return jsonb_build_object('state','cancelled','orderId',q.order_id); end if;
+  if q.lifecycle='settled' and p_action not in ('read','settle') then
+   return jsonb_build_object('state','already-settled','orderId',q.order_id);
+  end if;
   if p_action='cancel' then
    if q.lifecycle<>'open' then return jsonb_build_object('state','cannot-cancel','orderId',q.order_id); end if;
    update timeax_billing_private.paypal_first_purchase set lifecycle='cancelled' where order_id=q.order_id;
@@ -152,7 +175,7 @@ begin
      where order_id=q.order_id returning * into q;
    end if;
   elsif p_action='settle' then
-   if q.lifecycle<>'capturing' or q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder'
+   if q.lifecycle not in ('capturing','settled') or q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder'
     or q.merchant is distinct from p_data->>'merchant' or q.gross is distinct from (p_data->>'gross')::int
     or p_data->>'currency' is distinct from 'PLN' or p_data->>'status' is distinct from 'COMPLETED'
     or p_data->'final' is distinct from 'true'::jsonb
@@ -161,14 +184,24 @@ begin
     raise exception 'settlement does not match quote' using errcode='22023';
    end if;
    paid_at=(p_data->>'paidAt')::timestamptz;
-   if paid_at<q.created_at-interval '2 minutes' or paid_at>now()+interval '2 minutes' then
+   if paid_at<q.created_at-interval '2 minutes' or paid_at>at_now+interval '2 minutes' then
     raise exception 'unexpected settlement timestamp' using errcode='22023';
    end if;
-   insert into timeax_billing_private.paypal_purchased_term(order_id,mode,provider_capture,seats,starts_at,ends_at)
-   values(q.order_id,q.mode,p_data->>'capture',q.base_seats+q.extras,paid_at,((paid_at at time zone 'UTC')+interval '1 month') at time zone 'UTC')
-   on conflict(order_id) do nothing;
+   -- Preserve provider time for replay, and never backdate access over a
+   -- previous term or across an unpaid gap. Small provider-clock differences
+   -- before creation cannot expose pre-order work.
+   if q.lifecycle='capturing' then
+    select greatest(paid_at,q.created_at,coalesce(max(t.ends_at),paid_at)) into service_from
+     from timeax_billing_private.paypal_purchased_term t
+     join timeax_billing_private.paypal_first_purchase h on h.order_id=t.order_id and h.mode=t.mode
+     where h.mode=q.mode and h.payer_kind=q.payer_kind and h.payer_id=q.payer_id;
+    insert into timeax_billing_private.paypal_purchased_term(order_id,mode,provider_capture,seats,starts_at,ends_at,provider_paid_at)
+    values(q.order_id,q.mode,p_data->>'capture',q.base_seats+q.extras,service_from,
+     ((service_from at time zone 'UTC')+interval '1 month') at time zone 'UTC',paid_at);
+    update timeax_billing_private.paypal_first_purchase set lifecycle='settled' where order_id=q.order_id;
+   end if;
    select * into term from timeax_billing_private.paypal_purchased_term where order_id=q.order_id;
-   if term.provider_capture is distinct from p_data->>'capture' or term.starts_at is distinct from paid_at then
+   if term.provider_capture is distinct from p_data->>'capture' or term.provider_paid_at is distinct from paid_at then
     raise exception 'cannot replace settled capture' using errcode='22023';
    end if;
   end if;

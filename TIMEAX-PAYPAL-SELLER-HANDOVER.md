@@ -35,3 +35,19 @@ admissions; two queued writes through PGlite are not a native multi-session lock
 test. Deployed Supabase issuer/project isolation, native concurrency, authentic
 provider-hosted acceptance, plan changes and recurring payments, promotions,
 refunds and actual invoicing remain separate release checks.
+
+### Manual renewal after expiry (acceptance candidate)
+
+An expired workspace may choose a new one-off month. The old settled order,
+receipt data, original merchant and service window stay unchanged. A failed
+or cancelled new attempt adds no service interval. A verified settlement
+starts a separate term and uses the seller revision pinned to that new
+order; a gap between terms is not an entitlement. The server rejects a
+second order while a term is still active and allows only one unfinished
+order per workspace and mode. No automatic renewal, upgrade, refund flow,
+or invoice issuance is implied. A captured but unconfirmed payment still
+needs to be reconciled, not discarded or retried as a second purchase.
+Because the purchase SQL has not been installed in production, this is a
+fresh-install candidate, not an upgrade script for a populated journal.
+Test both organization roles before any roll-out; these were disposable
+SQL and HTTP fixtures, not a hosted PayPal purchase.

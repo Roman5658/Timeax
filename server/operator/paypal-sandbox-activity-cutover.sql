@@ -44,7 +44,7 @@ begin
   select tstzrange(t.starts_at,t.ends_at,'[)')
    from timeax_billing_private.paypal_purchased_term t join timeax_billing_private.paypal_first_purchase q
    on q.order_id=t.order_id and q.mode=t.mode
-   where q.payer_id=p_workspace and q.lifecycle='capturing' and t.mode='sandbox'
+   where q.payer_id=p_workspace and q.lifecycle='settled' and t.mode='sandbox'
  ) w;
  active_now:=coverage @> p_now;
  if p_action='start' then return case when active_now then 'allow' else 'billing_required' end; end if;
