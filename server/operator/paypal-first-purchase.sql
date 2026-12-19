@@ -57,6 +57,8 @@ declare q timeax_billing_private.paypal_first_purchase%rowtype;
         term timeax_billing_private.paypal_purchased_term%rowtype;
         paid_at timestamptz;
         seats_used bigint;
+        route_revision integer;
+        route_merchant text;
 begin
  if p_mode is null or p_mode not in ('sandbox','live')
   or p_kind is null or p_kind not in ('agency','factory') or p_payer is null
@@ -92,16 +94,35 @@ begin
    'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at)
    || case when seats_used is null then '{}'::jsonb else jsonb_build_object('seatsUsed',seats_used) end;
  elsif p_action='create' then
-  if p_order is not null or not (p_data ?& array['sellerRevision','merchant','baseSeats','extras','gross']) then
+  if p_order is not null or not (p_data ?& array['baseSeats','extras','gross']) then
    raise exception 'invalid checkout quote' using errcode='22023';
   end if;
+  -- A completed or unfinished order is never re-pointed. Acquire the shared
+  -- selection lock for new orders only; admin changes take an exclusive lock.
+  if p_data->'useRouting'='true'::jsonb then
+   if p_mode<>'sandbox' then raise exception 'Live seller routing is disabled' using errcode='42501'; end if;
+   select * into q from timeax_billing_private.paypal_first_purchase
+    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle<>'cancelled' for update;
+   if not found then
+    select s.revision,b.merchant into route_revision,route_merchant
+     from timeax_billing_private.sandbox_paypal_selection s
+     join timeax_billing_private.sandbox_paypal_sellers b using(revision)
+     where s.singleton and b.enabled for share of s,b;
+    if not found then return jsonb_build_object('state','seller-unavailable'); end if;
+   end if;
+  else
+   route_revision=(p_data->>'sellerRevision')::int;
+   route_merchant=p_data->>'merchant';
+  end if;
+  if q.order_id is null then
   insert into timeax_billing_private.paypal_first_purchase(mode,payer_kind,payer_id,seller_revision,merchant,base_seats,extras,gross)
-  values(p_mode,p_kind,p_payer,(p_data->>'sellerRevision')::int,p_data->>'merchant',
+  values(p_mode,p_kind,p_payer,route_revision,route_merchant,
    (p_data->>'baseSeats')::int,(p_data->>'extras')::int,(p_data->>'gross')::int)
   on conflict(mode,payer_kind,payer_id) where lifecycle<>'cancelled' do nothing;
   select * into q from timeax_billing_private.paypal_first_purchase
    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle<>'cancelled' for update;
-  if not found or q.base_seats is distinct from (p_data->>'baseSeats')::int
+  end if;
+  if q.order_id is null or q.base_seats is distinct from (p_data->>'baseSeats')::int
    or q.extras is distinct from (p_data->>'extras')::int
    or q.gross is distinct from (p_data->>'gross')::int then
    return jsonb_build_object('state','another-order-exists','orderId',q.order_id);

@@ -1,4 +1,4 @@
-import {assembleStagingCheckout} from './paypal-checkout-staging.mjs';
+import {assembleStagingCheckout,configuredSandboxPaymentMerchants} from './paypal-checkout-staging.mjs';
 import {OWNER_SELLER_ROLE,OWNER_SELLER_SIGNATURE,ownerSellerSQL} from './owner-seller-profile.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL,createEnterpriseQuoteService,createEnterpriseQuoteHandler} from './enterprise-quotes.server.mjs';
 import {BILLING_PROFILE_ROLE,BILLING_PROFILE_RPC,BILLING_PROFILE_SQL,createBillingProfileHandler} from './billing-profile.server.mjs';
@@ -175,6 +175,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    enterpriseQuoteFactory=resolveSession=>createEnterpriseQuoteHandler({origin:config.origin,service:enterpriseQuotes,resolveSession,now});
   }catch{console.warn('[timeax-enterprise-quote] configuration unavailable')}
  }
+ const firstPurchaseFactory=assembleStagingCheckout({env,config,scoped,workspaces:sharedWorkspaceStore,fetchImpl,now});
  let billingProfileFactory=null;
  const billingKey=env.TIMEAX_BILLING_PROFILE_DB,billingSha=env.TIMEAX_BILLING_PROFILE_RPC_SHA256;
  if(sessionStore&&config.webSessions?.persistent&&env.TIMEAX_BILLING_PROFILE_MODE==='buyer-profile-v1'&&
@@ -266,7 +267,8 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
       functions:[{signature:OWNER_SELLER_SIGNATURE,owner:'postgres',sha256:sellerSha}],statements:[ownerSellerSQL]});
     }catch{/* seller setup must not block other owner tools */}
    }
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,sellerLane,supportLane,revoked,now,incidents,enterpriseQuotes,
+   const sellerRouting=sellerLane&&firstPurchaseFactory?configuredSandboxPaymentMerchants(env):null;
+   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,sellerLane,sellerRouting,supportLane,revoked,now,incidents,enterpriseQuotes,
     testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
@@ -288,7 +290,6 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    });
   }catch{}
  }
- const firstPurchaseFactory=assembleStagingCheckout({env,config,scoped,workspaces:sharedWorkspaceStore,fetchImpl,now});
  const promoTest=sharedWorkspaceStore?ownerPromoTestConfig(env):null;
  const ownerPromoTestFactory=promoTest?resolveSession=>createOwnerPromoTestHandler({origin:config.origin,config:promoTest,
   store:sharedWorkspaceStore,resolveSession,now}):null;

@@ -1,0 +1,37 @@
+# Seller and workspace acceptance
+
+This candidate does not enable live payments or publish an interim release.
+
+## Seller routing
+The owner settings have two distinct operations: save the legal/invoice profile,
+and choose a payment account for new orders. In the verified synthetic cohort the
+second control appears only when the sandbox routing feature, owner lane, and
+checkout adapter configuration are present. It shows only verified registrations
+whose merchant also matches credential-backed server configuration. An owner
+must review and explicitly activate an account; activation compares the stored
+generation, is audit-logged, and does not change existing orders or their PayPal
+idempotency keys. Buyer requests cannot set merchant identity. Previously used
+credentials stay available for pending orders and reconciliation.
+
+No payment credentials belong in SQL, Git, the app forms, or chat. Adding or
+saving the seller profile does not affect routing. For an eventual live change
+first confirm seller, invoice issuer and exact provider/merchant, put the verified
+credentials in protected hosting configuration, and demonstrate final checkout
+under that seller. This candidate implements only Sandbox switches. Existing
+subscription approvals cannot be moved between merchant accounts in this flow.
+
+## Seat limits and home
+The extra isolated DDL (paypal-sandbox-seat-enforcement.sql) explicitly enrolls
+only synthetic organization IDs. It binds a confirmed Sandbox purchase to exact
+worker admissions, allows reuse after termination, counts own factory assignments
+once per worker, and isolates same-NIP siblings and connected agency staff.
+Factory future assignments reserve capacity; existing workers and history are
+kept after expiry. Home displays active staff separately from seats consumed by
+the plan; the free-seat counter uses the same server count as admissions whenever
+the fixture is enabled. No paid gate was activated on the published site.
+
+PGlite verifies SQL policies, real application request handlers and successive
+admissions; two queued writes through PGlite are not a native multi-session lock
+test. Deployed Supabase issuer/project isolation, native concurrency, authentic
+provider-hosted acceptance, plan changes and recurring payments, promotions,
+refunds and actual invoicing remain separate release checks.

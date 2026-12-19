@@ -19,6 +19,54 @@ const stateCopy={
  en:{save:'Save seller',saved:'Seller details saved',error:'Could not save seller details.',changed:'Details have changed. Refresh and try again.',loading:'Loading seller details…',unavailable:'Could not load seller details.',refresh:'Refresh',note:'Saving changes seller details, not the payment account.'},
 };
 type Reply={profile:Seller|null;revision:number};
+const routeCopy={
+ ru:{title:'Получатель в тестовом PayPal',active:'Сейчас',inactive:'Получатель не выбран',choose:'Выбрать получателя',review:'Подтвердить смену',apply:'Переключить новые платежи',cancel:'Отмена',scope:'Уже созданные заказы и подписки не меняются.',saved:'Получатель новых платежей изменён.',reload:'Обновить',error:'Не удалось переключить. Обнови список.'},
+ pl:{title:'Odbiorca w testowym PayPal',active:'Obecnie',inactive:'Brak aktywnego odbiorcy',choose:'Wybierz odbiorcę',review:'Potwierdź zmianę',apply:'Przełącz nowe płatności',cancel:'Anuluj',scope:'Złożone zamówienia i aktywne abonamenty nie zmienią się.',saved:'Odbiorca nowych płatności został zmieniony.',reload:'Odśwież',error:'Zmiana nie powiodła się. Odśwież listę.'},
+ uk:{title:'Одержувач у тестовому PayPal',active:'Зараз',inactive:'Одержувача не вибрано',choose:'Обрати одержувача',review:'Підтвердити зміну',apply:'Перемкнути нові платежі',cancel:'Скасувати',scope:'Створені замовлення та чинні підписки не зміняться.',saved:'Одержувача нових платежів змінено.',reload:'Оновити',error:'Не вдалося перемкнути. Онови список.'},
+ en:{title:'Sandbox PayPal recipient',active:'Current',inactive:'No active recipient',choose:'Choose recipient',review:'Review change',apply:'Switch new payments',cancel:'Cancel',scope:'Existing orders and subscriptions will not change.',saved:'The recipient for new payments has changed.',reload:'Refresh',error:'Could not switch. Refresh the list.'}
+} as const;
+type SellerRouting={active:number;generation:number;options:{revision:number;name:string;accountSuffix:string}[]};
+
+function OwnerSellerRouting({lang,run}:{lang:string;run:<T>(body:object,signal?:AbortSignal)=>Promise<T>}){
+ const c=routeCopy[lang as keyof typeof routeCopy]??routeCopy.en;
+ const [view,setView]=useState<SellerRouting|null>(null),[selection,select]=useState<number|null>(null);
+ const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[revision,refresh]=useState(0);
+ useEffect(()=>{
+  const ac=new AbortController();
+  void run<SellerRouting>({action:'seller-routing-read'},ac.signal).then(result=>{
+   if(!ac.signal.aborted){setView(result);select(null);setConfirm(false);}
+  }).catch(()=>{if(!ac.signal.aborted){setView(null);setConfirm(false);}});
+  return()=>ac.abort();
+ },[run,revision]);
+ if(!view||!Array.isArray(view.options)||!view.options.length)return null;
+ const active=view.options.find(o=>o.revision===view.active),next=view.options.find(o=>o.revision===selection);
+ const label=(o:NonNullable<typeof next>)=>o.name+' · PayPal •••• '+o.accountSuffix;
+ async function apply(){
+  if(!view||!next||!confirm||busy||next.revision===view.active)return;
+  setBusy(true);setNotice('');
+  try{
+   const updated=await run<SellerRouting>({action:'seller-routing-activate',expected:view.generation,revision:next.revision});
+   if(updated.active!==next.revision)throw Error();
+   setView(updated);select(null);setConfirm(false);setNotice(c.saved);
+  }catch{setConfirm(false);setNotice(c.error);}
+  finally{setBusy(false);}
+ }
+ return <section className="owner-panel__card" aria-label={c.title}>
+  <h3>{c.title}</h3>
+  <p>{c.active}: <strong>{active?label(active):view.active?c.error:c.inactive}</strong></p>
+  <div className="auth-form">
+   <label className="field-label">{c.choose}<select value={selection??''} disabled={busy||confirm} onChange={e=>{select(Number(e.target.value)||null);setNotice('');}}>
+    <option value="">{c.choose}</option>{view.options.filter(o=>o.revision!==view.active).map(o=><option key={o.revision} value={o.revision}>{label(o)}</option>)}
+   </select></label>
+   {confirm&&next?<><p><strong>{label(next)}</strong></p><p>{c.scope}</p>
+    <div className="form-actions"><button type="button" className="button button--primary" disabled={busy} onClick={()=>void apply()}>{c.apply}</button>
+     <button type="button" className="button button--outline" disabled={busy} onClick={()=>setConfirm(false)}>{c.cancel}</button></div></>:
+    <div className="form-actions"><button type="button" className="button button--primary" disabled={!next||busy} onClick={()=>setConfirm(true)}>{c.review}</button>
+     <button type="button" className="button button--outline" disabled={busy} onClick={()=>{setNotice('');refresh(n=>n+1);}}>{c.reload}</button></div>}
+  </div>
+  {notice&&<p role="status">{notice}</p>}
+ </section>;
+}
 export function OwnerSellerSettings({lang,run}:{lang:string;run:<T>(body:object,signal?:AbortSignal)=>Promise<T>}){
  const c=ownerSellerCopy(lang),d=stateCopy[lang as keyof typeof stateCopy]??stateCopy.en;
  const [seller,setSeller]=useState({...blank}),[notice,setNotice]=useState(''),[revision,setRevision]=useState<number|null>(null);
@@ -58,6 +106,7 @@ export function OwnerSellerSettings({lang,run}:{lang:string;run:<T>(body:object,
     <button type="button" className="button button--outline" disabled={busy} onClick={()=>reloadSeller(i=>i+1)}>{d.refresh}</button></div>
   </form>
   {notice&&<p role="status">{notice}</p>}
+  <OwnerSellerRouting lang={lang} run={run}/>
   <details><summary>{c.instruction}</summary><ol>{c.steps.map(s=><li key={s}>{s}</li>)}</ol></details>
  </section>;
 }

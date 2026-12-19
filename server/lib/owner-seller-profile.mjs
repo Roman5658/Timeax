@@ -25,3 +25,26 @@ export async function administerSellerProfile(lane,input){
  if(!read&&(r.revision!==input.revision+1||keys.some(k=>r.profile[k]!==profile[k])))throw Error('Seller save mismatch');
  return {status:200,body:{profile:r.profile,revision:r.revision}};
 }
+
+/** Only this owner-only boundary can activate a previously verified adapter.
+ * The browser supplies two revisions for compare-and-swap, never credentials or a merchant. */
+export async function administerSellerRouting(lane,input,merchants){
+ if(!lane||!merchants?.size)return {status:404,body:{error:'unavailable'}};
+ const read=input?.action==='seller-routing-read'&&exact(input,['action']);
+ const activate=input?.action==='seller-routing-activate'&&exact(input,['action','expected','revision'])&&
+  revision(input.expected)&&revision(input.revision)&&input.revision>0;
+ if(!read&&!activate)return {status:400,body:{error:'invalid'}};
+ const merchant=activate?merchants.get(input.revision):null;
+ if(activate&&!merchant)return {status:409,body:{error:'unavailable'}};
+ const params=read?['sandbox-routing-read',null,null]:
+  ['sandbox-routing-activate',input.expected,JSON.stringify({revision:input.revision,merchant})];
+ const {rows}=await lane.query(ownerSellerSQL,params);
+ const r=rows?.length===1?rows[0].result:null;
+ if(r?.state==='changed'||r?.state==='unavailable')return {status:409,body:{error:r.state}};
+ if(!r||r.state!=='routing-ready'||!revision(r.active)||!revision(r.generation)||!Array.isArray(r.options)||r.options.length>20)throw Error('Invalid seller routing result');
+ if(activate&&r.active!==input.revision)throw Error('Seller routing mismatch');
+ const options=r.options.filter(o=>revision(o?.revision)&&o.revision>0&&merchants.get(o.revision)===o.merchant&&
+  typeof o.legalName==='string'&&o.legalName.trim().length>1&&o.legalName.length<=240)
+  .map(o=>({revision:o.revision,name:o.legalName,accountSuffix:o.merchant.slice(-4)}));
+ return {status:200,body:{active:r.active,generation:r.generation,options}};
+}

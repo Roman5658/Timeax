@@ -33,8 +33,8 @@ export function createCheckoutJournal(lane){
  * server lookup for the exact billing payer. All provider clients are selected
  * server-side by pinned seller revision; the browser supplies neither mode
  * nor amount authority nor merchant. The one-off route rejects auto-renewal. */
-export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,authorizePayer,currentSeller,providerFor,now=Date.now}){
- if(!['sandbox','live'].includes(mode)||![journal,resolveSession,authorizePayer,currentSeller,providerFor].every(x=>typeof x==='function'))
+export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,authorizePayer,currentSeller,providerFor,useSandboxRouting=false,now=Date.now}){
+ if((useSandboxRouting&&mode!=='sandbox')||!['sandbox','live'].includes(mode)||![journal,resolveSession,authorizePayer,currentSeller,providerFor].every(x=>typeof x==='function'))
   throw Error('Incomplete payment configuration');
  const verifySession=async(req,s)=>!req.signal.aborted&&s?.issuer===ISSUER&&s.state==='verified'&&s.emailConfirmed===true&&
  s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
@@ -68,10 +68,15 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
      return response(400,{state:'unsupported-order'});
     const gross=base.get(b.baseSeats)+490*b.extras;
     if(b.displayGross!==gross)return response(409,{state:'price-changed'});
-    const seller=await currentSeller();
-    if(!seller||!Number.isInteger(seller.revision)||seller.revision<1||!paypalId.test(seller.merchant))
-     return response(503,{state:'payment-unavailable'});
-    o=await journal('create',mode,payer,s,null,{sellerRevision:seller.revision,merchant:seller.merchant,baseSeats:b.baseSeats,extras:b.extras,gross});
+    let route={useRouting:true};
+    if(!useSandboxRouting){
+     const seller=await currentSeller();
+     if(!seller||!Number.isInteger(seller.revision)||seller.revision<1||!paypalId.test(seller.merchant))
+      return response(503,{state:'payment-unavailable'});
+     route={sellerRevision:seller.revision,merchant:seller.merchant};
+    }
+    o=await journal('create',mode,payer,s,null,{...route,baseSeats:b.baseSeats,extras:b.extras,gross});
+    if(o.state==='seller-unavailable')return response(503,{state:'payment-unavailable'});
     if(o.state==='another-order-exists'||o.state==='capturing')return response(409,{state:o.state,orderId:o.orderId});
     if(o.state==='settled')return response(200,publicOrder(o));
     provider=await providerFor(o.sellerRevision,o.merchant,mode);
