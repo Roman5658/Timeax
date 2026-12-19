@@ -1,0 +1,15 @@
+# Paid-access cutover acceptance
+
+Acceptance-only PostgreSQL policy and synthetic tests. Neither installs production hooks nor marks a real workspace. An unlisted workspace returns `not_enforced` for fixture rollout; the real paid policy must classify every applicable workspace during cutover, not silently treat an absent classification as paid. No pilot go-live or PayPal operation is implied.
+
+## Before activating
+
+- Identify retained owner test cabinets by immutable, owner-confirmed workspace IDs with role and address. Review the dry-run list against the owner; do not infer from NIP, an owner identity/email, roster size, or reset markers. This list must not be used by account reset/delete. Never generate payment receipts or allocate the first-ten customer promo for these exceptions.
+- Trial begins on eligible registration and expires after 14 days. Use verified settled terms only and preserve gaps. An old free cabinet is not a permanent entitlement. Do not select or disable a real cabinet with an uncertain identity.
+- Keep worker login and personal records available. Do not revoke identities, memberships, cards or site access to implement billing. Keep historical org exports built from previously authorized/saved data. Preserve payroll/personal requirements separately. Check scope for paid agency work at a connected factory and for a factory's own workers; do not bill connected staff again or transfer the exception across assignments. Resolve any approved central payer arrangement explicitly before applying a restriction.
+- Use authoritative timestamps and exact payer/workspace IDs from persisted, locked authorized scope, not from request JSON. On a shift that crosses expiry, allow closure of the exact open record, preserve it, and keep unpaid time out of the organization's new timesheets/exports. A record without covered start closes privately, never extends access. Older, published snapshots remain available via ordinary immutable archive authorization. Do not recompute the archive from live rows.
+- A monthly view can contain both paid portions but must filter by covered rows/minutes before aggregating. A wholesale date-range check would hide legitimate paid data whenever a month also includes an unpaid gap. Never use coverage as a replacement for existing actor/role, ownership, receipt, or worksite authorization.
+
+## Hosted acceptance still required
+
+Run the same two-worker cases for agency and factory, on same-NIP siblings and on a connected assignment, against native independent PostgreSQL sessions. Exercise canonical worker/foreman manual entry (including existing columns in timecards and factory shift management), the NFC store's atomic start/end (including retries and a scan crossing the boundary), agency site sheet save, connected factory receipt, monthly/payroll sources and Excel. Test reactivation: new activity from the new effective date, previous authorized history intact, intervening unpaid interval excluded. No unapproved production mutations or real charges as acceptance fixtures.
