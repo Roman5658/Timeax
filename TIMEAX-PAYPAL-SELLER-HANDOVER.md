@@ -70,3 +70,18 @@ in an isolated environment, connect real staging Auth and scoped
 workspace/store adapters, then verify the exact checkout function hash and
 role before attempt of a real Sandbox capture. Never install a fixture by
 pointing the rest of the app at customer Auth or its DB.
+
+### Buyer details accepted for this order
+
+The checkout journal now requires the existing `timeax_core.billing_profiles`
+table before serving checkout. Under the already authorized workspace, it
+reads the saved version in the same transaction as the quote. Only the
+revision number and optional copy-delivery address are accepted from the
+browser. A stale revision cannot create a provider order. A resumed quote
+does not silently switch to a new buyer revision or address. If the copy
+address is blank, use the saved billing address where present; do not
+substitute sign-in or PayPal email. A safely cancelled uncharged order loses
+its private buyer snapshot. Settled snapshots survive later edits to the
+buyer's profile. The public checkout response never contains this data.
+This is source data for invoicing only: it does not issue, email, or approve
+an invoice, choose the seller's tax status, or determine retention policy.

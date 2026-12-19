@@ -1,3 +1,4 @@
+import {provisionSyntheticBilling} from './paypal-billing-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -21,7 +22,7 @@ test('confirmed sandbox purchase gates the exact company worker writes, not sibl
   (await q('select timeax_api.paypal_first_purchase($1,$2,$3,$4,$5,$6,$7,$8) as v',
    [action,mode,kind,org,id,JSON.stringify(data),mode==='sandbox'?ISOLATED_CHECKOUT_ISSUER:issuer,subject])).rows[0].v;
  const paid=async(org,kind,extras,tag,mode='sandbox')=>{
-  const coupon={sellerRevision:1,merchant:'FIXTURESELLER11',baseSeats:30,extras,gross:21900+490*extras};
+  const coupon={sellerRevision:1,merchant:'FIXTURESELLER11',baseSeats:30,extras,gross:21900+490*extras,buyerRevision:1,deliveryEmail:''};
   const order=await journal('create',org,kind,null,coupon,mode);
   const providerOrder='FIXTUREORDER'+tag;
   await journal('attach',org,kind,order.orderId,{providerOrder},mode);
@@ -51,6 +52,7 @@ test('confirmed sandbox purchase gates the exact company worker writes, not sibl
    await q("insert into timeax_core.memberships(organization_id,identity_id,role) values($1,$2,$3)",[org,sandboxAdmin,kind+'_admin']);
   }
   await q('insert into timeax_core.worksites values($1,$2,true),($3,$2,true),($4,$5,true)',[fsite,factory,fsite2,otherSite,factorySibling]);
+  await provisionSyntheticBilling(db);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql','paypal-sandbox-seat-enforcement.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}');");

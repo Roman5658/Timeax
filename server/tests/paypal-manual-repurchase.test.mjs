@@ -1,3 +1,4 @@
+import {provisionSyntheticBilling} from './paypal-billing-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -41,6 +42,7 @@ for (const kind of ['agency','factory']) test(`${kind}: failed repurchase grants
   await query('insert into timeax_core.identities values($1,$2,$3,true)',[actorId,ISSUER,subject]);
   await query("insert into timeax_core.organizations values($1,$2,'active')",[organizationId,kind]);
   await query("insert into timeax_core.memberships values($1,$2,'active',$3)",[actorId,organizationId,kind+'_admin']);
+  await provisionSyntheticBilling(db);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}'),(2,'{}')");
@@ -62,7 +64,7 @@ for (const kind of ['agency','factory']) test(`${kind}: failed repurchase grants
     headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action,organizationId,...args})}));
    return {status:r.status,...await r.json()};
   };
-  const make=()=>call('create',{baseSeats:30,extras:0,displayGross:21900,autoRenew:false});
+  const make=()=>call('create',{baseSeats:30,extras:0,displayGross:21900,autoRenew:false,buyerRevision:1,deliveryEmail:''});
   const summary=()=>call('summary');
   const finish=(o)=>call('finish',{orderId:o.orderId,providerToken:new URL(o.approvalUrl).searchParams.get('token')});
   const markReady=o=>ready.add(new URL(o.approvalUrl).searchParams.get('token'));
@@ -85,6 +87,7 @@ for (const kind of ['agency','factory']) test(`${kind}: failed repurchase grants
   assert.equal((await finish(failed)).state,'not-confirmed');
   assert.equal((await call('cancel',{orderId:failed.orderId})).state,'cancelled');
   assert.equal(await termCount(),1);
+  assert.equal((await query('select count(*)::int as v from timeax_billing_private.purchase_buyer_snapshot where order_id=$1',[failed.orderId])).rows[0].v,0);
   assert.equal((await summary()).state,'expired');
 
   const next=await make();assert.equal(next.state,'awaiting-approval');assert.notEqual(next.orderId,failed.orderId);markReady(next);
@@ -95,6 +98,7 @@ for (const kind of ['agency','factory']) test(`${kind}: failed repurchase grants
   assert.deepEqual(await call('status',{orderId:first.orderId}),old);
   assert.deepEqual(await finish(next),renewed);
   assert.equal(await termCount(),2);
+  assert.equal((await query('select delivery_email from timeax_billing_private.purchase_buyer_snapshot where order_id=$1',[next.orderId])).rows[0].delivery_email,'accounts@example.invalid');
   assert.equal(completed.size,2);
   assert.deepEqual(created.map(o=>[o.workspace,o.revision,o.merchant]),
    [[organizationId,1,oldMerchant],[organizationId,2,newMerchant],[organizationId,2,newMerchant]]);

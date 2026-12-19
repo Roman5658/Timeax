@@ -1,3 +1,4 @@
+import {provisionSyntheticBilling} from './paypal-billing-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import {randomUUID} from 'node:crypto';
 test('private purchase journal pins quote and records exactly one approved term per capture',async()=>{
  const db=new PGlite();
  const payer=randomUUID(), other=randomUUID(), issuer='https://rohgpgogsdtiltbocdao.supabase.co/auth/v1', subject=randomUUID();
- const quote={sellerRevision:1,merchant:'MERCHANT123',baseSeats:30,extras:2,gross:22880};
+ const quote={sellerRevision:1,merchant:'MERCHANT123',baseSeats:30,extras:2,gross:22880,buyerRevision:1,deliveryEmail:''};
  const op=async(action,{mode='sandbox',kind='agency',org=payer,id=null,data={},who=subject,auth=mode==='sandbox'?ISOLATED_CHECKOUT_ISSUER:issuer}={})=>
   (await db.query('select timeax_api.paypal_first_purchase($1,$2,$3,$4,$5,$6,$7,$8) as result',
      [action,mode,kind,org,id,JSON.stringify(data),auth,who])).rows[0].result;
@@ -30,6 +31,7 @@ test('private purchase journal pins quote and records exactly one approved term 
    await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[actor,oid]);
    await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[sandboxActor,oid]);
   }
+  await provisionSyntheticBilling(db);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}'),(2,'{}');");

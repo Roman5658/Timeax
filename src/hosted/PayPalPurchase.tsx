@@ -65,8 +65,8 @@ export function PendingPurchaseRecovery({organizationId,orderId,lang,onSettled}:
  </div>;
 }
 
-export async function beginFirstPurchase(organizationId:string,baseSeats:number,extras:number,displayGross:number){
- const result=await payment({action:'create',organizationId,baseSeats,extras,displayGross,autoRenew:false});
+export async function beginFirstPurchase(organizationId:string,baseSeats:number,extras:number,displayGross:number,buyerRevision:number,deliveryEmail:string){
+ const result=await payment({action:'create',organizationId,baseSeats,extras,displayGross,autoRenew:false,buyerRevision,deliveryEmail});
  if(result.state==='another-order-exists'&&uuid.test(result.orderId??''))return {state:'replace-required',orderId:result.orderId!} as const;
  if(result.state!=='awaiting-approval'||!result.approvalUrl||!uuid.test(result.orderId??'')||
     result.seats!==baseSeats+extras||result.gross!==displayGross)return {state:'unavailable'} as const;

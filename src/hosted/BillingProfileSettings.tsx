@@ -29,7 +29,7 @@ export async function suggestedBillingProfile(organizationId:string,kind:Cabinet
 }
 
 export function BillingProfileSettings({organizationId,kind='agency',dialogButton,onSaved}:{
- organizationId:string;kind?:CabinetKind;dialogButton?:string;onSaved?:(profile:BuyerProfile)=>void
+ organizationId:string;kind?:CabinetKind;dialogButton?:string;onSaved?:(profile:BuyerProfile,revision:number)=>void
 }){
  const {i18n}=useTranslation(),c=billingSettingsCopy((i18n.resolvedLanguage??i18n.language??'pl').split('-')[0]),id=useId();
  const route=useLocation();
@@ -76,7 +76,7 @@ export function BillingProfileSettings({organizationId,kind='agency',dialogButto
    const p=await savedBillingProfile(organizationId,ac.signal,{revision:snap.revision,profile});
    if(ac.signal.aborted)return;
    if(!p.profile||p.revision<=snap.revision)throw Error('error');
-   setSnap(p);setDraft(p.profile);setStatus('ready');setSaved(true);onSaved?.(p.profile);
+   setSnap(p);setDraft(p.profile);setStatus('ready');setSaved(true);onSaved?.(p.profile,p.revision);
    window.dispatchEvent(new CustomEvent(BILLING_PROFILE_SAVED_EVENT,{detail:{organizationId}}));
    dialog.current?.close();
   }catch(e){if(!ac.signal.aborted)setStatus(e instanceof Error&&e.message==='changed'?'changed':'error')}
@@ -131,4 +131,3 @@ export function BillingProfileSettings({organizationId,kind='agency',dialogButto
   <div className="panel-heading"><h2 id={id+'-panel'}>{c.title}</h2>{editButton}</div>{popup}
  </section>;
 }
-

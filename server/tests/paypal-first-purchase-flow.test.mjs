@@ -1,3 +1,4 @@
+import {provisionSyntheticBilling} from './paypal-billing-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -44,6 +45,7 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   await db.query('insert into timeax_core.identities values($1,$2,$3,true)',[actor,issuer,subject]);
   await db.query("insert into timeax_core.organizations values($1,'agency','active')",[org]);
   await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[actor,org]);
+  await provisionSyntheticBilling(db);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   await db.exec("insert into timeax_billing_private.seller_profile_revisions(revision,profile) values(1,'{}'),(2,'{}'); set role timeax_checkout_login;");
@@ -59,16 +61,27 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   const call=(value,{from=origin,cookie='fixture-session=yes'}={})=>handler(new Request(origin+'/api/timeax/first-purchase',{
    method:'POST',headers:{Origin:from,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(value)
   }));
-  const first={action:'create',organizationId:org,baseSeats:30,extras:2,displayGross:22880,autoRenew:false};
+  const first={action:'create',organizationId:org,baseSeats:30,extras:2,displayGross:22880,autoRenew:false,buyerRevision:1,deliveryEmail:'copy@example.invalid'};
   for(const [args,status] of [
    [[first,{cookie:''}],401],[[first,{from:'https://other.invalid'}],403],[[{...first,organizationId:other}],403],
-   [[{...first,displayGross:100}],409],[[{...first,autoRenew:true}],400]
+   [[{...first,displayGross:100}],409],[[{...first,buyerRevision:2}],409],[[{...first,autoRenew:true}],400]
   ])assert.equal((await call(...args)).status,status);
   assert.equal(providerCalls,0);
   const c=await call(first);assert.equal(c.status,200);const o=await c.json();
   assert.equal(o.state,'awaiting-approval');assert.equal(o.gross,22880);assert.equal(o.seats,32);
   assert.equal(o.approvalUrl,'https://www.sandbox.paypal.com/checkoutnow?token='+remote);
   assert.equal(o.captureKey,undefined);assert.equal(o.merchant,undefined);
+  assert(!JSON.stringify(o).includes('copy@example.invalid'));
+  await db.exec('reset role');
+  await db.query("update timeax_core.billing_profiles set revision=2,profile=jsonb_set(profile,'{name}',to_jsonb($2::text)) where organization_id=$1",[org,"Updated Fictional Company"]);
+  const snapshots=()=>db.query('select buyer_revision,buyer,delivery_email from timeax_billing_private.purchase_buyer_snapshot');
+  const snapshot=(await snapshots()).rows[0];
+  assert.equal(snapshot.buyer_revision,1);
+  assert.equal(snapshot.buyer.name,'Fictional Example');
+  assert.equal(snapshot.delivery_email,'copy@example.invalid');
+  await db.exec('set role timeax_checkout_login');
+  assert.equal((await (await call(first)).json()).state,'buyer-changed');
+  assert.equal((await (await call({...first,buyerRevision:2})).json()).state,'another-order-exists');
   const done={action:'finish',organizationId:org,orderId:o.orderId,providerToken:remote};
   assert.equal((await call({...done,providerToken:'WRONG12345'})).status,409);
   assert.equal((await call(done)).status,409);
@@ -88,5 +101,8 @@ test('Timeax candidate HTTP handler: payer -> quote -> provider -> exactly one s
   const summary=await (await call({action:'summary',organizationId:org})).json();
   assert.equal(summary.state,'active');assert.equal(summary.seats,32);
   assert.equal((await call({action:'summary',organizationId:other})).status,403);
+  await assert.rejects(snapshots(),{code:'42501'});
+  await db.exec('reset role');
+  assert.deepEqual((await snapshots()).rows,[snapshot]);
  }finally{await db.close();}
 });

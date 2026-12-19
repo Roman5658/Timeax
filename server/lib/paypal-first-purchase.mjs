@@ -51,7 +51,7 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
     return response(400,{state:'invalid'});
    let b;try{b=JSON.parse(await readBody(req,2048));}catch{return response(400,{state:'invalid'});}
    const action=b?.action;
-   const bodyOK=action==='create'?bodyIs(b,['action','organizationId','baseSeats','extras','displayGross','autoRenew']):
+   const bodyOK=action==='create'?bodyIs(b,['action','organizationId','baseSeats','extras','displayGross','autoRenew','buyerRevision','deliveryEmail']):
     action==='summary'?bodyIs(b,['action','organizationId']):
     (action==='status'||action==='cancel'||action==='reconcile')?bodyIs(b,['action','organizationId','orderId'])&&uuid.test(b.orderId??''):
     action==='finish'?bodyIs(b,['action','organizationId','orderId','providerToken'])&&
@@ -69,6 +69,10 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
     if(!base.has(b.baseSeats)||!Number.isInteger(b.extras)||b.extras<0||b.extras>limit||b.autoRenew!==false)
      return response(400,{state:'unsupported-order'});
     const gross=base.get(b.baseSeats)+490*b.extras;
+    if(!Number.isInteger(b.buyerRevision)||b.buyerRevision<1||b.buyerRevision>2147483647||
+       typeof b.deliveryEmail!=='string'||b.deliveryEmail.length>254||/[\u0000- \u007f]/u.test(b.deliveryEmail)||
+       (b.deliveryEmail!==''&&!/^[^@]+@[^@]+[.][^@]+$/.test(b.deliveryEmail)))
+     return response(400,{state:'unsupported-order'});
     if(b.displayGross!==gross)return response(409,{state:'price-changed'});
     let route={useRouting:true};
     if(!useSandboxRouting){
@@ -77,7 +81,8 @@ export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,a
       return response(503,{state:'payment-unavailable'});
      route={sellerRevision:seller.revision,merchant:seller.merchant};
     }
-    o=await journal('create',mode,payer,s,null,{...route,baseSeats:b.baseSeats,extras:b.extras,gross});
+    o=await journal('create',mode,payer,s,null,{...route,baseSeats:b.baseSeats,extras:b.extras,gross,buyerRevision:b.buyerRevision,deliveryEmail:b.deliveryEmail});
+    if(o.state==='buyer-changed')return response(409,{state:'buyer-changed'});
     if(o.state==='plan-active')return response(409,{state:'plan-active'});
     if(o.state==='seller-unavailable')return response(503,{state:'payment-unavailable'});
     if(o.state==='another-order-exists'||o.state==='capturing')return response(409,{state:o.state,orderId:o.orderId});

@@ -47,6 +47,18 @@ alter table timeax_billing_private.paypal_purchased_term enable row level securi
 revoke all on timeax_billing_private.paypal_first_purchase,timeax_billing_private.paypal_purchased_term
  from public,anon,authenticated,service_role,timeax_checkout_login;
 
+-- Invoice source only. Never return these personal fields through the payment
+-- RPC and never use PayPal payer details as the company's legal profile.
+create table timeax_billing_private.purchase_buyer_snapshot(
+ order_id uuid primary key references timeax_billing_private.paypal_first_purchase(order_id),
+ buyer_revision integer not null check(buyer_revision>0),
+ buyer jsonb not null check(jsonb_typeof(buyer)='object'),
+ delivery_email text not null check(length(delivery_email)<=254)
+);
+alter table timeax_billing_private.purchase_buyer_snapshot enable row level security;
+revoke all on timeax_billing_private.purchase_buyer_snapshot
+ from public,anon,authenticated,service_role,timeax_checkout_login;
+
 -- The caller MUST bind mode to trusted configuration and actor to the
 -- verified server session. Postgres rechecks exact organization membership.
 -- Settlements must be verified via Orders API; a browser return is not proof.
@@ -60,6 +72,9 @@ declare q timeax_billing_private.paypal_first_purchase%rowtype;
         seats_used bigint;
         at_now timestamptz;
         service_from timestamptz;
+        buyer_revision integer;
+        buyer_profile jsonb;
+        delivery_email text;
         route_revision integer;
         route_merchant text;
 begin
@@ -109,7 +124,7 @@ begin
    'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at)
    || case when seats_used is null then '{}'::jsonb else jsonb_build_object('seatsUsed',seats_used) end;
  elsif p_action='create' then
-  if p_order is not null or not (p_data ?& array['baseSeats','extras','gross']) then
+  if p_order is not null or not (p_data ?& array['baseSeats','extras','gross','buyerRevision','deliveryEmail']) then
    raise exception 'invalid checkout quote' using errcode='22023';
   end if;
   -- Checkout only resumes after expiry in this release; no early renewal,
@@ -136,17 +151,37 @@ begin
    route_revision=(p_data->>'sellerRevision')::int;
    route_merchant=p_data->>'merchant';
   end if;
+  if jsonb_typeof(p_data->'buyerRevision') is distinct from 'number'
+   or coalesce(p_data->>'buyerRevision','') !~ '^[1-9][0-9]{0,9}$'
+   or jsonb_typeof(p_data->'deliveryEmail') is distinct from 'string'
+   or length(p_data->>'deliveryEmail')>254
+   or (p_data->>'deliveryEmail'<>'' and p_data->>'deliveryEmail' !~ '^[^[:space:][:cntrl:]@]+@[^[:space:][:cntrl:]@]+[.][^[:space:][:cntrl:]@]+$') then
+   raise exception 'invalid buyer confirmation' using errcode='22023';
+  end if;
+  select revision,profile into buyer_revision,buyer_profile from timeax_core.billing_profiles
+   where organization_id=p_payer for share;
+  if not found or buyer_revision::bigint is distinct from (p_data->>'buyerRevision')::bigint then
+   return jsonb_build_object('state','buyer-changed');
+  end if;
+  delivery_email:=coalesce(nullif(p_data->>'deliveryEmail',''),buyer_profile->>'email','');
   if q.order_id is null then
   insert into timeax_billing_private.paypal_first_purchase(mode,payer_kind,payer_id,seller_revision,merchant,base_seats,extras,gross)
   values(p_mode,p_kind,p_payer,route_revision,route_merchant,
    (p_data->>'baseSeats')::int,(p_data->>'extras')::int,(p_data->>'gross')::int)
-  on conflict(mode,payer_kind,payer_id) where lifecycle in ('open','capturing') do nothing;
+  on conflict(mode,payer_kind,payer_id) where lifecycle in ('open','capturing') do nothing returning * into q;
+  if found then
+   insert into timeax_billing_private.purchase_buyer_snapshot(order_id,buyer_revision,buyer,delivery_email)
+   values(q.order_id,buyer_revision,buyer_profile,delivery_email);
+  end if;
   select * into q from timeax_billing_private.paypal_first_purchase
    where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle in ('open','capturing') for update;
   end if;
   if q.order_id is null or q.base_seats is distinct from (p_data->>'baseSeats')::int
    or q.extras is distinct from (p_data->>'extras')::int
-   or q.gross is distinct from (p_data->>'gross')::int then
+   or q.gross is distinct from (p_data->>'gross')::int
+   or not exists(select 1 from timeax_billing_private.purchase_buyer_snapshot b
+    where b.order_id=q.order_id and b.buyer_revision=(p_data->>'buyerRevision')::bigint
+     and b.delivery_email=coalesce(nullif(p_data->>'deliveryEmail',''),buyer_profile->>'email','')) then
    return jsonb_build_object('state','another-order-exists','orderId',q.order_id);
   end if;
  elsif p_action in ('read','attach','claim','cancel','settle') then
@@ -160,6 +195,7 @@ begin
   if p_action='cancel' then
    if q.lifecycle<>'open' then return jsonb_build_object('state','cannot-cancel','orderId',q.order_id); end if;
    update timeax_billing_private.paypal_first_purchase set lifecycle='cancelled' where order_id=q.order_id;
+   delete from timeax_billing_private.purchase_buyer_snapshot where order_id=q.order_id;
    return jsonb_build_object('state','cancelled','orderId',q.order_id);
   elsif p_action='claim' then
    if q.provider_order is null or q.provider_order is distinct from p_data->>'providerOrder' then

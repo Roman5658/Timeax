@@ -16,7 +16,7 @@ const renewalLabel={
  uk:'Автоматично поновлювати підписку щомісяця',
  en:'Renew automatically each month'
 } as const;
-type ProfileState={buyer:BuyerProfile|null;status:'loading'|'ready'|'error'};
+type ProfileState={buyer:BuyerProfile|null;revision?:number;status:'loading'|'ready'|'error'};
 
 export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBack,reviewAction,promo,firstPaid,reviewBlocked=false}:{
  plan:{seats:number;gross:number;baseGross?:number;extraSeats?:number;extrasGross?:number};
@@ -34,10 +34,10 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  const paymentEnabled=(summary?.state==='available'||summary?.state==='expired')&&profile.status==='ready'&&!!profile.buyer&&
   !promo&&!autoRenew&&!reviewAction&&!reviewBlocked&&!buying&&!pendingOrder;
  async function startPayment(){
-  if(!paymentEnabled||buyLock.current)return;
+  if(!paymentEnabled||buyLock.current||!profile.revision)return;
   buyLock.current=true;setBuying(true);setPaymentError(false);
   try{
-   const result=await beginFirstPurchase(organizationId,plan.seats-extras,extras,plan.gross);
+   const result=await beginFirstPurchase(organizationId,plan.seats-extras,extras,plan.gross,profile.revision,email.trim());
    if(result.state==='redirected')return;
    if(result.state==='replace-required'){setPendingOrder(result.orderId);return;}
    setPaymentError(true);
@@ -58,8 +58,8 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
  const reviewDialog=useRef<HTMLDialogElement>(null),reviewButton=useRef<HTMLButtonElement>(null),q=quoteCopy(lang);
  const net=netFromGross(plan.gross),b=billingSettingsCopy(lang);
  const total=formatPln(plan.gross,lang),seats=new Intl.NumberFormat(lang).format(plan.seats);
- const billingSaved=(buyer:BuyerProfile)=>{
-  setProfile({buyer,status:'ready'});
+ const billingSaved=(buyer:BuyerProfile,revision:number)=>{
+  setProfile({buyer,revision,status:'ready'});
   setEmail(buyer.email);
  };
  useEffect(()=>{
@@ -67,7 +67,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
   setProfile({buyer:null,status:'loading'});
   setEmail('');
   void savedBillingProfile(organizationId,ac.signal)
-   .then(({profile:buyer})=>{if(!ac.signal.aborted){setProfile({buyer,status:'ready'});setEmail(buyer?.email??'')}})
+   .then(({profile:buyer,revision})=>{if(!ac.signal.aborted){setProfile({buyer,revision,status:'ready'});setEmail(buyer?.email??'')}})
    .catch(()=>{if(!ac.signal.aborted)setProfile({buyer:null,status:'error'})});
   return()=>ac.abort();
  },[organizationId,attempt]);
@@ -82,6 +82,7 @@ export function SubscriptionCheckoutPreview({plan,organizationId,kind,lang,onBac
    <dt>{c.legal}</dt><dd>{profile.buyer.name}</dd>
    <dt>NIP</dt><dd>{profile.buyer.nip}</dd>
    <dt>{c.address}</dt><dd>{profile.buyer.street}, {profile.buyer.postalCode} {profile.buyer.city}</dd>
+   {inSummary&&(email.trim()||profile.buyer.email)&&<><dt>{b.emailOrder}</dt><dd>{email.trim()||profile.buyer.email}</dd></>}
    {inSummary&&email.trim()&&<><dt>{q.emailPreview}</dt><dd>{email.trim()}</dd></>}
   </dl>:<p>{c.missing}</p>)}
   {profile.status!=='loading'&&<BillingProfileSettings organizationId={organizationId} kind={kind}

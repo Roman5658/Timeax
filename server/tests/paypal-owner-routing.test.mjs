@@ -1,3 +1,4 @@
+import {provisionSyntheticBilling} from './paypal-billing-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -21,7 +22,7 @@ test('owner can activate an approved Sandbox seller; only newly created orders u
  };
  const choose=(expected,revision,opts)=>run({action:'seller-routing-activate',expected,revision},opts);
  const read=()=>run({action:'seller-routing-read'});
- const checkout=async(org,action='create',id=null,data={baseSeats:30,extras:0,gross:21900,useRouting:true},mode='sandbox')=>
+ const checkout=async(org,action='create',id=null,data={baseSeats:30,extras:0,gross:21900,useRouting:true,buyerRevision:1,deliveryEmail:''},mode='sandbox')=>
   (await q('select timeax_api.paypal_first_purchase($1,$2,$3,$4,$5,$6,$7,$8) as v',
    [action,mode,'agency',org,id,JSON.stringify(data),ISSUER,subject])).rows[0].v;
  try{
@@ -37,6 +38,7 @@ test('owner can activate an approved Sandbox seller; only newly created orders u
    await q("insert into timeax_core.organizations values($1,'agency','active')",[org]);
    await q("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[identity,org]);
   }
+  await provisionSyntheticBilling(db);
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
   for(const [rev,name,m] of [[1,'First Example Seller',oldMerchant],[2,'Second Example Seller',newMerchant],[3,'Misconfigured Example',unauthorizedMerchant]]){
@@ -45,7 +47,7 @@ test('owner can activate an approved Sandbox seller; only newly created orders u
   }
   await db.exec('set role timeax_checkout_login');
   assert.equal((await checkout(oldOrg)).state,'seller-unavailable');
-  await assert.rejects(checkout(oldOrg,'create',null,{baseSeats:30,extras:0,gross:21900,useRouting:true},'live'),{code:'42501'});
+  await assert.rejects(checkout(oldOrg,'create',null,{baseSeats:30,extras:0,gross:21900,useRouting:true,buyerRevision:1,deliveryEmail:''},'live'),{code:'42501'});
   await assert.rejects(q("select timeax_api.owner_seller_profile('sandbox-routing-read',null,null)"),{code:'42501'});
   await db.exec('reset role; set role timeax_owner_seller_login');
   assert.equal((await choose(0,1,{token:'Z'.repeat(43)})).status,401);
