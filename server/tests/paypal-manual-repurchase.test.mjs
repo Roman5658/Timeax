@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {ISSUER} from '../lib/provider-adapters.mjs';
+import {ISOLATED_CHECKOUT_ISSUER as ISSUER} from '../lib/paypal-checkout-isolation.mjs';
 import {createCheckoutJournal,createFirstPurchaseHandler} from '../lib/paypal-first-purchase.mjs';
 
 for (const kind of ['agency','factory']) test(`${kind}: failed repurchase grants nothing; paid repurchase keeps the original merchant and gap`,async()=>{

@@ -1,5 +1,6 @@
 import {readBody} from './session-router.mjs';
 import {ISSUER} from './provider-adapters.mjs';
+import {ISOLATED_CHECKOUT_ISSUER} from './paypal-checkout-isolation.mjs';
 
 export const CHECKOUT_ROLE='timeax_checkout_login';
 export const CHECKOUT_RPC='timeax_api.paypal_first_purchase(text,text,text,uuid,uuid,jsonb,text,text)';
@@ -36,7 +37,8 @@ export function createCheckoutJournal(lane){
 export function createFirstPurchaseHandler({mode,origin,journal,resolveSession,authorizePayer,currentSeller,providerFor,useSandboxRouting=false,now=Date.now}){
  if((useSandboxRouting&&mode!=='sandbox')||!['sandbox','live'].includes(mode)||![journal,resolveSession,authorizePayer,currentSeller,providerFor].every(x=>typeof x==='function'))
   throw Error('Incomplete payment configuration');
- const verifySession=async(req,s)=>!req.signal.aborted&&s?.issuer===ISSUER&&s.state==='verified'&&s.emailConfirmed===true&&
+ const expectedIssuer=mode==='sandbox'?ISOLATED_CHECKOUT_ISSUER:ISSUER;
+ const verifySession=async(req,s)=>!req.signal.aborted&&s?.issuer===expectedIssuer&&s.state==='verified'&&s.emailConfirmed===true&&
  s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
  return async req=>{
   try{

@@ -51,3 +51,22 @@ Because the purchase SQL has not been installed in production, this is a
 fresh-install candidate, not an upgrade script for a populated journal.
 Test both organization roles before any roll-out; these were disposable
 SQL and HTTP fixtures, not a hosted PayPal purchase.
+
+### Isolation before enabling the payment acceptance environment
+
+Both the server-side verified Auth session and the checkout SQL distinguish
+the capacity-test issuer from the customer issuer. The checkout pooler
+username suffix is pinned to the capacity-test project. Other pooled roles
+retain the original fixed project and cannot accept a checkout override.
+Canonical timeax.pl never assembles this Sandbox route, including if Sandbox
+credentials are present. Missing isolation wiring closes checkout.
+
+The isolation descriptor must come from the separate staging bootstrap and
+its already-verified provider and DB bindings, not from an HTTP request or
+an unchecked origin alone. The canonical hosted bootstrap intentionally
+does not supply it. The capacity-test project's actual schema, login/CA
+and accessible connection are not established by this patch. Verify them
+in an isolated environment, connect real staging Auth and scoped
+workspace/store adapters, then verify the exact checkout function hash and
+role before attempt of a real Sandbox capture. Never install a fixture by
+pointing the rest of the app at customer Auth or its DB.

@@ -2,15 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {ISOLATED_CHECKOUT_ISSUER} from '../lib/paypal-checkout-isolation.mjs';
 import {randomUUID} from 'node:crypto';
 
 test('private purchase journal pins quote and records exactly one approved term per capture',async()=>{
  const db=new PGlite();
  const payer=randomUUID(), other=randomUUID(), issuer='https://rohgpgogsdtiltbocdao.supabase.co/auth/v1', subject=randomUUID();
  const quote={sellerRevision:1,merchant:'MERCHANT123',baseSeats:30,extras:2,gross:22880};
- const op=async(action,{mode='sandbox',kind='agency',org=payer,id=null,data={},who=subject}={})=>
+ const op=async(action,{mode='sandbox',kind='agency',org=payer,id=null,data={},who=subject,auth=mode==='sandbox'?ISOLATED_CHECKOUT_ISSUER:issuer}={})=>
   (await db.query('select timeax_api.paypal_first_purchase($1,$2,$3,$4,$5,$6,$7,$8) as result',
-     [action,mode,kind,org,id,JSON.stringify(data),issuer,who])).rows[0].result;
+     [action,mode,kind,org,id,JSON.stringify(data),auth,who])).rows[0].result;
  try{
   await db.exec('create schema timeax_api; create role anon; create role authenticated; create role service_role; grant usage on schema timeax_api to anon,authenticated,service_role;');
   await db.exec(`create schema timeax_core;
@@ -21,9 +22,13 @@ test('private purchase journal pins quote and records exactly one approved term 
   await db.query('insert into timeax_core.identity_issuers values($1,true)',[issuer]);
   const actor=randomUUID();
   await db.query('insert into timeax_core.identities values($1,$2,$3,true)',[actor,issuer,subject]);
+  const sandboxActor=randomUUID();
+  await db.query('insert into timeax_core.identity_issuers values($1,true)',[ISOLATED_CHECKOUT_ISSUER]);
+  await db.query('insert into timeax_core.identities values($1,$2,$3,true)',[sandboxActor,ISOLATED_CHECKOUT_ISSUER,subject]);
   for(const oid of [payer,other]){
    await db.query("insert into timeax_core.organizations values($1,'agency','active')",[oid]);
    await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[actor,oid]);
+   await db.query("insert into timeax_core.memberships values($1,$2,'active','agency_admin')",[sandboxActor,oid]);
   }
   for(const name of ['owner-seller-profile.sql','paypal-first-purchase.sql'])
    await db.exec(await readFile(new URL('../operator/'+name,import.meta.url),'utf8'));
@@ -36,6 +41,8 @@ test('private purchase journal pins quote and records exactly one approved term 
   await db.exec('set role timeax_checkout_login');
   await assert.rejects(db.query('select * from timeax_billing_private.paypal_first_purchase'),{code:'42501'});
   await assert.rejects(op('create',{data:{...quote,gross:1}}),{code:'23514'});
+  await assert.rejects(op('create',{data:quote,auth:issuer}),{code:'42501'});
+  await assert.rejects(op('create',{mode:'live',data:quote,auth:ISOLATED_CHECKOUT_ISSUER}),{code:'42501'});
   const o=await op('create',{data:quote});
   assert.equal(o.state,'quoted'); assert.notEqual(o.createKey,o.captureKey);assert.equal(o.planSeats,32);
   assert.deepEqual(await op('create',{data:quote}),o);

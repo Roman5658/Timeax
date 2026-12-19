@@ -1,3 +1,4 @@
+import {ISOLATED_CHECKOUT_PROJECT} from './paypal-checkout-isolation.mjs';
 import {CHECKOUT_ROLE,CHECKOUT_RPC,CHECKOUT_SQL} from './paypal-first-purchase.mjs';
 import {OWNER_SELLER_ROLE,OWNER_SELLER_SIGNATURE,ownerSellerSQL} from './owner-seller-profile.mjs';
 import {ENTERPRISE_ROLE,ENTERPRISE_RPC,ENTERPRISE_SQL} from './enterprise-quotes.server.mjs';
@@ -363,13 +364,14 @@ function rpcDigestMatches(expected,digest){
     &&digest==='a8c1d03771645b0bfe6ea13d0b67360aa614011aaab63f17d2e0610582eb9d81')return true;
  return transition!==undefined&&expected.sha256===transition[0]&&digest===transition[1];
 }
-export function createScopedPgLane({host,role,password,ca,namespace,functions,statements,sharedNfcSha,Client=pg.Client,Pool=pg.Pool}){
+export function createScopedPgLane({host,role,password,ca,namespace,functions,statements,sharedNfcSha,projectRef,Client=pg.Client,Pool=pg.Pool}){
  if(!HOST.test(host)||!/^timeax_[a-z0-9_]+_login$/.test(role)||typeof password!=='string'||password.length<24
   ||password.length>256||/[\u0000-\u001f]/.test(password)||!['timeax_enrollment_rpc','timeax_api'].includes(namespace)
   ||!Array.isArray(functions)||!functions.length||!Array.isArray(statements)||!statements.length)throw Error('DB lane configuration denied');
  if(role===ISSUED_ARCHIVE_ROLE&&(functions.length!==1||functions[0]?.sha256!==ISSUED_ARCHIVE_SHA))throw Error('Issued archive requires exact fingerprint');
  if((NFC_RPC_LANES.has(role)||role===LEADER_ACCESS_ROLE||role===FACTORY_PROFILE_ROLE)&&functions.length!==1)throw Error('NFC DB lane requires exactly one reviewed RPC');
  if(role===OWNER_SELLER_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==ownerSellerSQL))throw Error('Seller lane requires exactly one statement');
+ if((role===CHECKOUT_ROLE&&projectRef!==ISOLATED_CHECKOUT_PROJECT)||(role!==CHECKOUT_ROLE&&projectRef!==undefined))throw Error('DB project scope denied');
  if(role===CHECKOUT_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==CHECKOUT_SQL))throw Error('Checkout lane requires exactly one statement');
  if(role===BILLING_PROFILE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==BILLING_PROFILE_SQL))throw Error('Billing profile lane requires exactly one statement');
  if(role===ENTERPRISE_ROLE&&(functions.length!==1||statements.length!==1||statements[0]!==ENTERPRISE_SQL))throw Error('Enterprise quote lane requires exactly one statement');
@@ -381,7 +383,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const bridge=role===SHARED_NFC_ROLE&&namespace==='timeax_api'&&/^[a-f0-9]{64}$/.test(sharedNfcSha??'')
   ?{signature:SHARED_NFC_SIGNATURE,owner:SHARED_NFC_OWNER,sha256:sharedNfcSha}:null;
  const checkedSignatures=bridge?[...signatures,bridge.signature]:signatures;
- const options=(markVerified)=>({host,port:5432,user:role+'.rohgpgogsdtiltbocdao',password,database:'postgres',
+ const options=(markVerified)=>({host,port:5432,user:role+'.'+(projectRef??'rohgpgogsdtiltbocdao'),password,database:'postgres',
    application_name:'timeax-registration-scoped',connectionTimeoutMillis:7000,query_timeout:5000,
    sslnegotiation:'postgres',keepAlive:true,
    ssl:{ca:cert.toString(),rejectUnauthorized:true,minVersion:'TLSv1.2',servername:host,

@@ -68,7 +68,9 @@ begin
   or jsonb_typeof(p_data) is distinct from 'object' or octet_length(p_data::text)>900 then
   raise exception 'invalid checkout context' using errcode='22023';
  end if;
- if p_issuer is distinct from 'https://rohgpgogsdtiltbocdao.supabase.co/auth/v1' or p_subject is null then
+ if p_issuer is distinct from (case p_mode when 'sandbox'
+   then 'https://ywqllaewszrtdvqptpgg.supabase.co/auth/v1'
+   else 'https://rohgpgogsdtiltbocdao.supabase.co/auth/v1' end) or p_subject is null then
   raise exception 'checkout membership denied' using errcode='42501';
  end if;
  perform 1 from timeax_core.identities i join timeax_core.identity_issuers u on u.issuer=i.issuer

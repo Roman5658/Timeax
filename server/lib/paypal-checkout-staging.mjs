@@ -1,3 +1,4 @@
+import {checkoutIsolation} from './paypal-checkout-isolation.mjs';
 import {CHECKOUT_ROLE,CHECKOUT_RPC,CHECKOUT_SQL,createCheckoutJournal,createFirstPurchaseHandler} from './paypal-first-purchase.mjs';
 import {createPayPalCheckoutProvider} from './paypal-checkout-provider.mjs';
 
@@ -22,6 +23,8 @@ export function configuredSandboxPaymentMerchants(env){
  return entries.every(Boolean)?new Map(entries):null;
 }
 export function assembleStagingCheckout({env,config,scoped,workspaces,fetchImpl,now}){
+ const isolation=checkoutIsolation(config);
+ if(!isolation)return null;
  const db=env.TIMEAX_FIRST_PURCHASE_DB,sha=env.TIMEAX_FIRST_PURCHASE_RPC_SHA256;
  if(env.TIMEAX_FIRST_PURCHASE_MODE!=='isolated-sandbox-v1'||!workspaces||
    !config.webSessions?.persistent||!/^[-_A-Za-z0-9]{43,128}$/.test(db??'')||!/^[a-f0-9]{64}$/.test(sha??'')||
@@ -41,7 +44,7 @@ export function assembleStagingCheckout({env,config,scoped,workspaces,fetchImpl,
     clientId:env['TIMEAX_SANDBOX_SELLER_'+key+'_CLIENT_ID'],clientSecret:env['TIMEAX_SANDBOX_SELLER_'+key+'_CLIENT_SECRET']});
    return [Number(key),{merchant,provider}];
   }));
-  const lane=scoped({host:config.host,ca:config.ca,role:CHECKOUT_ROLE,password:db,namespace:'timeax_api',
+  const lane=scoped({host:config.host,ca:config.ca,projectRef:isolation.projectRef,role:CHECKOUT_ROLE,password:db,namespace:'timeax_api',
    functions:[{signature:CHECKOUT_RPC,owner:'postgres',sha256:sha}],statements:[CHECKOUT_SQL]});
   return resolveSession=>createFirstPurchaseHandler({
    mode:'sandbox',origin:config.origin,now,useSandboxRouting,resolveSession,journal:createCheckoutJournal(lane),

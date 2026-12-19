@@ -4,7 +4,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {createAccountAdminHandler,ACCOUNT_ADMIN_ROUTE} from '../lib/account-admin.mjs';
-import {ISSUER} from '../lib/provider-adapters.mjs';
+import {ISOLATED_CHECKOUT_ISSUER as ISSUER} from '../lib/paypal-checkout-isolation.mjs';
 
 test('owner can activate an approved Sandbox seller; only newly created orders use it',async()=>{
  const db=new PGlite(),secret='K'.repeat(43),origin='https://owner-fixture.invalid';
