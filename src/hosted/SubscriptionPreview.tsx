@@ -35,12 +35,13 @@ export function SubscriptionSummary({kind,used,organizationId,confirmedSeatLimit
  const {c,lang,labels}=useLabels(),id=useId();
  const {summary:firstPurchase,recheck}=usePurchaseSummary(organizationId);
  const limit=confirmedSeatLimit??(firstPurchase?.state==='active'?firstPurchase.seats??null:null);
- const remaining=limit===null?null:capacityAgainstRoster(limit,used);
+ const usedInPlan=confirmedSeatLimit===null&&firstPurchase?.state==='active'?firstPurchase.seatsUsed??used:used;
+ const remaining=limit===null?null:capacityAgainstRoster(limit,usedInPlan);
  const freeSeats=remaining?new Intl.NumberFormat(lang).format(remaining.available):limit===null?labels.noPlan:labels.unknown;
  return <section className="dashboard-panel agency-subscription-preview" aria-labelledby={id+'-summary'}>
   <div className="panel-heading"><h2 id={id+'-summary'}>{c.title}</h2></div>
   <div className="monthly-summary-grid">
-   {used!==null&&<div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used}</strong></div>}
+   <div><span>{kind==='factory'?labels.factoryUsed:labels.used}</span><strong>{used??'—'}</strong></div>
    <div><span>{labels.free}</span>{remaining?<strong>{freeSeats}</strong>:<small>{freeSeats}</small>}</div>
   </div>
   {firstPurchase?.state==='pending'&&firstPurchase.orderId?

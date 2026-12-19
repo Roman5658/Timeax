@@ -56,6 +56,7 @@ set search_path = pg_catalog, pg_temp as $$
 declare q timeax_billing_private.paypal_first_purchase%rowtype;
         term timeax_billing_private.paypal_purchased_term%rowtype;
         paid_at timestamptz;
+        seats_used bigint;
 begin
  if p_mode is null or p_mode not in ('sandbox','live')
   or p_kind is null or p_kind not in ('agency','factory') or p_payer is null
@@ -81,9 +82,15 @@ begin
     where mode=p_mode and payer_kind=p_kind and payer_id=p_payer and lifecycle='capturing';
    if found then return jsonb_build_object('state','pending','orderId',q.order_id); end if;
   end if;
+  if p_mode='sandbox' and term.order_id is not null and
+   to_regprocedure('timeax_billing_private.sandbox_seat_roster(uuid,text,uuid,timestamptz)') is not null then
+   select occupied into seats_used
+    from timeax_billing_private.sandbox_seat_roster(p_payer,p_kind,null,clock_timestamp());
+  end if;
   return jsonb_build_object('state',case when term.order_id is null then 'available'
    when term.starts_at<=now() and now()<term.ends_at then 'active' else 'expired' end,
-   'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at);
+   'seats',term.seats,'startsAt',term.starts_at,'endsAt',term.ends_at)
+   || case when seats_used is null then '{}'::jsonb else jsonb_build_object('seatsUsed',seats_used) end;
  elsif p_action='create' then
   if p_order is not null or not (p_data ?& array['sellerRevision','merchant','baseSeats','extras','gross']) then
    raise exception 'invalid checkout quote' using errcode='22023';

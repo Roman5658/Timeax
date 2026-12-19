@@ -6,8 +6,8 @@ import {formatPln} from '../modules/subscriptions/domain/package-pricing';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const paypalId=/^[A-Z0-9]{8,32}$/;
 type Receipt={seats:number;startsAt:string;endsAt:string};
-type Summary={state:'available'|'active'|'expired'|'pending';orderId?:string;seats?:number;startsAt?:string;endsAt?:string};
-type PurchaseResponse={state:string;seats?:number;startsAt?:string;endsAt?:string;orderId?:string;gross?:number;approvalUrl?:string};
+type Summary={state:'available'|'active'|'expired'|'pending';orderId?:string;seatsUsed?:number;seats?:number;startsAt?:string;endsAt?:string};
+type PurchaseResponse={state:string;seatsUsed?:number;seats?:number;startsAt?:string;endsAt?:string;orderId?:string;gross?:number;approvalUrl?:string};
 async function payment(body:Record<string,string|number|boolean>,signal?:AbortSignal):Promise<PurchaseResponse>{
  const res=await fetch('/api/timeax/first-purchase',{
   method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},
@@ -33,7 +33,7 @@ export function usePurchaseSummary(organizationId:string){
    if(abort.signal.aborted)return;
    if(r.state==='available')setResult({organizationId,summary:{state:r.state}});
    else if(r.state==='pending'&&uuid.test(r.orderId??''))setResult({organizationId,summary:{state:r.state,orderId:r.orderId}});
-   else if((r.state==='active'||r.state==='expired')&&isTerm(r))setResult({organizationId,summary:{state:r.state,seats:r.seats,startsAt:r.startsAt,endsAt:r.endsAt}});
+   else if((r.state==='active'||r.state==='expired')&&isTerm(r))setResult({organizationId,summary:{state:r.state,seats:r.seats,seatsUsed:Number.isSafeInteger(r.seatsUsed)&&r.seatsUsed!>=0?r.seatsUsed:undefined,startsAt:r.startsAt,endsAt:r.endsAt}});
   }).catch(()=>{});
   return()=>abort.abort();
  },[organizationId,version]);
