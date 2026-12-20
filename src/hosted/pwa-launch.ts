@@ -51,6 +51,10 @@ export async function checkInstalledLaunch(origin:string,transport:typeof fetch,
     if(signal.aborted)return {state:"unavailable"};
     const path=installedWorkspace(agency,memberResult);
     if(path)return resume(path);
+    // A failed lookup is not evidence that the worker has no cabinet.
+    // Keep retries on the existing loading path instead of opening the archive.
+    if(retryableLaunchRead(agency)||context.workerSelfService&&retryableLaunchRead(memberResult))
+     return {state:"unavailable"};
    }
    return {state:"profile",path:"/account"};
   }
@@ -61,6 +65,9 @@ export async function checkInstalledLaunch(origin:string,transport:typeof fetch,
 
 
 type LaunchRead={status:number;data:unknown};
+function retryableLaunchRead(read:LaunchRead|undefined){
+ return !read||read.status===408||read.status===429||read.status>=500;
+}
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const org=(value:unknown):value is string=>typeof value==='string'&&uuid.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 export type WorkspaceHint={organizationId:string;membershipId:string};
