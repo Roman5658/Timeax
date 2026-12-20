@@ -37,6 +37,11 @@ function preferredEncoding(header) {
  choices.push(['identity',identity??Number.EPSILON]);
  return choices.filter(([,q])=>q>0).sort((a,b)=>b[1]-a[1])[0]?.[0];
 }
+function isAppRoute(pathname){
+ if(pathname==='/')return true;
+ const route=pathname.endsWith('/')?pathname.slice(1,-1):pathname.slice(1);
+ return route.split('/').every(segment=>/^[a-z0-9-]+$/.test(segment));
+}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 export async function createRuntimeServer({runtime,origin,publicDir,localReload=false}){
  let assets=new Map(),compressed=new Map(),revision=0,publicHomeHtml;
@@ -113,7 +118,7 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    ?send(200,req.method==='HEAD'?undefined:publicSitemap,{'Content-Type':'application/xml; charset=utf-8'})
    :send(404,req.method==='HEAD'?undefined:'Not found',{'X-Robots-Tag':'noindex'});
   let key=target.pathname;
-  if(!assets.has(key)){if(!/^\/(?:[a-z0-9-]+\/?)*$/.test(key))return send(404,'Not found');key='/index.html'}
+  if(!assets.has(key)){if(!isAppRoute(key))return send(404,'Not found');key='/index.html'}
   const value=indexable?publicHomeHtml:assets.get(key);if(!value)return send(404,'Not found');
   const responseHeaders={'Content-Type':types[path.extname(key)]??'application/octet-stream'};
   if(!indexable&&path.extname(key)==='.html')responseHeaders['X-Robots-Tag']='noindex, nofollow';
