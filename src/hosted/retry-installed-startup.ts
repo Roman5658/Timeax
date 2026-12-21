@@ -1,6 +1,10 @@
 /** Keep the existing loading screen active while a transient startup read recovers. */
 const startupWindows=[8_000,12_000,18_000] as const;
 const startupBackoff=[450,1_200] as const;
+// A sleeping host can return an error immediately until it starts serving requests.
+// Keep the installed app on its loader across that window, without blocking ordinary web visits.
+const installedStartupTiming={windows:startupWindows,backoff:startupBackoff,retryForMs:90_000};
+const recoveryWindow=12_000,recoveryBackoff=7_000;
 
 function waitForRetry(ms:number,signal:AbortSignal){
  return new Promise<void>(resolve=>{
@@ -13,11 +17,14 @@ function waitForRetry(ms:number,signal:AbortSignal){
 
 export async function retryInstalledStartup<T extends {state:string}>(
  check:(signal:AbortSignal)=>Promise<T>,signal:AbortSignal,
- timing:{windows:readonly number[];backoff:readonly number[]}={windows:startupWindows,backoff:startupBackoff},
+ timing:{windows:readonly number[];backoff:readonly number[];retryForMs?:number}=installedStartupTiming,
 ):Promise<T|{state:"unavailable"}>{
  const unavailable={state:"unavailable"} as const;
- for(const [index,timeout] of timing.windows.entries()){
-  if(signal.aborted)return unavailable;
+ const deadline=timing.retryForMs===undefined?undefined:performance.now()+timing.retryForMs;
+ for(let index=0;index<timing.windows.length||deadline!==undefined;index++){
+  const remaining=deadline===undefined?Infinity:deadline-performance.now();
+  if(signal.aborted||remaining<=0)return unavailable;
+  const timeout=Math.min(timing.windows[index]??recoveryWindow,remaining);
   const controller=new AbortController();
   const cancel=()=>controller.abort();
   signal.addEventListener("abort",cancel,{once:true});
@@ -32,7 +39,13 @@ export async function retryInstalledStartup<T extends {state:string}>(
    clearTimeout(timer);
    signal.removeEventListener("abort",cancel);
   }
-  if(index+1<timing.windows.length)await waitForRetry(timing.backoff[index]??0,signal);
+  if(index+1<timing.windows.length){
+   await waitForRetry(timing.backoff[index]??0,signal);
+  }else if(deadline!==undefined){
+   const remaining=deadline-performance.now();
+   if(remaining<=0)return unavailable;
+   await waitForRetry(Math.min(recoveryBackoff,remaining),signal);
+  }
  }
  return unavailable;
 }
