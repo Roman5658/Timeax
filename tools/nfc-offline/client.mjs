@@ -44,8 +44,8 @@ export function createOfflineNfcClient({storage,indexedDB,navigator,fetch,now=Da
     const result=await post('/submit',mark);if(result.status===409&&result.value?.error==='review-required')return {id:mark.id,state:'manual_review'};if(result.status!==200)throw Error('not-accepted');return result.value;
    });
    if(unchanged()){
-    const list=(await q.receipts(lease.owner)).filter(x=>x.state==='pending_review');for(let i=0;i<list.length&&i<48&&unchanged();i+=12){const ids=list.slice(i,i+12).map(x=>x.id);try{const s=await post('/status',{ids});if(s.status!==200||!Array.isArray(s.value?.items)||!unchanged())break;for(const item of s.value.items)if(ids.includes(item.id)&&['approved','rejected'].includes(item.state))await q.resolveReceipt(lease.owner,item.id)}catch{break}}
-    try{if(await install()&&unchanged())storage?.setItem(OFFLINE_LEASE_KEY,JSON.stringify(lease));if(!(await q.hasAny())&&unchanged())storage?.removeItem(OFFLINE_QUEUE_FLAG)}catch{/* No offline capability if setup fails. */}onSynced(current)
+    let resolved=0;const list=(await q.receipts(lease.owner)).filter(x=>x.state==='pending_review');for(let i=0;i<list.length&&i<48&&unchanged();i+=12){const ids=list.slice(i,i+12).map(x=>x.id);try{const s=await post('/status',{ids});if(s.status!==200||!Array.isArray(s.value?.items)||!unchanged())break;for(const item of s.value.items)if(ids.includes(item.id)&&['approved','rejected'].includes(item.state)){await q.resolveReceipt(lease.owner,item.id);resolved++}}catch{break}}
+    try{if(await install()&&unchanged())storage?.setItem(OFFLINE_LEASE_KEY,JSON.stringify(lease));if(!(await q.hasAny())&&unchanged())storage?.removeItem(OFFLINE_QUEUE_FLAG)}catch{/* No offline capability if setup fails. */}onSynced({...current,resolved})
    }
    return current;
   })().catch(()=>null).finally(()=>{preparing=null});return preparing;

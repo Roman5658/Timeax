@@ -14,10 +14,10 @@ const overlapCopy={
 for(const [lang,message] of Object.entries(overlapCopy))copy[lang].overlap=message;
 
 const offlineCopy={
- pl:['Brak połączenia. Wybierz czynność.','Zapisano na tym telefonie. Wyślemy po odzyskaniu połączenia.','Wysłano do sprawdzenia.','Nie udało się zapisać lokalnie. Sprawdź dostęp lub skontaktuj się z przełożonym.','Poprzednia odłożona zmiana jest jeszcze do sprawdzenia. Wybierz czynność.'],
- ru:['Нет связи. Выбери действие.','Отметка сохранена в телефоне. Отправим при восстановлении связи.','Отправлено на проверку.','Не удалось сохранить в телефоне. Проверь доступ или сообщи руководителю.','Предыдущая отложенная отметка ещё на проверке. Выбери действие.'],
- uk:['Немає зв’язку. Вибери дію.','Відмітку збережено в телефоні. Надішлемо після відновлення зв’язку.','Надіслано на перевірку.','Не вдалося зберегти в телефоні. Перевір доступ або повідом керівника.','Попередня відкладена відмітка ще на перевірці. Вибери дію.'],
- en:['No connection. Choose an action.','Saved on this phone. We will send it when the connection returns.','Sent for review.','Could not save on this phone. Check access or contact your supervisor.','An earlier delayed mark is awaiting review. Choose an action.'],
+ pl:['Brak połączenia. Wybierz czynność.','Zapisano na telefonie. Po odzyskaniu połączenia otwórz ponownie to okno.','Odbicie przesłane do Timeax.','Nie udało się zapisać lokalnie. Sprawdź dostęp lub skontaktuj się z przełożonym.','Poprzednie odbicie nie jest jeszcze rozliczone. Wybierz czynność.'],
+ ru:['Нет связи. Выбери действие.','Отметка сохранена в телефоне. При восстановлении связи открой это же окно.','Отметка доставлена в Timeax.','Не удалось сохранить в телефоне. Проверь доступ или сообщи руководителю.','Предыдущая отметка ещё не обработана. Выбери действие.'],
+ uk:['Немає зв’язку. Вибери дію.','Відмітку збережено на телефоні. Після відновлення зв’язку відкрий це саме вікно.','Відмітку доставлено в Timeax.','Не вдалося зберегти в телефоні. Перевір доступ або повідом керівника.','Попередню відмітку ще не оброблено. Вибери дію.'],
+ en:['No connection. Choose an action.','Saved on this phone. Reopen this same window when the connection returns.','Mark delivered to Timeax.','Could not save on this phone. Check access or contact your supervisor.','An earlier mark is not yet processed. Choose an action.'],
 };
 for(const [lang,values] of Object.entries(offlineCopy))for(const [i,key] of ['offline-choice','offline-saved','offline-submitted','offline-unavailable','offline-unresolved'].entries())copy[lang][key]=values[i];
 
@@ -68,7 +68,7 @@ export function setupNfcPanel(){
   const client=m.createOfflineNfcClient({storage,indexedDB:globalThis.indexedDB,navigator,fetch:globalThis.fetch.bind(globalThis),onSynced:r=>{if(r?.manualReview&&statusKey==='offline-saved'&&!offlineOffer)note('offline-review-needed');else if(r?.delivered===r?.alreadyRecorded&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-already-recorded');else if(r?.delivered&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-submitted')}});
   offlineClient=client;void client.synchronize();return client;
  }).catch(()=>null):null;
- if(offlineEnabled)window.addEventListener('online',()=>void offlineClient?.synchronize());
+ if(offlineEnabled)for(const event of ['online','focus','pageshow'])window.addEventListener(event,()=>void offlineClient?.synchronize());
  const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];};
  function renderLanguage(){
   c=copy[lang];
