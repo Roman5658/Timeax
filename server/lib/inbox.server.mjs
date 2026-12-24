@@ -1,3 +1,4 @@
+import {privateReadResponse} from './private-read-validator.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {readBody} from './session-router.mjs';
 export const INBOX_SIGNATURE='timeax_api.inbox(text,text,text,jsonb)';
@@ -32,6 +33,7 @@ export function createInboxHandler({origin,resolveSession,store,now=Date.now}){
    if(!data||Object.keys(data).length!==3||!kinds.includes(data.kind)||typeof data.id!=='string'||!id.test(data.id)||!(data.kind==='factory-receipt'?data.state==='read':['archived','active','deleted'].includes(data.state)))return respond(400,{error:'invalid'});
   }
   const value=await store.invoke(s,action,{...data,organizationId});
-  return await active()?respond(200,value):respond(401,{error:'login'});
+  if(!await active())return respond(401,{error:'login'});
+  return write?respond(200,value):privateReadResponse(request,s,value,{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff'});
  }catch(e){return respond(e?.code==='42501'?403:503,{error:'unavailable'})}};
 }

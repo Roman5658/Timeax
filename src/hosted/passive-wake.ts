@@ -10,3 +10,16 @@ export function createPassiveWake(load:()=>void,canStart:()=>boolean,now=()=>per
   load();
  };
 }
+
+// Keep existing 30-second fallback while a person is using the cabinet.
+// An unattended visible screen needs only one read per minute; focus,
+// connection recovery, and returning user activity still trigger immediately.
+export function createCabinetPoll(load:()=>void,canStart:()=>boolean,now=()=>performance.now()){
+ let lastRead=-Infinity,lastInteraction=now();
+ const wake=createPassiveWake(()=>{lastRead=now();load()},canStart,now);
+ return {
+  wake,
+  tick(){if(now()-lastInteraction<300_000||now()-lastRead>=60_000)wake()},
+  interact(){const idle=now()-lastInteraction>=300_000;lastInteraction=now();if(idle)wake()}
+ };
+}

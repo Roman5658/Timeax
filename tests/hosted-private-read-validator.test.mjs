@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createPrivateReadValidator} from '../src/hosted/private-read-validator.ts';
+import {createCabinetPoll} from '../src/hosted/passive-wake.ts';
+import {createTeamHandler} from '../server/lib/team-workflow.server.mjs';
+import {createInboxHandler} from '../server/lib/inbox.server.mjs';
+import {ISSUER} from '../server/lib/provider-adapters.mjs';
+const origin='https://timeax.example',org='12345678-1234-4123-8123-000000000001';
+for(const [kind,create] of [['team',createTeamHandler],['inbox',createInboxHandler]])test(kind+' conditional reads authorize again, send no unchanged body, and return changes immediately',async()=>{
+ let active=true,allowed=true,subject='a',queries=0;
+ let value={membershipId:'one',unread:2,rows:[{text:'fixture '.repeat(400)}]};
+ const handler=create({origin,resolveSession:async()=>({state:'verified',issuer:ISSUER,subject,emailConfirmed:true,isAnonymous:false,expiresAt:Date.now()+60000,isActive:async()=>active}),store:{invoke:async()=>{queries++;if(!allowed)throw Object.assign(Error(),{code:'42501'});return value}}});
+ const get=tag=>handler(new Request(origin+'/api/'+kind+'/'+org+'/context',{headers:tag?{'If-None-Match':tag}:{}}));
+ const first=await get();assert.equal(first.status,200);assert.equal(first.headers.get('cache-control'),'no-store, private');const tag=first.headers.get('etag');assert.ok(tag);const bytes=(await first.text()).length;
+ const same=await get(tag);assert.equal(same.status,304);assert.equal(await same.text(),'');assert.equal(queries,2);assert.equal(same.headers.get('etag'),tag);
+ value={...value,unread:3};const next=await get(tag);assert.equal(next.status,200);assert.notEqual(next.headers.get('etag'),tag);assert.equal((await next.json()).unread,3);
+ value={...value,unread:2};subject='b';assert.equal((await get(tag)).status,200);subject='a';
+ allowed=false;assert.equal((await get(tag)).status,403);allowed=true;active=false;assert.equal((await get(tag)).status,401);
+ assert.ok(bytes>3000);
+});
+test('client reuses only the exact authorized in-memory scope and clears on logout or scope change',async()=>{
+ const reader=createPrivateReadValidator();const tag='"'+'a'.repeat(64)+'"';let history=[];
+ const parse=async r=>{if(!r.ok)throw Error('denied');return r.json()};
+ const send=async v=>{history.push(v);return v?new Response(null,{status:304,headers:{ETag:tag}}):Response.json({rows:[1]},{headers:{ETag:tag}})};
+ const a=await reader.read('one',send,parse);assert.equal(await reader.read('one',send,parse),a);
+ await reader.read('two',send,parse);assert.deepEqual(history,[undefined,tag,undefined]);
+ await assert.rejects(reader.read('two',async()=>new Response(null,{status:401}),parse),/denied/);
+ await reader.read('two',send,parse);assert.equal(history.at(-1),undefined);
+ reader.clear();await assert.rejects(reader.read('one',async()=>new Response(null,{status:304,headers:{ETag:tag}}),parse),/unavailable/);
+});
+test('cabinet fallback polls normally while active, every minute when idle, immediately on return',()=>{
+ let time=0,visible=true,online=true,reads=0;
+ const poll=createCabinetPoll(()=>reads++,()=>visible&&online,()=>time);
+ poll.wake();assert.equal(reads,1);
+ for(time=30_000;time<300_000;time+=30_000)poll.tick();assert.equal(reads,10);
+ for(time=300_000;time<=600_000;time+=30_000)poll.tick();assert.equal(reads,15);
+ time=610_000;poll.interact();assert.equal(reads,16);
+ time=611_000;visible=false;poll.wake();assert.equal(reads,16);
+ time=612_000;visible=true;online=false;poll.wake();assert.equal(reads,16);
+ time=613_000;online=true;poll.wake();poll.wake();assert.equal(reads,17);
+});

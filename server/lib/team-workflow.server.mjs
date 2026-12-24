@@ -1,4 +1,5 @@
 import {createHash,createHmac} from 'node:crypto';
+import {privateReadResponse} from './private-read-validator.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {normalizeTimecard} from './timecards.server.mjs';
 export const TEAM_SQL='SELECT timeax_api.team_workflow($1::text,$2::text,$3::text,$4::jsonb,$5::jsonb) AS value';
@@ -125,6 +126,6 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
   }
   const value=await store.invoke(s,action,{...b,...(org?{organizationId:org}:{})});
   if(!await active())return reply(401,{error:'login'});
-  return reply(200,token?{...value,code:token}:value);
+  return write?reply(200,token?{...value,code:token}:value):privateReadResponse(request,s,value,{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
  }catch(e){return reply(e?.code==='42501'?403:e?.code==='22023'||e?.code?.startsWith('22')?400:e?.code==='23505'?409:503,{error:e?.code==='42501'?'denied':e?.code==='23505'?'conflict':'unavailable'})}};
 }

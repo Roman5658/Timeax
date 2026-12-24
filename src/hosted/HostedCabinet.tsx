@@ -311,7 +311,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const receiptBell=publicAgency?(teamInbox.data?.factoryReceipts??[]).map(n=>({anchor:factoryReceiptAnchor(n.id),title:receiptWords.title,
   summary:[n.site,n.from===n.to?n.from:n.from+' – '+n.to].filter(Boolean).join(' · '),at:n.receivedAt,unread:!n.read})):[];
  const nfcEnds=useMissingNfcEnds((publicAgency||agencyWorker)&&uses('timecards')?org:undefined,!!publicAgency);
- const offlineNfc=useOfflineNfcReview(canonical&&(publicAgency||factoryAdmin||worker)?org:undefined,access.membership.role);
+ const offlineNfc=useOfflineNfcReview(canonical&&(publicAgency||factoryAdmin||worker&&notices)?org:undefined,access.membership.role);
  const missingWords=missingEndCopy(i18n.resolvedLanguage);
  const missingBell=nfcEnds.rows.filter(n=>!!n.noticeAt&&(publicAgency||n.status==='approved'||n.status==='rejected')).map(n=>({
   anchor:missingEndAnchor(n.id),title:publicAgency?missingWords[n.status==='submitted'?14:15]:missingWords[n.status==='approved'?9:10],
