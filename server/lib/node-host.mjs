@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {attachPublicRequestSource,directPublicSource,publicAbusePath} from './public-abuse-gate.mjs';
 import {Readable} from 'node:stream';
 import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -43,7 +44,7 @@ function isAppRoute(pathname){
  return route.split('/').every(segment=>/^[a-z0-9-]+$/.test(segment));
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
-export async function createRuntimeServer({runtime,origin,publicDir,localReload=false}){
+export async function createRuntimeServer({runtime,origin,publicDir,localReload=false,publicSource=null}){
  let assets=new Map(),compressed=new Map(),revision=0,publicHomeHtml;
  const base=new URL(origin);
  const publicSite=!localReload&&['https://timeax.pl','https://www.timeax.pl'].includes(base.origin);
@@ -94,13 +95,15 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    const headers=new Headers();
    for(const[k,v]of Object.entries(req.headers)){
     // TLS ingress metadata is not an application identity or authority input.
-    if(k==='forwarded'||k.startsWith('x-forwarded-'))continue;
+    if(k==='forwarded'||k.startsWith('x-forwarded-')||['cf-connecting-ip','true-client-ip','x-real-ip'].includes(k))continue;
     if(v!==undefined)headers.set(k,Array.isArray(v)?v.join(', '):v);
    }
    const abort=new AbortController();req.on('aborted',()=>abort.abort());res.on('close',()=>{if(!res.writableFinished)abort.abort()});
    try{
     const request=new Request(target,{method:req.method,headers,signal:abort.signal,
      ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
+    // Read connection metadata in the HTTP adapter, never from Fetch headers.
+    if(publicAbusePath(target.pathname))attachPublicRequestSource(request,publicSource?publicSource(req):base.hostname==='127.0.0.1'?directPublicSource(req):null);
     const response=await runtime.handler(request);const out={...safe};
     for(const[k,v]of response.headers)if(k!=='set-cookie')out[k]=v;
     const cookies=response.headers.getSetCookie();if(cookies.length)out['Set-Cookie']=cookies;

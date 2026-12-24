@@ -1,4 +1,4 @@
-import {createHmac,randomBytes} from 'node:crypto';
+import {createAbuseGate,publicRequestSource} from './public-abuse-gate.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {normalizePublicEmail,validPasswordInput,validNewPassword} from './public-email-provider.mjs';
 import {readBody} from './session-router.mjs';
@@ -10,8 +10,8 @@ const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const validId=id=>typeof id==='string'&&uuid.test(id)&&id!=='00000000-0000-0000-0000-000000000000';
 const weights=[6,5,7,2,3,4,5,6,7];
 const goodNip=n=>/^\d{10}$/.test(n)&&! /^(\d)\1{9}$/.test(n)&&weights.reduce((sum,w,i)=>sum+w*Number(n[i]),0)%11===Number(n[9]);
-const respond=(status,body,cookie)=>Response.json(body,{status,headers:{
- 'Cache-Control':'private, no-store',Vary:'Cookie','X-Content-Type-Options':'nosniff',...(cookie?{'Set-Cookie':cookie}:{})}});
+const respond=(status,body,cookie,retryAfter)=>Response.json(body,{status,headers:{
+ 'Cache-Control':'private, no-store',Vary:'Cookie','X-Content-Type-Options':'nosniff',...(retryAfter?{'Retry-After':String(retryAfter)}:{}),...(cookie?{'Set-Cookie':cookie}:{})}});
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed===true&&s.isAnonymous===false?
  {issuer:s.issuer,subject:s.subject}:null;
@@ -21,14 +21,11 @@ const identityOf=s=>s&&s.issuer===ISSUER&&validId(s.subject)&&s.emailConfirmed==
 export function createAgencyOnboardingRoutes({origin,provider,store,readSession,issueSession,isActive,rotateOnComplete=false,isWorkerAccount=()=>false,getFactoryStore=()=>null,locationStore=null,branchSignupStore=null,now=Date.now}){
  if(![provider?.passwordLogin,provider?.setPassword,store?.get,store?.create,readSession,issueSession,isActive].every(f=>typeof f==='function'))
   throw Error('Incomplete agency onboarding configuration');
- const key=randomBytes(32),attempts=new Map(),windowMs=60_000;
- let total=0,windowStart=now();
- function admit(email){
-  const at=now();if(at-windowStart>=windowMs){attempts.clear();total=0;windowStart=at}
-  const tag=createHmac('sha256',key).update(email).digest('hex'),n=attempts.get(tag)??0;
-  if(total>=60||n>=6)return false;
-  total++;attempts.set(tag,n+1);return true;
- }
+ // Password and authenticated company setup have independent hard ceilings.
+ const passwords=createAbuseGate({global:60,source:20,target:6,activeGlobal:8,activeSource:6,activeTarget:1,now});
+ const passwordReaders=createAbuseGate({activeGlobal:32,activeSource:12,now});
+ const companyActions=createAbuseGate({global:30,target:6,now});
+ const admitCompany=target=>{const permit=companyActions.enter({target});if(permit.ok)permit.release();return permit;};
  const matches=path=>path===login||path===setup||path===factorySetup||Boolean(locationStore)&&path===LOCATION_PATH;
  return {matches,async handler(request){
   try{
@@ -39,20 +36,27 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     return respond(403,{error:'not-permitted'});
    if(path===login){
     if(!post)return respond(405,{error:'not-allowed'});
-    let body;try{body=JSON.parse(await readBody(request,2048))}catch{}
+    const source=publicRequestSource(request),reader=passwordReaders.enter({source});
+    if(!reader.ok)return respond(429,{error:'try-later'},undefined,reader.retryAfter);
+    let body;try{body=JSON.parse(await readBody(request,2048))}catch{}finally{reader.release()}
     if(!exact(body,['email','password'])||!validPasswordInput(body.password))
      return respond(400,{error:'invalid-request'});
     const email=normalizePublicEmail(body.email);
     if(!email)return respond(400,{error:'invalid-request'});
-    if(!admit(email))return respond(429,{error:'try-later'});
+    const permit=passwords.enter({source,target:email});
+    if(!permit.ok)return respond(429,{error:'try-later'},undefined,permit.retryAfter);
+    let verified=false;
+    try{
     const identity=await provider.passwordLogin(email,body.password);
-    if(!identityOf(identity)||request.signal.aborted)return respond(401,{error:'invalid-credentials'});
+    verified=Boolean(identityOf(identity));
+    if(!verified||request.signal.aborted)return respond(401,{error:'invalid-credentials'});
     const organizationId=await store.get(identityOf(identity));
     if(organizationId!==null&&!validId(organizationId))throw Error('Invalid workspace response');
     let completed=Boolean(organizationId)||await isWorkerAccount(identityOf(identity))===true;
     if(!completed){try{completed=validId(await getFactoryStore()?.get(identityOf(identity)));}catch{/* optional factory lookup must not block password login */}}
     if(request.signal.aborted)return respond(400,{error:'invalid-request'});
     return respond(200,{state:organizationId?'ready':'details-required',organizationId},await issueSession(identity,request,completed,'password-login'));
+    }finally{permit.release({refundSource:verified})}
    }
    if(!['GET','POST'].includes(request.method))return respond(405,{error:'not-allowed'});
    const session=await readSession(request),identity=identityOf(session);
@@ -61,7 +65,8 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
     if(!post)return respond(405,{error:'not-allowed'});
     if(request.headers.get('content-type')?.split(';')[0]!=='application/json'||request.headers.has('content-encoding'))
      return respond(400,{error:'invalid-request'});
-    if(!admit('location:'+identity.subject))return respond(429,{error:'try-later'});
+    const permit=admitCompany('location:'+identity.subject);
+    if(!permit.ok)return respond(429,{error:'try-later'},undefined,permit.retryAfter);
     let body;try{body=JSON.parse(await readBody(request,2048))}catch{}
     const [status,result]=await locationAction(body,{identity,session,provider,store:locationStore,isActive:()=>isActive(request,session)});
     if(!await isActive(request,session))return respond(401,{error:'valid-session-required'});
@@ -81,7 +86,8 @@ export function createAgencyOnboardingRoutes({origin,provider,store,readSession,
    const passwordRequired=!['password','password-setup'].includes(session.flow)&&session.passwordSet!==true;
    if(passwordRequired&&(session.flow!=='registration'||!session.credential))return respond(403,{error:'registration-required'});
    if(!post)return respond(200,{state:'details-required',passwordRequired});
-   if(branchSignupStore&&!admit('company-setup:'+identity.subject))return respond(429,{error:'try-later'});
+   if(branchSignupStore){const permit=admitCompany('company-setup:'+identity.subject);
+    if(!permit.ok)return respond(429,{error:'try-later'},undefined,permit.retryAfter);}
    if(session.finishing)return respond(409,{error:'setup-in-progress'});
    session.finishing=true;
    try{

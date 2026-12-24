@@ -24,20 +24,19 @@ import {createProviderWebhookVerifier,ISSUER} from './provider-adapters.mjs';
 import {assembleDirectCalendar,calendarPaths,readSingleCalendarCard} from '../../tools/nfc-stationary-web/hosted-assembly.mjs';
 import {assembleStationaryRegistry} from '../../tools/nfc-stationary-web/registry-hosted.mjs';
 import {createHmac} from 'node:crypto';
+import {createAbuseGate,publicRequestSource} from './public-abuse-gate.mjs';
 import {openIncidentFile} from './operational-error-storage.mjs';
 import {createOwnerPromoTestHandler,ownerPromoTestConfig} from './owner-promo-test.server.mjs';
 
-// Explicit single-process profile. A separate hourly budget bounds aggregate
-// email traffic alongside the per-recipient/minute and verification limits.
-// Neither forwarded addresses nor browser-supplied identifiers are trusted.
+// Keep the configured hard hourly ceiling. With verified source metadata,
+ // a single network may spend at most one quarter of it (15 maximum).
 export function createHourlySendBudget(limit,now=Date.now){
  if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('Invalid hourly email budget');
- const admitted=[];
- return ()=>{
-  const at=now();
-  while(admitted.length&&admitted[0]+3_600_000<=at)admitted.shift();
-  if(admitted.length>=limit)return false;
-  admitted.push(at);return true;
+ const gate=createAbuseGate({global:limit,source:Math.max(1,Math.min(15,Math.floor(limit/4))),windowMs:3_600_000,now});
+ return ({request}={})=>{
+  const permit=gate.enter({source:publicRequestSource(request)});
+  if(permit.ok)permit.release();
+  return permit.ok;
  };
 }
 

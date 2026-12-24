@@ -1,3 +1,4 @@
+import {createAbuseGate,publicRequestSource} from './public-abuse-gate.mjs';
 export const PUBLIC_NIP_PATH='/api/timeax/public/nip';
 export const PUBLIC_NIP_ROLE='timeax_public_nip_login',PUBLIC_NIP_RPC='timeax_api.public_worker_nip(text)',PUBLIC_NIP_SQL='SELECT timeax_api.public_worker_nip($1::text) AS result';
 export function validPublicNip(nip){
@@ -7,7 +8,7 @@ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const label=(v,max)=>typeof v==='string'&&v.trim().length>0&&[...v].length<=max&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v);
 const resultKeys=['organizationId','worksiteId','name','address','kind','acceptsWorkerApplications'];
 const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
-const response=(n,v)=>Response.json(v,{status:n,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(n===429?{'Retry-After':'60'}:{})}});
+const response=(n,v,retryAfter=60)=>Response.json(v,{status:n,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(n===429?{'Retry-After':String(retryAfter)}:{})}});
 
 async function smallJson(r,max=96){
  if(!r.body||r.headers.has('content-encoding')||r.headers.get('content-type')!=='application/json')throw Error('invalid');
@@ -19,10 +20,31 @@ async function smallJson(r,max=96){
  }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
 }
 
-// Global token budget per explicit single-instance hosted profile and only one
-// in-flight DB lookup; do not trust browser-supplied IP or forwarded headers.
+// Keep the existing 12/min hard ceiling and ONE in-flight database lookup.
+// A bounded, short queue gives a different proven source a chance to enter
+// instead of allowing an active source to repeatedly win the only DB slot.
 export function createPublicNipHandler({origin,lane,now=Date.now}){
- const admitted=[];let active=false;
+ const admission=createAbuseGate({global:12,source:4,target:2,now});
+ const bodyReaders=createAbuseGate({activeGlobal:16,activeSource:4,now});
+ let active=false,activeSource=null;const waiting=[];
+ function release(){
+  active=false;activeSource=null;
+  while(waiting.length){
+   const next=waiting.shift();next.cleanup();
+   if(next.request.signal.aborted){next.resolve(false);continue;}
+   active=true;activeSource=next.source;next.resolve(true);return;
+  }
+ }
+ function acquire(request,source){
+  if(request.signal.aborted)return Promise.resolve(false);
+  if(!active){active=true;activeSource=source;return Promise.resolve(true)}
+  if(!source||source===activeSource||waiting.some(item=>item.source===source)||waiting.length>=3)return Promise.resolve(false);
+  return new Promise(resolve=>{
+   const entry={request,source,resolve,cleanup:()=>{clearTimeout(timer);request.signal.removeEventListener('abort',cancel)}};
+   function cancel(){const index=waiting.indexOf(entry);if(index>=0){waiting.splice(index,1);entry.cleanup();resolve(false)}}
+   const timer=setTimeout(cancel,2000);request.signal.addEventListener('abort',cancel,{once:true});waiting.push(entry);
+  });
+ }
  return async r=>{
   const u=new URL(r.url);
   if(u.origin!==origin||u.pathname!==PUBLIC_NIP_PATH||u.search||u.hash)return response(404,{error:'unavailable'});
@@ -30,19 +52,22 @@ export function createPublicNipHandler({origin,lane,now=Date.now}){
   if(!lane)return response(404,{error:'unavailable'});
   if(r.method!=='POST')return response(405,{error:'unavailable'});
   if(r.headers.get('origin')!==origin||(r.headers.has('sec-fetch-site')&&r.headers.get('sec-fetch-site')!=='same-origin'))return response(403,{error:'unavailable'});
+  const source=publicRequestSource(r),reader=bodyReaders.enter({source});
+  if(!reader.ok)return response(429,{error:'limit'},reader.retryAfter);
   let input;
-  try{input=await smallJson(r)}catch{return response(400,{error:'invalid'})}
+  try{input=await smallJson(r)}catch{return response(400,{error:'invalid'})}finally{reader.release()}
   if(!exact(input,['nip'])||!validPublicNip(input.nip))return response(400,{error:'invalid'});
-  const t=now();while(admitted.length&&admitted[0]<=t-60_000)admitted.shift();
-  if(active||admitted.length>=12)return response(429,{error:'limit'});
-  admitted.push(t);active=true;
+  if(!await acquire(r,source))return response(429,{error:'limit'},2);
+  if(r.signal.aborted){release();return response(429,{error:'limit'},2)}
+  const permit=admission.enter({source,target:source?source+':'+input.nip:null});
+  if(!permit.ok){release();return response(429,{error:'limit'},permit.retryAfter)}
   try{
    const q=await lane.query(PUBLIC_NIP_SQL,[input.nip]),rows=q.rows;
    if(rows?.length!==1||!Array.isArray(rows[0].result)||rows[0].result.length>50)throw Error('bad result');
    const found=rows[0].result;
    if(found.some(x=>!exact(x,resultKeys)||!uuid(x.organizationId)||!uuid(x.worksiteId)||!label(x.name,120)||!label(x.address,310)||!['agency','factory'].includes(x.kind)||typeof x.acceptsWorkerApplications!=='boolean'))throw Error('bad projection');
    return response(200,{matches:found,limited:found.length===50});
-  }catch{return response(503,{error:'unavailable'})}finally{active=false}
+  }catch{return response(503,{error:'unavailable'})}finally{permit.release();release()}
  };
 }
 

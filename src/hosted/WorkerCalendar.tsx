@@ -11,7 +11,7 @@ import {useTeam} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy} from './worker-calendar-copy';
 import {workerSaveStatus} from './worker-save-status';
-import {calendarDayRecords,workerCalendarRecords,workerCalendarTotals} from './worker-calendar-data';
+import {calendarDayRecords,indexCalendarMonth,workerCalendarRecords,workerCalendarTotals} from './worker-calendar-data';
 import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
 import {WorkerQuickShift,type QuickTemplate} from './WorkerQuickShift';
 import {workerShiftCopy} from './worker-shift-copy';
@@ -84,7 +84,8 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const records=useMemo(()=>workerCalendarRecords({organizationId,membershipId,internal,factory,team}),[organizationId,membershipId,internal,factory,team]);
  const ownReviews=internal?.membershipId===membershipId&&internal.organizationId===organizationId?internal.reviewRequests??[]:[];
  const dayReviews=ownReviews.filter(r=>r.day===selected);
- const detailRecords=calendarDayRecords(selected,records);
+ const monthRecords=useMemo(()=>indexCalendarMonth(dateKey(month).slice(0,7),records),[month,records]);
+ const detailRecords=monthRecords.get(selected)??calendarDayRecords(selected,records);
  const missingWords=missingEndCopy(i18n.resolvedLanguage);
  const missingDays=useMemo(()=>{
   const byDay=new Map<string,MissingEnd[]>();
@@ -134,7 +135,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {weekdays.map(key=><span className="calendar-weekday" key={key}>{t('workflow.calendar.days.'+key)}</span>)}
    {Array.from({length:(month.getUTCDay()+6)%7},(_,i)=><span key={'blank-'+i} aria-hidden="true"/>)}
    {Array.from({length:count},(_,i)=>{
-    const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=calendarDayRecords(day,records);
+    const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=monthRecords.get(day)!;
     const missingEnd=missingDays.has(day);
     const pendingDay=ownReviews.some(r=>r.day===day&&r.state==='pending');
     const marks=shiftDayMarks(entry.shifts,()=>'',row=>row.source+'-'+row.id);

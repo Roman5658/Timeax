@@ -40,16 +40,17 @@ const factoryHoursStatus={
  uk:{live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
 };
 type Read<T>={data?:T;error?:true};
-function useRead<T>(org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>){
- const [state,setState]=useState<Read<T>>({});
+function useRead<T>(org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>,scope=''){
+ const key=JSON.stringify([org,member,scope]);
+ const [state,setState]=useState<Read<T>&{key?:string}>({});
  useEffect(()=>{
   if(!enabled)return;
-  const c=new AbortController();setState({});
-  void readWithRetry(read,c.signal,0).then(data=>{if(!c.signal.aborted)setState({data})},()=>{if(!c.signal.aborted)setState({error:true})});
+  const c=new AbortController();setState({key});
+  void readWithRetry(read,c.signal,0).then(data=>{if(!c.signal.aborted)setState({key,data})},()=>{if(!c.signal.aborted)setState({key,error:true})});
   return()=>c.abort();
  // read closes over the workspace identity only.
- },[org,member,enabled,revision]);
- return enabled?state:{};
+ },[org,member,enabled,revision,key]);
+ return enabled&&state.key===key?state:{};
 }
 type Props={org:string;member:string;sites:{id:string;name:string}[];productions:boolean;names:boolean;internal:boolean;factory:boolean;teamEnabled:boolean;reviews:Request[];reviewsReady:boolean;messageStates?:Readonly<Record<string,string>>;selectedSite?:string;onSelectSite:(id?:string)=>void};
 
@@ -77,9 +78,9 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
   if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
  });
  const factoryRead=useRead(org,member,factory&&summaryEnabled,revision,async signal=>{
-  const v=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal),org);
-  if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
- });
+  const v=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal,{month}),org);
+  if(v.role!=='agency_admin'||v.membershipId!==member||v.scopeMonth!==month)throw Error('denied');return v;
+ },month);
  const setup=useRead(org,member,productions,revision,async signal=>{
   const v=parseSetupContext(await factoryCall('context',undefined,signal));
   if(!v.memberships.some(x=>x.organizationId===org&&x.id===member&&x.role==='agency_admin'))throw Error('denied');return v;

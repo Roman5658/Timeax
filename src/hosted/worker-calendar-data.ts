@@ -29,8 +29,10 @@ export function workerCalendarRecords({organizationId,membershipId,internal,fact
  }
  if(factory&&same(factory)){
   const names=new Map(factory.sites.map(s=>[s.id,s.name]));
+  const assignments=new Map<string,typeof factory.assignments[number]>();
+  for(const a of factory.assignments)if(a.membershipId===membershipId&&a.agencyId===organizationId&&!assignments.has(a.worksiteId))assignments.set(a.worksiteId,a);
   for(const s of factory.shifts)if(s.membership_id===membershipId&&s.agency_id===organizationId&&validShift(s.data)){
-   const assignment=factory.assignments.find(a=>a.worksiteId===s.worksite_id&&a.membershipId===membershipId&&a.agencyId===organizationId);
+   const assignment=assignments.get(s.worksite_id);
    const provisional=s.source==='self'&&!s.sent&&s.state==='needs-review'&&s.tentative===true;
    const pendingNfcPresence=s.data.nfcPresence==='pending';
    const ownPending=s.source==='self'&&s.state==='needs-review'&&!s.sent&&!pendingNfcPresence;
@@ -80,3 +82,20 @@ export function calendarDayRecords(day:string,records:ReturnType<typeof workerCa
   absences:records.absences.filter(a=>a.from<=day&&day<=a.to),plans:records.plans.filter(p=>p.day===day).sort((a,b)=>a.start.localeCompare(b.start))};
 }
 
+
+/** Index only the requested month. Absence ranges are clamped to at most 31 dates. */
+export function indexCalendarMonth(month:string,records:ReturnType<typeof workerCalendarRecords>){
+ const days=new Map<string,ReturnType<typeof calendarDayRecords>>();
+ const date=new Date(month+'-01T12:00:00Z');
+ if(!calendarDate(month+'-01'))return days;
+ const count=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+ for(let n=1;n<=count;n++)days.set(month+'-'+String(n).padStart(2,'0'),{shifts:[],absences:[],plans:[]});
+ for(const row of records.shifts)days.get(row.data.localDate)?.shifts.push(row);
+ for(const row of records.plans)days.get(row.day)?.plans.push(row);
+ for(const row of records.absences)for(const [day,group] of days)if(row.from<=day&&day<=row.to)group.absences.push(row);
+ for(const group of days.values()){
+  group.shifts.sort((a,b)=>a.data.startTime.localeCompare(b.data.startTime));
+  group.plans.sort((a,b)=>a.start.localeCompare(b.start));
+ }
+ return days;
+}
