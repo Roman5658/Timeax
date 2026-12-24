@@ -84,7 +84,7 @@ export function WorkerShiftRows({groups,organizationId,focusDay,focusRef,revisio
     } details={<tr id={prefix+key} hidden={!isOpen} className="worker-shift-rows__detail"><td colSpan={3}><div className="worker-shift-rows__content">
      <p>{[row.site,status].filter(Boolean).join(' · ')}</p>
      <p>{t('timecards.break')}: {breakStatus==='not-reported'?t('workflow.breakReport.notReported'):breakStatus==='not-taken'?t('breaks.notTaken'):[t(breakTreatment==='paid'?'workflow.breakReport.paidChoice':'workflow.breakReport.unpaidChoice'),minutesLabel(breakMinutes)].join(' · ')}</p>
-     {comment&&<p>{comment}</p>}
+     {comment&&!(row.data.nfcOffline?.automatic===true&&comment==='NFC offline')&&<p>{comment}</p>}
      {row.provisional&&<p>{saveCopy.estimate}</p>}
      {<NfcTapDetails data={row.data}/>}
      {row.reviewRequest&&<p>{requestCopy.sent} {row.reviewRequest}</p>}

@@ -416,7 +416,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
 
     {(notices&&(publicAgency||agencyWorker)&&nfcEnds.ready)&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
       rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
-    {(notices||unifiedHours||factoryAdmin&&section==='own-workers'||worker&&section==='home')&&<OfflineNfcReviewPanel org={org} admin={!!(publicAgency||factoryAdmin)} rows={offlineNfc.rows} refresh={offlineNfc.refresh}/>}
+    {(notices||!worker&&unifiedHours||factoryAdmin&&section==='own-workers')&&<OfflineNfcReviewPanel org={org} admin={!!(publicAgency||factoryAdmin)} rows={offlineNfc.rows} refresh={offlineNfc.refresh}/>}
     {publicAgency&&section==='accountants'&&uses('team')&&uses('payroll')&&<AccountantLinksManager key={org} org={org}/>}
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}

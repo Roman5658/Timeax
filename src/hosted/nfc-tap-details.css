@@ -1,0 +1,4 @@
+.nfc-tap-details{display:grid;gap:.45rem;min-width:0;overflow-wrap:anywhere}
+.nfc-tap-details__mark{display:grid;gap:.15rem;padding:.3rem 0 .3rem .6rem;border-inline-start:2px solid var(--line-strong);min-width:0}
+.nfc-tap-details__capture{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.nfc-tap-details__receipt{color:var(--muted-strong);font-size:.86em;font-weight:400;font-variant-numeric:tabular-nums}

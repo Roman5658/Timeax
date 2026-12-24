@@ -29,7 +29,7 @@ export function OfflineNfcReviewPanel({org,admin,rows,refresh}:{org:string;admin
  const pending=rows.filter(x=>x.state==='pending_review'),ends=pending.filter(x=>x.action==='end'&&x.source==='offline');
  const starts=pending.filter(x=>x.action==='start'&&x.source==='offline'&&!ends.some(e=>matchesStart(x,e)));
  async function decide(action:'approve'|'reject',input:Record<string,string>){if(lock.current)return;if(action==='reject'&&!window.confirm(c[14]))return;lock.current=true;B(true);E('');try{const r=await call(org,action,input);if(r.state!==(action==='approve'?'approved':'rejected')||r.id!==(action==='approve'?input.endId:input.id))throw Error();refresh();window.dispatchEvent(new Event('timeax-timecards-changed'))}catch{E(c[11])}finally{B(false);lock.current=false}}
- const visible=admin?[...ends,...starts]:rows.filter(x=>x.source==='offline');if(!visible.length)return null;
+ const visible=admin?[...ends,...starts]:rows.filter(x=>x.source==='offline'&&x.state!=='approved');if(!visible.length)return null;
  const fmt=(x:Mark)=>date.format(new Date(x.observedAt));
  return <section className="dashboard-panel" id="offline-nfc-review"><h2>{c[0]} {admin&&pending.filter(x=>x.source==='offline').length>0&&<span className="timeax-review-count">{pending.filter(x=>x.source==='offline').length}</span>}</h2>{error&&<p role="alert">{error}</p>}
  {visible.map(x=>{const choices=pending.filter(s=>matchesStart(s,x)),choice=choices.length===1?choices[0]:choices.find(s=>s.id===selected[x.id]);return <article key={x.id} className="notice-box"><h3>{[admin?label(x.memberId):undefined,x.site].filter(Boolean).join(' · ')}</h3><p>{x.action==='start'?c[1]:c[2]}: <strong>{fmt(x)}</strong> · {c[x.state==='approved'?4:x.state==='rejected'?5:x.action==='start'?10:3]}</p>
