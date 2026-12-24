@@ -129,8 +129,11 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
    const result=await store.record({actor,offerDigest:hash(body.offer),action:body.action});
    if(direct&&body.action==='start'&&exact(result,['state'])&&result.state==='shift-already-recorded')
     return issue(409,'shift-already-recorded');
-   if(body.action==='start'&&result?.state==='started')return json(200,{state:'started'});
-   if(body.action==='end'&&result?.state==='ended'&&id(result.canonicalShiftId))return json(200,{state:'ended'});
+   if(body.action==='start'&&result?.state==='started'||body.action==='end'&&result?.state==='ended'&&id(result.canonicalShiftId)){
+    const state=body.action==='start'?'started':'ended';let lease;
+    if(offline)try{lease=offlineReviewHandler.renewForVerifiedSubject?.(actor.subject)}catch{}
+    return json(200,lease?{state,offlineLease:lease}:{state});
+   }
    return issue(409,'check-status');
   }catch{return issue(503,'check-status')}
  };

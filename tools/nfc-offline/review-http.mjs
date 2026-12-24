@@ -15,8 +15,8 @@ async function bodyOf(request){
  const reader=request.body.getReader(),chunks=[];let total=0,timer;
  try{const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2500)});for(;;){const r=await Promise.race([reader.read(),timeout]);if(r.done)break;total+=r.value.length;if(total>2048)throw Error('size');chunks.push(r.value)}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))}finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
 }
-export function createOfflineReviewHandler({origin,issuer,ticketKey,resolveSession,verifyTap,store,now=Date.now,leaseMs=3*day}={}){
- if(new URL(origin).origin!==origin||new URL(origin).protocol!=='https:'||typeof issuer!=='string'||!issuer||!Buffer.isBuffer(ticketKey)||ticketKey.length<32||typeof resolveSession!=='function'||typeof verifyTap!=='function'||typeof store?.eligible!=='function'||typeof store?.submit!=='function'||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>3*day)throw Error('offline-review-dependencies-required');
+export function createOfflineReviewHandler({origin,issuer,ticketKey,resolveSession,verifyTap,store,now=Date.now,leaseMs=7*day}={}){
+ if(new URL(origin).origin!==origin||new URL(origin).protocol!=='https:'||typeof issuer!=='string'||!issuer||!Buffer.isBuffer(ticketKey)||ticketKey.length<32||typeof resolveSession!=='function'||typeof verifyTap!=='function'||typeof store?.eligible!=='function'||typeof store?.submit!=='function'||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>7*day)throw Error('offline-review-dependencies-required');
  const mac=(domain,data)=>createHmac('sha256',ticketKey).update(domain+'\0'+data).digest('hex');
  const ownerFor=s=>mac('timeax-offline-owner-v1',issuer+'\0'+s);
  function issue(owner,time){const p={v:1,owner,iat:time,exp:time+leaseMs};const encoded=Buffer.from(JSON.stringify(p)).toString('base64url');return {owner,ticket:encoded+'.'+mac('timeax-offline-ticket-v1',encoded),expiresAt:p.exp}}
@@ -24,9 +24,9 @@ export function createOfflineReviewHandler({origin,issuer,ticketKey,resolveSessi
   if(typeof ticket!=='string'||ticket.length>600)return null;
   const match=/^([A-Za-z0-9_-]+)\.([a-f0-9]{64})$/.exec(ticket);if(!match)return null;
   if(!timingSafeEqual(Buffer.from(match[2],'hex'),Buffer.from(mac('timeax-offline-ticket-v1',match[1]),'hex')))return null;
-  try{const p=JSON.parse(Buffer.from(match[1],'base64url').toString('utf8'));return exact(p,['v','owner','iat','exp'])&&p.v===1&&p.owner===owner&&Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.exp-p.iat===leaseMs?p:null}catch{return null}
+  try{const p=JSON.parse(Buffer.from(match[1],'base64url').toString('utf8'));return exact(p,['v','owner','iat','exp'])&&p.v===1&&p.owner===owner&&Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&[leaseMs,3*day,7*day].includes(p.exp-p.iat)?p:null}catch{return null}
  }
- return async request=>{
+ const handle=async request=>{
   const u=new URL(request.url);if(u.origin!==origin||u.search||u.hash||![preparePath,submitPath,statusPath,reviewPath].includes(u.pathname))return json(404,{error:'unavailable'});
   if(request.method!=='POST')return json(405,{error:'unavailable'});
   const site=request.headers.get('sec-fetch-site');if(request.headers.get('origin')!==origin||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/i.test(k)))return json(403,{error:'denied'});
@@ -45,10 +45,10 @@ export function createOfflineReviewHandler({origin,issuer,ticketKey,resolveSessi
    if(u.pathname===preparePath){if(!exact(body,[]))return json(400,{error:'invalid'});if(await store.eligible(actor)!==true||!await active())return json(403,{error:'not-enabled'});return json(200,issue(owner,now()))}
    if(!exact(body,['id','owner','proof','action','observedAt','ticket'])||!subjectOK(body.id)||body.owner!==owner||!validTap(body.proof)||!['start','end'].includes(body.action)||!Number.isSafeInteger(body.observedAt))return json(400,{error:'invalid'});
    const lease=decode(body.ticket,owner),time=now();
-   // Allows delayed submission after enrollment expiry, within seven days;
+   // Allows delayed submission after enrollment expiry, within fourteen days;
    // never trusts client clock as payroll evidence. Expired captures need review
    // through the normal manual fallback; the client retains pending records.
-   if(!lease||body.observedAt<lease.iat-60000||body.observedAt>lease.exp||body.observedAt>time+60000||time-body.observedAt>7*day)return json(409,{error:'review-required'});
+   if(!lease||body.observedAt<lease.iat-60000||body.observedAt>lease.exp||body.observedAt>time+60000||time-body.observedAt>14*day)return json(409,{error:'review-required'});
    const proof=await verifyTap({message:body.proof,actor});
    if(!exact(proof,['kind','cardId','counter','tapDigest'])||proof.kind!=='sdm-registered-card'||!subjectOK(proof.cardId)||!hashOK(proof.tapDigest)||!Number.isInteger(proof.counter)||proof.counter<1||proof.counter>0xffffff)return json(409,{error:'review-required'});
    if(!await active())return json(401,{error:'sign-in'});
@@ -59,4 +59,8 @@ export function createOfflineReviewHandler({origin,issuer,ticketKey,resolveSessi
    return exact(result,['id','state'])&&result.id===body.id&&['pending_review','already_recorded'].includes(result.state)?json(200,result):json(409,{error:'review-required'});
   }catch{return json(503,{error:'unavailable'})}
  };
+ // Only the already authenticated and successful online record handler calls
+ // this internal helper; it adds no new database query or public endpoint.
+ Object.defineProperty(handle,'renewForVerifiedSubject',{value:subject=>subjectOK(subject)?issue(ownerFor(subject),now()):null});
+ return handle;
 }
