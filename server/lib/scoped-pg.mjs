@@ -177,6 +177,11 @@ function rpcDigestMatches(expected,digest){
  if(expected.signature===SHARED_NFC_SIGNATURE
     &&expected.sha256==='30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9'
     &&digest==='13e1acff6d53de2dc59aa8d7f36964bb54fceea972c916b160819cf73f70014e')return true;
+ // Exact additive offline NFC bridge transition; compatibility build must
+ // precede the database migration so the normal online lane remains available.
+ if(expected.signature===SHARED_NFC_SIGNATURE
+    &&['30cf8826951c6ccd6f35889e8b439136becf67014697be173e4d57d2247aeac9','13e1acff6d53de2dc59aa8d7f36964bb54fceea972c916b160819cf73f70014e'].includes(expected.sha256)
+    &&digest==='5202c5692b9fed03e5ab4942feab836811d4eec7cfde118d7c3b96530d7da824')return true;
  // A new monthly-factory draft method does not alter issuance or worker paging.
  if(expected.signature==='timeax_api.payslips(text,text,text,jsonb)'
     &&(transitions[expected.signature].includes(expected.sha256)||expected.sha256==='6ed8ae63c58c7a52ce94bc37af06970489c2adffc99287d7d99a818d061c421d')

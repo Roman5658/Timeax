@@ -5,6 +5,7 @@ import {createMissingEndHandler} from './missing-end-http.mjs';
 import {createCardKeyVault,createScopedCardLoader} from './card-key-vault.mjs';
 import {createStationaryAgencyHandler,matchesStationaryAgencyPath,matchesStationaryFactoryPath} from './registry-http.mjs';
 import {createSdmCalendarVerifier} from './sdm-verifier.mjs';
+import {createOfflineReviewHandler} from '../nfc-offline/review-http.mjs';
 import {createOwnedCardRecovery} from './owned-card-recovery.mjs';
 import {createSharedStationaryStore,SHARED_NFC_MODE,SHARED_NFC_SQL} from './shared-timecards-bridge.mjs';
 
@@ -24,7 +25,7 @@ export function recoverSharedStationary(load,{now=Date.now,cooldownMs=12000}={})
  return get;
 }
 
-export async function assembleSharedStationary({origin,issuer,resolveManagedSession,mode,lane,vaultConfig,recoveryConfig,factoryOwnEnabled=false,now=Date.now}){
+export async function assembleSharedStationary({origin,issuer,resolveManagedSession,mode,lane,vaultConfig,recoveryConfig,factoryOwnEnabled=false,offlineTicketKey,now=Date.now}){
  if(origin!=='https://timeax.pl'||mode!==SHARED_NFC_MODE||!issuer||typeof resolveManagedSession!=='function'||
    typeof lane?.preflight!=='function'||typeof lane?.query!=='function'||typeof vaultConfig!=='string'||vaultConfig.length>600)return null;
  try{
@@ -36,13 +37,17 @@ export async function assembleSharedStationary({origin,issuer,resolveManagedSess
    if(sql!==SHARED_NFC_SQL)throw Error('NFC transport statement denied');
    return lane.query(sql,args);
   }});
-  const calendar=await createStationaryWeb({origin,issuer,policy:'direct-calendar',enabled:true,now,
-   resolveSession:async request=>{
+  const resolveSession=async request=>{
     const s=await resolveManagedSession(request);
     if(s?.state!=='verified'||!/^[a-f0-9]{64}$/.test(s.pushSessionKey??''))return s?.state==='unavailable'?s:null;
     return {...s,role:'worker',dbSessionDigest:s.pushSessionKey};
-   },
-   verifyTap:createSdmCalendarVerifier({loadCard:createScopedCardLoader({store:store.registry,vault})}),store:store.calendar});
+  };
+  const verifyTap=createSdmCalendarVerifier({loadCard:createScopedCardLoader({store:store.registry,vault})});
+  // No production activation until complete review and fingerprinted SQL
+  // integration. Leaving the key unset preserves the exact normal path.
+  const offlineReviewHandler=typeof offlineTicketKey==='string'&&/^[a-f0-9]{64}$/.test(offlineTicketKey)&&!/^0+$/.test(offlineTicketKey)
+   ?createOfflineReviewHandler({origin,issuer,ticketKey:Buffer.from(offlineTicketKey,'hex'),resolveSession,verifyTap,store:store.offline,now}):undefined;
+  const calendar=await createStationaryWeb({origin,issuer,policy:'direct-calendar',enabled:true,now,resolveSession,verifyTap,store:store.calendar,offlineReviewHandler});
   const recovery=createOwnedCardRecovery({configuration:recoveryConfig,store:store.registry,vault,now});
   const agency=createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now,recovery});
   const factory=factoryOwnEnabled?createStationaryAgencyHandler({origin,issuer,resolveManagedSession,store:store.registry,vault,now,factoryOwn:true}):null;

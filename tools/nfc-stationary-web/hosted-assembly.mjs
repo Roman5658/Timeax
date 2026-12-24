@@ -1,10 +1,10 @@
-import {createStationaryWeb} from './server.mjs';
+import {createStationaryWeb,offlineCalendarPaths} from './server.mjs';
 import {createSdmCalendarVerifier} from './sdm-verifier.mjs';
 import {createDirectCalendarPgStore,NFC_CALENDAR_PG_ROLE,NFC_CALENDAR_PG_SIGNATURE,NFC_CALENDAR_PG_SQL} from './postgres-store.mjs';
 
 export const calendarPaths=new Set([
  '/nfc/stationary-clock','/nfc/stationary-clock/panel.mjs','/nfc/stationary-clock/panel.css',
- '/api/nfc/stationary-clock/claim','/api/nfc/stationary-clock/record','/api/nfc/stationary-clock/missing-end',
+ '/api/nfc/stationary-clock/claim','/api/nfc/stationary-clock/record','/api/nfc/stationary-clock/missing-end',...offlineCalendarPaths,
 ]);
 
 // Single-card deployment envelope. Secrets remain server-only; no UID or keys

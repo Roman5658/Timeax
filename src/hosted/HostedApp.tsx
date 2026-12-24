@@ -1,3 +1,4 @@
+import {useOfflineNfcSync} from './offline-nfc-sync';
 import {LocationInvitePage} from './CompanyLocations';
 import '../styles/notification-target.css';
 import {loadHostedCabinetModule} from "./load-hosted-cabinet";
@@ -172,6 +173,7 @@ export function HostedApp(){
 function HostedRoutes(){
  const {t,i18n}=useTranslation(),loc=useLocation(),tx=(k:string)=>t("closedHosted."+k);
  const workerCopy=workerRegistrationCopy(i18n.resolvedLanguage),canonical=isCanonicalEmailOrigin(location.origin);
+ useOfflineNfcSync(loc.pathname,canonical);
  const teamRoute=loc.pathname.match(/^\/workspace\/([0-9a-f-]+)\/(messages|notifications|schedule|templates|absence|accountants)$/);
  if(teamRoute&&(teamRoute[2]==='messages'||teamRoute[2]==='notifications')){
   const section=communicationAnchorSection(teamRoute[2],loc.hash);

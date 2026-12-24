@@ -211,7 +211,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   ? resolveManagedSession=>{
    const live=recoverSharedStationary(()=>assembleSharedStationary({origin:config.origin,issuer:ISSUER,resolveManagedSession,
     mode:env.TIMEAX_NFC_CALENDAR_MODE,lane:agencyOperationsFactory?.sharedNfc,vaultConfig:env.TIMEAX_STATIONARY_CARD_VAULT,
-    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,factoryOwnEnabled:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1',now}),{now});
+    recoveryConfig:env.TIMEAX_NFC_CARD_KEY_RECOVERY,factoryOwnEnabled:env.TIMEAX_FACTORY_OWN_NFC==='stationary-v1',offlineTicketKey:env.TIMEAX_NFC_OFFLINE_MODE==='review-v1'?env.TIMEAX_NFC_OFFLINE_TICKET_KEY:undefined,now}),{now});
    return {matches:path=>calendarPaths.has(path)||matchesStationaryAgencyPath(path)||matchesStationaryFactoryPath(path),handle:async request=>{
     const app=await live();
     if(!app)return Response.json({error:'not-enabled'},{status:503,headers:{'Cache-Control':'no-store'}});

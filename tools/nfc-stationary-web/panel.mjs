@@ -13,6 +13,17 @@ const overlapCopy={
 };
 for(const [lang,message] of Object.entries(overlapCopy))copy[lang].overlap=message;
 
+const offlineCopy={
+ pl:['Brak połączenia. Wybierz czynność.','Zapisano na tym telefonie. Wyślemy po odzyskaniu połączenia.','Wysłano do sprawdzenia.','Nie udało się zapisać lokalnie. Sprawdź dostęp lub skontaktuj się z przełożonym.','Poprzednia odłożona zmiana jest jeszcze do sprawdzenia. Wybierz czynność.'],
+ ru:['Нет связи. Выбери действие.','Отметка сохранена в телефоне. Отправим при восстановлении связи.','Отправлено на проверку.','Не удалось сохранить в телефоне. Проверь доступ или сообщи руководителю.','Предыдущая отложенная отметка ещё на проверке. Выбери действие.'],
+ uk:['Немає зв’язку. Вибери дію.','Відмітку збережено в телефоні. Надішлемо після відновлення зв’язку.','Надіслано на перевірку.','Не вдалося зберегти в телефоні. Перевір доступ або повідом керівника.','Попередня відкладена відмітка ще на перевірці. Вибери дію.'],
+ en:['No connection. Choose an action.','Saved on this phone. We will send it when the connection returns.','Sent for review.','Could not save on this phone. Check access or contact your supervisor.','An earlier delayed mark is awaiting review. Choose an action.'],
+};
+for(const [lang,values] of Object.entries(offlineCopy))for(const [i,key] of ['offline-choice','offline-saved','offline-submitted','offline-unavailable','offline-unresolved'].entries())copy[lang][key]=values[i];
+
+
+const offlineResultCopy={ru:['Отметка сохранена, но требует уточнения. Сообщи руководителю.','Отметка уже записана в Timeax.'],pl:['Odbicie zachowane, wymaga wyjaśnienia. Powiadom przełożonego.','Odbicie jest już zapisane w Timeax.'],uk:['Відмітку збережено, але потрібно уточнення. Повідом керівника.','Відмітка вже записана в Timeax.'],en:['Mark retained but needs clarification. Contact your supervisor.','The mark has already been saved in Timeax.']};
+for(const [lang,v] of Object.entries(offlineResultCopy)){copy[lang]['offline-review-needed']=v[0];copy[lang]['offline-already-recorded']=v[1];}
 const helpCopy={
  "pl": "Jak działa NFC? Zbliżenie nie uruchamia płatności.",
  "ru": "Как работает NFC? Касание не списывает деньги.",
@@ -50,7 +61,14 @@ export function setupNfcPanel(){
  try{storage=globalThis.localStorage}catch{/* Access may be blocked. */}
  let lang=resolveNfcLanguage(storage,navigator),c=copy[lang],statusKey='locked';
  let saved=false,closeTimer;
- let offer,timer,deadline,busy=false,pending,controller;
+ let offer,timer,deadline,busy=false,pending,controller,offlineOffer,offlineClient;
+ const offlineEnabled=document.documentElement.dataset?.offlineNfc==='ready';
+ const offlineStart=offlineEnabled?$('offline-start'):null,offlineEnd=offlineEnabled?$('offline-end'):null;
+ const offlineModule=offlineEnabled?import('/nfc/stationary-clock/offline-client.mjs').then(m=>{
+  const client=m.createOfflineNfcClient({storage,indexedDB:globalThis.indexedDB,navigator,fetch:globalThis.fetch.bind(globalThis),onSynced:r=>{if(r?.manualReview&&statusKey==='offline-saved'&&!offlineOffer)note('offline-review-needed');else if(r?.delivered===r?.alreadyRecorded&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-already-recorded');else if(r?.delivered&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-submitted')}});
+  offlineClient=client;void client.synchronize();return client;
+ }).catch(()=>null):null;
+ if(offlineEnabled)window.addEventListener('online',()=>void offlineClient?.synchronize());
  const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];};
  function renderLanguage(){
   c=copy[lang];
@@ -61,6 +79,7 @@ export function setupNfcPanel(){
   const help=$('nfc-help');if(help)help.textContent=helpCopy[lang];
   languagePicker.value=lang;languagePicker.setAttribute('aria-label',langNames[lang]);
   button.textContent=offer?c[offer.action]:c.confirm;
+  if(offlineStart&&offlineEnd){offlineStart.textContent=c.start;offlineEnd.textContent=c.end}
   note(statusKey);
  }
  languagePicker.addEventListener('change',()=>{
@@ -97,18 +116,30 @@ export function setupNfcPanel(){
   if(canLeave())closeTimer=setTimeout(closeScanTab,180);
  }
  function clear({abort=true}={}){
-  offer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
+  offer=null;offlineOffer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
+  if(offlineStart&&offlineEnd){offlineStart.hidden=true;offlineEnd.hidden=true;button.hidden=false}
   clearTimeout(timer);
   if(abort)controller?.abort();
  }
  function away(){
   cancelClose();
-  if(!offer&&!busy&&!pending)return;
+  if(!offer&&!offlineOffer&&!busy&&!pending)return;
   clear({abort:!pending});
   note(pending?'unknown':'retap');
  }
  window.addEventListener('pagehide',away);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)away();else if(offlineEnabled)void offlineClient?.synchronize()});
+ function showOffline(tap,observedAt,reason='offline-choice'){
+  if(!offlineClient?.isReady()||!offlineStart||!offlineEnd||document.hidden)return false;
+  offer=null;offlineOffer={tap,observedAt};button.disabled=true;button.hidden=true;offlineStart.hidden=false;offlineEnd.hidden=false;offlineStart.disabled=false;offlineEnd.disabled=false;note(reason);return true;
+ }
+ async function localSave(item,action){
+  const result=await offlineClient?.save(item.tap,action,item.observedAt);
+  if(['pending','already-pending','already-sent'].includes(result?.state)){note(result.state==='already-sent'?'offline-submitted':'offline-saved');void offlineClient.synchronize();return true;}
+  note('offline-unavailable');return false;
+ }
+ async function chooseOffline(action){if(busy||pending||!offlineOffer||document.hidden)return;const item=offlineOffer;busy=true;pending=true;clear();note('saving');try{await localSave(item,action)}finally{pending=false;busy=false}}
+ if(offlineStart&&offlineEnd){offlineStart.addEventListener('click',()=>void chooseOffline('start'));offlineEnd.addEventListener('click',()=>void chooseOffline('end'));}
  async function api(endpoint,value,signal){
   const res=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
    headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -127,7 +158,7 @@ export function setupNfcPanel(){
     note('complete');saved=true;finishScan();
    }else if(item.action==='start'&&r.status===409&&r.value?.error==='shift-already-recorded')note('overlap');
    else note('unknown');
-  }catch{note('unknown')}
+  }catch{if(offlineClient?.isReady()&&item.tap)await localSave(item,item.action);else note('unknown')}
   finally{pending=false;busy=false;}
  });
  button.textContent=c.confirm;
@@ -136,6 +167,7 @@ export function setupNfcPanel(){
   // Returning from NFC may navigate the already open tab to a new fragment.
   // Never authorize while hidden or queue a second action during a save.
   if(!location.hash||document.hidden)return;
+  const observedAt=Date.now();
   let tap=parseTagEntry(location.hash);
   try{history.replaceState(null,'',location.pathname)}catch{tap=null;}
   if(pending)return;
@@ -148,17 +180,27 @@ export function setupNfcPanel(){
   const timeout=setTimeout(()=>claim.abort(),8000);
   note('check');
   try{
+   if(offlineModule){const client=await offlineModule;if(claim.signal.aborted||controller!==claim||document.hidden)return;
+    if(client?.isReady()){
+     if(navigator.onLine===false&&showOffline(tap,observedAt))return;
+     // Do not turn a locally pending start into a second online start. Fresh
+     // preparation/owner validation precedes this exceptional choice.
+     if((await client.unresolved(tap)).length){await client.synchronize();if(claim.signal.aborted||controller!==claim||document.hidden)return;if((await client.unresolved(tap)).length&&showOffline(tap,observedAt,'offline-unresolved'))return;}
+    }
+   }
    const r=await api('/api/nfc/stationary-clock/claim',{tagEntry:tap},claim.signal);
    if(claim.signal.aborted||controller!==claim||document.hidden)return;
    if(r.status===401){login.hidden=false;note('signin');return;}
    login.hidden=true;
    if(r.value?.error==='not-enabled'){note('off');return;}
+   if(r.status===409&&r.value?.error==='offline-review-required'){if(!showOffline(tap,observedAt,'offline-unresolved'))note('offline-unresolved');return;}
+   if(r.status===503&&showOffline(tap,observedAt))return;
    if(r.status!==200||!isOffer(r.value)){note('retap');return;}
-   offer=r.value;deadline=performance.now()+offer.expiresInMs;
+   offer={...r.value,tap,observedAt};deadline=performance.now()+offer.expiresInMs;
    button.textContent=c[offer.action];button.disabled=false;
    note('ready');
    timer=setTimeout(()=>{clear();note('retap');},offer.expiresInMs);
-  }catch{if(controller===claim&&!document.hidden)note('retap')}
+  }catch{if(controller===claim&&!document.hidden){if(!showOffline(tap,observedAt))note('retap')}}
   finally{
    clearTimeout(timeout);
    if(controller===claim){controller=null;busy=false;}

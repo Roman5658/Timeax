@@ -5,6 +5,8 @@ export const CLOCK_PAGE='/nfc/stationary-clock';
 export const CLOCK_CLAIM='/api/nfc/stationary-clock/claim';
 export const CLOCK_MISSING_END='/api/nfc/stationary-clock/missing-end';
 export const CLOCK_RECORD='/api/nfc/stationary-clock/record';
+export const OFFLINE_PREPARE='/api/nfc/stationary-clock/offline/prepare',OFFLINE_SUBMIT='/api/nfc/stationary-clock/offline/submit',OFFLINE_STATUS='/api/nfc/stationary-clock/offline/status',OFFLINE_REVIEW='/api/nfc/stationary-clock/offline/review';
+export const offlineCalendarPaths=[OFFLINE_PREPARE,OFFLINE_SUBMIT,OFFLINE_STATUS,OFFLINE_REVIEW,...['offline-client.mjs','offline-queue.mjs','offline-sw.js'].map(x=>CLOCK_PAGE+'/'+x)];
 const paths=new Map([
  [CLOCK_PAGE, {file:'index.html',type:'text/html; charset=utf-8'}],
  [CLOCK_PAGE+'/panel.mjs',{file:'panel.mjs',type:'text/javascript; charset=utf-8'}],
@@ -54,20 +56,26 @@ const validSession=(session,issuer,now)=>session?.issuer===issuer&&session.role=
 
 // The direct-calendar policy is a separately enabled, server-owned rollout.
 // A valid SDM output identifies the enrolled card but does not prove presence.
-export async function createStationaryWeb({origin,enabled=false,policy='site-presence',issuer,resolveSession,verifyTap,store,now=Date.now}){
+export async function createStationaryWeb({origin,enabled=false,policy='site-presence',issuer,resolveSession,verifyTap,store,now=Date.now,offlineReviewHandler}){
  const base=new URL(origin);
  if(base.protocol!=='https:'||base.origin!==origin||typeof enabled!=='boolean'||!['site-presence','direct-calendar'].includes(policy)||typeof now!=='function')
   throw Error('A canonical HTTPS origin is required');
  if(enabled&&(typeof issuer!=='string'||!issuer||typeof resolveSession!=='function'||typeof verifyTap!=='function'||
    typeof store?.reserve!=='function'||typeof store?.record!=='function'||policy==='direct-calendar'&&store.policy!=='direct-calendar'))throw Error('Verified NFC dependencies required');
  const assets=await readAssets();
+ const offline=enabled&&policy==='direct-calendar'&&typeof offlineReviewHandler==='function';
+ if(offline){
+  const page=assets.get(CLOCK_PAGE);page.body=Buffer.from(page.body.toString('utf8').replace('<html lang="pl">','<html lang="pl" data-offline-nfc="ready">').replace('<a id="login"','<button id="offline-start" type="button" hidden>Start</button><button id="offline-end" type="button" hidden>End</button><a id="login"'));
+  for(const [name,file] of [['offline-client.mjs','client.mjs'],['offline-queue.mjs','queue.mjs'],['offline-sw.js','shell-sw.js']])assets.set(CLOCK_PAGE+'/'+name,{type:'text/javascript; charset=utf-8',body:await readFile(new URL('../nfc-offline/'+file,import.meta.url))});
+ }
  return async function handle(request){
   const u=new URL(request.url);
   if(u.origin!==origin||u.search||u.hash)return issue(404,'unavailable');
+  if(offline&&[OFFLINE_PREPARE,OFFLINE_SUBMIT,OFFLINE_STATUS,OFFLINE_REVIEW].includes(u.pathname))return offlineReviewHandler(request);
   const asset=assets.get(u.pathname);
   if(asset){
    if(request.method!=='GET'&&request.method!=='HEAD')return issue(405,'unavailable');
-   return new Response(request.method==='GET'?asset.body:null,{headers:{...common,'Content-Type':asset.type}});
+   return new Response(request.method==='GET'?asset.body:null,{headers:{...common,'Content-Type':asset.type,...(offline&&u.pathname===CLOCK_PAGE+'/offline-sw.js'?{'Service-Worker-Allowed':CLOCK_PAGE}:{})}});
   }
   const claim=u.pathname===CLOCK_CLAIM;
   if(!claim&&u.pathname!==CLOCK_RECORD)return issue(404,'unavailable');
@@ -108,6 +116,7 @@ export async function createStationaryWeb({origin,enabled=false,policy='site-pre
     // The durable adapter rechecks session, assignment and site opt-in,
     // consumes proof across workers, and reserves the current shift action.
     const reserved=await store.reserve({actor,...attested,offerDigest:hash(offer),ttlMs:10000});
+    if(offline&&direct&&exact(reserved,['state'])&&reserved.state==='offline-review-required')return issue(409,'offline-review-required');
     if(!action(reserved?.action)||!Number.isSafeInteger(reserved.expiresAt)||
        reserved.expiresAt<=now()||reserved.expiresAt>time+10000||
        !direct&&reserved.expiresAt>attested.presenceExpiresAt)return issue(409,'retap');

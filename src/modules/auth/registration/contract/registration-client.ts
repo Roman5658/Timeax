@@ -2,6 +2,9 @@ import { instant, projection, type SessionProjection } from "./access-boundary.t
 
 const registrationPath="/api/agency-registration";
 const logoutPath="/api/timeax/auth/logout";
+// An offline NFC preparation belongs to the previous verified browser session.
+// Preserve its private unsent queue, but invalidate the active lease on login/logout.
+function resetOfflineNfcLease(){try{globalThis.localStorage?.removeItem("timeax-nfc-offline-lease-v1");globalThis.localStorage?.setItem("timeax-nfc-offline-generation-v1",globalThis.crypto.randomUUID());}catch{/* Storage may be disabled. */}}
 export type CabinetFeatures={public:boolean;productions:boolean;ops:string[];logout:boolean;workerSessionCanUpgrade?:boolean};
 type Capabilities={login:boolean;verify:boolean;agencyRegistration:boolean;logout:boolean};
 export type AccessContext =({state:"anonymous"|"verification-required";capabilities:Capabilities}
@@ -107,6 +110,7 @@ export function createWorkingRegistrationClient(origin:string,transport:typeof f
       const res=await request(verifyPath,signal,emailIdentity?{code}:{email,code});
       if(res.status===400||res.status===401)return "invalid";
       if(res.status!==200||record(await json(res))?.status!==(emailIdentity?"email-verified":"authenticated"))return "unavailable";
+      if(emailIdentity)resetOfflineNfcLease();
       return (await context(signal))?.state==="verified"?"verified":"unavailable";
     }catch{return "unavailable";}
   }
@@ -115,6 +119,7 @@ export function createWorkingRegistrationClient(origin:string,transport:typeof f
     if(signal.aborted||scope?.state!=="verified"||!scope.capabilities.logout)return false;
     try{
       const res=await request(emailIdentity?"/api/timeax/auth/public/logout":logoutPath,signal,{});
+      if(res.status===204&&emailIdentity)resetOfflineNfcLease();
       return res.status===204&&(await context(signal))?.state==="anonymous";
     }catch{return false;}
   }

@@ -1,3 +1,4 @@
+import {OfflineNfcReviewPanel,useOfflineNfcReview} from './OfflineNfcReview';
 import {BillingProfileSettings} from './BillingProfileSettings';
 import {BillingProfileReminder} from './BillingProfileReminder';
 import {isAgencySectionOffered} from './agency-menu-availability';
@@ -310,12 +311,13 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const receiptBell=publicAgency?(teamInbox.data?.factoryReceipts??[]).map(n=>({anchor:factoryReceiptAnchor(n.id),title:receiptWords.title,
   summary:[n.site,n.from===n.to?n.from:n.from+' – '+n.to].filter(Boolean).join(' · '),at:n.receivedAt,unread:!n.read})):[];
  const nfcEnds=useMissingNfcEnds((publicAgency||agencyWorker)&&uses('timecards')?org:undefined,!!publicAgency);
+ const offlineNfc=useOfflineNfcReview(canonical&&(publicAgency||factoryAdmin||worker)?org:undefined,access.membership.role);
  const missingWords=missingEndCopy(i18n.resolvedLanguage);
  const missingBell=nfcEnds.rows.filter(n=>!!n.noticeAt&&(publicAgency||n.status==='approved'||n.status==='rejected')).map(n=>({
   anchor:missingEndAnchor(n.id),title:publicAgency?missingWords[n.status==='submitted'?14:15]:missingWords[n.status==='approved'?9:10],
   summary:n.site,at:n.noticeAt!,unread:true,
  }));
- const extraUnread=(publicAgency?nfcEnds.pendingCount:missingBell.length)+receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.filter(n=>inbox.state(n.anchor)==='active').length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
+ const extraUnread=((publicAgency||factoryAdmin)?offlineNfc.pendingCount:0)+(publicAgency?nfcEnds.pendingCount:missingBell.length)+receiptBell.filter(n=>n.unread).length+foremanReviewBell.length+workerFactoryBell.filter(n=>inbox.state(n.anchor)==='active').length+placementBell.length+connectionBell.length+applicationBell.length+pay.rows.filter(n=>!n.read&&n.state==='active').length+needsReview+(inbox.data?bellEntries.filter(p=>!p.anchor.startsWith('earlier-shift-')&&p.unread&&inbox.state(p.anchor)==='active').length:(joins.value?.unread??0)+(backdated.feed?.unread??0));
  const externalNotices=notices?[...receiptBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{receiptWords.open}</Link></>})),...foremanReviewBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+bellPreviewDestination(n)}>{t('timecards.open')}</Link></>})),...workerFactoryBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={root+'/'+noticeDestination(n.anchor,n.day)+'#'+n.anchor}>{t('timecards.open')}</Link></>})),...joinEntries.map(e=>({anchor:'agency-join-'+e.id,at:e.joinedAt,card:()=>joinCards.card(e)})),
   ...shiftEntries.map(e=>({anchor:'backdated-'+e.source+'-'+e.id,at:e.submittedAt,card:()=>shiftCards.card(e)})),
   ...connectionBell.map(n=>({anchor:n.anchor,at:n.at,card:()=> <><h3>{n.title}</h3><p>{n.summary}</p><Link to={route('setup')+'#'+n.anchor}>{connectionWords.open}</Link></>})),
@@ -414,6 +416,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
 
     {(notices&&(publicAgency||agencyWorker)&&nfcEnds.ready)&&<MissingNfcEndPanel org={org} agency={!!publicAgency}
       rows={notices&&!publicAgency?nfcEnds.rows.filter(r=>r.status==='approved'||r.status==='rejected'):nfcEnds.rows} refresh={nfcEnds.refresh} pendingCount={nfcEnds.pendingCount}/>}
+    {(notices||unifiedHours||factoryAdmin&&section==='own-workers'||worker&&section==='home')&&<OfflineNfcReviewPanel org={org} admin={!!(publicAgency||factoryAdmin)} rows={offlineNfc.rows} refresh={offlineNfc.refresh}/>}
     {publicAgency&&section==='accountants'&&uses('team')&&uses('payroll')&&<AccountantLinksManager key={org} org={org}/>}
     {uses('team')&&(!canonical||!!agencyProfile||!communication)&&(['messages','notifications','schedule','templates','absence'] as string[]).includes(section)&&<TeamPanel key={org+section} organizationId={org} section={section as TeamSection} inboxState={inbox} externalNotices={externalNotices}
      notificationExtras={notices?<>{joinCards.error&&<p role="alert">{joinCards.error}</p>}{shiftCards.failure&&<p role="alert">{t('team.closed')}</p>}</>:undefined}/>}
