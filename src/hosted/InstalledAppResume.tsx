@@ -29,7 +29,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
  useEffect(()=>{
   if(!launch&&handoff&&location.state?.timeaxResume!==handoff.token)setHandoff(undefined);
  },[handoff,launch,location.state]);
- const [attempt,setAttempt]=useState(0),[unavailable,setUnavailable]=useState(false);
+ const [attempt,setAttempt]=useState(0),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false);
  useEffect(()=>{
   if(!launch){setUnavailable(false);return;}
   // Download code while resolving the session; do not read or expose workspace data here.
@@ -37,7 +37,10 @@ export function InstalledAppResume({children}:{children:ReactNode}){
   const controller=new AbortController();
   let features:CabinetFeatures|undefined,access:WorkspaceAccess|undefined,hint:WorkspaceHint|undefined;
   try{hint=readWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
-  const checking=retryInstalledStartup(signal=>checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verified)=>{features=value;access=verified;},hint),controller.signal,
+  const checking=retryInstalledStartup(signal=>{
+   setVerified(false);
+   return checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verifiedAccess)=>{features=value;access=verifiedAccess;},hint,()=>{if(!controller.signal.aborted&&!signal.aborted)setVerified(true)});
+  },controller.signal,
    launch==="browser-entry"?{windows:[3500],backoff:[]}:undefined);
   void checking.then(result=>{
    if(controller.signal.aborted)return;
@@ -63,7 +66,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
  // A route change during verification cancels this launch, even if later returning to '/'.
  useEffect(()=>{if(location.pathname!==initialIconPath||location.search||location.hash)setInitialIconPath(undefined);},[location.pathname,location.search,location.hash,initialIconPath]);
  if(!launch)return <LaunchCabinetFeatures.Provider value={handoff&&handoff.path===location.pathname&&location.state?.timeaxResume===handoff.token?handoff:undefined}>{children}</LaunchCabinetFeatures.Provider>;
- if(!unavailable)return <HostedLoading/>;
+ if(!unavailable)return <HostedLoading phase={verified?"destination":"session"}/>;
  return <main className="auth-page">
   <div className="auth-main"><section className="auth-card" aria-label="Timeax">
    <img className="brand-mark-image" src={brandLogo} alt="Timeax" />

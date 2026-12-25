@@ -5,27 +5,38 @@ import {workspaceRevealDelay} from "./workspace-reveal";
 import "./hosted-loading.css";
 
 const copy={
- pl:["Otwieramy panel…","Panel otworzy się automatycznie, gdy serwer będzie gotowy."],
- en:["Opening your workspace…","Your workspace will open automatically when the server is ready."],
- ru:["Открываем кабинет…","Кабинет откроется автоматически, когда сервер будет готов."],
- uk:["Відкриваємо кабінет…","Кабінет відкриється автоматично, коли сервер буде готовий."],
+ pl:["Otwieramy panel…","Procent oznacza etap, nie pozostały czas."],
+ en:["Opening your workspace…","Percent shows the stage, not the remaining time."],
+ ru:["Открываем кабинет…","Процент показывает этап, а не оставшееся время."],
+ uk:["Відкриваємо кабінет…","Відсоток показує етап, а не час, що залишився."],
 } as const;
-const serverStatus={pl:"Serwer się uruchamia…",en:"Starting the server…",ru:"Сервер загружается…",uk:"Сервер завантажується…"} as const;
+// Milestones are tied to the existing loader owners, not elapsed time or new reads.
+const phases=['terms','role','access','workspaceModule','destination','session','module'] as const;
+export type BootPhase=typeof phases[number];
+const progress:Record<BootPhase,number>={module:25,session:25,destination:50,workspaceModule:50,access:50,role:75,terms:75};
+const phaseCopy={
+ pl:{module:"Wczytujemy aplikację…",session:"Sprawdzamy sesję…",destination:"Szukamy Twojego panelu…",workspaceModule:"Wczytujemy panel…",access:"Sprawdzamy dostęp do panelu…",role:"Sprawdzamy uprawnienia…",terms:"Sprawdzamy regulamin…",progress:"Etap otwierania",ready:"Panel gotowy"},
+ en:{module:"Loading the app…",session:"Checking your session…",destination:"Finding your workspace…",workspaceModule:"Loading your workspace…",access:"Checking workspace access…",role:"Checking permissions…",terms:"Checking terms acceptance…",progress:"Opening progress",ready:"Workspace ready"},
+ ru:{module:"Загружаем приложение…",session:"Проверяем аккаунт…",destination:"Ищем ваш кабинет…",workspaceModule:"Загружаем интерфейс кабинета…",access:"Проверяем доступ к кабинету…",role:"Проверяем права доступа…",terms:"Проверяем принятие условий…",progress:"Этап загрузки",ready:"Кабинет готов"},
+ uk:{module:"Завантажуємо застосунок…",session:"Перевіряємо обліковий запис…",destination:"Шукаємо ваш кабінет…",workspaceModule:"Завантажуємо інтерфейс кабінету…",access:"Перевіряємо доступ до кабінету…",role:"Перевіряємо права доступу…",terms:"Перевіряємо прийняття умов…",progress:"Етап завантаження",ready:"Кабінет готовий"},
+} as const;
 type Register=(delta:1|-1)=>void;
-const BootRequests=createContext<{register:Register;ready:Register;primary:Register}|undefined>(undefined);
+type RegisterPhase=(phase:BootPhase,delta:1|-1)=>void;
+const BootRequests=createContext<{register:RegisterPhase;ready:Register;primary:Register}|undefined>(undefined);
 
 export function HostedLoadingProvider({children}:{children:ReactNode}){
  const {i18n}=useTranslation();
  const lang=(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0];
- const [requests,setRequests]=useState(0),[workspaces,setWorkspaces]=useState(0);
+ const [requests,setRequests]=useState<Partial<Record<BootPhase,number>>>({}),[workspaces,setWorkspaces]=useState(0);
  const [hold,setHold]=useState(false),[primary,setPrimary]=useState(0);
  const [callbacks]=useState(()=>({
-  register:(delta:1|-1)=>setRequests(count=>count+delta),
+  register:(phase:BootPhase,delta:1|-1)=>setRequests(count=>({...count,[phase]:(count[phase]??0)+delta})),
   ready:(delta:1|-1)=>setWorkspaces(count=>count+delta),
   primary:(delta:1|-1)=>setPrimary(count=>count+delta),
  }));
  const started=useRef<number|null>(null), workspaceAt=useRef<number|null>(null);
- const waiting=requests>0;
+ const phase=phases.find(item=>(requests[item]??0)>0);
+ const waiting=phase!==undefined;
  useLayoutEffect(()=>{
   if(waiting){
    workspaceAt.current=null;
@@ -49,7 +60,7 @@ export function HostedLoadingProvider({children}:{children:ReactNode}){
   return()=>window.clearTimeout(timer);
  },[waiting,workspaces,primary]);
  const active=waiting||hold;
- return <BootRequests.Provider value={callbacks}><div className="boot-app" inert={active||undefined}>{children}</div><HostedLoadingScene active={active} lang={lang} opening={workspaces>0}/></BootRequests.Provider>;
+ return <BootRequests.Provider value={callbacks}><div className="boot-app" inert={active||undefined}>{children}</div><HostedLoadingScene active={active} lang={lang} phase={phase??"module"} opening={workspaces>0&&!waiting}/></BootRequests.Provider>;
 }
 
 export function WorkspaceBootReady(){
@@ -83,27 +94,29 @@ function useLoadingWords(){
  return copy[lang as keyof typeof copy]??copy.pl;
 }
 
-export function HostedLoading({compact=false}:{compact?:boolean}){
+export function HostedLoading({compact=false,phase="module"}:{compact?:boolean;phase?:BootPhase}){
  const register=useContext(BootRequests)?.register;
  const words=useLoadingWords();
  const {i18n}=useTranslation();
  useLayoutEffect(()=>{
   if(compact||!register)return;
-  register(1);
-  return()=>register(-1);
- },[compact,register]);
+  register(phase,1);
+  return()=>register(phase,-1);
+ },[compact,register,phase]);
  if(compact)return <p role="status">{words[0]}</p>;
- return register?null:<HostedLoadingScene active lang={(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0]}/>;
+ return register?null:<HostedLoadingScene active phase={phase} lang={(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0]}/>;
 }
 
-export function HostedLoadingScene({active,lang,opening=false}:{active:boolean;lang:string;opening?:boolean}){
+export function HostedLoadingScene({active,lang,phase="module",opening=false}:{active:boolean;lang:string;phase?:BootPhase;opening?:boolean}){
  const words=copy[lang as keyof typeof copy]??copy.pl;
- const status=serverStatus[lang as keyof typeof serverStatus]??serverStatus.pl;
+ const stages=phaseCopy[lang as keyof typeof phaseCopy]??phaseCopy.pl;
+ const percent=opening?100:progress[phase];
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
   {active&&<div className="boot-atmosphere" aria-hidden="true"><BootRibbons/></div>}
   <div className="boot-content">
    <div className="boot-wordmark" aria-hidden="true">TIME<span>AX</span></div>
-   <div className="boot-status" role="status">{opening?words[0]:status}<small>{opening?null:words[1]}</small></div>
+   <div className="boot-status" role="status">{opening?stages.ready:stages[phase]}<small>{opening?null:words[1]}</small></div>
+   <div className="boot-progress"><progress aria-label={stages.progress} max={100} value={percent}/><strong aria-hidden="true">{percent}%</strong></div>
    <div className="boot-pulse" aria-hidden="true"><i/><i/><i/></div>
   </div>
  </div>;

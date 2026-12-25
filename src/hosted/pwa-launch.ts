@@ -19,12 +19,13 @@ export function browserEntryLaunch(location:LaunchLocation&{state?:unknown},orig
  if(location.pathname==="/"||location.pathname==="/login")return "browser-entry";
 }
 
-export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures,access?:WorkspaceAccess)=>void,hint?:WorkspaceHint):Promise<LaunchResult>{
+export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures,access?:WorkspaceAccess)=>void,hint?:WorkspaceHint,onVerified?:()=>void):Promise<LaunchResult>{
  try{
   if(!isEmailIdentityOrigin(origin)||signal.aborted)return {state:"unavailable"};
   const context=await createWorkingRegistrationClient(origin,transport,"existing").context(signal);
   if(!context||signal.aborted)return {state:"unavailable"};
   if(context.state==="verified"){
+   onVerified?.();
    const resume=(path:`/workspace/${string}`,access?:WorkspaceAccess):LaunchResult=>{
     if(context.cabinet)onWorkspace?.(path,context.cabinet,...(access?[access] as const:[]));
     return {state:"workspace",path};

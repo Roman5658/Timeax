@@ -34,3 +34,10 @@
 @keyframes boot-pulse{0%,100%{opacity:.34;transform:scale(.8)}50%{opacity:.94;transform:scale(1.16)}}
 @media(max-height:440px){.boot-wordmark{font-size:clamp(2rem,14vh,4rem)}.boot-status{margin-top:12px}.boot-pulse{margin-top:6px}}
 @media(prefers-reduced-motion:reduce){.boot-atmosphere{background-image:none}.boot-pulse i{animation:none}}
+
+.boot-progress{display:flex;align-items:center;gap:12px;width:min(78vw,18rem);margin:14px auto 0;color:#9ff8e9;font-size:.92rem;font-variant-numeric:tabular-nums}
+.boot-progress strong{min-width:3.4ch;text-align:right;font-weight:650}
+.boot-progress progress{appearance:none;-webkit-appearance:none;flex:1;min-width:0;height:5px;border:0;border-radius:20px;background:#a6c5d52d;overflow:hidden;color:#55efd5}
+.boot-progress progress::-webkit-progress-bar{background:#a6c5d52d;border-radius:20px}
+.boot-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#67e8ff,#55f3bf);border-radius:20px}
+.boot-progress progress::-moz-progress-bar{background:linear-gradient(90deg,#67e8ff,#55f3bf);border-radius:20px}

@@ -188,7 +188,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  },[agencyWorkerReady,section]);
  useEffect(()=>{if(status?.state==='login'||status?.state==='denied')void clearWorkerMonthCache()},[status?.state]);
  const foremanScope=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
- if(!status||!foremanScope)return <HostedLoading/>;
+ if(!status||!foremanScope)return <HostedLoading phase={status?.state==='ready'?"role":"access"}/>;
  const ownForeman=foremanScope.isOwn;
  if(status.state==='unavailable'&&canonical)return <section className="notice-box" role="status"><p>{t('team.unavailable')}</p><button className="button button--outline" onClick={()=>retry(n=>n+1)}>{t('team.refresh')}</button></section>;
  if(status.state!=='ready')return fallback;

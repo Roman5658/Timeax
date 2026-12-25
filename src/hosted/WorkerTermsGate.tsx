@@ -50,7 +50,7 @@ export function WorkerTermsGate({children,onSessionExpired}:{children:ReactNode;
   S(next);if(next==='expired')expired.current?.();
  }
  if(state==='accepted')return <>{children}</>;
- if(state==='loading')return <HostedLoading/>;
+ if(state==='loading')return <HostedLoading phase="terms"/>;
  const legal=<p className="muted-copy"><LegalLink kind="terms" to={'/terms/'+HOSTED_TERMS_VERSION}/> · <LegalLink kind="privacy" to="/privacy"/></p>;
  return <section className="notice-box" aria-label={c.title}>
   <h2>{c.title}</h2>

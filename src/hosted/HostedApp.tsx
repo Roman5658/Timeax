@@ -3,6 +3,7 @@ import {LocationInvitePage} from './CompanyLocations';
 import '../styles/notification-target.css';
 import {loadHostedCabinetModule} from "./load-hosted-cabinet";
 import {HostedLoading} from "./HostedLoading";
+import {LaunchCabinetFeatures} from "./launch-cabinet-features";
 import {SelfServiceAgencyStep} from './SelfServiceAgencyStep';
 import {PASSWORD_RESET_PATH,PasswordResetForm,passwordResetHeading} from './PasswordResetForm';
 import {workerRegistrationCopy} from './worker-registration-copy';
@@ -15,7 +16,7 @@ import {HostedPrivacyPage} from './HostedPrivacyPage';
 import {HostedSupportPage} from './HostedSupportPage';
 import {HostedLegalSheet} from "./HostedLegalSheet";
 import {PrivateAccess} from "./PrivateAccess";
-import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {lazy,Suspense,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {Link,Navigate,useLocation,useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {X} from "lucide-react";
@@ -168,7 +169,8 @@ function PublicLanding({pathname}:{pathname:string}){
  </>;
 }
 export function HostedApp(){
- return <Suspense fallback={<HostedLoading/>}><HostedRoutes/></Suspense>;
+ const resume=useContext(LaunchCabinetFeatures);
+ return <Suspense fallback={<HostedLoading phase={resume?"workspaceModule":"module"}/>}><HostedRoutes/></Suspense>;
 }
 function HostedRoutes(){
  const {t,i18n}=useTranslation(),loc=useLocation(),tx=(k:string)=>t("closedHosted."+k);
