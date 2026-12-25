@@ -4,7 +4,8 @@ import {useEffect,useState,type ReactNode} from "react";
 import {useLocation,useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import brandLogo from "../components/timeax-brand.webp";
-import {browserEntryLaunch,checkInstalledLaunch,installedLaunch,readWorkspaceHint,writeWorkspaceHint,type WorkspaceHint} from "./pwa-launch";
+import {browserEntryLaunch,checkInstalledLaunch,installedLaunch,readWorkspaceHint,writeWorkspaceHint,readRememberedWorkspaceHint,writeRememberedWorkspaceHint,type WorkspaceHint} from "./pwa-launch";
+import {cacheEpoch} from "./worker-month-cache";
 import {LaunchCabinetFeatures} from "./launch-cabinet-features";
 import type {CabinetFeatures} from "../modules/auth/registration/contract/registration-client";
 
@@ -37,6 +38,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
   const controller=new AbortController();
   let features:CabinetFeatures|undefined,access:WorkspaceAccess|undefined,hint:WorkspaceHint|undefined;
   try{hint=readWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
+  if(!hint)try{hint=readRememberedWorkspaceHint(window.localStorage,cacheEpoch())}catch{/* Optional remembered route. */}
   const checking=retryInstalledStartup(signal=>{
    setVerified(false);
    return checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verifiedAccess)=>{features=value;access=verifiedAccess;},hint,()=>{if(!controller.signal.aborted&&!signal.aborted)setVerified(true)});
@@ -50,7 +52,10 @@ export function InstalledAppResume({children}:{children:ReactNode}){
     if(result.state==="unavailable")return;
    }else if(result.state==="unavailable"){setUnavailable(true);return;}
    else setBrowserChecked(true);
-   if(result.state!=="workspace")try{writeWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
+   if(result.state!=="workspace"){
+    try{writeWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
+    try{writeRememberedWorkspaceHint(window.localStorage,cacheEpoch())}catch{/* Optional remembered route. */}
+   }
    setInitialIconPath(undefined);
    if(result.state==="workspace"||result.state==="profile"){
     // The workspace still verifies current access before showing any private data.

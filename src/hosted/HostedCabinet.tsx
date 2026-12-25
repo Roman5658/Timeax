@@ -1,4 +1,4 @@
-import {clearWorkerMonthCache} from './worker-month-cache';
+import {cacheEpoch,clearWorkerMonthCache} from './worker-month-cache';
 import {OfflineNfcReviewPanel,useOfflineNfcReview} from './OfflineNfcReview';
 import {BillingProfileSettings} from './BillingProfileSettings';
 import {BillingProfileReminder} from './BillingProfileReminder';
@@ -10,7 +10,7 @@ import {ShiftReminderButton} from './ShiftReminderButton';
 import {persistApprovedWorkerSession} from './worker-session';
 import {HostedLoading,WorkspaceBootReady,WorkspaceSectionLoading,useWorkspaceBootPending} from "./HostedLoading";
 import {scheduleCabinetPassiveWaves} from './cabinet-startup-waves';
-import {writeWorkspaceHint} from "./pwa-launch";
+import {writeWorkspaceHint,writeRememberedWorkspaceHint} from "./pwa-launch";
 import {LaunchCabinetFeatures} from './launch-cabinet-features';
 import type {CabinetFeatures} from '../modules/auth/registration/contract/registration-client';
 import {WorkerTermsGate} from './WorkerTermsGate';
@@ -172,11 +172,15 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  },[canonical,organizationId,revision]);
  useEffect(()=>{
   if(!canonical||section!=='home')return;
-  try{
-   if(status?.state==='ready'&&status.value.organization.id===organizationId)
-    writeWorkspaceHint(window.sessionStorage,{organizationId,membershipId:status.value.membership.id});
-   if(status?.state==='login'||status?.state==='denied')writeWorkspaceHint(window.sessionStorage);
-  }catch{/* Storage is optional. */}
+  if(status?.state==='ready'&&status.value.organization.id===organizationId){
+   const hint={organizationId,membershipId:status.value.membership.id};
+   try{writeWorkspaceHint(window.sessionStorage,hint)}catch{/* Storage is optional. */}
+   try{writeRememberedWorkspaceHint(window.localStorage,cacheEpoch(),hint)}catch{/* Optional remembered route. */}
+  }
+  if(status?.state==='login'||status?.state==='denied'){
+   try{writeWorkspaceHint(window.sessionStorage)}catch{/* Storage is optional. */}
+   try{writeRememberedWorkspaceHint(window.localStorage,cacheEpoch())}catch{/* Optional remembered route. */}
+  }
  },[canonical,section,status,organizationId]);
  // Fetch the selected worker view's code while the consent check runs.
  // Its private reads still start only after the gate accepts this session.

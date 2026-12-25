@@ -81,6 +81,26 @@ export function readWorkspaceHint(storage:Pick<Storage,"getItem">):WorkspaceHint
 export function writeWorkspaceHint(storage:Pick<Storage,"setItem"|"removeItem">,hint?:WorkspaceHint){
  try{if(hint&&org(hint.organizationId)&&org(hint.membershipId))storage.setItem(hintKey,JSON.stringify({organizationId:hint.organizationId,membershipId:hint.membershipId,at:Date.now()}));else storage.removeItem(hintKey);}catch{/* Storage is optional. */}
 }
+// A short-lived routing hint can survive a Web App/browser relaunch. It is not
+// authentication, an access grant, a workspace payload or an offline record.
+// Bind it to the existing device account epoch; the server must still verify
+// active session, organization AND exact membership as in checkInstalledLaunch.
+const rememberedKey="timeax:remembered-workspace-hint:v1";
+export function readRememberedWorkspaceHint(storage:Pick<Storage,"getItem"|"removeItem">,epoch:string|undefined,now=Date.now()):WorkspaceHint|undefined{
+ try{
+  const item=JSON.parse(storage.getItem(rememberedKey)??"null");
+  if(org(epoch)&&item?.epoch===epoch&&org(item.organizationId)&&org(item.membershipId)&&Number.isFinite(item.at)&&item.at<=now&&now-item.at<86_400_000)
+   return {organizationId:item.organizationId,membershipId:item.membershipId};
+  storage.removeItem(rememberedKey);
+ }catch{/* Storage is optional. */}
+}
+export function writeRememberedWorkspaceHint(storage:Pick<Storage,"setItem"|"removeItem">,epoch:string|undefined,hint?:WorkspaceHint,now=Date.now()){
+ try{
+  if(org(epoch)&&hint&&org(hint.organizationId)&&org(hint.membershipId))
+   storage.setItem(rememberedKey,JSON.stringify({organizationId:hint.organizationId,membershipId:hint.membershipId,epoch,at:now}));
+  else storage.removeItem(rememberedKey);
+ }catch{/* Storage is optional. */}
+}
 const object=(value:unknown)=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined;
 async function launchRead(origin:string,path:string,transport:typeof fetch,signal:AbortSignal):Promise<LaunchRead|undefined>{
  try{

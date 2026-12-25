@@ -5,10 +5,10 @@ import {workspaceRevealDelay} from "./workspace-reveal";
 import "./hosted-loading.css";
 
 const copy={
- pl:["Otwieramy panel…","Procent oznacza etap, nie pozostały czas."],
- en:["Opening your workspace…","Percent shows the stage, not the remaining time."],
- ru:["Открываем кабинет…","Процент показывает этап, а не оставшееся время."],
- uk:["Відкриваємо кабінет…","Відсоток показує етап, а не час, що залишився."],
+ pl:"Otwieramy panel…",
+ en:"Opening your workspace…",
+ ru:"Открываем кабинет…",
+ uk:"Відкриваємо кабінет…",
 } as const;
 // Milestones are tied to the existing loader owners, not elapsed time or new reads.
 const phases=['terms','role','access','workspaceModule','destination','session','module'] as const;
@@ -103,19 +103,18 @@ export function HostedLoading({compact=false,phase="module"}:{compact?:boolean;p
   register(phase,1);
   return()=>register(phase,-1);
  },[compact,register,phase]);
- if(compact)return <p role="status">{words[0]}</p>;
+ if(compact)return <p role="status">{words}</p>;
  return register?null:<HostedLoadingScene active phase={phase} lang={(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0]}/>;
 }
 
 export function HostedLoadingScene({active,lang,phase="module",opening=false}:{active:boolean;lang:string;phase?:BootPhase;opening?:boolean}){
- const words=copy[lang as keyof typeof copy]??copy.pl;
  const stages=phaseCopy[lang as keyof typeof phaseCopy]??phaseCopy.pl;
  const percent=opening?100:progress[phase];
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
   {active&&<div className="boot-atmosphere" aria-hidden="true"><BootRibbons/></div>}
   <div className="boot-content">
    <div className="boot-wordmark" aria-hidden="true">TIME<span>AX</span></div>
-   <div className="boot-status" role="status">{opening?stages.ready:stages[phase]}<small>{opening?null:words[1]}</small></div>
+   <div className="boot-status" role="status">{opening?stages.ready:stages[phase]}</div>
    <div className="boot-progress"><progress aria-label={stages.progress} max={100} value={percent}/><strong aria-hidden="true">{percent}%</strong></div>
    <div className="boot-pulse" aria-hidden="true"><i/><i/><i/></div>
   </div>
