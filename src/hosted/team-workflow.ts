@@ -1,3 +1,4 @@
+import {validTeamBadge,type TeamBadge} from './team-badge.ts';
 import {createContext,createElement,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
 import {createPrivateReadValidator} from './private-read-validator.ts';
@@ -19,7 +20,7 @@ function validTemplate(v:ShiftTemplate){
 }
 function validReceipt(action:string,v:Record<string,unknown>){
  switch(action){
-  case 'context':return true;
+  case 'context':case 'badge':return true;
   case 'set-absence-routing':return v.mode==='leader'||v.mode==='agency';
   case 'read':return v.read===true;
   case 'message':case 'absence':case 'schedule':case 'update-plan':return id(v.id)&&revision(v.revision)&&v.state==='active';
@@ -37,51 +38,57 @@ export async function teamCall(org:string|undefined,action:string,body?:unknown,
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('closed');
  const send=(tag?:string)=>fetch('/api/team/'+(org?org+'/':'')+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json',...(tag?{'If-None-Match':tag}:{})}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const parse=async(r:Response)=>{
- if(action==='context'&&retryableStatus(r.status))throw new TemporaryReadError();
+ if(['context','badge'].includes(action)&&retryableStatus(r.status))throw new TemporaryReadError();
  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===409?'conflict':r.status===400?'invalid':'closed');
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('closed');
  const data=await r.json();
  if(!data||typeof data!=='object'||Array.isArray(data)||!validReceipt(action,data))throw Error('closed');
  return data;
  };
- return action==='context'&&body===undefined&&conditional?conditional.reader.read(conditional.scope,send,parse,signal):parse(await send());
+ return ['context','badge'].includes(action)&&body===undefined&&conditional?conditional.reader.read(conditional.scope,send,parse,signal):parse(await send());
 }
 export function changed(){window.dispatchEvent(new Event('timeax-team-changed'))}
-type TeamSnapshot={value?:TeamContext;error:string};
+type TeamSnapshot={value?:TeamContext;badge?:TeamBadge;error:string};
 const loading={error:'loading'};
-const TeamRead=createContext<{org:string;value?:TeamContext;error:string;refresh:()=>void}|undefined>(undefined);
+type TeamReadValue={org:string;value?:TeamContext;badge?:TeamBadge;full:boolean;error:string;refresh:()=>void;acquireFull:()=>()=>void};
+const TeamRead=createContext<TeamReadValue|undefined>(undefined);
 export function TeamContextProvider({org,membershipId,enabled=true,children}:{org:string;membershipId?:string;enabled?:boolean;children:ReactNode}){
  const [snapshot,save]=useState<TeamSnapshot>(loading);
+ const [demand,setDemand]=useState(0);
+ const acquireFull=useCallback(()=>{setDemand(n=>n+1);return ()=>setDemand(n=>Math.max(0,n-1));},[]);
+ const full=demand>0;
  const active=useRef<AbortController|null>(null),dirty=useRef(false),validator=useRef(createPrivateReadValidator());
  const refresh=useCallback((afterWrite=false)=>{
   if(!enabled)return;
   if(active.current){if(afterWrite)dirty.current=true;return}
   const c=new AbortController();active.current=c;
-  save(current=>current.value?current:loading);
+  save(current=>full&&current.value||!full&&current.badge?current:{...current,error:'loading'});
   void readWithRetry(async signal=>{
-   const v=await teamCall(org,'context',undefined,signal,{reader:validator.current,scope:org+'/'+(membershipId??'')});
+   const action=full?'context':'badge';
+   const v=await teamCall(org,action,undefined,signal,{reader:validator.current,scope:org+'/'+(membershipId??'')+'/'+action});
+   if(!full){if(!validTeamBadge(v,org,membershipId))throw Error('denied');return {badge:v};}
    if(v.organizationId!==org||!id(v.membershipId)||membershipId&&v.membershipId!==membershipId)throw Error('denied');
    if(v.factoryScheduleWrite!==undefined&&typeof v.factoryScheduleWrite!=='boolean'||v.absenceComments!==undefined&&typeof v.absenceComments!=='boolean'||v.messageThreads!==undefined&&typeof v.messageThreads!=='boolean'||v.factoryChat!==undefined&&typeof v.factoryChat!=='boolean'
     ||!['worker','agency_admin','team_leader','accountant','factory_admin'].includes(v.role)||v.role==='factory_admin'&&v.factoryChat!==true
     ||!Array.isArray(v.entries)||!Array.isArray(v.templates)||!v.templates.every(validTemplate)||!Array.isArray(v.recipients)
     ||!Array.isArray(v.sites)||!Array.isArray(v.invitations)||!Number.isSafeInteger(v.unread)||v.unread<0)throw Error('closed');
-   return v as TeamContext;
-  },c.signal,1).then(v=>{if(!c.signal.aborted)save({value:v,error:''})},e=>{
+   return {value:v as TeamContext};
+  },c.signal,1).then(result=>{if(!c.signal.aborted)save({...result,error:''})},e=>{
    if(c.signal.aborted)return;
    const error=['login','denied'].includes(e?.message)?e.message:'unavailable';
-   save(current=>({error,value:error==='unavailable'?current.value:undefined}));
+   save(current=>error==='unavailable'?{...current,error}:{error});
   }).finally(()=>{
    if(active.current!==c)return;
    active.current=null;
-   // A write may complete after the read started. Re-read once, never fan out.
    if(dirty.current){dirty.current=false;refresh()}
   });
- },[enabled,org,membershipId]);
+ },[enabled,org,membershipId,full]);
  useEffect(()=>{
   if(!enabled){save(loading);return}
   const poll=createCabinetPoll(()=>refresh(),()=>!document.hidden&&!active.current&&navigator.onLine!==false),visible=poll.wake;
   const changed=()=>refresh(true);
-  if(document.hidden||navigator.onLine===false)refresh();else visible();
+  // Let all mounted consumers register their demand before the initial poll.
+  const initial=window.setTimeout(()=>{if(document.hidden||navigator.onLine===false)refresh();else visible();},0);
   window.addEventListener('timeax-team-changed',changed);window.addEventListener('focus',visible);
   window.addEventListener('online',visible);document.addEventListener('visibilitychange',visible);
   window.addEventListener('pointerdown',poll.interact);window.addEventListener('keydown',poll.interact);
@@ -89,13 +96,21 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
   return()=>{window.removeEventListener('timeax-team-changed',changed);window.removeEventListener('focus',visible);
    window.removeEventListener('online',visible);document.removeEventListener('visibilitychange',visible);
    window.removeEventListener('pointerdown',poll.interact);window.removeEventListener('keydown',poll.interact);
-   window.clearInterval(interval);active.current?.abort();active.current=null;dirty.current=false;validator.current.clear();};
+   window.clearTimeout(initial);window.clearInterval(interval);active.current?.abort();active.current=null;dirty.current=false;validator.current.clear();};
  },[enabled,refresh]);
- const value=enabled&&snapshot.value?.organizationId===org&&(!membershipId||snapshot.value.membershipId===membershipId)?snapshot.value:undefined;
- return createElement(TeamRead.Provider,{value:{org,value,error:snapshot.error,refresh:()=>refresh()}},children);
+ const same=(v:{organizationId:string;membershipId:string}|undefined)=>enabled&&v?.organizationId===org&&(!membershipId||v.membershipId===membershipId);
+ const value=full&&same(snapshot.value)?snapshot.value:undefined;
+ const prior=same(snapshot.value)?snapshot.value:undefined;
+ const fromFull=prior?{organizationId:prior.organizationId,membershipId:prior.membershipId,role:prior.role,unread:prior.unread,
+  keys:prior.entries.filter(e=>!e.outgoing&&!e.read).map(e=>(e.kind==='message'?'team-message-':'team-notice-')+e.id)}:undefined;
+ const badge=same(snapshot.badge)?snapshot.badge:fromFull;
+ // A mode change cannot turn stale data into a false empty state.
+ const error=((full?value:badge)||snapshot.error==='unavailable'||snapshot.error==='denied'||snapshot.error==='login')?snapshot.error:'loading';
+ return createElement(TeamRead.Provider,{value:{org,value,badge,full,error,refresh:()=>refresh(),acquireFull}},children);
 }
 const noop=()=>{};
-export function useTeam(org:string){
- const state=useContext(TeamRead);
- return state?.org===org?state:{...loading,value:undefined,refresh:noop};
+export function useTeam(org:string,needFull=true){
+ const state=useContext(TeamRead),acquire=state?.org===org?state.acquireFull:undefined;
+ useEffect(()=>{if(needFull&&acquire)return acquire();},[needFull,acquire]);
+ return state?.org===org?state:{...loading,value:undefined,badge:undefined,full:false,refresh:noop};
 }

@@ -14,7 +14,7 @@ export function ShiftReminderButton({org,memberId}:{org:string;memberId:string})
  const [open,Open]=useState(false),[mode,Mode]=useState<'sites'|'workers'>('sites'),[selected,Selected]=useState<Set<string>>(()=>new Set()),[search,Search]=useState('');
  const [busy,Busy]=useState(false),[pending,Pending]=useState<SendPlan>(),[sent,Sent]=useState<number>();
  const active=useRef(false);
- const {value,error,refresh}=useTeam(org);
+ const {value,error,refresh}=useTeam(org,open);
  const {label}=useMemberNames(open?org:undefined);
  const scope=useMemo(()=>shiftReminderAudience(value,org,memberId),[value,org,memberId]);
  const targets=shiftReminderTargets(scope,mode,selected);
@@ -38,7 +38,7 @@ export function ShiftReminderButton({org,memberId}:{org:string;memberId:string})
  }
  return <>
   <button type="button" className="button button--outline shift-reminder-trigger" aria-label={copy.title} title={copy.title} aria-haspopup="dialog"
-   onClick={()=>{refresh();Open(true)}}><AlarmClock size={17} aria-hidden="true"/><span>{copy.title}</span></button>
+   onClick={()=>{Open(true)}}><AlarmClock size={17} aria-hidden="true"/><span>{copy.title}</span></button>
   {open&&<AgencyBookDrawer title={copy.title} closeLabel={t('timecards.close')} centered busy={busy} onClose={exit}>
    <p className="shift-reminder-preview">{copy.preview}</p><p className="muted-copy">{copy.hint}</p>
    {sent!==undefined?<p role="status">{copy.sent.replace('{{count}}',String(sent))}</p>:<>

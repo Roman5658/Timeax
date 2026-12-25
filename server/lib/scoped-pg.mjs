@@ -358,6 +358,8 @@ function rpcDigestMatches(expected,digest){
   return rpcDigestMatches(expected,'09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a');
  if(expected.signature===TEAM_FUNCTION.signature&&digest==='09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a')
   return rpcDigestMatches(expected,'fb4017d9b033a8043881d34963c5b9bd0d1dc9e6d703228c3d9f38a088e20864');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='e90893957ffd000e70f95c78c516c3d9ebb8b40a18626c1fdf2195c32d7a2197')
+  return rpcDigestMatches(expected,'8e667701f81efd4d52a42b7a8dee2b11824cf82783303342ee1eba70333d21f4');
  const transition=transitions[expected.signature];
  if(expected.signature===ACCOUNT_ADMIN_SIGNATURE
     &&['cf35ca8dbd41a359faf6a21e6213561f2db5034da95fdc6a549858c1fcaf687d','a7e7dbc7082807254586c8d2d12d1db31a685b00fd769e3c127be937ec18e203'].includes(expected.sha256)

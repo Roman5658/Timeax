@@ -33,16 +33,18 @@ const localized=(language:string|undefined)=>workerHelp[(language??'en').split('
 const systemNotice=(entry:TeamEntry)=>isShiftReminder(entry)||isStaffCancellation(entry);
 const teamEntryAnchor=(entry:TeamEntry)=>(entry.kind==='message'&&!systemNotice(entry)?'team-message-':'team-notice-')+entry.id;
 export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxState,warmSection,mirrorToAppIcon=false}:{organizationId:string;mirrorToAppIcon?:boolean;additionalUnread?:number;additional?:BellPreview[];inboxState?:Inbox;warmSection?:(section:string)=>void}){
- const {t,i18n}=useTranslation(),{value,error,refresh}=useTeam(organizationId),route=useLocation();
+ const {t,i18n}=useTranslation(),route=useLocation();
  const [expanded,setExpanded]=useState(false),wrap=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panelId=useId();
+ const {value,badge:compact,full,error,refresh}=useTeam(organizationId,expanded);
  const {label}=useMemberNames(expanded?organizationId:undefined);
  const [page,setPage]=useState(0),root='/workspace/'+organizationId+'/';
  const inboxLoading=inboxState?.enabled===true&&!inboxState.data;
  const teamRows=(value?.entries??[]).filter(e=>!e.outgoing);
  const reminderKeys=new Set(teamRows.filter(systemNotice).map(teamEntryAnchor));
  const isVisible=(anchor:string)=>isActionNotice(anchor)||!inboxLoading&&(!inboxState||inboxState.state(reminderKeys.has(anchor)?'team-message-'+anchor.slice(-36):anchor)==='active');
- const count=Math.max(0,(value?.unread??0)-teamRows.filter(e=>!e.read&&!isVisible(teamEntryAnchor(e))).length)+additionalUnread;
- const badge=mirrorToAppIcon?foregroundBadgeCount(count,!!value&&!inboxLoading,error):undefined;
+ const hiddenCompact=compact?.keys.filter(key=>inboxLoading||!!inboxState&&inboxState.state(key)!=='active').length??0;
+ const count=Math.max(0,value?value.unread-teamRows.filter(e=>!e.read&&!isVisible(teamEntryAnchor(e))).length:(compact?.unread??0)-hiddenCompact)+additionalUnread;
+ const badge=mirrorToAppIcon?foregroundBadgeCount(count,!!(value||compact)&&!inboxLoading,error):undefined;
  useEffect(()=>{
   if(badge===undefined)return;
   // Only the active cabinet can update the application-wide number. Closing a
@@ -66,7 +68,7 @@ export function TeamBell({organizationId,additionalUnread=0,additional=[],inboxS
  const openBell=()=>{
   if(!expanded){
    setPage(0);
-   if(!value)refresh();
+   if(!value&&full)refresh();
    if(inboxLoading)inboxState?.refresh();
    const sections=new Set([...additional,...teamRows.map(e=>({anchor:teamEntryAnchor(e),at:e.createdAt,title:'',summary:'',unread:!e.read,day:undefined}))]
     .filter(p=>isVisible(p.anchor)).map(p=>bellPreviewDestination(p).split(/[?#]/)[0]));

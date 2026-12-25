@@ -42,13 +42,20 @@ export function expandScheduleRange({operationId,siteId,recipients,payload,organ
  }
  return rows.length?rows:undefined;
 }
+const badgeRole=role=>['worker','agency_admin','team_leader','accountant','factory_admin'].includes(role);
+const badgeKey=k=>typeof k==='string'&&/^(team-message-|team-notice-)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(k);
+export function validatedTeamBadge(value,org,s){
+ if(value?.organizationId!==org||!id(value.membershipId)||!badgeRole(value.role)||s.workspaceRole&&value.role!==s.workspaceRole||s.workspaceMembershipId&&value.membershipId!==s.workspaceMembershipId
+   ||!Number.isSafeInteger(value.unread)||value.unread<0||!Array.isArray(value.keys)||value.keys.length>value.unread||new Set(value.keys).size!==value.keys.length||!value.keys.every(badgeKey))return;
+ return {organizationId:org,membershipId:value.membershipId,role:value.role,unread:value.unread,keys:value.keys};
+}
 const reply=(status,value)=>Response.json(value,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export function createTeamHandler({origin,resolveSession,store=null,inviteKey,now=Date.now}){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|badge|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
   if(u.origin!==origin||u.search||u.hash||!m||m[1]&&!id(m[1]))return reply(404,{error:'unavailable'});
-  const org=m[1],action=m[2]||m[3],write=action!=='context';
+  const org=m[1],action=m[2]||m[3],write=!['context','badge'].includes(action);
   if(request.method!==(write?'POST':'GET'))return reply(405,{error:'unavailable'});
   if((write?request.headers.get('origin')!==origin:request.headers.has('origin')&&request.headers.get('origin')!==origin)
    ||request.headers.has('sec-fetch-site')&&request.headers.get('sec-fetch-site')!=='same-origin'
@@ -124,7 +131,19 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     b={operationId:b.operationId,tokenHash:hash(b.code)};
    }
   }
-  const value=await store.invoke(s,action,{...b,...(org?{organizationId:org}:{})});
+  let value;
+  try{value=await store.invoke(s,action,{...b,...(org?{organizationId:org}:{})});}
+  catch(error){
+   // App-first rollout only: exact old Team RPC messages for unsupported action.
+   // Fallback uses the same scoped full-context read and returns no payloads.
+   const unsupported=error?.code==='22023'&&error.message==='Operation required'||error?.code==='42501'&&error.message==='Factory communication only'&&s.workspaceRole==='factory_admin';
+   if(action!=='badge'||!unsupported||!await active())throw error;
+   const full=await store.invoke(s,'context',{organizationId:org});
+   if(!Array.isArray(full?.entries))return reply(503,{error:'unavailable'});
+   value={...full,keys:full.entries.filter(e=>!e.outgoing&&!e.read).map(e=>(e.kind==='message'?'team-message-':'team-notice-')+e.id)};
+  }
+  if(action==='badge'){value=validatedTeamBadge(value,org,s);if(!value)return reply(503,{error:'unavailable'});}
+
   if(!await active())return reply(401,{error:'login'});
   return write?reply(200,token?{...value,code:token}:value):privateReadResponse(request,s,value,{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
  }catch(e){return reply(e?.code==='42501'?403:e?.code==='22023'||e?.code?.startsWith('22')?400:e?.code==='23505'?409:503,{error:e?.code==='42501'?'denied':e?.code==='23505'?'conflict':'unavailable'})}};

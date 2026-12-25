@@ -36,15 +36,15 @@ const specs={
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
  registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory|invite-named-worker|list-named-worker-invites|self-named-worker-invites|claim-named-worker|revoke-named-worker-invite)$/},
- team:{handler:createTeamHandler,match:orgRoute('team','context|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
+ team:{handler:createTeamHandler,match:orgRoute('team','context|badge|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
-const agencyTeamActions=new Set(['context','read','message','set-absence-routing','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
-const workerTeamActions=new Set(['context','read','message','absence','update-plan','cancel','save-template','delete-template']);
+const agencyTeamActions=new Set(['context','badge','read','message','set-absence-routing','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
+const workerTeamActions=new Set(['context','badge','read','message','absence','update-plan','cancel','save-template','delete-template']);
 const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt','return-receipt','agency-site-sheet-preview','agency-site-sheet-save','agency-site-sheet-list']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
-const factoryChatActions=new Set(['context','read','message']);
-const factoryWorkerTeamActions=new Set(['context','read','message','absence','cancel']);
-const leaderTeamActions=new Set(['context','read','message','schedule','schedule-range','update-plan','cancel']);
+const factoryChatActions=new Set(['context','badge','read','message']);
+const factoryWorkerTeamActions=new Set(['context','badge','read','message','absence','cancel']);
+const leaderTeamActions=new Set(['context','badge','read','message','schedule','schedule-range','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own
  // active placement, connection and exact existing factory self-entry policy.
@@ -229,15 +229,16 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
        ||role==='team_leader'&&(name==='team'&&leaderTeamActions.has(action)||name==='names'&&context
         ||name==='factoryTimecards'&&(context||method==='GET'&&(action==='receipt-history'||new RegExp('/read/'+id+'$').test(pathname))||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryWorkerTeamActions.has(action)&&await workerTerms?.accepted(session)===true;
-      return (allowed||workerChat)&&await session.isActive()?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
+      // Team handler immediately rechecks this same session before any operation, and again before reply.
+      return (allowed||workerChat)&&(name==='team'||await session.isActive())?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      }
      if(name==='issuedArchive')return scope?.organization.kind==='agency'&&scope.membership.role==='agency_admin'&&await session.isActive()?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      if(scope?.organization.kind!=='agency')return {state:'anonymous'};
      if(scope.membership.role==='agency_admin')return (name!=='team'||agencyTeamActions.has(action))
       &&!(name==='timecards'&&action==='create')&&(name!=='factoryTimecards'||agencyFactoryActions.has(action)||request.method==='GET'&&new RegExp('/(?:read|agency-site-sheet-read)/'+id+'$').test(pathname))
-      &&await session.isActive()?(name==='timecards'?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:session):{state:'anonymous'};
+      &&(name==='team'||await session.isActive())?(['timecards','team'].includes(name)?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:session):{state:'anonymous'};
      if(scope.membership.role==='worker'&&(name==='team'?workerTeamActions.has(action):workerWorkspaceAction(name,pathname,request.method))
-      &&await workerTerms?.accepted(session)===true&&await session.isActive())
+      &&await workerTerms?.accepted(session)===true&&(name==='team'||await session.isActive()))
        return {...session,workspaceRole:'worker',workspaceMembershipId:scope.membership.id,workspaceWorksites:scope.worksites.map(w=>w.id)};
      return {state:'anonymous'};
     }})];

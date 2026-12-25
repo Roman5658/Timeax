@@ -41,6 +41,7 @@ async function setup({accepted=true,role='worker',kind='agency',misproject=false
     workers:[],accountants:[],groups:[],rates:[],groupAssignments:[],sources:[],drafts:[],published:[publication],workerPublicationPage:{next:null}}}]};
   }
   if(dbRole==='timeax_team_login'){
+   if(action==='badge')return {rows:[{value:{organizationId:org,membershipId:member,role,unread:1,keys:['team-message-'+id]}}]};
    if(action==='set-absence-routing')return {rows:[{value:{mode:input.mode}}]};
    if(action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,sites:[],recipients:[],entries:[],unread:1,templates:[],invitations:[]}}]};
    if(action==='read'){
@@ -295,4 +296,22 @@ test('the hosted production workspace only mounts known role-specific operations
  assert.equal((await leader.dispatch(hours+'approve-placement',{})).status,401);
  assert.equal((await leader.dispatch(root+'context')).status,200);
  assert.equal((await leader.dispatch('/api/payslips/'+org+'/context')).status,401);
+});
+
+test('compact Team badge follows existing role and worker terms scope before invoking the RPC',async()=>{
+ for(const [role,kind,accepted,expected] of [
+  ['agency_admin','agency',true,200],['worker','agency',true,200],['worker','agency',false,401],
+  ['factory_admin','factory',true,200],['team_leader','factory',true,200],['worker','factory',true,200],['worker','factory',false,401],
+  ['accountant','agency',true,401],['factory_admin','agency',true,503],['agency_admin','factory',true,503],
+ ]){
+  const {dispatch,calls}=await setup({role,kind,accepted});
+  const response=await dispatch(root+'badge');
+  assert.equal(response.status,expected,role+'/'+kind+'/'+accepted);
+  const hits=calls.filter(c=>c.dbRole==='timeax_team_login'&&c.action==='badge');
+  assert.equal(hits.length,expected===200?1:0);
+  if(expected===200)assert.deepEqual(await response.json(),{organizationId:org,membershipId:member,role,unread:1,keys:['team-message-'+id]});
+ }
+ const {dispatch,calls}=await setup();
+ assert.equal((await dispatch('/api/team/'+foreign+'/badge')).status,401);
+ assert.equal(calls.filter(c=>c.action==='badge').length,0);
 });

@@ -22,7 +22,7 @@ const scoped=new Map([
  ['factory-timecards',actions('context create correct worker-cancel staff-cancel worker-request-review review-request-confirm review-request-correct review-request-reject presence-create presence-observe presence-select-nfc presence-select-foreman set-mode propose-placement approve-placement revoke-placement review confirm dispute send history read')],
  ['payslips',actions('context settings group group-member rate create assign save issue read')],
  ['member-names',actions('context set')],
- ['team',actions('context read message absence set-absence-routing schedule update-plan cancel save-template delete-template invite-accountant revoke-accountant')],
+ ['team',actions('context badge read message absence set-absence-routing schedule update-plan cancel save-template delete-template invite-accountant revoke-accountant')],
  ['pay-notices',actions('context read state')],
  ['pay-estimates',actions('context set')],
  ['inbox',actions('context set')],
@@ -58,7 +58,7 @@ function operationFor(path) {
 const definitions=new Set([...fixed.values(),'workspace.open','agency-profile.worksite.context','agency-profile.worksite.settings',
  ...[...scoped,...direct].flatMap(([area,verbs])=>[...verbs].map(v=>area+'.'+v))]);
 const reads=new Set(['timecards.context','timecards.read','timecards.history','factory-timecards.context','factory-timecards.read',
- 'payslips.context','payslips.read','team.context','inbox.context','pay-estimates.context','pay-notices.context','pay-notices.read',
+ 'payslips.context','payslips.read','team.context','team.badge','inbox.context','pay-estimates.context','pay-notices.context','pay-notices.read',
  'agency-profile.context','agency-profile.worksite.context','workspace.open']);
 const methods=new Set(['GET','POST','HEAD']);
 const reasons=new Set(['exception','unavailable','timeout','server-error']);
