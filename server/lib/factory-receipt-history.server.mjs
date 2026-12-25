@@ -8,8 +8,10 @@ const object=(v)=>v&&typeof v==='object'&&!Array.isArray(v);
 const allowed=(params,keys)=>[...params.keys()].every(k=>keys.includes(k)&&params.getAll(k).length===1);
 
 export function factoryContextQuery(params){
- if(!allowed(params,['month','archive'])||params.size>1)return;
- if(params.has('month')){const month=params.get('month');return /^20\d{2}-(0[1-9]|1[0-2])$/.test(month??'')?{month}:undefined}
+ if(!allowed(params,['month','workerMonth','workerNotices','foremanNotices','archive'])||params.size>1)return;
+ if(params.has('month')||params.has('workerMonth')){const month=params.get('month')??params.get('workerMonth');return /^20\d{2}-(0[1-9]|1[0-2])$/.test(month??'')?{month}:undefined}
+ if(params.has('foremanNotices'))return params.get('foremanNotices')==='1'?{foremanNotices:true,archive:'none'}:undefined;
+ if(params.has('workerNotices'))return params.get('workerNotices')==='1'?{workerNotices:true}:undefined;
  if(params.has('archive'))return params.get('archive')==='none'?{archive:'none'}:undefined;
  return {};
 }

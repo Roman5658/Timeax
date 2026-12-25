@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ISSUER} from '../lib/provider-adapters.mjs';
+import {createFactoryTimecardsHandler} from '../lib/factory-timecards.server.mjs';
+import {foremanNoticesResult} from '../lib/factory-foreman-notices.server.mjs';
+import {pendingForemanShiftNotices,validForemanNoticeContext} from '../../src/hosted/factory-worker-notice-domain.ts';
+import {createCabinetHoursReader} from '../../src/hosted/worker-factory-hours-read.ts';
+const id=n=>'73000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const org=id(1),member=id(2),site=id(3),agency=id(4),worker=id(5),origin='https://timeax.example.test',url=origin+'/api/factory-timecards/'+org+'/context?foremanNotices=1';
+const actor={state:'verified',issuer:ISSUER,subject:'fixture',emailConfirmed:true,isAnonymous:false,expiresAt:Date.now()+1e6,isActive:async()=>true,workspaceRole:'team_leader',workspaceMembershipId:member,workspaceOrganizationKind:'factory'};
+const entry=(n,data={})=>({id:id(n),source:'self',state:'needs-review',sent:false,worksite_id:site,membership_id:worker,agency_id:agency,created_at:'2026-10-10T12:00:00Z',data:{localDate:'2026-10-10',startTime:'06:00',endTime:'14:00',startAt:'2026-10-10T06:00:00Z',secret:'private',...data}});
+const full={organizationId:org,membershipId:member,role:'team_leader',scopeMonth:null,archiveOmitted:true,sites:[{id:site,factoryId:org,name:'Fixture',mode:'self',modeRevision:1}],shifts:[entry(6),{...entry(7,{nfcTaps:[{}]}),reviewRequest:'private reason'},entry(8,{nfcTaps:[{}]}),{...entry(9),sent:true},entry(10,{nfcForemanProposal:{}}),entry(11,{nfcPresence:'pending'}),{...entry(12),reviewRequestDeclined:true},{...entry(13),worksite_id:id(90)}],archive:[],agencies:[],workers:[],assignments:[],placements:[]};
+const compact=foremanNoticesResult(full,org,member);
+const handler=(invoke,session=actor)=>createFactoryTimecardsHandler({origin,resolveSession:async()=>session,store:{invoke}});
+test('foreman compact query retains old actionable notices and exact navigation without full data, including app-first fallback',async()=>{
+ let calls=[];const h=handler(async(s,action,input)=>{calls.push(input);assert.equal(action,'context');return compact});
+ let r=await h(new Request(url));assert.equal(r.status,200);assert.deepEqual(await r.json(),compact);
+ assert.deepEqual(calls,[{organizationId:org,archive:'none',foremanNotices:true}]);
+ assert.equal(JSON.stringify(compact).includes('private'),false);assert.equal(compact.shifts.length,2);
+ assert.deepEqual(pendingForemanShiftNotices(compact,org,member,'Review'),pendingForemanShiftNotices(full,org,member,'Review'));
+ assert.equal(validForemanNoticeContext(compact,org,member),true);
+ calls=[];r=await handler(async(_,action,input)=>{calls.push(input);if(input.foremanNotices)throw Object.assign(Error('Invalid context scope'),{code:'22023'});return full})(new Request(url));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),compact);assert.deepEqual(calls,[{organizationId:org,archive:'none',foremanNotices:true},{organizationId:org,archive:'none'}]);
+});
+test('foreman compact request rejects wrong roles, wrong kind, foreign scope and mixed parameters; no fallback on access denial',async()=>{
+ for(const a of [{...actor,workspaceRole:'worker'},{...actor,workspaceRole:'factory_admin'},{...actor,workspaceOrganizationKind:'agency'}])assert.equal((await handler(async()=>assert.fail(),a)(new Request(url))).status,403);
+ assert.equal((await handler(async()=>assert.fail())(new Request(url+'&month=2026-12'))).status,400);
+ assert.equal((await handler(async()=>({...compact,organizationId:id(100)}))(new Request(url))).status,503);
+ let n=0;assert.equal((await handler(async()=>{n++;throw Object.assign(Error('Own membership required'),{code:'42501'})})(new Request(url))).status,403);assert.equal(n,1);
+ let active=0;assert.equal((await handler(async()=>compact,{...actor,isActive:async()=>++active===1})(new Request(url))).status,401);
+});
+test('bell can share a full foreman request in flight but cannot start repeated full reads',async()=>{
+ let starts=0,resolve;
+ const reader=createCabinetHoursReader(org,member,async()=>{starts++;return new Promise(r=>resolve=r)},x=>x);
+ const ctrl=new AbortController();assert.equal(reader.readIfActive(ctrl.signal,'bell'),undefined);assert.equal(starts,0);
+ const calendar=reader.read(ctrl.signal,'calendar'),bell=reader.readIfActive(ctrl.signal,'bell');assert.ok(bell);
+ await new Promise(r=>setImmediate(r));assert.equal(starts,1);resolve(full);
+ assert.deepEqual(await calendar,full);assert.deepEqual(await bell,full);
+ assert.equal(reader.readIfActive(ctrl.signal,'bell'),undefined);assert.equal(starts,1);
+});

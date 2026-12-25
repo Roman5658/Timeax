@@ -21,7 +21,7 @@ import {LEADER_ACCESS_ROLE,LEADER_ACCESS_OWNER,LEADER_ACCESS_RPC} from './leader
 import {FACTORY_PROFILE_ROLE,FACTORY_PROFILE_OWNER,FACTORY_PROFILE_RPC} from './factory-profile.server.mjs';
 import {INTEGRATED_FUNCTIONS} from './integrated.contract.mjs';
 import {WORKSPACE_FUNCTIONS,WORKSPACE_ROLE} from './workspace-read.contract.mjs';
-import {createHash,X509Certificate} from 'node:crypto';
+import {X509Certificate} from 'node:crypto';
 import {checkServerIdentity} from 'node:tls';
 import {ENROLLMENT_SIGNATURES} from './enrollment-rpc-store.mjs';
 const HOST=/^aws-[0-9]{1,4}-eu-central-1\.pooler\.supabase\.com$/;
@@ -110,7 +110,7 @@ SELECT (
 
 export const FUNCTION_CHECK_SQL=String.raw`
 SELECT n.nspname||'.'||p.proname||'('||replace(oidvectortypes(p.proargtypes),' ','')||')' AS signature,
- pg_get_functiondef(p.oid) AS definition,pg_get_userbyid(p.proowner) AS owner,
+ pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef(p.oid),'UTF8')),'hex') AS definition_sha256,pg_get_userbyid(p.proowner) AS owner,
  p.prosecdef,p.proconfig,has_function_privilege(current_user,p.oid,'EXECUTE') AS allowed,
  has_function_privilege(current_user,p.oid,'EXECUTE WITH GRANT OPTION') AS grantable
 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
@@ -153,9 +153,12 @@ export function isApprovedRpcOwner(signature,owner,role){
 
 /* Reviewed exact definition transitions keep existing lanes available while
  * the corresponding additive migrations are activated after the app deploy. */
-function rpcFingerprintMatches(expected,definition){
- if(typeof definition!=='string')return false;
- return rpcDigestMatches(expected,createHash('sha256').update(definition).digest('hex'));
+function rpcFingerprintMatches(expected,digest){
+ // Hash the same UTF-8 pg_get_functiondef bytes on PostgreSQL, rather than
+ // transfer the full definition to Node for every uncached security check.
+ // Still check the exact allowlisted digest on every operation.
+ if(typeof digest!=='string'||!/^[0-9a-f]{64}$/.test(digest))return false;
+ return rpcDigestMatches(expected,digest);
 }
 function rpcDigestMatches(expected,digest){
  if(digest===expected.sha256)return true;
@@ -358,6 +361,22 @@ function rpcDigestMatches(expected,digest){
   return rpcDigestMatches(expected,'09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a');
  if(expected.signature===TEAM_FUNCTION.signature&&digest==='09f62b4b505b815390aeff16ac338095a497853d43869cc89f21b689d6f0180a')
   return rpcDigestMatches(expected,'fb4017d9b033a8043881d34963c5b9bd0d1dc9e6d703228c3d9f38a088e20864');
+ // Monthly context successor: identical authorization and restricted dates only.
+ if(expected.signature==='timeax_api.timecards(text,text,text,jsonb)'&&digest==='716a3f01f37b56bdecbeb4c22462f1fe73c34d25e828a283b02c4662aab5d739')
+  return rpcDigestMatches(expected,'a8b0952d4ccd4fa338c13f80163ab1302d1197236e1fcfa367cb8a0de3eb5689');
+ // Monthly context successor: identical authorization and restricted dates only.
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'&&digest==='ec6df98a1797d0c780874f64e9efdde5500850a998e56e699e839d2b8ea572b5')
+  return rpcDigestMatches(expected,'9f1ce590c8d0b808bcdf527d2dd1acda0992e9f421b4fcbec2760cabf7cae25d');
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'&&digest==='29c2842a80e668f9e49abdb6c020c489da5f9c7c74723ee2228c172ea74d21a5')
+  return rpcDigestMatches(expected,'9e261b5aa557dd2312bca17c1e6d2250d06fbbc1cb17fc2bab1b7e8798ef819d');
+ if(expected.signature==='timeax_api.factory_timecards(text,text,text,jsonb)'&&digest==='9e261b5aa557dd2312bca17c1e6d2250d06fbbc1cb17fc2bab1b7e8798ef819d')
+  return rpcDigestMatches(expected,'ec6df98a1797d0c780874f64e9efdde5500850a998e56e699e839d2b8ea572b5');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='6e858fa2a35e8b11e7d3d8e9cff64f5998ba504d5c814ee95b564fd429b01135')
+  return rpcDigestMatches(expected,'36b2d33d39cd4166640b11d32e5d0d4fe13780dc64d78b7f40b5fcae987c37e2');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='36b2d33d39cd4166640b11d32e5d0d4fe13780dc64d78b7f40b5fcae987c37e2')
+  return rpcDigestMatches(expected,'e90893957ffd000e70f95c78c516c3d9ebb8b40a18626c1fdf2195c32d7a2197');
+ if(expected.signature===TEAM_FUNCTION.signature&&digest==='43083628cb61dd1f6bb943c16912a102fbd7ca2941f35e9493ef071293a3e520')
+  return rpcDigestMatches(expected,'e90893957ffd000e70f95c78c516c3d9ebb8b40a18626c1fdf2195c32d7a2197');
  if(expected.signature===TEAM_FUNCTION.signature&&digest==='e90893957ffd000e70f95c78c516c3d9ebb8b40a18626c1fdf2195c32d7a2197')
   return rpcDigestMatches(expected,'8e667701f81efd4d52a42b7a8dee2b11824cf82783303342ee1eba70333d21f4');
  const transition=transitions[expected.signature];
@@ -402,7 +421,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
     const row=rows.find(x=>x.signature===expected.signature);
     if(!row||row.owner!==expected.owner||row.prosecdef!==true||row.allowed!==true||row.grantable!==false
      ||JSON.stringify(row.proconfig)!==JSON.stringify(['search_path=pg_catalog, pg_temp'])
-     ||!rpcFingerprintMatches(expected,row.definition))throw Error('RPC fingerprint preflight denied');
+     ||!rpcFingerprintMatches(expected,row.definition_sha256))throw Error('RPC fingerprint preflight denied');
    }
    return operation(client);
  }

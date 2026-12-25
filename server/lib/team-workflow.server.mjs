@@ -1,6 +1,8 @@
 import {createHash,createHmac} from 'node:crypto';
+import {validWorkerAbsencePageInput,validateWorkerAbsencePage,projectLegacyWorkerAbsencePage} from './worker-absence-page.server.mjs';
 import {privateReadResponse} from './private-read-validator.mjs';
 import {ISSUER} from './provider-adapters.mjs';
+import {validHomeMonth,projectTeamHome} from './team-home.mjs';
 import {normalizeTimecard} from './timecards.server.mjs';
 export const TEAM_SQL='SELECT timeax_api.team_workflow($1::text,$2::text,$3::text,$4::jsonb,$5::jsonb) AS value';
 // One SQL statement: a later invalid day rolls back every earlier day. Each RPC
@@ -53,9 +55,12 @@ const reply=(status,value)=>Response.json(value,{status,headers:{'Cache-Control'
 export function createTeamHandler({origin,resolveSession,store=null,inviteKey,now=Date.now}){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('HTTPS required');
  return async request=>{try{
-  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|badge|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
-  if(u.origin!==origin||u.search||u.hash||!m||m[1]&&!id(m[1]))return reply(404,{error:'unavailable'});
-  const org=m[1],action=m[2]||m[3],write=!['context','badge'].includes(action);
+  const u=new URL(request.url),m=u.pathname.match(/^\/api\/team\/(?:([0-9a-f-]+)\/(context|badge|home|worker-absence-page|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant)|(accept-accountant))$/);
+  if(u.origin!==origin||u.hash||!m||m[1]&&!id(m[1]))return reply(404,{error:'unavailable'});
+  const org=m[1],action=m[2]||m[3],write=!['context','badge','home'].includes(action);
+  const month=u.searchParams.get('month');
+  if(action==='home'&&(!validHomeMonth(month)||u.searchParams.size!==1))return reply(400,{error:'invalid'});
+  if(action!=='home'&&u.search)return reply(404,{error:'unavailable'});
   if(request.method!==(write?'POST':'GET'))return reply(405,{error:'unavailable'});
   if((write?request.headers.get('origin')!==origin:request.headers.has('origin')&&request.headers.get('origin')!==origin)
    ||request.headers.has('sec-fetch-site')&&request.headers.get('sec-fetch-site')!=='same-origin'
@@ -64,7 +69,9 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
   const s=await resolveSession(request);
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
-  let b={},token;
+  if(action==='worker-absence-page'&&(s.workspaceRole!=='agency_admin'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  if(action==='home'&&s.workspaceRole&&!['worker','agency_admin'].includes(s.workspaceRole))return reply(403,{error:'denied'});
+  let b=action==='home'?{month}:{},token;
   if(write){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer,parts=[],size=0;
@@ -73,14 +80,15 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
     b=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)));
    }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
    const fields={
-    read:['id'],message:['operationId','siteId','recipients','payload'],absence:['operationId','siteId','recipients','payload'],'set-absence-routing':['mode'],
+    'worker-absence-page':['workerId','siteId','before'],read:['id'],message:['operationId','siteId','recipients','payload'],absence:['operationId','siteId','recipients','payload'],'set-absence-routing':['mode'],
     schedule:['operationId','siteId','recipients','payload'],'schedule-range':['operationId','siteId','recipients','payload'],'update-plan':['operationId','id','revision','payload'],
     cancel:['operationId','id','revision'],'save-template':['operationId','id','revision','name','data'],
     'delete-template':['operationId','id','revision'],'invite-accountant':['operationId','email'],
     'revoke-accountant':['operationId','id'],'accept-accountant':['operationId','code']
    }[action];
-   if(!exact(b,fields)||!['read','set-absence-routing'].includes(action)&&!id(b.operationId)||b.id!==undefined&&b.id!==null&&!id(b.id)
+   if(!exact(b,fields)||!['read','set-absence-routing','worker-absence-page'].includes(action)&&!id(b.operationId)||b.id!==undefined&&b.id!==null&&!id(b.id)
     ||b.revision!==undefined&&b.revision!==null&&(!Number.isSafeInteger(b.revision)||b.revision<1))return reply(400,{error:'invalid'});
+   if(action==='worker-absence-page'&&!validWorkerAbsencePageInput(b))return reply(400,{error:'invalid'});
    if(['message','absence','schedule'].includes(action)&&b.siteId!==null&&!id(b.siteId))return reply(400,{error:'invalid'});
    if(b.recipients&&(!Array.isArray(b.recipients)||b.recipients.length<1||b.recipients.length>100||!b.recipients.every(id)))return reply(400,{error:'invalid'});
    if(action==='set-absence-routing'&&!['leader','agency'].includes(b.mode))return reply(400,{error:'invalid'});
@@ -137,12 +145,21 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
    // App-first rollout only: exact old Team RPC messages for unsupported action.
    // Fallback uses the same scoped full-context read and returns no payloads.
    const unsupported=error?.code==='22023'&&error.message==='Operation required'||error?.code==='42501'&&error.message==='Factory communication only'&&s.workspaceRole==='factory_admin';
-   if(action!=='badge'||!unsupported||!await active())throw error;
-   const full=await store.invoke(s,'context',{organizationId:org});
-   if(!Array.isArray(full?.entries))return reply(503,{error:'unavailable'});
-   value={...full,keys:full.entries.filter(e=>!e.outgoing&&!e.read).map(e=>(e.kind==='message'?'team-message-':'team-notice-')+e.id)};
+   if(action==='worker-absence-page'&&error?.code==='22023'&&error.message==='Operation required'&&await active()){
+    value=projectLegacyWorkerAbsencePage(await store.invoke(s,'context',{organizationId:org}),org,s,b);
+   }else{
+    if(!['badge','home'].includes(action)||!unsupported||!await active())throw error;
+    const full=await store.invoke(s,'context',{organizationId:org});
+    if(!Array.isArray(full?.entries))return reply(503,{error:'unavailable'});
+    value=action==='home'?full:{...full,keys:full.entries.filter(e=>!e.outgoing&&!e.read).map(e=>(e.kind==='message'?'team-message-':'team-notice-')+e.id)};
+   }
   }
+  if(action==='worker-absence-page'){value=validateWorkerAbsencePage(value,org,s,b);if(!value)return reply(503,{error:'unavailable'});}
   if(action==='badge'){value=validatedTeamBadge(value,org,s);if(!value)return reply(503,{error:'unavailable'});}
+  if(action==='home'){
+   value=projectTeamHome(value,org,month);
+   if(!value||!validatedTeamBadge(value.badge,org,s))return reply(503,{error:'unavailable'});
+  }
 
   if(!await active())return reply(401,{error:'login'});
   return write?reply(200,token?{...value,code:token}:value):privateReadResponse(request,s,value,{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});

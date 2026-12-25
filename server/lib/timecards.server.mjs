@@ -1,3 +1,4 @@
+import {workerCalendarMonthTotals} from './worker-calendar-month.mjs';
 import {staffShiftCancelInput,staffShiftCancelResult} from './staff-shift-cancel.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {shiftInput} from './timecards-input.mjs';
@@ -42,8 +43,10 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
  return async request=>{try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|context-live|archive-list|create|correct|worker-correct|worker-cancel|staff-cancel|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
-  if(u.origin!==origin||u.search||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
+  if(u.origin!==origin||u.search.length>32||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
   const [,organizationId,action,recordId]=m,hasBody=action==='archive-list'||['create','correct','worker-correct','worker-cancel','staff-cancel','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
+  const month=u.searchParams.get('month');
+  if(u.search&&(action!=='context-live'||u.searchParams.size!==1||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month??'')))return reply(400,{error:'invalid'});
   if(request.method!==(hasBody?'POST':'GET')||(['read','history'].includes(action)?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if((hasBody?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
@@ -54,7 +57,7 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
   if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action)&&!['earlier-accept','earlier-dispute'].includes(action))return reply(403,{error:'denied'});
   if(s.workspaceRole&&s.workspaceRole!=='agency_admin'&&action==='archive-list')return reply(403,{error:'denied'});
   if(action==='staff-cancel'&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
-  let value={};
+  let value=month?{month}:{};
   if(hasBody){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
    const reader=request.body.getReader();let timer;
@@ -128,15 +131,27 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
     if(older?.organizationId!==organizationId||!id(older.membershipId)||!['agency_admin','worker'].includes(older.role)
      ||s.workspaceRole&&older.role!==s.workspaceRole||s.workspaceMembershipId&&older.membershipId!==s.workspaceMembershipId
      ||!Array.isArray(older.archive)||!await active())return reply(503,{error:'unavailable'});
-    return reply(200,{...older,archive:[],archiveSites:[],archivePageEnabled:false});
-   }
+    result={...older,archive:[],archiveSites:[],archivePageEnabled:false};
+   }else{
    // Translate only the known assignment guard after a verified worker create.
    // Other permission errors stay generic; no database diagnostics are sent.
    if(s.workspaceRole==='worker'&&action==='create'&&e?.code==='42501'&&e.message==='Active assignment required'&&await active())
     return reply(409,{error:'outside-assignment-period'});
    throw e;
+   }
   }
   if(!await active())return reply(401,{error:'login'});
+  if(month){
+   if(result?.organizationId!==organizationId||!id(result.membershipId)||!['agency_admin','worker'].includes(result.role)
+      ||s.workspaceRole&&result.role!==s.workspaceRole||s.workspaceMembershipId&&result.membershipId!==s.workspaceMembershipId
+      ||!Array.isArray(result.shifts)||result.reviewRequests!==undefined&&!Array.isArray(result.reviewRequests)
+      ||result.scopeMonth!=null&&result.scopeMonth!==month)return reply(503,{error:'unavailable'});
+   const shifts=result.shifts.filter(row=>row?.data?.localDate?.startsWith(month+'-'));
+   const reviews=(result.reviewRequests??[]).filter(row=>row?.day?.startsWith(month+'-'));
+   if(result.scopeMonth===month&&(shifts.length!==result.shifts.length||reviews.length!==(result.reviewRequests??[]).length))return reply(503,{error:'unavailable'});
+   result={...result,scopeMonth:month,shifts,reviewRequests:reviews};
+   if(result.role==='worker'){const monthTotals=workerCalendarMonthTotals('internal',result,month);if(!monthTotals)return reply(503,{error:'unavailable'});result={...result,monthTotals};}
+  }
   if(action==='archive-list'){
    if(result?.organizationId!==organizationId||!id(result.membershipId)
     ||s.workspaceMembershipId&&result.membershipId!==s.workspaceMembershipId

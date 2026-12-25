@@ -33,7 +33,8 @@ const hoursCopy={
  ru:{month:'Месяц учёта часов',total:'Часы',unavailable:'Не удалось загрузить отработанные часы.'},
  uk:{month:'Місяць обліку годин',total:'Години',unavailable:'Не вдалося завантажити відпрацьовані години.'},
 };
-type HoursRead={org:string;context?:TimecardContext;failed?:true};
+type HoursRead={org:string;month:string;context?:TimecardContext;failed?:true};
+const validMonth=/^20\d{2}-(0[1-9]|1[0-2])$/;
 function rosterHourRows(org:string,internal?:TimecardContext,factory?:FactoryHoursContext){
  const shifts=new Map<string,{worker:string;site:string;month:string;minutes:number;revision:number}>();
  function add(key:string,worker:string,site:string,revision:number,data:ShiftData){
@@ -69,6 +70,8 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const [approvedWorkers,setApprovedWorkers]=useState<Record<string,string>>({});
  const [page,setPage]=useState(0);
  const [selectedMonth,setSelectedMonth]=useState('');
+ const currentMonth=warsawEstimateMonth(),month=selectedMonth||currentMonth;
+ const [factoryFailure,setFactoryFailure]=useState<{org:string;month:string}>();
  const [hoursRead,setHoursRead]=useState<HoursRead>(),[hoursRevision,refreshHours]=useState(0);
  const [filter,G]=useState(siteId??''),[query,Search]=useState('');
  const [drawer,open]=useState<UiDrawer>();
@@ -84,21 +87,22 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const scopedSetup=setup?.memberships.some(row=>row.organizationId===organizationId&&row.role==='agency_admin')?setup:undefined;
  const scopedFactory=factory?.organizationId===organizationId&&factory.role==='agency_admin'?factory:undefined;
  const scopedMembers=members?.organizationId===organizationId?members:undefined;
- const scopedHours=hoursRead?.org===organizationId?hoursRead:undefined;
+ const scopedHours=hoursRead?.org===organizationId&&hoursRead.month===month?hoursRead:undefined;
+ const scopedFactoryHours=scopedFactory?.scopeMonth===month?scopedFactory:undefined;
  const scopedInternal=timecardsEnabled&&!scopedHours?.failed?scopedHours?.context:undefined;
  useEffect(()=>{
   if(!rosterShown||!timecardsEnabled)return;
   const c=new AbortController();
-  const fail=()=>setHoursRead({org:organizationId,failed:true});
+  const fail=()=>setHoursRead({org:organizationId,month,failed:true});
   const deadline=window.setTimeout(()=>{fail();c.abort()},8500);
   const deferred=window.setTimeout(()=>{
-   void timecardCall(organizationId,'context-live',undefined,c.signal).then(result=>parseTimecards(result,organizationId)).then(context=>{
-    if(context.role!=='agency_admin')throw Error('denied');
-    if(!c.signal.aborted)setHoursRead({org:organizationId,context});
+   void timecardCall(organizationId,'context-live',undefined,c.signal,month).then(result=>parseTimecards(result,organizationId)).then(context=>{
+    if(context.role!=='agency_admin'||context.scopeMonth!==month)throw Error('denied');
+    if(!c.signal.aborted)setHoursRead({org:organizationId,month,context});
    }).catch(()=>{if(!c.signal.aborted)fail()}).finally(()=>window.clearTimeout(deadline));
   },0);
   return()=>{window.clearTimeout(deferred);window.clearTimeout(deadline);c.abort()};
- },[organizationId,rosterShown,timecardsEnabled,hoursRevision]);
+ },[organizationId,rosterShown,timecardsEnabled,hoursRevision,month]);
  useEffect(()=>{
   if(!provisioningEnabled||siteId||!cardsNeeded)return;
   const c=new AbortController();WE(false);
@@ -109,7 +113,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  useEffect(()=>{
   if(!rosterShown)return;
   const c=new AbortController();setRosterFailures([]);
-  const waiting=new Set([...(productionsEnabled?['setup']:[]),...(lifecycleEnabled?['roster']:[]),...(factoryHoursEnabled?['factory']:[])]);
+  const waiting=new Set([...(productionsEnabled?['setup']:[]),...(lifecycleEnabled?['roster']:[])]);
   const fail=(key:string)=>{if(!c.signal.aborted)setRosterFailures(v=>v.includes(key)?v:[...v,key])};
   const timer=window.setTimeout(()=>{
    setRosterFailures(v=>[...new Set([...v,...waiting])]);c.abort();
@@ -123,12 +127,19 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
    if(v?.organizationId!==organizationId||!Array.isArray(v.workers)||v.workers.some(w=>!uuid(w.membershipId)||typeof w.state!=='string'))throw Error('unavailable');
    if(!c.signal.aborted)M(v);
   }).catch(()=>fail('roster')).finally(()=>waiting.delete('roster'));
-  if(factoryHoursEnabled)void factoryHoursCall(organizationId,'context',undefined,c.signal).then(result=>parseFactoryHours(result,organizationId)).then(v=>{
-   if(v.role!=='agency_admin')throw Error('denied');
-   if(!c.signal.aborted)F(v);
-  }).catch(()=>fail('factory')).finally(()=>waiting.delete('factory'));
   return()=>{window.clearTimeout(timer);c.abort()};
- },[organizationId,productionsEnabled,lifecycleEnabled,factoryHoursEnabled,revision,rosterShown]);
+ },[organizationId,productionsEnabled,lifecycleEnabled,revision,rosterShown]);
+ useEffect(()=>{
+  if(!rosterShown||!factoryHoursEnabled)return;
+  const c=new AbortController();setFactoryFailure(undefined);
+  const fail=()=>{if(!c.signal.aborted)setFactoryFailure({org:organizationId,month})};
+  const timer=window.setTimeout(()=>{fail();c.abort()},8000);
+  void factoryHoursCall(organizationId,'context',undefined,c.signal,{month}).then(result=>parseFactoryHours(result,organizationId)).then(v=>{
+   if(v.role!=='agency_admin'||v.scopeMonth!==month)throw Error('denied');
+   if(!c.signal.aborted)F(v);
+  }).catch(fail).finally(()=>window.clearTimeout(timer));
+  return()=>{window.clearTimeout(timer);c.abort()};
+ },[organizationId,factoryHoursEnabled,revision,rosterShown,month]);
  useEffect(()=>{
   if(section!=='roster')return;
   const wake=()=>{const at=Date.now();if(!document.hidden&&!pending.current&&at-lastWake.current>=5000){lastWake.current=at;R(n=>n+1)}};
@@ -161,7 +172,8 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const internalIds=new Set(internalSites.map(site=>site.id));
  const connectedIds=new Set(connectedSites.map(site=>site.id));
  const assignmentsByWorker=agencyRosterAssignments(organizationId,internalIds,connectedIds,scopedSetup?.assignments??[],scopedFactory?.placements??[]);
- const assignmentLoadFailed=rosterFailures.includes('setup')||rosterFailures.includes('factory');
+ const factoryHoursFailed=factoryFailure?.org===organizationId&&factoryFailure.month===month;
+ const assignmentLoadFailed=rosterFailures.includes('setup')||factoryHoursFailed;
  const assignmentsReady=!assignmentLoadFailed&&(!productionsEnabled||!!scopedSetup)&&(!factoryHoursEnabled||!!scopedFactory);
  const noAssignmentText=assignmentsReady?copy('unassigned'):copy(assignmentLoadFailed?'placementsUnavailable':'placementsChecking');
  const workAssignments=(id:string)=>assignmentsByWorker.get(id)??[];
@@ -177,22 +189,15 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const needsInternal=timecardsEnabled&&siteKind!=='factory';
  const needsFactory=factoryHoursEnabled&&siteKind!=='internal';
  const hoursAvailable=needsInternal||needsFactory;
- const factoryHoursFailed=rosterFailures.includes('factory');
  const hoursFailed=Boolean(needsInternal&&scopedHours?.failed||needsFactory&&factoryHoursFailed);
- const hoursReady=hoursAvailable&&!hoursFailed&&(!needsInternal||!!scopedInternal)&&(!needsFactory||!!scopedFactory);
- const currentMonth=warsawEstimateMonth();
- const month=selectedMonth||currentMonth;
- const hourRows=useMemo(()=>rosterHourRows(organizationId,scopedInternal,factoryHoursEnabled?scopedFactory:undefined),
-  [organizationId,scopedInternal,scopedFactory,factoryHoursEnabled]);
- const {hourTotals,months}=useMemo(()=>{
-  const hourTotals=new Map<string,number>(),choices=new Set([currentMonth,month]);
-  for(const s of hourRows)if(!hoursSite||s.site===hoursSite){
-   choices.add(s.month);
-   if(s.month===month)hourTotals.set(s.worker,(hourTotals.get(s.worker)??0)+s.minutes);
-  }
-  return {hourTotals,months:[...choices].sort().reverse()};
- },[hourRows,hoursSite,month,currentMonth]);
- const monthLabel=useMemo(()=>new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}),[lang]);
+ const hoursReady=hoursAvailable&&!hoursFailed&&(!needsInternal||!!scopedInternal)&&(!needsFactory||!!scopedFactoryHours);
+ const hourRows=useMemo(()=>rosterHourRows(organizationId,scopedInternal,factoryHoursEnabled?scopedFactoryHours:undefined),
+  [organizationId,scopedInternal,scopedFactoryHours,factoryHoursEnabled]);
+ const hourTotals=useMemo(()=>{
+  const totals=new Map<string,number>();
+  for(const s of hourRows)if((!hoursSite||s.site===hoursSite)&&s.month===month)totals.set(s.worker,(totals.get(s.worker)??0)+s.minutes);
+  return totals;
+ },[hourRows,hoursSite,month]);
  const retryHours=()=>{setHoursRead(undefined);refreshHours(n=>n+1)};
  const retryFactoryHours=()=>R(n=>n+1);
  const totalFor=(worker:string)=>hoursReady?minutesLabel(hourTotals.get(worker)??0):'\u2014';
@@ -221,7 +226,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  const duplicate=id&&workAssignments(id).some(a=>a.worksiteId===target&&(!a.endsAt||Date.parse(a.endsAt)>startInstant));
  const rosterReady=Boolean(active.size||scopedMembers||
   ((!lifecycleEnabled||rosterFailures.includes('roster'))&&(scopedSetup||scopedNames)));
- const filterUnavailable=Boolean(effectiveFilter&&(rosterFailures.includes('setup')||rosterFailures.includes('factory')));
+ const filterUnavailable=Boolean(effectiveFilter&&(rosterFailures.includes('setup')||factoryHoursFailed));
  const rosterEnabled=productionsEnabled||lifecycleEnabled||namesEnabled;
  const loadFailed=!rosterReady&&(rosterFailures.some(k=>k==='roster'||k==='setup')||namesEnabled&&nameState==='unavailable');
  const reset=()=>{T(siteId??'');From('');D(localDay());N('');CE(false);U(undefined);E(false)};
@@ -264,9 +269,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
      <option value="">{copy('allProductions')}</option><option value="none">{copy('unassigned')}</option>
      {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
     <label className="field-label">{copy('search')}<input type="search" maxLength={120} value={query} onChange={e=>{Search(e.target.value);setPage(0)}}/></label>
-    {hoursAvailable&&<label className="field-label">{hoursText.month}<select value={month} onChange={e=>setSelectedMonth(e.target.value)}>
-     {months.map(value=><option key={value} value={value}>{monthLabel.format(new Date(value+'-01T12:00:00Z'))}</option>)}
-    </select></label>}
+    {hoursAvailable&&<label className="field-label">{hoursText.month}<input type="month" min="2000-01" max="2099-12" value={month} onChange={e=>{if(validMonth.test(e.target.value))setSelectedMonth(e.target.value)}}/></label>}
     {rosterEnabled&&<button type="button" className="button button--outline button--small" disabled={busy} onClick={()=>R(n=>n+1)}>{copy('refreshRoster')}</button>}
    </div>
    {loadFailed&&<div className="agency-worker-status" role="alert"><p>{copy('rosterUnavailable')}</p><button type="button" className="button button--outline button--small" onClick={()=>R(n=>n+1)}>{copy('retry')}</button></div>}
@@ -310,7 +313,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   </div>
   {!drawer&&status}
   {activityId&&<AgencyBookDrawer key={'activity/'+activityId} centered title={entries.has(activityId)?label(activityId,false):displayName(activityId)} closeLabel={copy('close')} onClose={dismiss}>
-   {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId:hoursSite}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled} sharedInternal={{context:scopedInternal,loading:!scopedHours,retry:retryHours}} sharedFactory={{context:factoryHoursFailed?undefined:scopedFactory,loading:!scopedFactory&&!factoryHoursFailed,retry:retryFactoryHours}} initialMonth={month} onMonthChange={setSelectedMonth}/>
+   {active.has(activityId)?<AgencyWorkerActivity scope={{organizationId,membershipId:activityId,siteId:hoursSite}} timecardsEnabled={timecardsEnabled} factoryHoursEnabled={factoryHoursEnabled} absencesEnabled={absencesEnabled} estimatesEnabled={estimatesEnabled} sharedInternal={{context:scopedInternal,loading:!scopedHours,retry:retryHours}} sharedFactory={{context:factoryHoursFailed?undefined:scopedFactoryHours,loading:!scopedFactoryHours&&!factoryHoursFailed,retry:retryFactoryHours}} initialMonth={month} onMonthChange={setSelectedMonth}/>
     :<p role="status">{copy('rosterUnavailable')}</p>}
   </AgencyBookDrawer>}
   {drawer&&drawer.type!=='activity'&&<AgencyBookDrawer title={drawer.type==='email'?provision.createAccount:copy('settings')} closeLabel={copy('close')} centered={drawer.type==='email'} busy={busy||estimateBusy} onClose={dismiss}>

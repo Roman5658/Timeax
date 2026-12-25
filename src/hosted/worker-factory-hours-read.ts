@@ -39,6 +39,11 @@ export function createCabinetHoursReader<Raw>(organizationId:string,membershipId
    if(event)changes.add(event);
    generation++;openHandoff=false;clearHandoff();active=undefined;
   },
+  readIfActive(signal:AbortSignal,consumer:BootConsumer):Promise<FactoryHoursContext>|undefined{
+   // A notice-only poll may share a full read already in flight, but must
+   // never initiate a new full history read just to populate the bell.
+   if(active||handoff&&!started.has(consumer)&&handoff.from!==consumer&&now()<handoff.expires)return this.read(signal,consumer);
+  },
   read(signal:AbortSignal,consumer?:BootConsumer):Promise<FactoryHoursContext>{
    if(signal.aborted)return Promise.reject(signal.reason);
    const initial=consumer&&!started.has(consumer)?consumer:undefined;

@@ -8,6 +8,11 @@ export function factoryShiftDay(value:unknown):value is string{
 }
 type Entry={id?:unknown;membership_id?:unknown;agency_id?:unknown;state?:unknown;sent?:unknown;revision?:unknown;
  needsConfirmationAt?:unknown;data?:{localDate?:unknown;startTime?:unknown;endTime?:unknown}};
+export function validWorkerNoticeContext(raw:unknown,org:string,member:string){
+ const v=raw as {noticeOnly?:unknown;role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[];presenceNotices?:unknown[]};
+ return !!v&&v.noticeOnly===true&&v.role==='worker'&&v.organizationId===org&&v.membershipId===member&&Array.isArray(v.shifts)&&Array.isArray(v.presenceNotices)
+   &&v.shifts.every(row=>row?.membership_id===member&&row.agency_id===org&&row.state==='needs-confirmation'&&row.sent===false);
+}
 export function pendingFactoryWorkerNotices(raw:unknown,org:string,member:string,titles:{new:string;corrected:string;language?:string}):BellPreview[]{
  const context=raw as {role?:unknown;organizationId?:unknown;membershipId?:unknown;shifts?:Entry[];presenceNotices?:{id?:unknown;at?:unknown;day?:unknown;action?:unknown;tentative?:unknown;reason?:unknown}[]};
  if(!context||context.role!=='worker'||!id(org)||!id(member)||context.organizationId!==org||context.membershipId!==member||!Array.isArray(context.shifts))return [];
@@ -69,4 +74,10 @@ export function pendingForemanShiftNotices(raw:unknown,org:string,member:string,
    factoryReview:{siteId:row.worksite_id,workerId:row.membership_id}});
  }
  return [...entries.values()];
+}
+
+export function validForemanNoticeContext(raw:unknown,org:string,member:string){
+ const v=raw as {noticeOnly?:unknown;role?:unknown;organizationId?:unknown;membershipId?:unknown;sites?:{id?:unknown;factoryId?:unknown;name?:unknown}[];shifts?:ForemanEntry[]};
+ return !!v&&v.noticeOnly===true&&v.role==='team_leader'&&v.organizationId===org&&v.membershipId===member&&Array.isArray(v.sites)&&Array.isArray(v.shifts)&&
+  v.sites.every(site=>id(site?.id)&&site.factoryId===org&&typeof site.name==='string')&&v.shifts.every(row=>id(row?.id)&&id(row.membership_id)&&id(row.worksite_id)&&id(row.agency_id)&&row.source==='self'&&needsForemanReview(row)&&v.sites!.some(s=>s.id===row.worksite_id));
 }

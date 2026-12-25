@@ -41,6 +41,7 @@ async function setup({accepted=true,role='worker',kind='agency',misproject=false
     workers:[],accountants:[],groups:[],rates:[],groupAssignments:[],sources:[],drafts:[],published:[publication],workerPublicationPage:{next:null}}}]};
   }
   if(dbRole==='timeax_team_login'){
+   if(action==='home')return {rows:[{value:{organizationId:org,membershipId:member,role,scopeMonth:input.month,badge:{organizationId:org,membershipId:member,role,unread:1,keys:['team-message-'+id]},sites:[],entries:[],templates:[],agencySchedule:[]}}]};
    if(action==='badge')return {rows:[{value:{organizationId:org,membershipId:member,role,unread:1,keys:['team-message-'+id]}}]};
    if(action==='set-absence-routing')return {rows:[{value:{mode:input.mode}}]};
    if(action==='context')return {rows:[{value:{organizationId:org,membershipId:member,role,sites:[],recipients:[],entries:[],unread:1,templates:[],invitations:[]}}]};
@@ -314,4 +315,19 @@ test('compact Team badge follows existing role and worker terms scope before inv
  const {dispatch,calls}=await setup();
  assert.equal((await dispatch('/api/team/'+foreign+'/badge')).status,401);
  assert.equal(calls.filter(c=>c.action==='badge').length,0);
+});
+
+test('home projection uses existing authenticated cabinet and worker terms scope before invoking Team',async()=>{
+ for(const [role,kind,accepted,expected] of [
+  ['agency_admin','agency',true,200],['worker','agency',true,200],['worker','agency',false,401],
+  ['factory_admin','factory',true,401],['team_leader','factory',true,401],['worker','factory',true,200],['worker','factory',false,401],['accountant','agency',true,401],
+ ]){
+  const {ops,calls}=await setup({role,kind,accepted});
+  const response=await ops.find(root+'home')(req(root+'home?month=2026-12'));
+  assert.equal(response.status,expected,role+'/'+kind+'/'+accepted);
+  const hits=calls.filter(c=>c.dbRole==='timeax_team_login'&&c.action==='home');
+  assert.equal(hits.length,expected===200?1:0);
+  if(expected===200){assert.deepEqual(hits[0].input,{organizationId:org,month:'2026-12'});assert.equal((await response.json()).badge.unread,1);}
+ }
+ const {ops,calls}=await setup();assert.equal((await ops.find('/api/team/'+foreign+'/home')(req('/api/team/'+foreign+'/home?month=2026-12'))).status,401);assert.equal(calls.filter(c=>c.action==='home').length,0);
 });

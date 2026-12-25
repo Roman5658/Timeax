@@ -1,3 +1,6 @@
+import {foremanNoticesResult} from './factory-foreman-notices.server.mjs';
+import {workerNoticesResult} from './factory-worker-notices.server.mjs';
+import {workerCalendarMonthTotals} from './worker-calendar-month.mjs';
 import {staffShiftCancelInput,staffShiftCancelResult} from './staff-shift-cancel.mjs';
 import {parseFactoryTeamQuery,projectFactoryTeamHours} from './factory-team-hours.server.mjs';
 import {ISSUER} from './provider-adapters.mjs';
@@ -22,6 +25,7 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   const [,organizationId,action,recordId]=m,readRecord=['read','agency-site-sheet-read'].includes(action)||ownStaffReadAction(action),write=!readRecord&&!['context','receipt-history'].includes(action);
   if(request.method!==(write?'POST':'GET')||(readRecord?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const isFactoryTeam=action==='context'&&(u.searchParams.has('teamAt')||u.searchParams.has('leader'));
+  const workerMonth=action==='context'&&u.searchParams.has('workerMonth');
   const factoryTeam=isFactoryTeam?parseFactoryTeamQuery(u.searchParams):undefined;
   const query=action==='context'?(isFactoryTeam?(factoryTeam?{month:factoryTeam.month}:undefined):factoryContextQuery(u.searchParams)):action==='receipt-history'?factoryReceiptHistoryQuery(u.searchParams):u.search?undefined:{};
   if(!query)return reply(400,{error:'invalid'});
@@ -38,7 +42,11 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
   if(s.workspaceRole==='factory_admin'&&!['context','approve-placement','revoke-placement'].includes(action)&&!ownStaffAction(action))return reply(403,{error:'denied'});
   if(action==='receipt-history'&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
   if(factoryTeam&&(s.workspaceRole!=='factory_admin'||s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
-  if(!factoryTeam&&action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
+  if(query.foremanNotices&&(s.workspaceRole!=='team_leader'||s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  // The SQL bridge accepts agency workers only. A factory-owned worker must not
+  // turn the intentional "Monthly report unavailable" denial into a legacy full read.
+  if((query.workerNotices||workerMonth)&&(s.workspaceRole!=='worker'||s.workspaceOrganizationKind==='factory'||!id(s.workspaceMembershipId)))return reply(403,{error:'denied'});
+  if(!workerMonth&&!factoryTeam&&action==='context'&&((query.month!==undefined&&s.workspaceRole!==undefined&&!['agency_admin','team_leader'].includes(s.workspaceRole))||
     query.archive!==undefined&&s.workspaceRole!=='team_leader'))return reply(403,{error:'denied'});
   if(ownStaffAction(action)&&(s.workspaceOrganizationKind!=='factory'||!id(s.workspaceMembershipId)||!ownStaffAllowed(s.workspaceRole,action,request.method)))return reply(403,{error:'denied'});
   if(action==='staff-cancel'&&!['agency_admin','team_leader'].includes(s.workspaceRole))return reply(403,{error:'denied'});
@@ -121,8 +129,26 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
     }
    }finally{clearTimeout(timer);void reader.cancel().catch(()=>{})}
   }
-  const result=await store.invoke({issuer:s.issuer,subject:s.subject},action,{...value,organizationId,...(recordId?{id:recordId}:{})});
+  const actor={issuer:s.issuer,subject:s.subject};
+  let result;
+  try{result=await store.invoke(actor,action,{...value,organizationId,...(recordId?{id:recordId}:{})});}
+  catch(error){
+   // App-first rollout: only this exact old-RPC unsupported worker-month error,
+   // with a fresh verified scope. Never retry a write or an access denial.
+   if(query.foremanNotices&&error?.code==='22023'&&error.message==='Invalid context scope'&&await active()){
+    // Old RPC rejects the extra key alongside archive:none; only this exact
+    // unsupported-scope error permits the existing authorized context fallback.
+    result=await store.invoke(actor,'context',{organizationId,archive:'none'});
+   }else{
+   if(!workerMonth||!query.month||s.workspaceRole!=='worker'||error?.code!=='42501'||error.message!=='Monthly report unavailable'||!await active())throw error;
+   const older=await store.invoke(actor,'context',{organizationId});
+   if(older?.role!=='worker'||older.organizationId!==organizationId||older.membershipId!==s.workspaceMembershipId||!Array.isArray(older.shifts)||!Array.isArray(older.archive)||older.archive.length)return reply(503,{error:'unavailable'});
+   const {scopeMonth,archiveOmitted,...legacy}=older;result=legacy;
+   }
+  }
   if(!await active())return reply(401,{error:'login'});
+  if(query.foremanNotices){const projected=foremanNoticesResult(result,organizationId,s.workspaceMembershipId);return projected?reply(200,projected):reply(503,{error:'unavailable'});}
+  if(query.workerNotices){const projected=workerNoticesResult(result,organizationId,s.workspaceMembershipId);return projected?reply(200,projected):reply(503,{error:'unavailable'});}
   if(factoryTeam){
    const projected=projectFactoryTeamHours(result,organizationId,s.workspaceMembershipId,factoryTeam,now());
    return projected?reply(200,projected):reply(503,{error:'unavailable'});
@@ -157,13 +183,16 @@ export function createFactoryTimecardsHandler({origin,resolveSession,store=null,
     const from=query.month+'-01',to=new Date(Date.UTC(+query.month.slice(0,4),+query.month.slice(5,7),0)).toISOString().slice(0,10);
     const archive=result.archive.filter(row=>row?.dateFrom<=to&&row?.dateTo>=from);
     const inMonth=row=>typeof row?.data?.localDate==='string'&&row.data.localDate.startsWith(query.month+'-');
-    return reply(200,{...result,archive,scopeMonth:query.month,
+    const projected={...result,archive,scopeMonth:query.month,
      ...(Array.isArray(result.shifts)&&{shifts:result.shifts.filter(inMonth)}),
-     ...(Array.isArray(result.liveAgencyShifts)&&{liveAgencyShifts:result.liveAgencyShifts.filter(inMonth)})});
+     ...(Array.isArray(result.liveAgencyShifts)&&{liveAgencyShifts:result.liveAgencyShifts.filter(inMonth)})};
+    if(workerMonth){const monthTotals=workerCalendarMonthTotals('factory',projected,query.month);return monthTotals?reply(200,{...projected,monthTotals}):reply(503,{error:'unavailable'});}
+    return reply(200,projected);
    }
    if(query.month!==undefined&&result.scopeMonth!==query.month||
     query.archive!==undefined&&(result.archiveOmitted!==true||result.archive.length))
     return reply(503,{error:'unavailable'});
+   if(workerMonth){const monthTotals=workerCalendarMonthTotals('factory',result,query.month);return monthTotals?reply(200,{...result,monthTotals}):reply(503,{error:'unavailable'});}
   }
   if(action==='revoke-placement'&&value.confirmed===true&&(result?.id!==value.id||result?.state!=='revoked'))return reply(503,{error:'unavailable'});
   if(action==='send'&&value.expectedDigest!==undefined){

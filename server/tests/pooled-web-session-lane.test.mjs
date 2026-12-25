@@ -11,13 +11,14 @@ import {WORKSPACE_SQL} from '../lib/workspace-read.server.mjs';
 const host='aws-1-eu-central-1.pooler.supabase.com';
 const ca=rootCertificates.find(pem=>{const x=new X509Certificate(pem);return x.ca&&Date.parse(x.validFrom)<Date.now()&&Date.parse(x.validTo)>Date.now()});
 const original='fixture definition';
+const fingerprint=definition=>createHash('sha256').update(definition,'utf8').digest('hex');
 test('scoped session connections can be reused while TLS and per-operation authority checks remain mandatory',async()=>{
  let op=0,checks=0,connections=0,leases=[],definition=original,peer=host;
  class Client{
   constructor(options){this.options=options}
   async verify(){connections++;const err=this.options.ssl.checkServerIdentity(host,{subjectaltname:'DNS:'+peer});if(err)throw err}
   async query(sql){
-   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{signature:SESSION_RPC,owner:'postgres',prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition}]}]}}
+   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{signature:SESSION_RPC,owner:'postgres',prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition_sha256:fingerprint(definition)}]}]}}
    assert.equal(sql,SESSION_SQL);op++;return {rows:[{session:null}]}
   }
  }
@@ -44,7 +45,7 @@ test('workspace resolution has one verified pooled connection per hosted instanc
   constructor(options){this.options=options}
   async query(sql){
    calls.push(sql);
-   if(sql===PREFLIGHT_SQL)return {rows:[{ok:true,functions:WORKSPACE_FUNCTIONS.map(({signature,owner})=>({signature,owner,prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition:original}))}]};
+   if(sql===PREFLIGHT_SQL)return {rows:[{ok:true,functions:WORKSPACE_FUNCTIONS.map(({signature,owner})=>({signature,owner,prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition_sha256:fingerprint(original)}))}]};
    return {rows:[]};
   }
  }
@@ -69,7 +70,7 @@ for(const [role,fn,statement,max,idle=30000] of [
  class FixtureClient{
   constructor(options){this.options=options}
   async query(sql){
-   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:allowed,functions:[{...fn,prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition:original}]}]}}
+   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:allowed,functions:[{...fn,prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition_sha256:fingerprint(original)}]}]}}
    assert.equal(sql,statement);rpcCalls++;return {rows:[]};
   }
  }
@@ -95,7 +96,7 @@ test('office preflight sheds its boot connection without weakening any later rol
  class Client{
   constructor(options){this.options=options}
   async query(sql){
-   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{signature:INBOX_SIGNATURE,owner:'postgres',prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition:original}]}]}}
+   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{signature:INBOX_SIGNATURE,owner:'postgres',prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition_sha256:fingerprint(original)}]}]}}
    assert.equal(sql,INBOX_SQL);queries++;return {rows:[]};
   }
  }

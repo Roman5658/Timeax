@@ -117,8 +117,13 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
   const {value:team}=useTeam(organizationId);
   const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
   const wageCopy=payEstimateCopy(i18n.resolvedLanguage||i18n.language||'pl');
-  const [data,setData]=useState<TimecardContext|FactoryHoursContext>(),[status,setStatus]=useState('checking'),[revision,setRevision]=useState(0);
+  const [loadedData,setData]=useState<TimecardContext|FactoryHoursContext>(),[readStatus,setStatus]=useState('checking'),[revision,setRevision]=useState(0);
   const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>agencyPeriodToday());
+  // Only the monthly view may use the month-limited result. Explicit year, day,
+  // date-range and all-history views retain the existing full read.
+  const monthScope=source==='factory'||period.kind==='month'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(period.month)?period.month:undefined;
+  const data=loadedData&&(monthScope?loadedData.scopeMonth===monthScope:!loadedData.scopeMonth)?loadedData:undefined;
+  const status=readStatus==='ready'&&!data?'checking':readStatus;
   const [search,setSearch]=useState(''),[days,setDays]=useState<readonly number[]>(weekdays),[detail,setDetail]=useState<string>();
   const dayName=new Intl.DateTimeFormat(i18n.language,{weekday:'long',timeZone:'UTC'});
   const [closeTarget,setCloseTarget]=useState<CloseTarget>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[snapshot,setSnapshot]=useState<TimecardReport>(),[excelError,setExcelError]=useState(false),[exporting,setExporting]=useState(false);
@@ -163,7 +168,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     setStatus('checking');setData(undefined);
     // A cold or restarting server can briefly return 502/503. Retry only the read, never a write.
     const promise=readWithRetry<TimecardContext|FactoryHoursContext>(signal=>source==='internal'
-      ?timecardCall(organizationId,'context-live',undefined,signal).then(v=>parseTimecards(v,organizationId))
+      ?timecardCall(organizationId,'context-live',undefined,signal,monthScope).then(v=>{const monthly=parseTimecards(v,organizationId);if((monthly.scopeMonth??undefined)!==monthScope)throw Error('unavailable');return monthly;})
       :factoryHoursCall(organizationId,'context',undefined,signal,{month:period.month}).then(v=>{
        const monthly=parseFactoryHours(v,organizationId);if(monthly.scopeMonth!==period.month)throw Error('unavailable');return monthly;
       }),controller.signal,1);
@@ -174,7 +179,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       if(!controller.signal.aborted){setData(undefined);setSnapshot(undefined);setStatus(['login','denied'].includes(error.message)?error.message:'unavailable')}
     });
     return ()=>controller.abort();
-  },[organizationId,source,revision,source==='factory'?period.month:'']);
+  },[organizationId,source,revision,monthScope]);
   useEffect(()=>()=>pending.current?.abort(),[]);
 
   const bounds=agencyPeriodBounds(period);

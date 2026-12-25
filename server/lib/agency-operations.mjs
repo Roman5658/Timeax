@@ -36,14 +36,14 @@ const specs={
  names:{handler:createMemberNamesHandler,match:orgRoute('member-names','context|set')},
  account:{handler:createAccountHandler,match:/^\/api\/personal-account\/(?:context|export|agency-context|end-membership)$/},
  registration:{handler:createFactoryRegistrationHandler,match:/^\/api\/factory-registration\/(?:context|submit|review|invite-worker|claim-worker|revoke-worker|invite-factory|claim-agency-invitation|revoke-agency-invitation|lookup-factory|prepare-factory|preview-factory-invitation|submit-invited-factory|invite-named-worker|list-named-worker-invites|self-named-worker-invites|claim-named-worker|revoke-named-worker-invite)$/},
- team:{handler:createTeamHandler,match:orgRoute('team','context|badge|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
+ team:{handler:createTeamHandler,match:orgRoute('team','context|badge|home|worker-absence-page|read|message|absence|set-absence-routing|schedule|schedule-range|update-plan|cancel|save-template|delete-template|invite-accountant|revoke-accountant')}
 };
-const agencyTeamActions=new Set(['context','badge','read','message','set-absence-routing','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
-const workerTeamActions=new Set(['context','badge','read','message','absence','update-plan','cancel','save-template','delete-template']);
+const agencyTeamActions=new Set(['context','badge','home','worker-absence-page','read','message','set-absence-routing','schedule','update-plan','cancel','invite-accountant','revoke-accountant']);
+const workerTeamActions=new Set(['context','badge','home','read','message','absence','update-plan','cancel','save-template','delete-template']);
 const agencyFactoryActions=new Set(['context','receipt-history','propose-placement','revoke-placement','approve-receipt','return-receipt','agency-site-sheet-preview','agency-site-sheet-save','agency-site-sheet-list']);
 const leaderFactoryWrites=new Set(['create','correct','set-mode','review','send','history','revoke-placement','review-request-confirm','review-request-correct','review-request-reject','set-nfc-presence','presence-create','presence-observe','presence-select-nfc','presence-select-foreman','presence-confirm','presence-cancel','presence-restore','presence-correct']);
 const factoryChatActions=new Set(['context','badge','read','message']);
-const factoryWorkerTeamActions=new Set(['context','badge','read','message','absence','cancel']);
+const factoryWorkerTeamActions=new Set(['context','badge','home','read','message','absence','cancel']);
 const leaderTeamActions=new Set(['context','badge','read','message','schedule','schedule-range','update-plan','cancel']);
 function workerWorkspaceAction(name,pathname,method){
  // Factory create is separately checked in its RPC against the worker's own

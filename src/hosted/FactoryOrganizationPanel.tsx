@@ -30,7 +30,7 @@ type Resource<T>={key:string;data?:T;failed?:boolean};
 export function FactoryOrganizationPanel({access,screen}:{access:WorkspaceAccess;screen:'teams'|'schedule'}){
  const {t,i18n}=useTranslation(),c=factoryRoleCopy(i18n.language),x=languageCopy(i18n.language);
  const organizationId=access.organization.id,membershipId=access.membership.id,authorized=access.organization.kind==='factory'&&access.membership.role==='factory_admin';
- const {value:team,error:teamError,refresh:refreshTeam}=useTeam(organizationId);
+ const {value:team,error:teamError,refresh:refreshTeam}=useTeam(organizationId,screen==='schedule');
  const schedulingSites=screen==='schedule'&&team?.factoryScheduleWrite===true?access.worksites.filter(s=>team.sites.some(w=>w.id===s.id)):access.worksites;
  const [requested,setRequested]=useState(''),worksiteId=schedulingSites.find(s=>s.id===requested)?.id??schedulingSites[0]?.id??'';
  const [from,setFrom]=useState(()=>currentScheduleWeek().from),[to,setTo]=useState(()=>currentScheduleWeek().to),[worker,setWorker]=useState(''),[group,setGroup]=useState('');

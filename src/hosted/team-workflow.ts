@@ -1,5 +1,5 @@
 import {validTeamBadge,type TeamBadge} from './team-badge.ts';
-import {createContext,createElement,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {createContext,createElement,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
 import {createPrivateReadValidator} from './private-read-validator.ts';
 import {createCabinetPoll} from './passive-wake.ts';
@@ -20,7 +20,7 @@ function validTemplate(v:ShiftTemplate){
 }
 function validReceipt(action:string,v:Record<string,unknown>){
  switch(action){
-  case 'context':case 'badge':return true;
+  case 'context':case 'badge':case 'home':return true;
   case 'set-absence-routing':return v.mode==='leader'||v.mode==='agency';
   case 'read':return v.read===true;
   case 'message':case 'absence':case 'schedule':case 'update-plan':return id(v.id)&&revision(v.revision)&&v.state==='active';
@@ -34,44 +34,57 @@ function validReceipt(action:string,v:Record<string,unknown>){
   default:return false;
  }
 }
-export async function teamCall(org:string|undefined,action:string,body?:unknown,signal?:AbortSignal,conditional?:{reader:ReturnType<typeof createPrivateReadValidator>;scope:string}){
+export async function teamCall(org:string|undefined,action:string,body?:unknown,signal?:AbortSignal,conditional?:{reader:ReturnType<typeof createPrivateReadValidator>;scope:string},month?:string){
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('closed');
- const send=(tag?:string)=>fetch('/api/team/'+(org?org+'/':'')+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json',...(tag?{'If-None-Match':tag}:{})}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const send=(tag?:string)=>fetch('/api/team/'+(org?org+'/':'')+action+(action==='home'?'?month='+encodeURIComponent(month??''):''),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json',...(tag?{'If-None-Match':tag}:{})}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const parse=async(r:Response)=>{
- if(['context','badge'].includes(action)&&retryableStatus(r.status))throw new TemporaryReadError();
+ if(['context','badge','home'].includes(action)&&retryableStatus(r.status))throw new TemporaryReadError();
  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===409?'conflict':r.status===400?'invalid':'closed');
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('closed');
  const data=await r.json();
  if(!data||typeof data!=='object'||Array.isArray(data)||!validReceipt(action,data))throw Error('closed');
  return data;
  };
- return ['context','badge'].includes(action)&&body===undefined&&conditional?conditional.reader.read(conditional.scope,send,parse,signal):parse(await send());
+ return ['context','badge','home'].includes(action)&&body===undefined&&conditional?conditional.reader.read(conditional.scope,send,parse,signal):parse(await send());
 }
 export function changed(){window.dispatchEvent(new Event('timeax-team-changed'))}
-type TeamSnapshot={value?:TeamContext;badge?:TeamBadge;error:string};
+type TeamHome=TeamContext&{scopeMonth:string;badge:TeamBadge};
+type TeamSnapshot={value?:TeamContext;home?:TeamHome;badge?:TeamBadge;error:string};
 const loading={error:'loading'};
-type TeamReadValue={org:string;value?:TeamContext;badge?:TeamBadge;full:boolean;error:string;refresh:()=>void;acquireFull:()=>()=>void};
+type TeamReadValue={org:string;value?:TeamContext;home?:TeamHome;badge?:TeamBadge;full:boolean;error:string;refresh:()=>void;acquireFull:()=>()=>void;acquireHome:(month:string)=>()=>void};
 const TeamRead=createContext<TeamReadValue|undefined>(undefined);
 export function TeamContextProvider({org,membershipId,enabled=true,children}:{org:string;membershipId?:string;enabled?:boolean;children:ReactNode}){
  const [snapshot,save]=useState<TeamSnapshot>(loading);
  const [demand,setDemand]=useState(0);
  const acquireFull=useCallback(()=>{setDemand(n=>n+1);return ()=>setDemand(n=>Math.max(0,n-1));},[]);
- const full=demand>0;
+ const [months,setMonths]=useState<ReadonlyMap<string,number>>(()=>new Map());
+ const acquireHome=useCallback((month:string)=>{
+  setMonths(current=>new Map(current).set(month,(current.get(month)??0)+1));
+  return ()=>setMonths(current=>{const next=new Map(current),count=(next.get(month)??1)-1;if(count>0)next.set(month,count);else next.delete(month);return next;});
+ },[]);
+ // Different months displayed by multiple mounted consumers cannot share a
+ // compact month snapshot; preserve both by using the existing full read.
+ const full=demand>0||months.size>1;
+ const homeMonth=!full&&months.size===1?[...months.keys()][0]:undefined;
  const active=useRef<AbortController|null>(null),dirty=useRef(false),validator=useRef(createPrivateReadValidator());
  const refresh=useCallback((afterWrite=false)=>{
   if(!enabled)return;
   if(active.current){if(afterWrite)dirty.current=true;return}
   const c=new AbortController();active.current=c;
-  save(current=>full&&current.value||!full&&current.badge?current:{...current,error:'loading'});
+  save(current=>full&&current.value||homeMonth&&current.home?.scopeMonth===homeMonth||!full&&!homeMonth&&current.badge?current:{...current,error:'loading'});
   void readWithRetry(async signal=>{
-   const action=full?'context':'badge';
-   const v=await teamCall(org,action,undefined,signal,{reader:validator.current,scope:org+'/'+(membershipId??'')+'/'+action});
-   if(!full){if(!validTeamBadge(v,org,membershipId))throw Error('denied');return {badge:v};}
+   const action=full?'context':homeMonth?'home':'badge';
+   const v=await teamCall(org,action,undefined,signal,{reader:validator.current,scope:org+'/'+(membershipId??'')+'/'+action+'/'+(homeMonth??'')},homeMonth);
+   if(action==='badge'){if(!validTeamBadge(v,org,membershipId))throw Error('denied');return {badge:v};}
    if(v.organizationId!==org||!id(v.membershipId)||membershipId&&v.membershipId!==membershipId)throw Error('denied');
    if(v.factoryScheduleWrite!==undefined&&typeof v.factoryScheduleWrite!=='boolean'||v.absenceComments!==undefined&&typeof v.absenceComments!=='boolean'||v.messageThreads!==undefined&&typeof v.messageThreads!=='boolean'||v.factoryChat!==undefined&&typeof v.factoryChat!=='boolean'
     ||!['worker','agency_admin','team_leader','accountant','factory_admin'].includes(v.role)||v.role==='factory_admin'&&v.factoryChat!==true
     ||!Array.isArray(v.entries)||!Array.isArray(v.templates)||!v.templates.every(validTemplate)||!Array.isArray(v.recipients)
     ||!Array.isArray(v.sites)||!Array.isArray(v.invitations)||!Number.isSafeInteger(v.unread)||v.unread<0)throw Error('closed');
+   if(action==='home'){
+    if(v.scopeMonth!==homeMonth||!['worker','agency_admin'].includes(v.role)||!validTeamBadge(v.badge,org,membershipId)||v.badge.role!==v.role||v.badge.membershipId!==v.membershipId||v.badge.unread!==v.unread)throw Error('closed');
+    return {home:v as TeamHome,badge:v.badge};
+   }
    return {value:v as TeamContext};
   },c.signal,1).then(result=>{if(!c.signal.aborted)save({...result,error:''})},e=>{
    if(c.signal.aborted)return;
@@ -82,7 +95,7 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
    active.current=null;
    if(dirty.current){dirty.current=false;refresh()}
   });
- },[enabled,org,membershipId,full]);
+ },[enabled,org,membershipId,full,homeMonth]);
  useEffect(()=>{
   if(!enabled){save(loading);return}
   const poll=createCabinetPoll(()=>refresh(),()=>!document.hidden&&!active.current&&navigator.onLine!==false),visible=poll.wake;
@@ -100,17 +113,28 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
  },[enabled,refresh]);
  const same=(v:{organizationId:string;membershipId:string}|undefined)=>enabled&&v?.organizationId===org&&(!membershipId||v.membershipId===membershipId);
  const value=full&&same(snapshot.value)?snapshot.value:undefined;
+ const home=same(snapshot.home)?snapshot.home:undefined;
  const prior=same(snapshot.value)?snapshot.value:undefined;
  const fromFull=prior?{organizationId:prior.organizationId,membershipId:prior.membershipId,role:prior.role,unread:prior.unread,
   keys:prior.entries.filter(e=>!e.outgoing&&!e.read).map(e=>(e.kind==='message'?'team-message-':'team-notice-')+e.id)}:undefined;
  const badge=same(snapshot.badge)?snapshot.badge:fromFull;
  // A mode change cannot turn stale data into a false empty state.
- const error=((full?value:badge)||snapshot.error==='unavailable'||snapshot.error==='denied'||snapshot.error==='login')?snapshot.error:'loading';
- return createElement(TeamRead.Provider,{value:{org,value,badge,full,error,refresh:()=>refresh(),acquireFull}},children);
+ const error=((full?value:homeMonth?home?.scopeMonth===homeMonth&&home:badge)||snapshot.error==='unavailable'||snapshot.error==='denied'||snapshot.error==='login')?snapshot.error:'loading';
+ return createElement(TeamRead.Provider,{value:{org,value,home,badge,full,error,refresh:()=>refresh(),acquireFull,acquireHome}},children);
 }
 const noop=()=>{};
 export function useTeam(org:string,needFull=true){
  const state=useContext(TeamRead),acquire=state?.org===org?state.acquireFull:undefined;
  useEffect(()=>{if(needFull&&acquire)return acquire();},[needFull,acquire]);
  return state?.org===org?state:{...loading,value:undefined,badge:undefined,full:false,refresh:noop};
+}
+
+/** Only calendar/home views may consume the reduced month snapshot. Drawers,
+ * message lists and any other full-context consumer keep using useTeam. */
+export function useTeamHome(org:string,month:string,enabled=true){
+ const state=useContext(TeamRead),acquire=state?.org===org?state.acquireHome:undefined;
+ useLayoutEffect(()=>{if(enabled&&acquire)return acquire(month)},[enabled,acquire,month]);
+ if(!enabled||state?.org!==org)return {...loading,value:undefined,refresh:noop};
+ const value=state.value??(state.home?.scopeMonth===month?state.home:undefined);
+ return {value,error:value?state.error:state.error==='unavailable'||state.error==='denied'||state.error==='login'?state.error:'loading',refresh:state.refresh};
 }

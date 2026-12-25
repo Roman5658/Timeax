@@ -6,7 +6,7 @@ import {SubscriptionSummary} from './SubscriptionPreview';
 import {AgencyBookDrawer} from './AgencyBookDrawer';
 import type {Request} from './AgencyBackdatedShifts';
 import {useMemberNames} from './MemberNames';
-import {useTeam} from './team-workflow';
+import {useTeamHome} from './team-workflow';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {factoryHoursCall,parseFactoryHours} from './factory-timecards';
 import {timecardCall,parseTimecards,minutesLabel} from './timecards';
@@ -71,12 +71,12 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
   const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>enableSummary(true));});
   return()=>{cancelAnimationFrame(first);if(second)cancelAnimationFrame(second);};
  },[]);
- const team=useTeam(org);
+ const team=useTeamHome(org,month,teamEnabled);
  const memberNames=useMemberNames(names?org:undefined,revision);
  const internalRead=useRead(org,member,internal&&summaryEnabled,revision,async signal=>{
-  const v=parseTimecards(await timecardCall(org,'context-live',undefined,signal),org);
-  if(v.role!=='agency_admin'||v.membershipId!==member)throw Error('denied');return v;
- });
+  const v=parseTimecards(await timecardCall(org,'context-live',undefined,signal,month),org);
+  if(v.role!=='agency_admin'||v.membershipId!==member||v.scopeMonth!==month)throw Error('denied');return v;
+ },month);
  const factoryRead=useRead(org,member,factory&&summaryEnabled,revision,async signal=>{
   const v=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal,{month}),org);
   if(v.role!=='agency_admin'||v.membershipId!==member||v.scopeMonth!==month)throw Error('denied');return v;

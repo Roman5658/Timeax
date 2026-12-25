@@ -1,10 +1,10 @@
 import {confirmedShiftCancellation,staffCancelCopy,StaffShiftCancel} from './StaffShiftCancel';
-import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {factoryHoursCall,type FactoryHoursContext} from './factory-timecards';
-import {useTeam} from './team-workflow';
+import {useWorkerAbsencePage} from './worker-absence-page';
 import {minutesLabel,timecardCall,type TimecardContext} from './timecards';
-import {linkedActivityWageRows,recordedActivityMinutes,selectInternalWorkerShifts,selectReceivedWorkerShifts,selectWorkerAbsences,type ActivityShift,type WorkerActivityScope} from './agency-worker-activity';
+import {linkedActivityWageRows,recordedActivityMinutes,selectInternalWorkerShifts,selectReceivedWorkerShifts,type ActivityShift,type WorkerActivityScope} from './agency-worker-activity';
 import {loadPayEstimateSettings} from './pay-estimate-settings';
 import {applicableEstimate,warsawEstimateMonth} from './worker-pay-estimate-form';
 import {agencyPayEstimates} from './agency-pay-estimate';
@@ -26,36 +26,44 @@ const statusCopy={
  uk:{live:'Завод ще не надіслав зміну',expected:'Очікуване завершення'},
 };
 type Words=typeof copy.en;
-type Load<T>=(scope:WorkerActivityScope,signal:AbortSignal)=>Promise<T>;
+type Load<T>=(scope:WorkerActivityScope,signal:AbortSignal,month?:string)=>Promise<T>;
 type LoadState<T>={state:'loading'|'failed'}|{state:'ready';value:T};
 type SharedActivitySource<T>={context?:T;loading:boolean;retry:()=>void};
-const validMonth=/^\d{4}-(0[1-9]|1[0-2])$/;
+const validMonth=/^20\d{2}-(0[1-9]|1[0-2])$/;
 function readSharedHours<T>(context:T|undefined,loading:boolean,scope:WorkerActivityScope,select:(context:T,scope:WorkerActivityScope)=>ActivityShift[]):LoadState<ActivityShift[]>{
  if(!context)return {state:loading?'loading':'failed'};
  try{return {state:'ready',value:select(context,scope)}}
  catch{return {state:'failed'}}
 }
-const internal:Load<ReturnType<typeof selectInternalWorkerShifts>>=async(scope,signal)=>
- selectInternalWorkerShifts(await timecardCall(scope.organizationId,'context-live',undefined,signal),scope);
-const factory:Load<ReturnType<typeof selectReceivedWorkerShifts>>=async(scope,signal)=>
- selectReceivedWorkerShifts(await factoryHoursCall(scope.organizationId,'context',undefined,signal),scope);
+const internal:Load<ReturnType<typeof selectInternalWorkerShifts>>=async(scope,signal,month)=>{
+ if(!month)throw Error('invalid');
+ const context=await timecardCall(scope.organizationId,'context-live',undefined,signal,month) as TimecardContext;
+ if(context?.scopeMonth!==month)throw Error('unavailable');
+ return selectInternalWorkerShifts(context,scope);
+};
+const factory:Load<ReturnType<typeof selectReceivedWorkerShifts>>=async(scope,signal,month)=>{
+ if(!month)throw Error('invalid');
+ const context=await factoryHoursCall(scope.organizationId,'context',undefined,signal,{month}) as FactoryHoursContext;
+ if(context?.scopeMonth!==month)throw Error('unavailable');
+ return selectReceivedWorkerShifts(context,scope);
+};
 
-function useActivity<T>({organizationId,membershipId,siteId}:WorkerActivityScope,enabled:boolean,load:Load<T>){
+function useActivity<T>({organizationId,membershipId,siteId}:WorkerActivityScope,enabled:boolean,load:Load<T>,month?:string){
  const [attempt,refresh]=useState(0);
  const retry=useCallback(()=>refresh(n=>n+1),[]);
- const key=[organizationId,membershipId,siteId,attempt].join('/');
+ const key=[organizationId,membershipId,siteId,month,attempt].join('/');
  const [result,setResult]=useState<{key:string;data:LoadState<T>}>();
  useEffect(()=>{
   if(!enabled)return;
   const controller=new AbortController();
   const deadline=window.setTimeout(()=>{setResult({key,data:{state:'failed'}});controller.abort()},8500);
-  void load({organizationId,membershipId,siteId},controller.signal).then(value=>{
+  void load({organizationId,membershipId,siteId},controller.signal,month).then(value=>{
    if(!controller.signal.aborted)setResult({key,data:{state:'ready',value}});
   }).catch(()=>{
    if(!controller.signal.aborted)setResult({key,data:{state:'failed'}});
   }).finally(()=>window.clearTimeout(deadline));
   return()=>{window.clearTimeout(deadline);controller.abort()};
- },[key,organizationId,membershipId,siteId,enabled,load]);
+ },[key,organizationId,membershipId,siteId,enabled,load,month]);
  return {result:result?.key===key?result.data:{state:'loading'} as const,retry};
 }
 const estimates:Load<Awaited<ReturnType<typeof loadPayEstimateSettings>>>=async(scope,signal)=>
@@ -138,36 +146,35 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
  const format=(day:string)=>displayDate.format(new Date(day+'T00:00:00Z'));
  const {organizationId,membershipId,siteId}=scope;
  const [editingRate,setEditingRate]=useState(false),[rateSaving,setRateSaving]=useState(false);
- const team=useTeam(organizationId);
- const shiftsFallback=useActivity(scope,timecardsEnabled&&!sharedInternal,internal);
+ const [localMonth,setMonth]=useState(()=>initialMonth&&validMonth.test(initialMonth)?initialMonth:warsawEstimateMonth());
+ const month=onMonthChange&&initialMonth&&validMonth.test(initialMonth)?initialMonth:localMonth;
+
+ const shiftsFallback=useActivity(scope,timecardsEnabled&&!sharedInternal,internal,month);
  const {context:internalContext,loading:internalLoading=false}=sharedInternal??{};
- const internalData=useMemo(()=>readSharedHours(internalContext,internalLoading,{organizationId,membershipId,siteId},selectInternalWorkerShifts),
-  [internalContext,internalLoading,organizationId,membershipId,siteId]);
+ const internalData=useMemo(()=>readSharedHours(internalContext?.scopeMonth===month?internalContext:undefined,internalLoading,{organizationId,membershipId,siteId},selectInternalWorkerShifts),
+  [internalContext,internalLoading,organizationId,membershipId,siteId,month]);
  const shifts=sharedInternal?{result:internalData,retry:sharedInternal.retry}:shiftsFallback;
  const [reloadFactory,setReloadFactory]=useState(false);
  const receivedContext=sharedFactory?sharedFactory.context:factoryContext;
  const receivedLoading=sharedFactory?sharedFactory.loading:factoryLoading;
- const factoryFallback=useActivity(scope,factoryHoursEnabled&&!sharedFactory&&(reloadFactory||!factoryContext&&!factoryLoading),factory);
- const receivedData=useMemo(()=>readSharedHours(receivedContext,receivedLoading,{organizationId,membershipId,siteId},selectReceivedWorkerShifts),
-  [receivedContext,receivedLoading,organizationId,membershipId,siteId]);
+ const factoryFallback=useActivity(scope,factoryHoursEnabled&&!sharedFactory&&(reloadFactory||factoryContext?.scopeMonth!==month&&!factoryLoading),factory,month);
+ const receivedData=useMemo(()=>readSharedHours(receivedContext?.scopeMonth===month?receivedContext:undefined,receivedLoading,{organizationId,membershipId,siteId},selectReceivedWorkerShifts),
+  [receivedContext,receivedLoading,organizationId,membershipId,siteId,month]);
  const received=sharedFactory?{result:receivedData,retry:sharedFactory.retry}:{
-  result:!reloadFactory&&(factoryContext||factoryLoading)?receivedData:factoryFallback.result,
+  result:!reloadFactory&&(factoryContext?.scopeMonth===month||factoryLoading)?receivedData:factoryFallback.result,
   retry:()=>{setReloadFactory(true);factoryFallback.retry()},
  };
- const reports={retry:team.refresh,result:useMemo<LoadState<ReturnType<typeof selectWorkerAbsences>>>(()=>{
-  if(!team.value)return {state:team.error==='loading'?'loading':'failed'};
-  try{return {state:'ready',value:selectWorkerAbsences(team.value,{organizationId,membershipId,siteId})}}
-  catch{return {state:'failed'}}
- },[team.value,team.error,organizationId,membershipId,siteId])};
+ // A month switch temporarily has no hours context; the independent absence
+ // cursor must not reset or re-read until its real tenant/member/site changes.
+ const absenceAdmin=useRef<{org:string;id?:string}>({org:organizationId});
+ const knownAdmin=internalContext?.organizationId===organizationId?internalContext.membershipId:receivedContext?.organizationId===organizationId?receivedContext.membershipId:undefined;
+ if(absenceAdmin.current.org!==organizationId||knownAdmin&&absenceAdmin.current.id!==knownAdmin)absenceAdmin.current={org:organizationId,id:knownAdmin};
+ const reports=useWorkerAbsencePage(scope,absencesEnabled,absenceAdmin.current.id);
+ const reportStatus={retry:reports.refresh,result:reports.page?{state:'ready' as const,value:reports.page.items}:{state:reports.error?'failed' as const:'loading' as const}};
  const pay=useActivity(scope,estimatesEnabled,estimates);
  const [cancelNotice,setCancelNotice]=useState(false),[cancelling,setCancelling]=useState<string>();
- const [month,setMonth]=useState(()=>initialMonth&&validMonth.test(initialMonth)?initialMonth:warsawEstimateMonth());
  const internalRows=shifts.result.state==='ready'?shifts.result.value:undefined;
  const factoryRows=received.result.state==='ready'?received.result.value:undefined;
- const months=useMemo(()=>[...new Set([warsawEstimateMonth(),month,
-  ...(internalRows??[]).map(row=>row.data.localDate.slice(0,7)),
-  ...(factoryRows??[]).map(row=>row.data.localDate.slice(0,7))])].sort().reverse(),[month,internalRows,factoryRows]);
- const monthLabel=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'});
  const monthRows=(rows:ActivityShift[]|undefined)=>rows?.filter(row=>row.data.localDate.startsWith(month+'-'));
  const internalMonthRows=monthRows(internalRows),factoryMonthRows=monthRows(factoryRows);
  const estimateRows=(timecardsEnabled&&!internalMonthRows||factoryHoursEnabled&&!factoryMonthRows||!timecardsEnabled&&!factoryHoursEnabled)
@@ -176,7 +183,7 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
  useEffect(()=>{if(!estimatesEnabled)return;window.addEventListener('timeax-pay-estimate-settings-changed',refreshPay);
   return()=>window.removeEventListener('timeax-pay-estimate-settings-changed',refreshPay)
  },[estimatesEnabled,refreshPay]);
- const [limit,setLimit]=useState(12);
+ const absencePager=shiftPagerCopy[lang]??shiftPagerCopy.en;
  function feedback({result,retry}:{result:LoadState<unknown>;retry:()=>void}){
   return result.state==='loading'?<p role="status">{labels.loading}</p>:result.state==='failed'?<div className="agency-worker-status">
    <p role="alert">{labels.unavailable}</p><button className="button button--outline button--small" type="button" onClick={retry}>{labels.again}</button>
@@ -185,8 +192,7 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
  if(!timecardsEnabled&&!factoryHoursEnabled&&!absencesEnabled&&!estimatesEnabled)return <p>{labels.noHistory}</p>;
  return <div className="agency-worker-activity">
   {(timecardsEnabled||factoryHoursEnabled||estimatesEnabled)&&<label className="field-label">{t('exports.periodMonth')}
-   <select value={month} onChange={e=>{setMonth(e.target.value);onMonthChange?.(e.target.value)}}>{months.map(m=>
-    <option key={m} value={m}>{monthLabel.format(new Date(m+'-01T00:00:00Z'))}</option>)}</select>
+   <input type="month" min="2000-01" max="2099-12" value={month} onChange={e=>{if(validMonth.test(e.target.value)){setMonth(e.target.value);onMonthChange?.(e.target.value)}}}/>
   </label>}
   {estimatesEnabled&&<WageCard scope={scope} lang={lang} month={month} rows={estimateRows}
    fullMonth={!siteId&&!factoryHoursEnabled?month:undefined} settings={pay} feedback={feedback(pay)} onEditRate={()=>setEditingRate(true)}/>}
@@ -210,13 +216,16 @@ export function AgencyWorkerActivity({scope,timecardsEnabled,factoryHoursEnabled
    </section>)}
   {absencesEnabled&&<section className="agency-worker-activity__section">
    <h3>{labels.absences}</h3>
-   {reports.result.state!=='ready'?feedback(reports):!reports.result.value.length?<p className="muted-copy">{labels.noneAbsences}</p>:<>
-    <ul className="agency-worker-activity__rows">{reports.result.value.slice(0,limit).map(row=><li key={row.id}>
+   {reportStatus.result.state!=='ready'?feedback(reportStatus):!reportStatus.result.value?.length?<p className="muted-copy">{labels.noneAbsences}</p>:<>
+    <ul className="agency-worker-activity__rows">{reportStatus.result.value.map(row=><li key={row.id}>
      <div><strong><time dateTime={row.dateFrom}>{format(row.dateFrom)}</time>{row.dateFrom!==row.dateTo&&<> – <time dateTime={row.dateTo}>{format(row.dateTo)}</time></>}</strong>{row.siteName&&<span>{row.siteName}</span>}</div>
      <span>{row.state==='cancelled'?labels.cancelled:labels.reported}</span>
     </li>)}</ul>
-    {reports.result.value.length>limit&&<button className="button button--outline button--small" type="button" onClick={()=>setLimit(n=>n+12)}>{labels.more}</button>}
    </>}
+   {(reports.hasPrevious||reports.page?.next)&&<nav className="form-actions" aria-label={labels.absences}>
+    <button className="button button--outline button--small" type="button" disabled={!reports.hasPrevious} onClick={reports.previous}>{absencePager.previous}</button>
+    <button className="button button--outline button--small" type="button" disabled={!reports.page?.next} onClick={reports.next}>{absencePager.next}</button>
+   </nav>}
   </section>}
  </div>;
 }
