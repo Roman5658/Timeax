@@ -13,9 +13,9 @@ export async function timecardCall(org:string,action:string,body?:unknown,signal
  if(month!==undefined&&(body!==undefined||action!=='context-live'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)))throw Error('invalid');
  const r=await fetch('/api/timecards/'+org+'/'+action+(month?'?month='+encodeURIComponent(month):''),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const contextRead=body===undefined&&['context','context-live'].includes(action)||action==='archive-list';
- if(contextRead&&retryableStatus(r.status))throw new TemporaryReadError();
+ if(contextRead&&retryableStatus(r.status))throw new TemporaryReadError(r.status);
  if(!r.ok){const v=await r.json().catch(()=>({}));throw Error(r.status===401?'login':r.status===403?'denied':r.status===409&&action==='create'&&v.error==='outside-assignment-period'?v.error:['invalid','conflict','period-closed','unresolved','assignment-required'].includes(v.error)?v.error:'uncertain')}
- if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(contextRead)throw new TemporaryReadError();throw Error('unavailable')}return r.json();
+ if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(contextRead)throw new TemporaryReadError(undefined,'invalid-response');throw Error('unavailable')}return r.json();
 }
 const id=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
 const dataValid=(d:ShiftData)=>d&&d.timeZone==='Europe/Warsaw'&&typeof d.localDate==='string'&&typeof d.startTime==='string'&&typeof d.endTime==='string'&&typeof d.comment==='string'&&Number.isInteger(d.paidMinutes)&&d.paidMinutes>0&&Number.isInteger(d.grossMinutes)&&d.grossMinutes>=d.paidMinutes;

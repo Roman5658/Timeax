@@ -1,5 +1,5 @@
 import {useWorkspaceBootPending} from "./HostedLoading";
-import {readWorkerHoursWithRecovery,TemporaryReadError} from './retry-read';
+import {readWorkerHoursWithRecovery,TemporaryReadError,describeReadFailure,type ReadFailure} from './retry-read';
 import {useEffect,useMemo,useRef,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
@@ -9,7 +9,7 @@ import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './fac
 import {useWorkerFactoryHoursReader} from './WorkerFactoryHoursProvider';
 import {useTeamHome} from './team-workflow';
 import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
-import {workerCalendarCopy} from './worker-calendar-copy';
+import {workerCalendarCopy,calendarReadDiagnostics,type CalendarReadSource} from './worker-calendar-copy';
 import {workerSaveStatus} from './worker-save-status';
 import {calendarDayRecords,indexCalendarMonth,workerCalendarRecords,workerCalendarTotals} from './worker-calendar-data';
 import {resolveWorkerShiftAssignment,type WorkerShiftSite} from './worker-shift-assignment';
@@ -41,9 +41,16 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId?factoryData:undefined;
  const reading=useRef(false),lastRead=useRef(0),timecardRead=useRef<AbortController|null>(null);
  const sharedFactory=useWorkerFactoryHoursReader(organizationId,membershipId);
- const {value:teamValue,error:teamError,refresh:refreshTeam}=useTeamHome(organizationId,dateKey(month).slice(0,7),enableTeam);
+ const {value:teamValue,error:teamError,failure:teamFailure,refresh:refreshTeam}=useTeamHome(organizationId,dateKey(month).slice(0,7),enableTeam);
  const team=enableTeam&&teamValue?.role==='worker'&&teamValue.membershipId===membershipId?teamValue:undefined;
- const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[partial,setPartial]=useState(false);
+ const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[sourceErrors,setSourceErrors]=useState<Partial<Record<'internal'|'factory',ReadFailure>>>({});
+ const partial=!!(sourceErrors.internal||sourceErrors.factory);
+ const teamIssue=enableTeam&&teamError!=='loading'&&(!team||teamError!=='')?(teamFailure??{kind:teamError==='login'?'login':teamError==='denied'?'denied':'unknown'} as ReadFailure):undefined;
+ const issues:{source:CalendarReadSource;failure:ReadFailure;cached:boolean}[]=[];
+ if(enableInternal&&sourceErrors.internal)issues.push({source:'internal',failure:sourceErrors.internal,cached:!!internal});
+ if(enableFactory&&sourceErrors.factory)issues.push({source:'factory',failure:sourceErrors.factory,cached:!!factory});
+ if(teamIssue)issues.push({source:'team',failure:teamIssue,cached:!!team});
+ const diagnostics=calendarReadDiagnostics(i18n.language);
  useWorkspaceBootPending(loading);
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
@@ -54,19 +61,19 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    if(v.membershipId!==membershipId||v.role!=='worker'||v.organizationId!==organizationId||v.scopeMonth!=null)throw Error('Unavailable');
    return v;
   };
-  reading.current=true;lastRead.current=Date.now();setLoading(true);setPartial(false);
-  const part=async <T,>(enabled:boolean,load:()=>Promise<T>,save:(data:T|undefined)=>void)=>{
+  reading.current=true;lastRead.current=Date.now();setLoading(true);setSourceErrors({});
+  const part=async <T,>(source:'internal'|'factory',enabled:boolean,load:()=>Promise<T>,save:(data:T|undefined)=>void)=>{
    if(!enabled){save(undefined);return}
    try{const v=await load();if(!ctl.signal.aborted)save(v)}
    catch(error){if(!ctl.signal.aborted){
     // Keep only verified same-account rows during a transient outage, not after access denial or a malformed response.
     if(!(error instanceof TemporaryReadError||error instanceof TypeError))save(undefined);
-    setPartial(true);
+    setSourceErrors(current=>({...current,[source]:describeReadFailure(error)}));
    }}
   };
   void Promise.all([
-   part(enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal),organizationId)),setInternal),
-   part(enableFactory,sharedFactory
+   part('internal',enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal),organizationId)),setInternal),
+   part('factory',enableFactory,sharedFactory
     ?async()=>exact(await readWorkerHoursWithRecovery(signal=>sharedFactory.read(signal,'calendar'),ctl.signal))
     :async()=>exact(parseFactoryHours(await readWorkerHoursWithRecovery(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setFactory),
   ]).then(()=>{if(!ctl.signal.aborted){reading.current=false;setLoading(false)}});
@@ -173,7 +180,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
    {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+' · '+t('factoryHours.needs-review')+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
-   {!loading&&!dayMissing.length&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&(!partial||completeHours)&&(!enableTeam||!!team||teamError!=='loading')&&<p>{c.empty}</p>}
+   {!loading&&!dayMissing.length&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&!partial&&completeHours&&(!enableTeam||!!team&&teamError==='')&&<p>{c.empty}</p>}
    <MissingNfcEndPanel org={organizationId} agency={false} rows={dayMissing} refresh={refreshMissingEnds}/>
    <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
@@ -181,7 +188,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}
   </div>
   {loading&&<p role="status">{c.loadingHours}</p>}
-  {(partial||enableTeam&&!team&&teamError!=='loading')&&<p role="status">{c.partial}</p>}
+  {issues.length>0&&<div role="status" className="notice-box"><strong>{diagnostics.heading}</strong><ul>{issues.map(({source,failure,cached})=><li key={source}>{diagnostics.line(source,failure,cached)}</li>)}</ul></div>}
   <button type="button" className="button button--outline" disabled={loading} onClick={()=>{sharedFactory?.invalidate();refresh(n=>n+1);if(enableTeam)refreshTeam()}}>{t('timecards.refresh')}</button>
  </section>
  </div>

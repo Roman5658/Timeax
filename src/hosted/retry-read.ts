@@ -1,5 +1,7 @@
 export class TemporaryReadError extends Error {
- constructor(){super('unavailable')}
+ readonly status?:number;
+ readonly reason:'temporary'|'timeout'|'invalid-response';
+ constructor(status?:number,reason:'temporary'|'timeout'|'invalid-response'='temporary'){super('unavailable');this.status=status;this.reason=reason}
 }
 export const retryableStatus=(status:number)=>status>=500&&status<=599||status===429;
 function pauseRead(ms:number,signal:AbortSignal):Promise<void>{
@@ -17,14 +19,14 @@ export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,sig
   const attempt=new AbortController();
   const abort=()=>attempt.abort(signal.reason);
   signal.addEventListener('abort',abort,{once:true});
-  const deadline=setTimeout(()=>attempt.abort(new TemporaryReadError()),timeoutMs);
+  const deadline=setTimeout(()=>attempt.abort(new TemporaryReadError(undefined,'timeout')),timeoutMs);
   try{
    const value=await read(attempt.signal);
    if(attempt.signal.aborted)throw attempt.signal.reason;
    return value;
   }catch(error){
    if(signal.aborted)throw signal.reason;
-   if(n>=retries||!(attempt.signal.aborted||error instanceof TemporaryReadError||error instanceof TypeError))throw error;
+   if(n>=retries||!(attempt.signal.aborted||error instanceof TemporaryReadError||error instanceof TypeError))throw attempt.signal.aborted?attempt.signal.reason:error;
   }finally{clearTimeout(deadline);signal.removeEventListener('abort',abort)}
   await pauseRead(n===0?400:1400,signal);
  }
@@ -41,7 +43,7 @@ export async function readWorkerHoursWithRecovery<T>(read:(signal:AbortSignal)=>
   const attempt=new AbortController();
   const abort=()=>attempt.abort(signal.reason);
   signal.addEventListener('abort',abort,{once:true});
-  const timer=setTimeout(()=>attempt.abort(new TemporaryReadError()),Math.max(0,Math.min(8500,remaining())));
+  const timer=setTimeout(()=>attempt.abort(new TemporaryReadError(undefined,'timeout')),Math.max(0,Math.min(8500,remaining())));
   let failure:unknown;
   try{
    const value=await read(attempt.signal);
@@ -58,4 +60,23 @@ export async function readWorkerHoursWithRecovery<T>(read:(signal:AbortSignal)=>
   await pauseRead(delay,signal);
   if(remaining()<250)throw failure;
  }
+}
+
+// The UI displays only a bounded diagnostic category, never an exception, URL,
+// account identifier, raw response or server message.
+export type ReadFailure={kind:'server'|'timeout'|'network'|'login'|'denied'|'invalid-response'|'unknown';status?:number};
+export function describeReadFailure(error:unknown):ReadFailure{
+ if(error instanceof TemporaryReadError){
+  if(error.reason==='timeout')return {kind:'timeout'};
+  if(error.reason==='invalid-response')return {kind:'invalid-response'};
+  return {kind:'server',...(typeof error.status==='number'&&retryableStatus(error.status)?{status:error.status}:{})};
+ }
+ if(error instanceof TypeError)return {kind:'network'};
+ if(error instanceof SyntaxError)return {kind:'invalid-response'};
+ if(error instanceof Error){
+  if(error.message==='login')return {kind:'login'};
+  if(error.message==='denied')return {kind:'denied'};
+  if(['Unavailable','unavailable','Invalid worker factory hours','closed'].includes(error.message))return {kind:'invalid-response'};
+ }
+ return {kind:'unknown'};
 }

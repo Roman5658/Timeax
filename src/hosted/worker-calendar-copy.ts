@@ -6,3 +6,20 @@ const copy={
 } as const;
 export const workerCalendarCopy=(language:string)=>copy[language?.split('-')[0] as keyof typeof copy]??copy.en;
 
+
+import type {ReadFailure} from './retry-read.ts';
+export type CalendarReadSource='internal'|'factory'|'team';
+const diagnosticCopy={
+ ru:{heading:'Не удалось загрузить:',internal:'Часы внутренних площадок и запросы на проверку',factory:'Смены и назначения подключённых производств',team:'График, отсутствия и шаблоны смен',server:'сервис временно недоступен',timeout:'сервер не ответил вовремя',network:'сбой соединения',login:'не удалось подтвердить сеанс',denied:'доступ не подтверждён', 'invalid-response':'не удалось проверить ответ сервера',unknown:'причина не определена',cached:'Показаны данные последней успешной загрузки.'},
+ uk:{heading:'Не вдалося завантажити:',internal:'Години внутрішніх майданчиків і запити на перевірку',factory:'Зміни та призначення підключених виробництв',team:'Графік, відсутності та шаблони змін',server:'сервіс тимчасово недоступний',timeout:'сервер не відповів вчасно',network:'збій з’єднання',login:'не вдалося підтвердити сеанс',denied:'доступ не підтверджено','invalid-response':'не вдалося перевірити відповідь сервера',unknown:'причину не визначено',cached:'Показано дані останнього успішного завантаження.'},
+ pl:{heading:'Nie udało się wczytać:',internal:'Godziny wewnętrznych stanowisk i wnioski do weryfikacji',factory:'Zmiany i przydziały w połączonych zakładach',team:'Grafik, nieobecności i szablony zmian',server:'usługa jest chwilowo niedostępna',timeout:'serwer nie odpowiedział na czas',network:'problem z połączeniem',login:'nie udało się potwierdzić sesji',denied:'nie potwierdzono dostępu','invalid-response':'nie udało się zweryfikować odpowiedzi serwera',unknown:'przyczyna nieustalona',cached:'Wyświetlamy dane z ostatniego udanego wczytania.'},
+ en:{heading:'Could not load:',internal:'Internal worksite hours and review requests',factory:'Connected factory shifts and assignments',team:'Schedule, absences and shift templates',server:'service temporarily unavailable',timeout:'server did not respond in time',network:'connection problem',login:'session could not be verified',denied:'access not verified','invalid-response':'server response could not be verified',unknown:'cause not identified',cached:'Showing the last successfully loaded data.'}
+} as const;
+const sourceCode={internal:'CAL-INTERNAL',factory:'CAL-FACTORY',team:'CAL-TEAM'} as const;
+export function calendarReadDiagnostics(language:string){
+ const c=diagnosticCopy[language?.split('-')[0] as keyof typeof diagnosticCopy]??diagnosticCopy.en;
+ return {heading:c.heading,line:(source:CalendarReadSource,failure:ReadFailure,cached=false)=>{
+  const status=failure.kind==='server'&&typeof failure.status==='number'&&(failure.status===429||failure.status>=500&&failure.status<=599)&&Number.isInteger(failure.status)?' · HTTP '+failure.status:'';
+  return `${c[source]}: ${c[failure.kind]} (${sourceCode[source]}${status}).${cached?' '+c.cached:''}`;
+ }};
+}

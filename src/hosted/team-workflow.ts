@@ -1,6 +1,6 @@
 import {validTeamBadge,type TeamBadge} from './team-badge.ts';
 import {createContext,createElement,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read.ts';
+import {readWithRetry,retryableStatus,TemporaryReadError,describeReadFailure,type ReadFailure} from './retry-read.ts';
 import {createPrivateReadValidator} from './private-read-validator.ts';
 import {createCabinetPoll} from './passive-wake.ts';
 import {isWorkerLocal} from './worker-enrollment';
@@ -38,7 +38,7 @@ export async function teamCall(org:string|undefined,action:string,body?:unknown,
  if(location.protocol!=='https:'&&!isWorkerLocal())throw Error('closed');
  const send=(tag?:string)=>fetch('/api/team/'+(org?org+'/':'')+action+(action==='home'?'?month='+encodeURIComponent(month??''):''),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:body===undefined?{Accept:'application/json',...(tag?{'If-None-Match':tag}:{})}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const parse=async(r:Response)=>{
- if(['context','badge','home'].includes(action)&&retryableStatus(r.status))throw new TemporaryReadError();
+ if(['context','badge','home'].includes(action)&&retryableStatus(r.status))throw new TemporaryReadError(r.status);
  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===409?'conflict':r.status===400?'invalid':'closed');
  if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('closed');
  const data=await r.json();
@@ -49,9 +49,9 @@ export async function teamCall(org:string|undefined,action:string,body?:unknown,
 }
 export function changed(){window.dispatchEvent(new Event('timeax-team-changed'))}
 type TeamHome=TeamContext&{scopeMonth:string;badge:TeamBadge};
-type TeamSnapshot={value?:TeamContext;home?:TeamHome;badge?:TeamBadge;error:string};
+type TeamSnapshot={value?:TeamContext;home?:TeamHome;badge?:TeamBadge;error:string;failure?:ReadFailure};
 const loading={error:'loading'};
-type TeamReadValue={org:string;value?:TeamContext;home?:TeamHome;badge?:TeamBadge;full:boolean;error:string;refresh:()=>void;acquireFull:()=>()=>void;acquireHome:(month:string)=>()=>void};
+type TeamReadValue={org:string;value?:TeamContext;home?:TeamHome;badge?:TeamBadge;full:boolean;error:string;failure?:ReadFailure;refresh:()=>void;acquireFull:()=>()=>void;acquireHome:(month:string)=>()=>void};
 const TeamRead=createContext<TeamReadValue|undefined>(undefined);
 export function TeamContextProvider({org,membershipId,enabled=true,children}:{org:string;membershipId?:string;enabled?:boolean;children:ReactNode}){
  const [snapshot,save]=useState<TeamSnapshot>(loading);
@@ -71,7 +71,7 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
   if(!enabled)return;
   if(active.current){if(afterWrite)dirty.current=true;return}
   const c=new AbortController();active.current=c;
-  save(current=>full&&current.value||homeMonth&&current.home?.scopeMonth===homeMonth||!full&&!homeMonth&&current.badge?current:{...current,error:'loading'});
+  save(current=>full&&current.value||homeMonth&&current.home?.scopeMonth===homeMonth||!full&&!homeMonth&&current.badge?current:{...current,error:'loading',failure:undefined});
   void readWithRetry(async signal=>{
    const action=full?'context':homeMonth?'home':'badge';
    const v=await teamCall(org,action,undefined,signal,{reader:validator.current,scope:org+'/'+(membershipId??'')+'/'+action+'/'+(homeMonth??'')},homeMonth);
@@ -89,7 +89,8 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
   },c.signal,1).then(result=>{if(!c.signal.aborted)save({...result,error:''})},e=>{
    if(c.signal.aborted)return;
    const error=['login','denied'].includes(e?.message)?e.message:'unavailable';
-   save(current=>error==='unavailable'?{...current,error}:{error});
+   const failure=describeReadFailure(e);
+   save(current=>error==='unavailable'?{...current,error,failure}:{error,failure});
   }).finally(()=>{
    if(active.current!==c)return;
    active.current=null;
@@ -120,7 +121,7 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
  const badge=same(snapshot.badge)?snapshot.badge:fromFull;
  // A mode change cannot turn stale data into a false empty state.
  const error=((full?value:homeMonth?home?.scopeMonth===homeMonth&&home:badge)||snapshot.error==='unavailable'||snapshot.error==='denied'||snapshot.error==='login')?snapshot.error:'loading';
- return createElement(TeamRead.Provider,{value:{org,value,home,badge,full,error,refresh:()=>refresh(),acquireFull,acquireHome}},children);
+ return createElement(TeamRead.Provider,{value:{org,value,home,badge,full,error,failure:snapshot.failure,refresh:()=>refresh(),acquireFull,acquireHome}},children);
 }
 const noop=()=>{};
 export function useTeam(org:string,needFull=true){
@@ -134,7 +135,7 @@ export function useTeam(org:string,needFull=true){
 export function useTeamHome(org:string,month:string,enabled=true){
  const state=useContext(TeamRead),acquire=state?.org===org?state.acquireHome:undefined;
  useLayoutEffect(()=>{if(enabled&&acquire)return acquire(month)},[enabled,acquire,month]);
- if(!enabled||state?.org!==org)return {...loading,value:undefined,refresh:noop};
+ if(!enabled||state?.org!==org)return {...loading,value:undefined,failure:undefined,refresh:noop};
  const value=state.value??(state.home?.scopeMonth===month?state.home:undefined);
- return {value,error:value?state.error:state.error==='unavailable'||state.error==='denied'||state.error==='login'?state.error:'loading',refresh:state.refresh};
+ return {value,error:value?state.error:state.error==='unavailable'||state.error==='denied'||state.error==='login'?state.error:'loading',failure:state.failure,refresh:state.refresh};
 }
