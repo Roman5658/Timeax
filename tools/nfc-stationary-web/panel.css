@@ -48,3 +48,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #eef8f3;outline-offset:3p
 #language{font:500 1rem/1.3 system-ui,sans-serif;letter-spacing:normal;color:#e3f5ef;background:#203a39;border:1px solid #47736a;border-radius:10px;padding:.3rem .4rem;max-width:8rem;min-height:44px}
 #language:focus-visible{outline:2px solid #eef8f3;outline-offset:2px}
 [hidden]{display:none}
+
+#status[aria-busy="true"]::before{content:"";display:inline-block;width:.9em;height:.9em;margin-right:.55em;vertical-align:-.08em;border:2px solid #8bc7b5;border-right-color:transparent;border-radius:50%;animation:nfc-check-spin .8s linear infinite}
+@keyframes nfc-check-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#status[aria-busy="true"]::before{animation:none}}

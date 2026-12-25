@@ -24,6 +24,8 @@ for(const [lang,values] of Object.entries(offlineCopy))for(const [i,key] of ['of
 
 const offlineResultCopy={ru:['Отметка сохранена, но требует уточнения. Сообщи руководителю.','Отметка уже записана в Timeax.'],pl:['Odbicie zachowane, wymaga wyjaśnienia. Powiadom przełożonego.','Odbicie jest już zapisane w Timeax.'],uk:['Відмітку збережено, але потрібно уточнення. Повідом керівника.','Відмітка вже записана в Timeax.'],en:['Mark retained but needs clarification. Contact your supervisor.','The mark has already been saved in Timeax.']};
 for(const [lang,v] of Object.entries(offlineResultCopy)){copy[lang]['offline-review-needed']=v[0];copy[lang]['offline-already-recorded']=v[1];}
+const acceptedCopy={pl:'Zapis potwierdzony. Przygotowujemy zapis lokalny…',ru:'Отметка принята. Подготавливаем офлайн-режим…',uk:'Відмітку прийнято. Готуємо офлайн-режим…',en:'Record confirmed. Preparing offline mode…'};
+for(const [lang,message] of Object.entries(acceptedCopy))copy[lang].accepted=message;
 const helpCopy={
  "pl": "Jak działa NFC? Zbliżenie nie uruchamia płatności.",
  "ru": "Как работает NFC? Касание не списывает деньги.",
@@ -63,13 +65,17 @@ export function setupNfcPanel(){
  let saved=false,closeTimer;
  let offer,timer,deadline,busy=false,pending,controller,offlineOffer,offlineClient;
  const offlineEnabled=document.documentElement.dataset?.offlineNfc==='ready';
+ // A fresh online scan must not wait for optional offline-module startup.
+ // Retain full pending-queue checks on previously prepared phones.
+ const hasOfflineState=()=>{try{return !!(storage?.getItem('timeax-nfc-offline-lease-v1')||storage?.getItem('timeax-nfc-offline-has-queue-v1'))}catch{return true}};
+ function syncWhenIdle(){if(!(controller&&busy)&&!offer&&!location.hash&&!document.hidden)void offlineClient?.synchronize()}
  const offlineStart=offlineEnabled?$('offline-start'):null,offlineEnd=offlineEnabled?$('offline-end'):null;
  const offlineModule=offlineEnabled?import('/nfc/stationary-clock/offline-client.mjs').then(m=>{
   const client=m.createOfflineNfcClient({storage,indexedDB:globalThis.indexedDB,navigator,fetch:globalThis.fetch.bind(globalThis),onSynced:r=>{if(r?.manualReview&&statusKey==='offline-saved'&&!offlineOffer)note('offline-review-needed');else if(r?.delivered===r?.alreadyRecorded&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-already-recorded');else if(r?.delivered&&r.remaining===0&&statusKey==='offline-saved'&&!offlineOffer)note('offline-submitted')}});
-  offlineClient=client;void client.synchronize();return client;
+  offlineClient=client;syncWhenIdle();return client;
  }).catch(()=>null):null;
- if(offlineEnabled)for(const event of ['online','focus','pageshow'])window.addEventListener(event,()=>void offlineClient?.synchronize());
- const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];};
+ if(offlineEnabled)for(const event of ['online','focus','pageshow'])window.addEventListener(event,syncWhenIdle);
+ const note=key=>{statusKey=key;status.textContent=key==='complete'?'':c[key];status.setAttribute('aria-busy',String(key==='check'||key==='saving'||key==='accepted'));};
  function renderLanguage(){
   c=copy[lang];
   document.documentElement.lang=lang;
@@ -116,8 +122,8 @@ export function setupNfcPanel(){
   if(canLeave())closeTimer=setTimeout(closeScanTab,180);
  }
  function clear({abort=true}={}){
-  offer=null;offlineOffer=null;deadline=0;button.disabled=true;button.textContent=c.confirm;
-  if(offlineStart&&offlineEnd){offlineStart.hidden=true;offlineEnd.hidden=true;button.hidden=false}
+  offer=null;offlineOffer=null;deadline=0;button.disabled=true;button.hidden=true;button.textContent=c.confirm;
+  if(offlineStart&&offlineEnd){offlineStart.hidden=true;offlineEnd.hidden=true}
   clearTimeout(timer);
   if(abort)controller?.abort();
  }
@@ -128,7 +134,7 @@ export function setupNfcPanel(){
   note(pending?'unknown':'retap');
  }
  window.addEventListener('pagehide',away);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)away();else if(offlineEnabled)void offlineClient?.synchronize()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)away();else if(offlineEnabled)syncWhenIdle()});
  async function showOffline(tap,observedAt,reason='offline-choice'){
   if(!offlineClient?.isReady()||!offlineStart||!offlineEnd||document.hidden)return false;
   const activeController=controller,action=await offlineClient.nextAction(tap);
@@ -157,13 +163,17 @@ export function setupNfcPanel(){
    const expected=item.action==='start'?'started':'ended';
    const r=await api('/api/nfc/stationary-clock/record',{offer:item.offer,action:item.action},AbortSignal.timeout(10000));
    if(r.status===200&&r.value?.state===expected){
-    if(offlineClient&&item.tap)await offlineClient.noteOnline(item.tap,item.action,item.observedAt,r.value.offlineLease);note('complete');saved=true;finishScan();
+    // The action is confirmed by the server, not by optional local setup.
+    // Show that immediately, but preserve durable local phase recording before leaving.
+    note('accepted');const client=offlineClient??await offlineModule;
+    if(client&&item.tap)await client.noteOnline(item.tap,item.action,item.observedAt,r.value.offlineLease);
+    note('complete');saved=true;finishScan();
    }else if(item.action==='start'&&r.status===409&&r.value?.error==='shift-already-recorded')note('overlap');
    else note('unknown');
   }catch{if(offlineClient?.isReady()&&item.tap)await localSave(item,item.action);else note('unknown')}
   finally{pending=false;busy=false;}
  });
- button.textContent=c.confirm;
+ button.textContent=c.confirm;button.hidden=true;
  note('locked');
  async function consumeTap(){
   // Returning from NFC may navigate the already open tab to a new fragment.
@@ -182,7 +192,7 @@ export function setupNfcPanel(){
   let timeout;
   note('check');
   try{
-   if(offlineModule){const client=await offlineModule;if(claim.signal.aborted||controller!==claim||document.hidden)return;
+   if(offlineModule&&(navigator.onLine===false||hasOfflineState())){const client=await offlineModule;if(claim.signal.aborted||controller!==claim||document.hidden)return;
     if(client){
      if(navigator.onLine===false){if(await showOffline(tap,observedAt))return;note('offline-unavailable');return;}
      // Preserve capture and ordering on this phone while older marks flush.
@@ -205,13 +215,13 @@ export function setupNfcPanel(){
    if(r.status===503&&await showOffline(tap,observedAt))return;
    if(r.status!==200||!isOffer(r.value)){note('retap');return;}
    offer={...r.value,tap,observedAt};deadline=performance.now()+offer.expiresInMs;
-   button.textContent=c[offer.action];button.disabled=false;
+   button.textContent=c[offer.action];button.hidden=false;button.disabled=false;
    note('ready');
    timer=setTimeout(()=>{clear();note('retap');},offer.expiresInMs);
   }catch{if(controller===claim&&!document.hidden){if(!await showOffline(tap,observedAt))note('retap')}}
   finally{
    clearTimeout(timeout);
-   if(controller===claim){controller=null;busy=false;}
+   if(controller===claim){controller=null;busy=false;syncWhenIdle();}
   }
  }
  window.addEventListener('hashchange',()=>void consumeTap());
