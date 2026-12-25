@@ -126,7 +126,10 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const cacheWords=monthCacheCopy(lang);
  const bad=(kind?:string)=>!!kind&&!['network','timeout','server'].includes(kind);
  const cacheBlocked=bad(sourceErrors.internal?.kind)||bad(sourceErrors.factory?.kind)||bad(teamIssue?.kind);
- const verifiedMonth=hoursVerifiedAt!==undefined&&completeHours&&!loading&&!partial&&(!enableTeam||!!team&&teamError==='');
+ // Hours and Team are independent authorized reads. A transient schedule failure
+ // must not replace freshly confirmed shift details with a display-only snapshot.
+ const verifiedHours=hoursVerifiedAt!==undefined&&completeHours&&!loading&&!partial;
+ const verifiedMonth=verifiedHours&&(!enableTeam||!!team&&teamError==='');
  const freshPreview=useMemo<MonthPreview|undefined>(()=>{
   if(!verifiedMonth)return;
   const days:MonthPreview['days']={};
@@ -138,7 +141,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  },[verifiedMonth,monthRecords,recorded,monthly.length,pendingCount,disputeCount]);
  const cacheMask=[enableInternal,enableFactory,enableTeam].map(Boolean).map(Number).join('');
  const cache=useWorkerMonthCache(organizationId,membershipId,shownMonth,cacheMask,freshPreview,hoursVerifiedAt,cacheBlocked);
- const cached=!verifiedMonth?cache:undefined;
+ const cached=!verifiedHours?cache:undefined;
  const updating=loading||enableTeam&&teamError==='loading';
  useWorkspaceBootPending(loading&&!cached);
  const cachedDay=cached?.days[selected];

@@ -60,8 +60,8 @@ export async function clearWorkerMonthCache(){
  await withStore<void>('readwrite',(s,done)=>{s.clear();done()});
 }
 export const monthCacheCopy=(language:string)=>({
- ru:{refresh:'Обновляем данные…',old:'Данные сохранены ранее, обновление не завершено',asOf:'Часы загружены',readonly:'Сохранённые смены · только просмотр',wait:'Детали появятся после проверки данных'},
- uk:{refresh:'Оновлюємо дані…',old:'Дані збережені раніше, оновлення не завершено',asOf:'Години завантажено',readonly:'Збережені зміни · лише перегляд',wait:'Деталі з’являться після перевірки даних'},
- pl:{refresh:'Aktualizujemy dane…',old:'Zapisane wcześniej dane, aktualizacja nieukończona',asOf:'Wczytano godziny',readonly:'Zapisane zmiany · tylko podgląd',wait:'Szczegóły pojawią się po weryfikacji danych'},
- en:{refresh:'Updating data…',old:'Previously saved data; update incomplete',asOf:'Hours loaded',readonly:'Saved shifts · read only',wait:'Details will appear after data is verified'}
-}[language.split('-')[0]]??{refresh:'Updating data…',old:'Previously saved data; update incomplete',asOf:'Hours loaded',readonly:'Saved shifts · read only',wait:'Details will appear after data is verified'});
+ ru:{refresh:'Обновляем данные…',old:'Данные сохранены ранее, обновление не завершено',asOf:'Часы загружены',readonly:'Сохранённые смены · только просмотр',wait:'Детали будут доступны после обновления часов с сервера'},
+ uk:{refresh:'Оновлюємо дані…',old:'Дані збережені раніше, оновлення не завершено',asOf:'Години завантажено',readonly:'Збережені зміни · лише перегляд',wait:'Деталі будуть доступні після оновлення годин із сервера'},
+ pl:{refresh:'Aktualizujemy dane…',old:'Zapisane wcześniej dane, aktualizacja nieukończona',asOf:'Wczytano godziny',readonly:'Zapisane zmiany · tylko podgląd',wait:'Szczegóły będą dostępne po odświeżeniu godzin z serwera'},
+ en:{refresh:'Updating data…',old:'Previously saved data; update incomplete',asOf:'Hours loaded',readonly:'Saved shifts · read only',wait:'Details will be available after hours are refreshed from the server'}
+}[language.split('-')[0]]??{refresh:'Updating data…',old:'Previously saved data; update incomplete',asOf:'Hours loaded',readonly:'Saved shifts · read only',wait:'Details will be available after hours are refreshed from the server'});

@@ -11,14 +11,14 @@ const copy={
  uk:"Відкриваємо кабінет…",
 } as const;
 // Milestones are tied to the existing loader owners, not elapsed time or new reads.
-const phases=['terms','role','access','workspaceModule','destination','session','module'] as const;
+const phases=['terms','role','access','workspaceModule','reconnectDestination','destination','reconnectSession','session','module'] as const;
 export type BootPhase=typeof phases[number];
-const progress:Record<BootPhase,number>={module:25,session:25,destination:50,workspaceModule:50,access:50,role:75,terms:75};
+const progress:Record<BootPhase,number>={module:25,session:25,reconnectSession:25,destination:50,reconnectDestination:50,workspaceModule:50,access:50,role:75,terms:75};
 const phaseCopy={
- pl:{module:"Wczytujemy aplikację…",session:"Sprawdzamy sesję…",destination:"Szukamy Twojego panelu…",workspaceModule:"Wczytujemy panel…",access:"Sprawdzamy dostęp do panelu…",role:"Sprawdzamy uprawnienia…",terms:"Sprawdzamy regulamin…",progress:"Etap otwierania",ready:"Panel gotowy"},
- en:{module:"Loading the app…",session:"Checking your session…",destination:"Finding your workspace…",workspaceModule:"Loading your workspace…",access:"Checking workspace access…",role:"Checking permissions…",terms:"Checking terms acceptance…",progress:"Opening progress",ready:"Workspace ready"},
- ru:{module:"Загружаем приложение…",session:"Проверяем аккаунт…",destination:"Ищем ваш кабинет…",workspaceModule:"Загружаем интерфейс кабинета…",access:"Проверяем доступ к кабинету…",role:"Проверяем права доступа…",terms:"Проверяем принятие условий…",progress:"Этап загрузки",ready:"Кабинет готов"},
- uk:{module:"Завантажуємо застосунок…",session:"Перевіряємо обліковий запис…",destination:"Шукаємо ваш кабінет…",workspaceModule:"Завантажуємо інтерфейс кабінету…",access:"Перевіряємо доступ до кабінету…",role:"Перевіряємо права доступу…",terms:"Перевіряємо прийняття умов…",progress:"Етап завантаження",ready:"Кабінет готовий"},
+ pl:{module:"Wczytujemy aplikację…",session:"Sprawdzamy sesję…",reconnectSession:"Ponownie łączymy…",reconnectDestination:"Ponownie łączymy…",destination:"Szukamy Twojego panelu…",workspaceModule:"Wczytujemy panel…",access:"Sprawdzamy dostęp do panelu…",role:"Sprawdzamy uprawnienia…",terms:"Sprawdzamy regulamin…",progress:"Etap otwierania",ready:"Panel gotowy"},
+ en:{module:"Loading the app…",session:"Checking your session…",reconnectSession:"Reconnecting…",reconnectDestination:"Reconnecting…",destination:"Finding your workspace…",workspaceModule:"Loading your workspace…",access:"Checking workspace access…",role:"Checking permissions…",terms:"Checking terms acceptance…",progress:"Opening progress",ready:"Workspace ready"},
+ ru:{module:"Загружаем приложение…",session:"Проверяем аккаунт…",reconnectSession:"Восстанавливаем соединение…",reconnectDestination:"Восстанавливаем соединение…",destination:"Ищем ваш кабинет…",workspaceModule:"Загружаем интерфейс кабинета…",access:"Проверяем доступ к кабинету…",role:"Проверяем права доступа…",terms:"Проверяем принятие условий…",progress:"Этап загрузки",ready:"Кабинет готов"},
+ uk:{module:"Завантажуємо застосунок…",session:"Перевіряємо обліковий запис…",reconnectSession:"Відновлюємо з’єднання…",reconnectDestination:"Відновлюємо з’єднання…",destination:"Шукаємо ваш кабінет…",workspaceModule:"Завантажуємо інтерфейс кабінету…",access:"Перевіряємо доступ до кабінету…",role:"Перевіряємо права доступу…",terms:"Перевіряємо прийняття умов…",progress:"Етап завантаження",ready:"Кабінет готовий"},
 } as const;
 type Register=(delta:1|-1)=>void;
 type RegisterPhase=(phase:BootPhase,delta:1|-1)=>void;
@@ -109,7 +109,10 @@ export function HostedLoading({compact=false,phase="module"}:{compact?:boolean;p
 
 export function HostedLoadingScene({active,lang,phase="module",opening=false}:{active:boolean;lang:string;phase?:BootPhase;opening?:boolean}){
  const stages=phaseCopy[lang as keyof typeof phaseCopy]??phaseCopy.pl;
- const percent=opening?100:progress[phase];
+ const [lastMilestone,setLastMilestone]=useState(0);
+ const milestone=progress[phase];
+ useLayoutEffect(()=>{setLastMilestone(previous=>active?Math.max(previous,milestone):0)},[active,milestone]);
+ const percent=opening?100:Math.max(lastMilestone,milestone);
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
   {active&&<div className="boot-atmosphere" aria-hidden="true"><BootRibbons/></div>}
   <div className="boot-content">

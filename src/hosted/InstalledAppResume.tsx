@@ -30,18 +30,21 @@ export function InstalledAppResume({children}:{children:ReactNode}){
  useEffect(()=>{
   if(!launch&&handoff&&location.state?.timeaxResume!==handoff.token)setHandoff(undefined);
  },[handoff,launch,location.state]);
- const [attempt,setAttempt]=useState(0),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false);
+ const [attempt,setAttempt]=useState(0),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false),[reconnecting,setReconnecting]=useState(false);
  useEffect(()=>{
   if(!launch){setUnavailable(false);return;}
+  setVerified(false);setReconnecting(false);
   // Download code while resolving the session; do not read or expose workspace data here.
   void loadHostedCabinetModule().catch(()=>{});
   const controller=new AbortController();
   let features:CabinetFeatures|undefined,access:WorkspaceAccess|undefined,hint:WorkspaceHint|undefined;
   try{hint=readWorkspaceHint(window.sessionStorage)}catch{/* Optional hint. */}
   if(!hint)try{hint=readRememberedWorkspaceHint(window.localStorage,cacheEpoch())}catch{/* Optional remembered route. */}
+  let reads=0;
   const checking=retryInstalledStartup(signal=>{
-   setVerified(false);
-   return checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verifiedAccess)=>{features=value;access=verifiedAccess;},hint,()=>{if(!controller.signal.aborted&&!signal.aborted)setVerified(true)});
+   // Only the visual milestone is retained; every attempt still validates the session.
+   if(reads++>0)setReconnecting(true);
+   return checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verifiedAccess)=>{features=value;access=verifiedAccess;},hint,()=>{if(!controller.signal.aborted&&!signal.aborted){setVerified(true);setReconnecting(false)}});
   },controller.signal,
    launch==="browser-entry"?{windows:[3500],backoff:[]}:undefined);
   void checking.then(result=>{
@@ -71,7 +74,7 @@ export function InstalledAppResume({children}:{children:ReactNode}){
  // A route change during verification cancels this launch, even if later returning to '/'.
  useEffect(()=>{if(location.pathname!==initialIconPath||location.search||location.hash)setInitialIconPath(undefined);},[location.pathname,location.search,location.hash,initialIconPath]);
  if(!launch)return <LaunchCabinetFeatures.Provider value={handoff&&handoff.path===location.pathname&&location.state?.timeaxResume===handoff.token?handoff:undefined}>{children}</LaunchCabinetFeatures.Provider>;
- if(!unavailable)return <HostedLoading phase={verified?"destination":"session"}/>;
+ if(!unavailable)return <HostedLoading phase={reconnecting?(verified?"reconnectDestination":"reconnectSession"):(verified?"destination":"session")}/>;
  return <main className="auth-page">
   <div className="auth-main"><section className="auth-card" aria-label="Timeax">
    <img className="brand-mark-image" src={brandLogo} alt="Timeax" />

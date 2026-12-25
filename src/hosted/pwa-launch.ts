@@ -34,7 +34,7 @@ export async function checkInstalledLaunch(origin:string,transport:typeof fetch,
     // Session-local destination hint, never a cached authorization or private response.
     if(context.cabinet&&hint&&org(hint.organizationId)&&org(hint.membershipId)){
      const path=`/workspace/${hint.organizationId}` as const;
-     const accessResult=await launchRead(origin,'/api/workspace-access/'+hint.organizationId,transport,AbortSignal.any([signal,AbortSignal.timeout(1500)]));
+     const accessResult=await launchRead(origin,'/api/workspace-access/'+hint.organizationId,transport,AbortSignal.any([signal,AbortSignal.timeout(3500)]));
      if(signal.aborted)return {state:"unavailable"};
      const access=accessResult?.status===200?parseWorkspaceAccess(accessResult.data,hint.organizationId):null;
      if(access&&access.membership.id===hint.membershipId)return resume(path,access);
