@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {parsePersonalHourlyRate,personalHourlyRateKey,personalPayCents,readPersonalHourlyRate} from '../src/hosted/personal-hourly-rate.ts';
+import {parsePersonalHourlyRate,personalHourlyRateKey,personalPayCents,readPersonalHourlyRate,showPersonalPay} from '../src/hosted/personal-hourly-rate.ts';
 
 test('personal hourly rates accept comma or dot, with exact grosz arithmetic',()=>{
  assert.deepEqual(parsePersonalHourlyRate(' 31,50 ','net'),{basis:'net',cents:3150});
@@ -22,4 +22,18 @@ test('saved rates are isolated by actual membership and organization',()=>{
  assert.equal(personalHourlyRateKey(org,'anonymous'),undefined);
  assert.equal(readPersonalHourlyRate('{"basis":"gross","cents":-100}'),undefined);
  assert.deepEqual(readPersonalHourlyRate('{"basis":"net","cents":3150}'),{basis:'net',cents:3150});
+});
+
+test('display choice is independent of rate and backward compatible',()=>{
+ const old=readPersonalHourlyRate('{"basis":"gross","cents":2500}');
+ assert.equal(showPersonalPay(old),true);
+ const hidden=parsePersonalHourlyRate('31,50','net',false);
+ assert.deepEqual(hidden,{basis:'net',cents:3150,showInCabinet:false});
+ assert.deepEqual(readPersonalHourlyRate(JSON.stringify(hidden)),hidden);
+ assert.equal(showPersonalPay(hidden),false);
+ assert.equal(personalPayCents(hidden,6000),315000);
+ const shown=parsePersonalHourlyRate('31,50','net',true);
+ assert.equal(showPersonalPay(shown),true);
+ assert.equal(personalPayCents(shown,6480),340200);
+ assert.equal(showPersonalPay(undefined),false);
 });

@@ -1,3 +1,4 @@
+import {clearWorkerMonthCache} from '../../../../hosted/worker-month-cache.ts';
 import { instant, projection, type SessionProjection } from "./access-boundary.ts";
 
 const registrationPath="/api/agency-registration";
@@ -110,7 +111,7 @@ export function createWorkingRegistrationClient(origin:string,transport:typeof f
       const res=await request(verifyPath,signal,emailIdentity?{code}:{email,code});
       if(res.status===400||res.status===401)return "invalid";
       if(res.status!==200||record(await json(res))?.status!==(emailIdentity?"email-verified":"authenticated"))return "unavailable";
-      if(emailIdentity)resetOfflineNfcLease();
+      if(emailIdentity){resetOfflineNfcLease();void clearWorkerMonthCache();}
       return (await context(signal))?.state==="verified"?"verified":"unavailable";
     }catch{return "unavailable";}
   }
@@ -119,7 +120,7 @@ export function createWorkingRegistrationClient(origin:string,transport:typeof f
     if(signal.aborted||scope?.state!=="verified"||!scope.capabilities.logout)return false;
     try{
       const res=await request(emailIdentity?"/api/timeax/auth/public/logout":logoutPath,signal,{});
-      if(res.status===204&&emailIdentity)resetOfflineNfcLease();
+      if(res.status===204){if(emailIdentity)resetOfflineNfcLease();void clearWorkerMonthCache();}
       return res.status===204&&(await context(signal))?.state==="anonymous";
     }catch{return false;}
   }

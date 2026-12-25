@@ -8,7 +8,7 @@ import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './t
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useWorkerFactoryHoursReader} from './WorkerFactoryHoursProvider';
 import {useTeam} from './team-workflow';
-import {personalPayCents,type PersonalHourlyRate} from './personal-hourly-rate.ts';
+import {personalPayCents,showPersonalPay,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy,calendarReadDiagnostics,type CalendarReadSource} from './worker-calendar-copy';
 import {workerSaveStatus} from './worker-save-status';
 import {calendarDayRecords,indexCalendarMonth,workerCalendarRecords,workerCalendarTotals} from './worker-calendar-data';
@@ -23,6 +23,8 @@ import {shiftDayCopy,shiftDayMarks} from './shift-day-marks';
 import {WorkerShiftRows} from './WorkerShiftRows';
 import {MissingNfcEndPanel,missingEndCopy,type MissingEnd} from './MissingNfcEnd';
 import {WorkerMonthlySummary} from './WorkerMonthlySummary';
+import {useWorkerMonthCache} from './use-worker-month-cache';
+import {monthCacheCopy,type MonthPreview} from './worker-month-cache';
 import {WorkerReviewRequests,reviewCopy} from './WorkerReviewRequests';
 import {RightDrawer} from '../modules/workflows/components/RightDrawer';
 import '../styles/worker-hosted-calendar.css';
@@ -45,7 +47,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const {value:teamValue,error:teamError,refresh:refreshTeam}=teamRead;
  const teamFailure='failure' in teamRead?teamRead.failure:undefined;
  const team=enableTeam&&teamValue?.role==='worker'&&teamValue.membershipId===membershipId?teamValue:undefined;
- const [revision,refresh]=useState(0),[loading,setLoading]=useState(true),[sourceErrors,setSourceErrors]=useState<Partial<Record<'internal'|'factory',ReadFailure>>>({});
+ const [revision,refresh]=useState(0),[hoursVerifiedAt,setHoursVerifiedAt]=useState<number>(),[loading,setLoading]=useState(true),[sourceErrors,setSourceErrors]=useState<Partial<Record<'internal'|'factory',ReadFailure>>>({});
  const partial=!!(sourceErrors.internal||sourceErrors.factory);
  const teamIssue=enableTeam&&teamError!=='loading'&&(!team||teamError!=='')?(teamFailure??{kind:teamError==='login'?'login':teamError==='denied'?'denied':'unknown'} as ReadFailure):undefined;
  const issues:{source:CalendarReadSource;failure:ReadFailure;cached:boolean}[]=[];
@@ -53,7 +55,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  if(enableFactory&&sourceErrors.factory)issues.push({source:'factory',failure:sourceErrors.factory,cached:!!factory});
  if(teamIssue)issues.push({source:'team',failure:teamIssue,cached:!!team});
  const diagnostics=calendarReadDiagnostics(i18n.language);
- useWorkspaceBootPending(loading);
+
  const heading=useId(),detail=useId(),[templateOpen,setTemplateOpen]=useState(false);
  const absenceHeading=useId(),[absenceDay,setAbsenceDay]=useState<string>();
  const [collapsed,setCollapsed]=useState(false),[saved,setSaved]=useState(false),[reviewPending,setReviewPending]=useState<string>(),[connectedSaved,setConnectedSaved]=useState<{day:string;state:'provisional'|'recorded'}>(),[entry,setEntry]=useState<{sites:WorkerShiftSite[];day:string;template?:QuickTemplate}>();
@@ -63,22 +65,22 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    if(v.membershipId!==membershipId||v.role!=='worker'||v.organizationId!==organizationId||v.scopeMonth!=null)throw Error('Unavailable');
    return v;
   };
-  reading.current=true;lastRead.current=Date.now();setLoading(true);setSourceErrors({});
+  reading.current=true;lastRead.current=Date.now();setLoading(true);setSourceErrors({});setHoursVerifiedAt(undefined);
   const part=async <T,>(source:'internal'|'factory',enabled:boolean,load:()=>Promise<T>,save:(data:T|undefined)=>void)=>{
-   if(!enabled){save(undefined);return}
-   try{const v=await load();if(!ctl.signal.aborted)save(v)}
+   if(!enabled){save(undefined);return true}
+   try{const v=await load();if(!ctl.signal.aborted)save(v);return !ctl.signal.aborted}
    catch(error){if(!ctl.signal.aborted){
     // Keep only verified same-account rows during a transient outage, not after access denial or a malformed response.
     if(!(error instanceof TemporaryReadError||error instanceof TypeError))save(undefined);
     setSourceErrors(current=>({...current,[source]:describeReadFailure(error)}));
-   }}
+   }return false}
   };
   void Promise.all([
    part('internal',enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal),organizationId)),setInternal),
    part('factory',enableFactory,sharedFactory
     ?async()=>exact(await readWorkerHoursWithRecovery(signal=>sharedFactory.read(signal,'calendar'),ctl.signal))
     :async()=>exact(parseFactoryHours(await readWorkerHoursWithRecovery(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setFactory),
-  ]).then(()=>{if(!ctl.signal.aborted){reading.current=false;setLoading(false)}});
+  ]).then(results=>{if(!ctl.signal.aborted){reading.current=false;setHoursVerifiedAt(results.every(Boolean)?Date.now():undefined);setLoading(false)}});
   return()=>{ctl.abort();if(timecardRead.current===ctl)timecardRead.current=null;reading.current=false};
  },[organizationId,membershipId,revision,enableInternal,enableFactory,sharedFactory]);
  useEffect(()=>{
@@ -107,7 +109,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  },[missingEnds,membershipId]);
  const dayMissing=missingDays.get(selected)??[];
  const assignment=resolveWorkerShiftAssignment({organizationId,membershipId,internal,factory,internalKnown:!enableInternal||!!internal,factoryKnown:!enableFactory||!!factory});
- function openShift(template?:QuickTemplate){if(!loading&&!partial&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setConnectedSaved(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
+ function openShift(template?:QuickTemplate){if(!cached&&!loading&&!partial&&assignment.state==='ready'){setSaved(false);setReviewPending(undefined);setConnectedSaved(undefined);setEntry({sites:assignment.sites,day:selected,template})}}
  const dateText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{dateStyle:'full',timeZone:'UTC'});
  const monthText=new Intl.DateTimeFormat(i18n.resolvedLanguage||'pl',{month:'long',year:'numeric',timeZone:'UTC'}).format(month);
  const count=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate(),today=wardate();
@@ -118,18 +120,41 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
  const {recorded}=workerCalendarTotals(monthly);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory);
- const estimate=personalRate&&completeHours?personalPayCents(personalRate,recorded):undefined;
+ const shownMonth=dateKey(month).slice(0,7);
+ const pendingCount=monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(shownMonth)).length;
+ const disputeCount=monthly.filter(s=>s.status==='disputed').length;
+ const cacheWords=monthCacheCopy(lang);
+ const bad=(kind?:string)=>!!kind&&!['network','timeout','server'].includes(kind);
+ const cacheBlocked=bad(sourceErrors.internal?.kind)||bad(sourceErrors.factory?.kind)||bad(teamIssue?.kind);
+ const verifiedMonth=hoursVerifiedAt!==undefined&&completeHours&&!loading&&!partial&&(!enableTeam||!!team&&teamError==='');
+ const freshPreview=useMemo<MonthPreview|undefined>(()=>{
+  if(!verifiedMonth)return;
+  const days:MonthPreview['days']={};
+  for(const [day,group] of monthRecords)if(group.shifts.length||group.plans.length||group.absences.length){
+   // No IDs, comments, names, rates, documents, NFC data or action flags on disk.
+   days[day]={work:group.shifts.length,planned:!!group.plans.length,absence:!!group.absences.length,times:group.shifts.map(row=>({start:row.data.startTime,end:row.data.endTime}))};
+  }
+  return {recorded,shifts:monthly.length,pending:pendingCount,disputes:disputeCount,days};
+ },[verifiedMonth,monthRecords,recorded,monthly.length,pendingCount,disputeCount]);
+ const cacheMask=[enableInternal,enableFactory,enableTeam].map(Boolean).map(Number).join('');
+ const cache=useWorkerMonthCache(organizationId,membershipId,shownMonth,cacheMask,freshPreview,hoursVerifiedAt,cacheBlocked);
+ const cached=!verifiedMonth?cache:undefined;
+ const updating=loading||enableTeam&&teamError==='loading';
+ useWorkspaceBootPending(loading&&!cached);
+ const cachedDay=cached?.days[selected];
+ const freshness=cached?{updating,label:updating?cacheWords.refresh:cacheWords.old,asOf:cacheWords.asOf+' '+new Intl.DateTimeFormat(i18n.resolvedLanguage||'en',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Warsaw'}).format(cached.savedAt)}:undefined;
+ const estimate=showPersonalPay(personalRate)&&(cached||completeHours&&!loading&&!partial)?personalPayCents(personalRate,cached?.recorded??recorded):undefined;
  const estimatedLabel=personalRate?.basis==='net'?t('personalPay.monthNet'):t('personalPay.monthGross');
  const templates=team?.templates.filter(v=>v&&typeof v.name==='string'&&typeof v.id==='string'&&v.data&&/^\d\d:\d\d$/.test(v.data.startTime)&&/^\d\d:\d\d$/.test(v.data.endTime)&&['paid','unpaid'].includes(v.data.breakTreatment)&&Number.isInteger(v.data.breakMinutes)&&v.data.breakMinutes>=0)??[];
  const root='/workspace/'+organizationId,orgShortcutKey=organizationId+':'+membershipId;
  return <>
  <div className="worker-shortcut-surface" data-worker-shortcut-calendar>
-<WorkerMonthlySummary loading={loading&&!completeHours} hoursLabel={saveCopy.hours} hours={completeHours?minutesLabel(recorded):undefined}
-  payLabel={estimatedLabel} pay={estimate===undefined?undefined:new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100)}
-  shiftsLabel={t('dashboard.statShifts')} shifts={completeHours?monthly.length:undefined}
-  pendingLabel={t('workflow.worker.pendingStatus')} pending={completeHours?monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(dateKey(month).slice(0,7))).length:undefined}
-  disputesLabel={t('workflow.dispute.eyebrow')} disputes={completeHours?monthly.filter(s=>s.status==='disputed').length:undefined}/>
- {partial&&completeHours&&<p role="status" className="muted-copy">{c.stale}</p>}
+<WorkerMonthlySummary loading={loading&&!completeHours&&!cached} freshness={freshness} hoursLabel={saveCopy.hours} hours={cached?minutesLabel(cached.recorded):completeHours?minutesLabel(recorded):undefined}
+  earnings={showPersonalPay(personalRate)?{label:estimatedLabel,value:estimate===undefined?undefined:new Intl.NumberFormat(i18n.resolvedLanguage||i18n.language,{style:'currency',currency:'PLN'}).format(estimate/100),...(cached?{cachedLabel:t('personalPay.cachedHours') }:{})}:undefined}
+  shiftsLabel={t('dashboard.statShifts')} shifts={cached?cached.shifts:completeHours?monthly.length:undefined}
+  pendingLabel={t('workflow.worker.pendingStatus')} pending={cached?cached.pending:completeHours?pendingCount:undefined}
+  disputesLabel={t('workflow.dispute.eyebrow')} disputes={cached?cached.disputes:completeHours?disputeCount:undefined}/>
+ {partial&&completeHours&&!cached&&<p role="status" className="muted-copy">{c.stale}</p>}
  {enableTeam&&<div className="form-actions worker-home-absence"><button className="button button--outline button--small" type="button" onClick={()=>setAbsenceDay(selected)}><MessageCircleWarning size={16} aria-hidden="true"/>{t('workflow.absence.reportButton')}</button></div>}
  <section className="dashboard-panel worker-calendar-panel worker-hosted-calendar" aria-labelledby={heading} aria-busy={loading}>
   <div className="panel-heading">
@@ -145,19 +170,20 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    {Array.from({length:(month.getUTCDay()+6)%7},(_,i)=><span key={'blank-'+i} aria-hidden="true"/>)}
    {Array.from({length:count},(_,i)=>{
     const day=dateKey(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),i+1,12))),entry=monthRecords.get(day)!;
+    const prior=cached?.days[day],work=cached?(prior?.work??0):entry.shifts.length,absent=cached?!!prior?.absence:!!entry.absences.length,planned=cached?!!prior?.planned:!!entry.plans.length;
     const missingEnd=missingDays.has(day);
-    const pendingDay=ownReviews.some(r=>r.day===day&&r.state==='pending');
-    const marks=shiftDayMarks(entry.shifts,()=>'',row=>row.source+'-'+row.id);
+    const pendingDay=!cached&&ownReviews.some(r=>r.day===day&&r.state==='pending');
+    const marks=shiftDayMarks(cached?[]:entry.shifts,()=>'',row=>row.source+'-'+row.id);
     const kind=[...marks.values()].some(mark=>mark.kind==='duplicate')?'duplicate':[...marks.values()].some(mark=>mark.kind==='overlap')?'overlap':'check';
     const shiftLabel=marks.size?shiftDayCopy(i18n.resolvedLanguage)[kind]:'';
-    const name=[missingEnd?missingWords[0]:'',shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),entry.shifts.length?c.work:'',entry.absences.length?c.absence:'',entry.plans.length?planLabel:''].filter(Boolean).join(', ');
-    return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(entry.shifts.length?' has-work-record':'')+(entry.absences.length?' has-reported-absence':'')+(missingEnd?' has-missing-clock-out':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
+    const name=[missingEnd?missingWords[0]:'',shiftLabel,marks.size?String(entry.shifts.length):'',pendingDay?reviewCopy(i18n.resolvedLanguage).pending:'',dateText.format(new Date(day+'T12:00:00Z')),work?c.work:'',absent?c.absence:'',planned?planLabel:''].filter(Boolean).join(', ');
+    return <button key={day} type="button" className={'calendar-day worker-hosted-calendar__day'+(selected===day?' is-selected':'')+(today===day?' is-today':'')+(work?' has-work-record':'')+(absent?' has-reported-absence':'')+(missingEnd?' has-missing-clock-out':'')} aria-pressed={selected===day} aria-current={today===day?'date':undefined} aria-label={name} aria-controls={detail} onClick={()=>setSelected(day)}>
      <span>{i+1}</span><span className="worker-hosted-calendar__daymarks" aria-hidden="true">
       {missingEnd&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--missing-end"/>}
       {pendingDay&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--review"/>}
-      {marks.size>0?<small className="shift-day-count" data-review={kind!=='check'||undefined}>{entry.shifts.length}</small>:entry.shifts.length>0&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
-      {!!entry.absences.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
-      {!!entry.plans.length&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
+      {marks.size>0?<small className="shift-day-count" data-review={kind!=='check'||undefined}>{entry.shifts.length}</small>:work>0&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--shift"/>}
+      {absent&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--absence"/>}
+      {planned&&<i className="worker-hosted-calendar__mark worker-hosted-calendar__mark--planned"/>}
      </span>
     </button>;
    })}
@@ -168,26 +194,30 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   {[...missingDays.keys()].slice(0,3).map(day=><button type="button" className="button button--outline button--small" key={day}
    onClick={()=>{setMonth(monthOf(day));setSelected(day)}}>{missingWords[0]} · {dateText.format(new Date(day+'T12:00:00Z'))}</button>)}
  </div>}
- {enableTeam&&<WorkerTemplateShortcuts key={orgShortcutKey} scope={orgShortcutKey} organizationId={organizationId} templates={templates} canApply={!loading&&!partial&&assignment.state==='ready'} loading={loading} showEmpty={!!team} hideFloat={!!(entry||absenceDay||templateOpen)} onApply={openShift} onAdd={()=>setTemplateOpen(true)}/>}
+ {enableTeam&&<WorkerTemplateShortcuts key={orgShortcutKey} scope={orgShortcutKey} organizationId={organizationId} templates={templates} canApply={!cached&&!loading&&!partial&&assignment.state==='ready'} loading={loading} showEmpty={!!team} hideFloat={!!(entry||absenceDay||templateOpen)} onApply={openShift} onAdd={()=>setTemplateOpen(true)}/>}
 
  <section className="dashboard-panel worker-day-panel" aria-labelledby={detail+'-heading'} aria-busy={loading}>
   <div id={detail} className="worker-selected-day worker-hosted-calendar__detail" aria-live="polite">
    <div className="worker-selected-day-heading"><div><span className="eyebrow">{t('workflow.worker.dayInfoTitle')}</span><h3 id={detail+'-heading'}>{dateText.format(new Date(selected+'T12:00:00Z'))}</h3></div>
     <div className="form-actions">
-     <button type="button" className="button button--primary button--small" disabled={loading||partial||assignment.state!=='ready'} onClick={()=>openShift()}><Plus size={15} aria-hidden="true"/>{t('workflow.worker.recordForDate')}</button>
-     {!!(detailRecords.shifts.length||dayReviews.length)&&<Link className="button button--quiet button--small" to={root+'/timecards?month='+selected.slice(0,7)+'&date='+selected}>{t('workflow.history.open')}</Link>}
+     <button type="button" className="button button--primary button--small" disabled={!!cached||loading||partial||assignment.state!=='ready'} onClick={()=>openShift()}><Plus size={15} aria-hidden="true"/>{t('workflow.worker.recordForDate')}</button>
+     {!cached&&!!(detailRecords.shifts.length||dayReviews.length)&&<Link className="button button--quiet button--small" to={root+'/timecards?month='+selected.slice(0,7)+'&date='+selected}>{t('workflow.history.open')}</Link>}
     </div>
    </div>
    {!loading&&assignment.state!=='ready'&&(assignment.state==='disabled'&&assignment.sites.some(s=>s.disabledReason)?<ul className="notice-box">{assignment.sites.map(s=><li key={s.id}><strong>{s.name}</strong>: {s.disabledReason==='attendance'?modeCopy.leader:s.disabledReason==='nfc'?modeCopy.nfc:s.disabledReason==='unset'?modeCopy.unset:shiftCopy.disabled}</li>)}</ul>:<p className="muted-copy">{shiftCopy[assignment.state]}</p>)}
    {saved&&<p role="status">{t('timecards.saved')}</p>}
    {reviewPending===selected&&<p role="status">{shiftCopy.requestSent}</p>}
    {connectedSaved?.day===selected&&<p role="status">{saveCopy.recorded+' · '+t('factoryHours.needs-review')+(connectedSaved.state==='provisional'?'. '+saveCopy.estimate:'')}</p>}
-   {!loading&&!dayMissing.length&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&!partial&&completeHours&&(!enableTeam||!!team&&teamError==='')&&<p>{c.empty}</p>}
+   {!cached&&!loading&&!dayMissing.length&&!dayReviews.length&&!detailRecords.shifts.length&&!detailRecords.absences.length&&!detailRecords.plans.length&&!partial&&completeHours&&(!enableTeam||!!team&&teamError==='')&&<p>{c.empty}</p>}
    <MissingNfcEndPanel org={organizationId} agency={false} rows={dayMissing} refresh={refreshMissingEnds}/>
-   <WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
+   {cached?<div className="notice-box worker-cache-day"><strong>{cacheWords.readonly}</strong>
+    {cachedDay?.times.map((row,index)=><p key={index}>{row.start}–{row.end}</p>)}
+    {cachedDay?.absence&&<p>{c.absence}</p>}{cachedDay?.planned&&<p>{planLabel}</p>}
+    <small>{cacheWords.wait}</small>
+   </div>:<><WorkerReviewRequests organizationId={organizationId} requests={dayReviews}/>
    <WorkerShiftRows organizationId={organizationId} groups={detailRecords.shifts.length?[{day:selected,shifts:detailRecords.shifts}]:[]}/>
    {detailRecords.absences.map(a=><p key={a.id}>{c.absence}{a.site?' · '+a.site:''}{a.to!==a.from?' · '+a.from+' – '+a.to:''}</p>)}
-   {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}
+   {detailRecords.plans.map(p=><p key={p.id}>{planLabel} · {p.start} - {p.end}{p.site?' · '+p.site:''}</p>)}</>}
   </div>
   {loading&&<p role="status">{c.loadingHours}</p>}
   {issues.length>0&&<div role="status" className="notice-box"><strong>{diagnostics.heading}</strong><ul>{issues.map(({source,failure,cached})=><li key={source}>{diagnostics.line(source,failure,cached)}</li>)}</ul></div>}

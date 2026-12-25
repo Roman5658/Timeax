@@ -1,3 +1,4 @@
+import {clearWorkerMonthCache} from './worker-month-cache';
 import {emptyBranchAddress,SelfBranchAddressFields} from './SelfBranchAddressFields';
 import {Eye,EyeOff} from 'lucide-react';
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
@@ -111,6 +112,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    const path=stage==='password'?'/api/timeax/auth/public/password':setup;
    const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(branchAddress?{locationAddress:branchAddress}:{}),...(needsPassword?{password}:{})};
    const result=await call(path,c.signal,body);
+   if(stage==='password')void clearWorkerMonthCache();
    if(c.signal.aborted)return;
    if(stage==='password'&&result?.state==='details-required')await destinations(c.signal);
    else accept(result);

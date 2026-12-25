@@ -1,3 +1,4 @@
+import {clearWorkerMonthCache} from './worker-month-cache';
 import {useMemberNames,MemberNamesPanel} from './MemberNames';
 import {FactoryIndependencePanel} from './FactoryIndependencePanel';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';import {Link,useLocation,useNavigate} from 'react-router-dom';import {useTranslation} from 'react-i18next';
@@ -123,7 +124,7 @@ function FactoryPasswordLogin({initialEmail,onChanged}:{initialEmail:string;onCh
   e.preventDefault();if(pending.current)return;const c=new AbortController();pending.current=c;setBusy(true);setFailed(false);
   try{const response=await fetch('/api/timeax/auth/public/password',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:c.signal,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email:email.trim(),password})});
    if(!response.ok||!response.headers.get('content-type')?.startsWith('application/json'))throw Error();
-   if(!c.signal.aborted)onChanged();
+   if(!c.signal.aborted){void clearWorkerMonthCache();onChanged();}
   }catch{if(!c.signal.aborted)setFailed(true)}finally{if(!c.signal.aborted){setPassword('');setBusy(false)}if(pending.current===c)pending.current=null;}
  }}>
   <label className="field-label">E-mail<input type="email" autoComplete="username" required maxLength={254} disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>

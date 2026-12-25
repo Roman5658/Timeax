@@ -3099,7 +3099,9 @@
     "notSaved": "Could not save the rate on this device.",
     "save": "Save rate",
     "monthGross": "Estimated gross pay",
-    "monthNet": "Estimated net pay"
+    "monthNet": "Estimated net pay",
+    "showInCabinet": "Show earnings in workspace",
+    "cachedHours": "Based on saved hours"
   },
   "team": {
     "unavailable": "Could not load this section. Try refreshing.",

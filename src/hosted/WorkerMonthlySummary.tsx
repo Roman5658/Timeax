@@ -1,7 +1,8 @@
-import {AlertCircle,CalendarDays,Clock3,MessageCircleWarning} from 'lucide-react';
+import {Fragment} from 'react';
+import {AlertCircle,CalendarDays,Clock3,MessageCircleWarning,LoaderCircle,Wallet} from 'lucide-react';
 
-export function WorkerMonthlySummary({loading,hoursLabel,hours,payLabel,pay,shiftsLabel,shifts,pendingLabel,pending,disputesLabel,disputes}:{
- loading:boolean;hoursLabel:string;hours?:string;payLabel:string;pay?:string;
+export function WorkerMonthlySummary({loading,freshness,hoursLabel,hours,earnings,shiftsLabel,shifts,pendingLabel,pending,disputesLabel,disputes}:{
+ loading:boolean;freshness?:{updating:boolean;label:string;asOf:string};hoursLabel:string;hours?:string;earnings?:{label:string;value?:string;cachedLabel?:string};
  shiftsLabel:string;shifts?:number;pendingLabel:string;pending?:number;disputesLabel:string;disputes?:number;
 }){
  const cards=[
@@ -10,14 +11,18 @@ export function WorkerMonthlySummary({loading,hoursLabel,hours,payLabel,pay,shif
   {label:pendingLabel,value:pending,icon:MessageCircleWarning,color:'peach'},
   {label:disputesLabel,value:disputes,icon:AlertCircle,color:'peach'},
  ];
- return <div className="workflow-stat-grid workflow-stat-grid--four worker-month-summary" aria-busy={loading}>
-  {cards.map(({label,value,icon:Icon,color},index)=><div className="workflow-stat-card" key={index}>
+ return <div className={'workflow-stat-grid workflow-stat-grid--four worker-month-summary'+(earnings?' worker-month-summary--earnings':'')} aria-busy={loading||freshness?.updating===true}>
+  {cards.map(({label,value,icon:Icon,color},index)=><Fragment key={index}><div className="workflow-stat-card">
    <span className={'stat-icon stat-icon--'+color}><Icon size={18} aria-hidden="true"/></span>
    <span>{label}</span>
    <strong>{loading?'\u2014':value??'\u2014'}</strong>
-   {index===0&&!loading&&pay!==undefined&&<small className="worker-month-summary__pay">
-    <span className="worker-month-summary__sr">{payLabel}: </span><span aria-hidden="true">≈ </span>{pay}
-   </small>}
-  </div>)}
+   {index===0&&freshness&&<div className="worker-month-summary__freshness" role="status" data-updating={freshness.updating}>
+    {freshness.updating&&<LoaderCircle className="worker-cache-spinner" size={14} aria-hidden="true"/>}<span>{freshness.label}<small>{freshness.asOf}</small></span>
+   </div>}
+  </div>{index===1&&earnings&&<div className="worker-earnings-strip" role="status" aria-live="polite">
+   <Wallet size={17} aria-hidden="true"/>
+   <span className="worker-earnings-strip__label">{earnings.label}{earnings.cachedLabel&&<small>{earnings.cachedLabel}</small>}</span>
+   <strong>{earnings.value!==undefined?'≈ '+earnings.value:'—'}</strong>
+  </div>}</Fragment>)}
  </div>;
 }

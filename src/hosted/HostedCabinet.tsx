@@ -1,3 +1,4 @@
+import {clearWorkerMonthCache} from './worker-month-cache';
 import {OfflineNfcReviewPanel,useOfflineNfcReview} from './OfflineNfcReview';
 import {BillingProfileSettings} from './BillingProfileSettings';
 import {BillingProfileReminder} from './BillingProfileReminder';
@@ -22,7 +23,8 @@ import {ownStaffCopy} from './own-staff-copy';
 import {factoryCall} from './factory-enrollment';
 import {AgencyProfile} from './AgencyProfile';
 import {PersonalPayDrawer} from './PersonalPayDrawer';
-import {personalHourlyRateKey,readPersonalHourlyRate,type PersonalHourlyRate} from './personal-hourly-rate.ts';
+import {personalHourlyRateKey} from './personal-hourly-rate.ts';
+import {usePersonalHourlyRate} from './use-personal-hourly-rate';
 import {PhonePushSettings} from './PhonePushSettings';
 import {updateTimeaxAppBadge} from './app-icon-badge';
 import {payNoticeCopy,usePayNotices} from './pay-notices';
@@ -184,6 +186,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
   const load=section==='home'?loadWorkerCalendar:section==='timecards'||section==='factory-timecards'?loadWorkerHistory:undefined;
   if(load)void load().catch(()=>{});
  },[agencyWorkerReady,section]);
+ useEffect(()=>{if(status?.state==='login'||status?.state==='denied')void clearWorkerMonthCache()},[status?.state]);
  const foremanScope=useOwnForemanScope(status?.state==='ready'?status.value:undefined);
  if(!status||!foremanScope)return <HostedLoading/>;
  const ownForeman=foremanScope.isOwn;
@@ -200,7 +203,7 @@ export function HostedCabinetRoute({organizationId, section, fallback}:{organiza
  const cabinet=<MemberNamesProvider key={status.value.membership.id} org={organizationId} enabled={!canonical||profile?.ops.includes('names')===true}
   prefetch={role==='worker'}><ForemanAttendanceProvider access={status.value}><HostedCabinet access={status.value} section={section} menu={menu} agencyProfile={profile} canonical={canonical} ownForeman={ownForeman} foremanName={'name' in foremanScope?foremanScope.name:undefined} canSendOwnTimesheets={foremanScope.canSendOwn} retryProfile={()=>retry(n=>n+1)}/></ForemanAttendanceProvider></MemberNamesProvider>;
  return status.value.membership.role==='worker'&&canonical
-  ?<WorkerTermsGate key={value.organization.id+':'+value.membership.id} onSessionExpired={()=>navigate('/login',{replace:true})}>
+  ?<WorkerTermsGate key={value.organization.id+':'+value.membership.id} onSessionExpired={()=>{void clearWorkerMonthCache();navigate('/login',{replace:true})}}>
    <WorkerFactoryHoursProvider organizationId={value.organization.id} membershipId={value.membership.id}>{cabinet}</WorkerFactoryHoursProvider>
   </WorkerTermsGate>:role==='team_leader'&&canonical
   ?<ForemanHoursProvider organizationId={organizationId} membershipId={value.membership.id}>{cabinet}</ForemanHoursProvider>
@@ -218,12 +221,8 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
  const production=hasProductionRole(access),worker=!agency&&!production;
  const agencyWorker=worker&&access.organization.kind==='agency';
  const payRateKey=agencyWorker?personalHourlyRateKey(access.organization.id,access.membership.id):undefined;
- const [payRate,setPayRate]=useState(()=>{try{return payRateKey?readPersonalHourlyRate(localStorage.getItem(payRateKey)):undefined}catch{return undefined}});
+ const {rate:payRate,save:savePersonalRate}=usePersonalHourlyRate(payRateKey);
  const [payDrawer,setPayDrawer]=useState(false);
- function savePersonalRate(rate:PersonalHourlyRate){
-  if(!payRateKey)return false;
-  try{localStorage.setItem(payRateKey,JSON.stringify(rate));setPayRate(rate);return true}catch{return false}
- }
  // A verified, already durable session needs no extra POST on cabinet entry.
  const promoteSession=worker&&(!canonical||agencyProfile!==undefined)&&agencyProfile?.workerSessionCanUpgrade!==false;
  useEffect(()=>{

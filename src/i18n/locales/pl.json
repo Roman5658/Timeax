@@ -3099,7 +3099,9 @@
     "notSaved": "Nie udało się zapisać stawki na tym urządzeniu.",
     "save": "Zapisz stawkę",
     "monthGross": "Szacunkowo brutto",
-    "monthNet": "Szacunkowo netto"
+    "monthNet": "Szacunkowo netto",
+    "showInCabinet": "Pokazuj wynagrodzenie w panelu",
+    "cachedHours": "Z zapisanych godzin"
   },
   "team": {
     "unavailable": "Nie udało się wczytać tej sekcji. Spróbuj odświeżyć.",

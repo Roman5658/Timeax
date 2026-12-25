@@ -17,6 +17,18 @@
 .worker-month-summary>div.workflow-stat-card{grid-template-columns:auto minmax(0,1fr);align-content:center;min-width:0}
 .worker-month-summary>.workflow-stat-card>span:nth-child(2){min-width:0;line-height:1.2;overflow-wrap:break-word}
 .worker-month-summary>.workflow-stat-card>strong{min-width:0;font-variant-numeric:tabular-nums}
-.worker-month-summary__pay{grid-column:2;min-width:0;margin-top:.18rem;font-size:.75rem;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.worker-month-summary__sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:350px){.worker-month-summary__pay{grid-column:1/-1}}
+
+.worker-month-summary--earnings{grid-template-columns:repeat(2,minmax(0,1fr))}
+.worker-earnings-strip{grid-column:1/-1;display:flex;align-items:center;gap:.45rem;min-height:42px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--muted-strong)}
+.worker-earnings-strip>svg{flex:none;color:var(--muted-strong)}
+.worker-earnings-strip__label{flex:1;min-width:0;font-size:.81rem;line-height:1.2;overflow-wrap:anywhere}
+.worker-earnings-strip__label small{display:block;font-size:.67rem;margin-top:.12rem;line-height:1.12}
+.worker-earnings-strip>strong{font-variant-numeric:tabular-nums;font-size:clamp(.85rem,2.4vw,1.05rem);font-weight:680;white-space:nowrap;color:var(--ink);margin-left:auto}
+@media(max-width:350px){.worker-earnings-strip{flex-wrap:wrap;gap:.25rem .4rem}.worker-earnings-strip>strong{white-space:normal}}
+.worker-month-summary__freshness{grid-column:1/-1;display:flex;align-items:flex-start;gap:.35rem;color:#315b54;font-size:.73rem;line-height:1.3}
+.worker-month-summary__freshness span{min-width:0;overflow-wrap:anywhere}
+.worker-month-summary__freshness small{display:block;color:inherit;font-size:.68rem}
+.worker-month-summary__freshness[data-updating="false"]{color:#8b4513}
+.worker-cache-spinner{flex:none;animation:worker-cache-spin .85s linear infinite}
+@keyframes worker-cache-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.worker-cache-spinner{animation:none}}
