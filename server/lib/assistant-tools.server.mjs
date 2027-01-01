@@ -42,6 +42,8 @@ export const ASSISTANT_TOOLS=[
   about:'Fix a missed clock-in/out (dead phone, forgotten scan): record or correct hours, or draft a message where manual entry is not allowed.'},
  {id:'delete_shift',intent:'delete-shift',roles:['worker'],
   about:'Delete own shift where rights allow, always notifying the agency; otherwise send a deletion request.'},
+ {id:'template_create',intent:'template-create',roles:['worker'],
+  about:'Create own shift template / quick-record button (name, startTime, endTime) after confirmation.'},
  {id:'loading_help',intent:'loading',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Explain loading problems from tab diagnostics, offer reload and developer report.'},
  {id:'cabinet_help',intent:'cabinet',roles:['worker','agency_admin','factory_admin','team_leader'],
@@ -50,8 +52,6 @@ export const ASSISTANT_TOOLS=[
   about:'Open a named section of the current cabinet (params.section).'},
  {id:'explain_app',intent:'help',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Explain what Timeax and the assistant can do for this person, from the capability map.'},
- {id:'tour',intent:'tour',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'Start the guided tour of the visible menu for this role.'},
 ];
 const BY_ID=new Map(ASSISTANT_TOOLS.map(tool=>[tool.id,tool]));
 export const toolById=id=>BY_ID.get(id)??null;
