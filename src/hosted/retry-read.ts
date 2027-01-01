@@ -1,3 +1,4 @@
+import {recordDiagnostic} from './assistant-diagnostics.ts';
 export class TemporaryReadError extends Error {
  readonly status?:number;
  readonly reason:'temporary'|'timeout'|'invalid-response';
@@ -14,6 +15,7 @@ function pauseRead(ms:number,signal:AbortSignal):Promise<void>{
  });
 }
 export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,signal:AbortSignal,retries=2,timeoutMs=8500):Promise<T>{
+ const startedAt=performance.now();
  for(let n=0;;n++){
   if(signal.aborted)throw signal.reason;
   const attempt=new AbortController();
@@ -23,10 +25,15 @@ export async function readWithRetry<T>(read:(signal:AbortSignal)=>Promise<T>,sig
   try{
    const value=await read(attempt.signal);
    if(attempt.signal.aborted)throw attempt.signal.reason;
+   const elapsed=performance.now()-startedAt;
+   if(elapsed>4000)recordDiagnostic('slow','read.slow',elapsed);
    return value;
   }catch(error){
    if(signal.aborted)throw signal.reason;
-   if(n>=retries||!(attempt.signal.aborted||error instanceof TemporaryReadError||error instanceof TypeError))throw attempt.signal.aborted?attempt.signal.reason:error;
+   if(n>=retries||!(attempt.signal.aborted||error instanceof TemporaryReadError||error instanceof TypeError)){
+    recordDiagnostic('error','read.failed.'+describeReadFailure(attempt.signal.aborted?attempt.signal.reason:error).kind,performance.now()-startedAt);
+    throw attempt.signal.aborted?attempt.signal.reason:error;
+   }
   }finally{clearTimeout(deadline);signal.removeEventListener('abort',abort)}
   await pauseRead(n===0?400:1400,signal);
  }

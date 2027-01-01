@@ -84,6 +84,7 @@ const TimecardsPanel=lazy(()=>loadTimecards().then(m=>({default:m.TimecardsPanel
 const FactoryTimecardsPanel=lazy(()=>loadFactoryTimecards().then(m=>({default:m.FactoryTimecardsPanel})));
 const FactorySetupPanel=lazy(()=>loadFactorySetup().then(m=>({default:m.FactorySetupPanel})));
 const PayslipsPanel=lazy(()=>loadPayslips().then(m=>({default:m.PayslipsPanel})));
+const AiAssistant=lazy(()=>import('./AiAssistant').then(m=>({default:m.AiAssistant})));
 const WorkerShiftHistory=lazy(()=>loadWorkerHistory().then(m=>({default:m.WorkerShiftHistory})));
 const WorkerCalendar=lazy(()=>loadWorkerCalendar().then(m=>({default:m.WorkerCalendar})));
 const FactoryRolePanel=lazy(()=>loadFactoryRole().then(m=>({default:m.FactoryRolePanel})));
@@ -462,6 +463,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
   </div>
 
   {agencyWorker&&payDrawer&&<PersonalPayDrawer rate={payRate} onSave={savePersonalRate} onClose={()=>setPayDrawer(false)}/>}
+  <Suspense fallback={null}><AiAssistant organizationId={org} section={section}/></Suspense>
  </div></TeamContextProvider>;
 }
 
