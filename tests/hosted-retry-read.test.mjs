@@ -59,3 +59,15 @@ test('collapsed transient errors retry, denials do not',async()=>{
  assert.equal(autoRetryDelay(0),5000);
  assert.equal(autoRetryDelay(9),30000);
 });
+test('a final denial stops timer, focus and poll retries but keeps manual retry',()=>{
+ const overview=readFileSync(new URL('../src/hosted/AgencyOverview.tsx',import.meta.url),'utf8');
+ // Timer already excludes denied; focus/online wake must too.
+ assert.match(overview,/const failed=state\.key===key&&state\.error===true&&!state\.denied/);
+ assert.match(overview,/if\(deniedRef\.current\|\|busy\.current/);
+ assert.match(overview,/deniedWords/);
+ const team=readFileSync(new URL('../src/hosted/team-workflow.ts',import.meta.url),'utf8');
+ assert.match(team,/finalRef\.current=error!=='unavailable'/);
+ assert.match(team,/createCabinetPoll\(\(\)=>refresh\(\),\(\)=>!finalRef\.current/);
+ const workers=readFileSync(new URL('../src/hosted/AgencyWorkersPanel.tsx',import.meta.url),'utf8');
+ assert.match(workers,/hoursRead\?\.failed&&!hoursRead\.denied/);
+});

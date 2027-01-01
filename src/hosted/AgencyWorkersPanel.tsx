@@ -35,7 +35,7 @@ const hoursCopy={
  ru:{month:'Месяц учёта часов',total:'Часы',unavailable:'Не удалось загрузить отработанные часы.'},
  uk:{month:'Місяць обліку годин',total:'Години',unavailable:'Не вдалося завантажити відпрацьовані години.'},
 };
-type HoursRead={org:string;month:string;context?:TimecardContext;failed?:true};
+type HoursRead={org:string;month:string;context?:TimecardContext;failed?:true;denied?:true};
 const validMonth=/^20\d{2}-(0[1-9]|1[0-2])$/;
 function rosterHourRows(org:string,internal?:TimecardContext,factory?:FactoryHoursContext){
  const shifts=new Map<string,{worker:string;site:string;month:string;minutes:number;revision:number}>();
@@ -95,13 +95,13 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  useEffect(()=>{
   if(!rosterShown||!timecardsEnabled)return;
   const c=new AbortController();
-  const fail=()=>setHoursRead({org:organizationId,month,failed:true});
+  const fail=(error?:unknown)=>setHoursRead({org:organizationId,month,failed:true,...(error instanceof Error&&['denied','login'].includes(error.message)?{denied:true as const}:{})});
   const deadline=window.setTimeout(()=>{fail();c.abort()},60000);
   const deferred=window.setTimeout(()=>{
    void readWithRetry(signal=>timecardCall(organizationId,'context-live',undefined,signal,month).then(result=>parseTimecards(result,organizationId)),c.signal,3).then(context=>{
     if(context.role!=='agency_admin'||context.scopeMonth!==month)throw Error('denied');
     if(!c.signal.aborted)setHoursRead({org:organizationId,month,context});
-   }).catch(()=>{if(!c.signal.aborted)fail()}).finally(()=>window.clearTimeout(deadline));
+   }).catch(error=>{if(!c.signal.aborted)fail(error)}).finally(()=>window.clearTimeout(deadline));
   },0);
   return()=>{window.clearTimeout(deferred);window.clearTimeout(deadline);c.abort()};
  },[organizationId,rosterShown,timecardsEnabled,hoursRevision,month]);
@@ -142,7 +142,8 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   }).catch(fail).finally(()=>window.clearTimeout(timer));
   return()=>{window.clearTimeout(timer);c.abort()};
  },[organizationId,factoryHoursEnabled,revision,rosterShown,month]);
- useAutoRetryWake(rosterShown&&(rosterFailures.length>0||!!factoryFailure||!!hoursRead?.failed),revision,()=>R(n=>n+1));
+ // A final denial of the month read must not keep the timer retrying.
+ useAutoRetryWake(rosterShown&&(rosterFailures.length>0||!!factoryFailure||!!hoursRead?.failed&&!hoursRead.denied),revision,()=>R(n=>n+1));
  useEffect(()=>{
   if(section!=='roster')return;
   const wake=()=>{const at=Date.now();if(!document.hidden&&!pending.current&&at-lastWake.current>=5000){lastWake.current=at;R(n=>n+1)}};

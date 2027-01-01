@@ -2,6 +2,7 @@ import {workerCalendarMonthTotals} from './worker-calendar-month.mjs';
 import {staffShiftCancelInput,staffShiftCancelResult} from './staff-shift-cancel.mjs';
 import {ISSUER} from './provider-adapters.mjs';
 import {shiftInput} from './timecards-input.mjs';
+import {logDenied} from './denied-log.mjs';
 export const TIMECARDS_SQL='SELECT timeax_api.timecards($1::text,$2::text,$3::text,$4::jsonb) AS value';
 export function createTimecardsStore(lane){if(typeof lane?.query!=='function')throw Error('Timecards lane required');return {async invoke(actor,action,input){const r=await lane.query(TIMECARDS_SQL,[actor.issuer,actor.subject,action,JSON.stringify(input)]);if(r.rows?.length!==1||!r.rows[0].value)throw Error('Invalid result');return r.rows[0].value}}}
 const id=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(x);
@@ -41,22 +42,22 @@ export function normalizeTimecard(input,correction=false){
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export function createTimecardsHandler({origin,resolveSession,store=null,now=Date.now,issuedArchiveAmountsEnabled=false}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('HTTPS required');
- return async request=>{try{
+ return async request=>{let action,role;const denied=reason=>{logDenied({lane:'timecards',action,role,reason});return reply(403,{error:'denied'})};try{
   const u=new URL(request.url),m=u.pathname.match(/^\/api\/timecards\/([0-9a-f-]+)\/(context|context-live|archive-list|create|correct|worker-correct|worker-cancel|staff-cancel|archive|read|history|backdated-list|backdated-read|earlier-list|earlier-approve|earlier-reject|earlier-edit|earlier-accept|earlier-dispute)(?:\/([0-9a-f-]+))?$/);
   if(u.origin!==origin||u.search.length>32||u.hash||!m||!id(m[1])||m[3]&&!id(m[3]))return reply(404,{error:'unavailable'});
-  const [,organizationId,action,recordId]=m,hasBody=action==='archive-list'||['create','correct','worker-correct','worker-cancel','staff-cancel','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
+  const organizationId=m[1],recordId=m[3];action=m[2];const hasBody=action==='archive-list'||['create','correct','worker-correct','worker-cancel','staff-cancel','archive','backdated-read','earlier-approve','earlier-reject','earlier-edit','earlier-accept','earlier-dispute'].includes(action);
   const month=u.searchParams.get('month');
   if(u.search&&(action!=='context-live'||u.searchParams.size!==1||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month??'')))return reply(400,{error:'invalid'});
   if(request.method!==(hasBody?'POST':'GET')||(['read','history'].includes(action)?!recordId:!!recordId))return reply(405,{error:'unavailable'});
   const from=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
-  if((hasBody?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return reply(403,{error:'denied'});
+  if((hasBody?from!==origin:from!==null&&from!==origin)||(site!==null&&site!=='same-origin')||[...request.headers.keys()].some(k=>/^(authorization|forwarded|x-forwarded-.*|x-role|x-subject|x-issuer|x-tenant.*|x-timeax-.*)$/.test(k)))return denied('request-headers');
   if(!store)return reply(503,{error:'not-enabled'});
-  const s=await resolveSession(request);
+  const s=await resolveSession(request);role=s?.workspaceRole;
   const active=async()=>!request.signal.aborted&&s?.state==='verified'&&s.issuer===ISSUER&&typeof s.subject==='string'&&s.emailConfirmed===true&&s.isAnonymous===false&&s.expiresAt>now()&&typeof s.isActive==='function'&&await s.isActive()===true;
   if(!await active())return reply(s?.state==='unavailable'?503:401,{error:'login'});
-  if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action)&&!['earlier-accept','earlier-dispute'].includes(action))return reply(403,{error:'denied'});
-  if(s.workspaceRole&&s.workspaceRole!=='agency_admin'&&action==='archive-list')return reply(403,{error:'denied'});
-  if(action==='staff-cancel'&&s.workspaceRole!=='agency_admin')return reply(403,{error:'denied'});
+  if(s.workspaceRole==='worker'&&/^(backdated|earlier)-/.test(action)&&!['earlier-accept','earlier-dispute'].includes(action))return denied('role');
+  if(s.workspaceRole&&s.workspaceRole!=='agency_admin'&&action==='archive-list')return denied('role');
+  if(action==='staff-cancel'&&s.workspaceRole!=='agency_admin')return denied('role');
   let value=month?{month}:{};
   if(hasBody){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding')||!request.body)return reply(400,{error:'invalid'});
@@ -75,7 +76,7 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
      value=body;
     }else if(['earlier-edit','earlier-accept','earlier-dispute'].includes(action)){
      const workerAction=action!=='earlier-edit';
-     if((s.workspaceRole==='worker')!==workerAction)return reply(403,{error:'denied'});
+     if((s.workspaceRole==='worker')!==workerAction)return denied('role');
      const fields=action==='earlier-edit'?['id','proposalRevision','reviewComment','draft']:action==='earlier-dispute'?['id','proposalRevision','disputeComment']:['id','proposalRevision'];
      if(!exact(body,fields)||!id(body.id)||!Number.isSafeInteger(body.proposalRevision)||body.proposalRevision<(workerAction?1:0))return reply(400,{error:'invalid'});
      if(action==='earlier-edit'){
@@ -93,18 +94,18 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
     }else if(action==='staff-cancel'){
      value=staffShiftCancelInput(body);if(!value)return reply(400,{error:'invalid'});
     }else if(action==='worker-cancel'){
-     if(s.workspaceRole!=='worker')return reply(403,{error:'denied'});
+     if(s.workspaceRole!=='worker')return denied('role');
      if(!exact(body,['id','revision','worksiteId','operationId','confirmed'])||!id(body.id)||!id(body.worksiteId)
       ||!id(body.operationId)||!Number.isSafeInteger(body.revision)||body.revision<1||body.revision>999_999_999||body.confirmed!==true)
       return reply(400,{error:'invalid'});
      value=body;
     }else if(action==='worker-correct'){
-     if(s.workspaceRole!=='worker')return reply(403,{error:'denied'});
+     if(s.workspaceRole!=='worker')return denied('role');
      if(!exact(body,[...ownFields,'id','revision','worksiteId']))return reply(400,{error:'invalid'});
      value=normalizeTimecard({...body,reason:'worker corrected hours'},true);
      if(!value)return reply(400,{error:'invalid'});
     }else if(s.workspaceRole==='worker'){
-     if(action!=='create')return reply(403,{error:'denied'});
+     if(action!=='create')return denied('role');
      const draft=assignedWorkerDraft(body,s);if(draft.unassigned)return reply(409,{error:'assignment-required'});
      if(!draft.value)return reply(400,{error:'invalid'});value=draft.value;
     }else{value=normalizeTimecard(body,action==='correct');if(!value)return reply(400,{error:'invalid'});}
@@ -117,7 +118,7 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
    const context=await store.invoke(actor,'context',{organizationId});
    if(context?.organizationId!==organizationId||context?.membershipId!==s.workspaceMembershipId||context.role!=='worker'
     ||!Array.isArray(context.worksites)||!context.worksites.some(w=>w?.id===value.worksiteId&&w?.manualEntry===true)||!await active())
-     return reply(403,{error:'denied'});
+     return denied('assignment-context');
   }
   let result;
   try {
@@ -174,5 +175,5 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
     &&result?.role==='agency_admin'&&result.organizationId===organizationId&&result.membershipId===s.workspaceMembershipId)
    return reply(200,{...result,issuedArchiveAmountsEnabled:true});
   return reply(200,result);
- }catch(e){const code=e?.code;if(code==='42501')console.warn('[timeax-denied]',JSON.stringify({lane:'timecards',message:String(e?.message??'').slice(0,80)}));return reply(code==='42501'?403:['23505','P0001','P0002'].includes(code)?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;if(code==='42501')logDenied({lane:'timecards',action,role,reason:'rpc-denied',code,message:String(e?.message??'')});return reply(code==='42501'?403:['23505','P0001','P0002'].includes(code)?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

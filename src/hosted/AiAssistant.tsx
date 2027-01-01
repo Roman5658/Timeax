@@ -5,7 +5,11 @@ import {Mic,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,installDiagnostics} from './assistant-diagnostics';
 import '../styles/ai-assistant.css';
 
-type Action={type:'navigate'|'report'|'reload';section?:string;organizationId?:string;label:string};
+type Action={type:'navigate'|'report'|'reload';section?:string;organizationId?:string;month?:string;label:string};
+// The panel renders plain text; never show raw model markdown marks.
+const plain=(text:string)=>text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+ .replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1')
+ .replace(/\*([^*\n]+)\*/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/\*\*/g,'');
 type Message={role:'user'|'assistant';text:string;actions?:Action[];quickReplies?:string[];notice?:string};
 
 const COPY={
@@ -104,7 +108,8 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
   if(action.type==='reload'){window.location.reload();return}
   if(action.type==='navigate'&&action.section){
    const root='/workspace/'+(action.organizationId??organizationId);
-   navigate(action.section==='home'?root:root+'/'+action.section);
+   const query=action.month&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(action.month)?'?month='+action.month:'';
+   navigate((action.section==='home'?root:root+'/'+action.section)+query);
    setOpen(false);
   }
  }
@@ -117,10 +122,10 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
   <div className="ai-assistant-messages" ref={listRef}>
    {messages.length===0&&<p className="ai-assistant-msg is-assistant">{copy.greeting}</p>}
    {messages.map((m,index)=><div key={index} className={'ai-assistant-msg is-'+m.role}>
-    <p>{m.text}</p>
+    <p>{plain(m.text)}</p>
     {m.notice&&<small>{m.notice}</small>}
     {m.actions&&m.actions.length>0&&<div className="ai-assistant-actions">
-     {m.actions.map((action,i)=><button key={i} type="button" onClick={()=>runAction(action)}>{action.label}{action.section?' · '+action.section:''}</button>)}
+     {m.actions.map((action,i)=><button key={i} type="button" onClick={()=>runAction(action)}>{action.label}</button>)}
     </div>}
     {m.quickReplies&&m.quickReplies.length>0&&<div className="ai-assistant-actions">
      {m.quickReplies.map((reply,i)=><button key={i} type="button" onClick={()=>void send(reply)}>{reply}</button>)}
