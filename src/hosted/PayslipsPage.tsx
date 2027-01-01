@@ -16,6 +16,7 @@ import {PayslipDraftEditor,AccountantAssignment} from './PayslipDraftEditor';
 import {PayslipAmounts} from './PayslipAmounts';
 import {SimplePayslipSend} from './SimplePayslipSend';
 import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {loadedWorkerPayslip} from './worker-payslip-open';
 import {StaffPayslipHistory} from './StaffPayslipHistory';
 import {useInboxCopy} from './InboxControls';
@@ -35,7 +36,8 @@ export function PayslipsPanel({organizationId,revision=0,showTitle=true,onPublic
   D(undefined);
   if(hash.startsWith('#payslip-'))navigate(where.pathname+where.search,{replace:true,preventScrollReset:true,state:where.state});
  }
- useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void readWithRetry(signal=>payslipsCall(organizationId,currentCursor?'context?workerPublicationPage='+encodeURIComponent(currentCursor):'context',undefined,signal,accountantLink),abort.signal,0,12000).then(v=>parsePayslips(v,organizationId)).then(v=>{if(accountantLink&&(v.role!=='accountant'||v.membershipId!==expectedMember))throw Error('denied');if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh,currentCursor,accountantLink,expectedMember]);
+ useEffect(()=>{const abort=new AbortController();C(undefined);S('checking');D(undefined);void readWithRetry(signal=>payslipsCall(organizationId,currentCursor?'context?workerPublicationPage='+encodeURIComponent(currentCursor):'context',undefined,signal,accountantLink),abort.signal,3,12000).then(v=>parsePayslips(v,organizationId)).then(v=>{if(accountantLink&&(v.role!=='accountant'||v.membershipId!==expectedMember))throw Error('denied');if(!abort.signal.aborted){C(v);S('ready')}}).catch(e=>{if(!abort.signal.aborted)S(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>abort.abort()},[organizationId,revision,refresh,currentCursor,accountantLink,expectedMember]);
+ useAutoRetryWake(status==='unavailable',refresh,()=>R(n=>n+1));
  const {context:names,label:memberLabel}=useMemberNames(!accountantLink&&!onPublicationOpened&&c&&c.role!=='worker'?organizationId:undefined,revision+refresh);
  const label=(id:string)=>names?.workers.some(w=>w.membershipId===id)?memberLabel(id):id.slice(0,8);
  const accountantDirectory=useAccountants(organizationId,c?.role==='agency_admin'&&c.accountants.length>0);

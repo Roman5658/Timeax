@@ -1,6 +1,8 @@
 import './public-nip-settings.css';
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {readWithRetry,retryableStatus,TemporaryReadError} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 
 const words={
  pl:['Wyszukiwanie po NIP','Wyszukiwanie na stronie głównej','Nazwa i adres widoczne bez logowania.','Przy rejestracji pracownika','Zgłoszenia po NIP. Zaproszenia działają też po wyłączeniu.','Adres firmowy','Zgadzam się na publiczne wyświetlenie nazwy i tego adresu.','Opublikuj','Anuluj','Zapisano.','Nie udało się zmienić ustawień. Spróbuj ponownie.','Podaj adres miejsca pracy, nie adres prywatny.','Wybierz miejsce pracy','Najpierw zapisz adres firmy w ustawieniach.','Ta lokalizacja nie może włączyć wyszukiwania.','Włączone','Wyłączone','Biuro agencji'],
@@ -13,23 +15,30 @@ type Settings={organizationId:string;publicEligible:boolean;workerSearchEnabled:
 const endpoint='/api/timeax/company/nip-visibility';
 export function PublicNipSettings({organizationId}:{organizationId:string}){
  const {i18n}=useTranslation(),c=words[i18n.resolvedLanguage?.split('-')[0] as keyof typeof words]??words.en;
- const [settings,S]=useState<Settings>(),[busy,B]=useState(false),[result,R]=useState<'saved'|'error'>();
+ const [settings,S]=useState<Settings>(),[busy,B]=useState(false),[result,R]=useState<'saved'|'error'>(),[loadRound,setLoadRound]=useState(0),[loadFailed,setLoadFailed]=useState(false);
  const id=useId(),lock=useRef(false),write=useRef<AbortController|undefined>(undefined);
  const call=async(action:string,extra:Record<string,unknown>,signal:AbortSignal)=>{
   const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,input:{organizationId,...extra}})});
   if(r.status===404&&action==='get')return;
-  if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('unavailable');
+  if(retryableStatus(r.status))throw new TemporaryReadError(r.status);
+  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===400?'invalid':'unavailable');
+  if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw new TemporaryReadError(undefined,'invalid-response');
   const v=await r.json() as Settings;
   if(v?.organizationId!==organizationId||!Array.isArray(v.sites)||typeof v.workerSearchEnabled!=='boolean'||typeof v.publicEligible!=='boolean')throw Error('unavailable');
   return v;
  };
  useEffect(()=>{
-  const a=new AbortController();void call('get',{},a.signal).then(v=>{if(!a.signal.aborted)S(v)}).catch(()=>{if(!a.signal.aborted)R('error')});
+  const a=new AbortController();
+  void readWithRetry(signal=>call('get',{},signal),a.signal,4)
+   .then(v=>{if(!a.signal.aborted){S(v);setLoadFailed(false)}})
+   .catch(()=>{if(!a.signal.aborted)setLoadFailed(true)});
   return()=>{a.abort();write.current?.abort()};
- },[organizationId]);
+ // call closes over the organization identity only.
+ },[organizationId,loadRound]);
+ useAutoRetryWake(loadFailed&&!settings,loadRound,()=>setLoadRound(n=>n+1));
  async function save(action:string,extra:Record<string,unknown>){
   if(lock.current)return;lock.current=true;const a=new AbortController();write.current=a;B(true);R(undefined);
-  try{const v=await call(action,extra,a.signal);if(!a.signal.aborted&&v){S(v);R('saved')}}
+  try{const v=await readWithRetry(signal=>call(action,extra,signal),a.signal,2);if(!a.signal.aborted&&v){S(v);R('saved')}}
   catch{if(!a.signal.aborted)R('error')}finally{lock.current=false;if(!a.signal.aborted)B(false)}
  }
  const published=settings?.sites.filter(s=>s.published)??[],publicOn=published.length>0;
@@ -39,7 +48,7 @@ export function PublicNipSettings({organizationId}:{organizationId:string}){
  async function unpublish(){
   if(lock.current)return;lock.current=true;const a=new AbortController();write.current=a;B(true);R(undefined);
   try{
-   for(const s of published){const v=await call('unpublish',{worksiteId:s.id},a.signal);if(v&&!a.signal.aborted)S(v)}
+   for(const s of published){const v=await readWithRetry(signal=>call('unpublish',{worksiteId:s.id},signal),a.signal,2);if(v&&!a.signal.aborted)S(v)}
    if(!a.signal.aborted)R('saved');
   }catch{
    if(!a.signal.aborted){R('error');try{const v=await call('get',{},a.signal);if(v&&!a.signal.aborted)S(v)}catch{}}

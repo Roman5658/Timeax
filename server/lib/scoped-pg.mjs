@@ -437,8 +437,9 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
  // All push writes (polling and settings) share two slots per process.
  const pushLane=role==='timeax_web_push_login';
- const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE||role===ENTERPRISE_ROLE?1:inboxLane||interactiveLane||pushLane?2:0;
- const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:teamLane||inboxLane?30000:interactiveLane?15000:5000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
+ const nipLane=role==='timeax_nip_management_login';
+ const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE||role===ENTERPRISE_ROLE||nipLane?1:inboxLane||interactiveLane||pushLane?2:0;
+ const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:interactiveLane?15000:30000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;
  async function connectAndRun(operation,needsBridge=false,discard=false){
@@ -463,7 +464,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
    }finally{await client.end().catch(()=>{})}
   }finally{
    const end=performance.now();
-   if(pool&&end-start>=900&&end-lastSlowLog>=15000){
+   if(end-start>=900&&(!completed||end-lastSlowLog>=15000)){
     lastSlowLog=end;
     // Lane names are fixed by configuration; never log arguments, SQL, users or errors.
     console.warn('[timeax-db-latency]',JSON.stringify({lane:role,stage,completed,ms:Math.round(end-start),connectMs:Math.round((stage==='connect'?end:acquired)-start)}));

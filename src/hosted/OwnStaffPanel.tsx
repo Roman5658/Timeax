@@ -13,6 +13,8 @@ import {StationaryCardSettings} from './StationaryCardSettings';
 import {OwnNfcOverdue} from './OwnNfcOverdue';
 
 import {ownStaffCopy} from './own-staff-copy';
+import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {useLeaderTeamAdmin} from './LeaderTeamPanel';
 import {MonthlyTimecardTable} from './MonthlyTimecardTable';
 import {ownFactoryTimecard} from './own-staff-timecard';
@@ -50,13 +52,14 @@ export function OwnStaffPanel({organizationId:org,membershipId:member,role,initi
  const place=(id:string)=>scope?.sites.find(x=>x.id===id)?.name??c.site;
  useEffect(()=>{
   const abort=new AbortController();S('loading');
-  void ownStaffRequest(org,'context',{month},abort.signal).then(result=>{
+  void readWithRetry(signal=>ownStaffRequest(org,'context',{month},signal),abort.signal,3).then(result=>{
    const value=parseOwnContext(result,org,member,role,month);
    if(!value)throw Error('unavailable');
    if(!abort.signal.aborted){C(value);S('ready');X(x=>value.sites.some(s=>s.id===x)?x:(foreman?value.sites.find(s=>value.workers.some(w=>w.worksiteIds.includes(s.id)))?.id:undefined)??value.sites[0]?.id??'');F(x=>!x||value.workers.some(w=>w.id===x)?x:'');}
   }).catch(()=>{if(!abort.signal.aborted){C(undefined);S('unavailable');}});
   return()=>abort.abort();
  },[org,member,role,month,revision]);
+ useAutoRetryWake(status==='unavailable',revision,()=>R(n=>n+1));
  function clearPeriod(next:string){
   if(!ownMonth(next))return;
   Month(next);F('');P(undefined);H(undefined);D(undefined);A(undefined);Q(undefined);J(undefined);Z(0);showWorker(undefined);setDetailPage(0);N(undefined);

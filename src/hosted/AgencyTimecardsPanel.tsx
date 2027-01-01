@@ -10,6 +10,7 @@ import {useTranslation} from 'react-i18next';
 import {useMemberNames} from './MemberNames';
 import {agencyPeriodToday,agencyPeriodBounds,agencyPeriodOverlaps,agencyShiftGroups,weekdays,type AgencyPeriodKind} from './agency-hours-scope';
 import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {AgencyReceiptReconciliation,receiptReconcileWords} from './AgencyReceiptReconciliation';
 import {receivedPayrollScopes} from './received-payroll-scope';
 import {AgencySiteSheetsHistory,ChooseOneSiteToSave,SaveAgencySiteSheet,SavedAgencySiteActions} from './AgencyProductionSheets';
@@ -171,7 +172,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
       ?timecardCall(organizationId,'context-live',undefined,signal,monthScope).then(v=>{const monthly=parseTimecards(v,organizationId);if((monthly.scopeMonth??undefined)!==monthScope)throw Error('unavailable');return monthly;})
       :factoryHoursCall(organizationId,'context',undefined,signal,{month:period.month}).then(v=>{
        const monthly=parseFactoryHours(v,organizationId);if(monthly.scopeMonth!==period.month)throw Error('unavailable');return monthly;
-      }),controller.signal,1);
+      }),controller.signal,3);
     void promise.then(result=>{
       if(result.role!=='agency_admin')throw Error('denied');
       if(!controller.signal.aborted){setData(result);setStatus('ready')}
@@ -180,6 +181,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
     });
     return ()=>controller.abort();
   },[organizationId,source,revision,monthScope]);
+  useAutoRetryWake(readStatus==='unavailable',revision,()=>setRevision(n=>n+1));
   useEffect(()=>()=>pending.current?.abort(),[]);
 
   const bounds=agencyPeriodBounds(period);
@@ -242,7 +244,7 @@ function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,pays
    const controller=new AbortController();
    setReceiptError(false);setReceiptPage(undefined);
    const filters={...(site?{worksiteId:site}:{}),...(receiptDateFrom&&receiptDateTo?{dateFrom:receiptDateFrom,dateTo:receiptDateTo}:{})};
-   void readWithRetry(signal=>loadFactoryReceiptPage(organizationId,'agency_admin',filters,receiptCursor,signal),controller.signal,1).then(value=>{
+   void readWithRetry(signal=>loadFactoryReceiptPage(organizationId,'agency_admin',filters,receiptCursor,signal),controller.signal,3).then(value=>{
     if(value.membershipId!==expectedAgencyMembership)throw Error('denied');
     if(!controller.signal.aborted)setReceiptPage({key:receiptRequestKey,value});
    }).catch(()=>{if(!controller.signal.aborted)setReceiptError(true)});

@@ -75,8 +75,14 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    const isActive=async()=>{
     if(s.expiresAt<=now()||removedSubjects.has(s.subject))return false;
     if(local)return sessions.get(id)===s;
-    if(!checked||checked.generation!==sessionGeneration)
-     checked={generation:sessionGeneration,value:sessionStore.get(id).then(stored=>stored?.subject===s.subject)};
+    if(!checked||checked.generation!==sessionGeneration){
+     const entry={generation:sessionGeneration,
+      value:sessionStore.get(id).then(stored=>stored?.subject===s.subject)};
+     // A transient store failure must not poison every later check in
+     // this request: the next isActive re-reads instead of rethrowing.
+     entry.value.catch(()=>{if(checked===entry)checked=undefined});
+     checked=entry;
+    }
     return checked.value;
    };
    return active?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,

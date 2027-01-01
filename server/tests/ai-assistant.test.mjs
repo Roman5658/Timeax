@@ -34,6 +34,8 @@ test('intent, rate, basis and month parsing tolerate voice slips',()=>{
  assert.equal(detectIntent('хочу отправить расветные листки'),'payslips');
  assert.equal(detectIntent('сколько у меня часов в месяце'),'hours');
  assert.equal(detectIntent('почему мой кабинет не открылся'),'cabinet');
+ assert.equal(detectIntent('у меня не загрузились часы работников и часть данных не загрузилась'),'loading');
+ assert.equal(detectIntent('godziny się nie wczytały, kreski zamiast godzin'),'loading');
  assert.equal(detectIntent('отправь сообщение агенции что я сегодня не выйду'),'absence');
  assert.equal(parseRate('рассчитай мою зарплату, я зарабатываю 30 в час'),3000);
  assert.equal(parseRate('stawka 32,50 zł'),3250);
@@ -49,7 +51,8 @@ test('without a key the assistant still answers salary from tool hours',async()=
  assert.equal(response.status,200);
  const body=await response.json();
  assert.equal(body.aiUsed,false);
- assert.match(body.notice,/не подключена/);
+ assert.match(body.notice,/встроенным сценариям/);
+ assert.doesNotMatch(body.notice,/ключ/);
  assert.match(body.text,/160 h 00 min/);
  assert.match(body.text,/4800,00 zł/);
 });
@@ -90,7 +93,7 @@ test('provider rate limit falls back to deterministic answer',async()=>{
  const body=await (await handler(request(ASSISTANT_PATH,
   {message:'сколько у меня часов',language:'ru',organizationId:org}))).json();
  assert.equal(body.aiUsed,false);
- assert.match(body.notice,/перегружен/);
+ assert.match(body.notice,/встроенным сценариям/);
  assert.match(body.text,/160 h/);
 });
 
@@ -115,4 +118,16 @@ test('developer report goes to the sink with sanitized diagnostics',async()=>{
  assert.equal(entries[0].note,'завис кабинет');
  assert.equal(entries[0].diagnostics[0].label,'read.slow script');
  assert.equal(entries[0].diagnostics[0].ms,9000);
+});
+test('loading complaint answers from diagnostics with reload and report actions',async()=>{
+ const handler=make();
+ const body=await (await handler(request(ASSISTANT_PATH,
+  {message:'у меня не загрузились часы работников на главном экране и есть сообщение что часть данных не загрузилась',
+   language:'ru',organizationId:org,section:'home',
+   diagnostics:[{kind:'error',label:'read.failed.timeout',ms:27000,at:'2027-01-01T09:10:00Z'},
+    {kind:'slow',label:'read.slow',ms:6000,at:'2027-01-01T09:10:05Z'}]}))).json();
+ assert.match(body.text,/не догрузилась/);
+ assert.match(body.text,/ошибок 1/);
+ assert.deepEqual(body.actions.map(a=>a.type),['reload','report']);
+ assert.doesNotMatch(body.text,/Могу: показать/);
 });

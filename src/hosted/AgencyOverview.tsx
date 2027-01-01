@@ -10,17 +10,17 @@ import {useTeamHome} from './team-workflow';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {factoryHoursCall,parseFactoryHours} from './factory-timecards';
 import {timecardCall,parseTimecards,minutesLabel} from './timecards';
-import {readWithRetry,TemporaryReadError} from './retry-read';
+import {autoRetryDelay,readWithRetry,TemporaryReadError} from './retry-read';
 import {dropCachedRead,getCachedRead,readCacheKey,setCachedRead} from './read-cache';
 import {agencyOverview,overviewDays,productionOverview,productionWorkerShifts} from './agency-overview';
 import {warsawEstimateMonth} from './worker-pay-estimate-form';
 import './agency-overview.css';
 
 const words={
- en:['Productions','Workers','Hours','Absence days','To review','Unread messages','Internal','Connected','No productions yet.','No active workers.','Some information could not be loaded.','Retry','Worker calendar','Close','Shift','Absence','Weekend','Planned shift','Hours to review','No entries','See all productions','See all workers','More','Workers assigned','Select a day to see its entries.','Open hours review','Open messages'],
- ru:['Производства','Работники','Часы','Дни отсутствия','На проверке','Непрочитанные сообщения','Внутреннее','Подключённое','Производств пока нет.','Нет активных работников.','Часть данных не загрузилась.','Повторить','Календарь работника','Закрыть','Смена','Отсутствие','Суббота и воскресенье','Смена по графику','Часы на проверке','Нет записей','Все производства','Все работники','Показать ещё','Назначено работников','Выберите день, чтобы посмотреть записи.','Проверить часы','Открыть сообщения'],
- pl:['Zakłady','Pracownicy','Godziny','Dni nieobecności','Do sprawdzenia','Nieprzeczytane wiadomości','Wewnętrzny','Połączony','Nie ma jeszcze zakładów.','Brak aktywnych pracowników.','Nie udało się wczytać części danych.','Spróbuj ponownie','Kalendarz pracownika','Zamknij','Zmiana','Nieobecność','Weekend','Planowana zmiana','Godziny do sprawdzenia','Brak wpisów','Wszystkie zakłady','Wszyscy pracownicy','Pokaż więcej','Przypisani pracownicy','Wybierz dzień, aby zobaczyć wpisy.','Sprawdź godziny','Otwórz wiadomości'],
- uk:['Виробництва','Працівники','Години','Дні відсутності','На перевірці','Непрочитані повідомлення','Внутрішнє','Підключене','Виробництв ще немає.','Немає активних працівників.','Не вдалося завантажити частину даних.','Спробувати знову','Календар працівника','Закрити','Зміна','Відсутність','Субота й неділя','Зміна за графіком','Години на перевірці','Немає записів','Усі виробництва','Усі працівники','Показати ще','Призначено працівників','Виберіть день, щоб переглянути записи.','Перевірити години','Відкрити повідомлення'],
+ en:['Productions','Workers','Hours','Absence days','To review','Unread messages','Internal','Connected','No productions yet.','No active workers.','Some information is still loading — retrying automatically.','Retry','Worker calendar','Close','Shift','Absence','Weekend','Planned shift','Hours to review','No entries','See all productions','See all workers','More','Workers assigned','Select a day to see its entries.','Open hours review','Open messages'],
+ ru:['Производства','Работники','Часы','Дни отсутствия','На проверке','Непрочитанные сообщения','Внутреннее','Подключённое','Производств пока нет.','Нет активных работников.','Часть данных ещё загружается — повторяем автоматически.','Повторить','Календарь работника','Закрыть','Смена','Отсутствие','Суббота и воскресенье','Смена по графику','Часы на проверке','Нет записей','Все производства','Все работники','Показать ещё','Назначено работников','Выберите день, чтобы посмотреть записи.','Проверить часы','Открыть сообщения'],
+ pl:['Zakłady','Pracownicy','Godziny','Dni nieobecności','Do sprawdzenia','Nieprzeczytane wiadomości','Wewnętrzny','Połączony','Nie ma jeszcze zakładów.','Brak aktywnych pracowników.','Część danych nadal się wczytuje — ponawiamy automatycznie.','Spróbuj ponownie','Kalendarz pracownika','Zamknij','Zmiana','Nieobecność','Weekend','Planowana zmiana','Godziny do sprawdzenia','Brak wpisów','Wszystkie zakłady','Wszyscy pracownicy','Pokaż więcej','Przypisani pracownicy','Wybierz dzień, aby zobaczyć wpisy.','Sprawdź godziny','Otwórz wiadomości'],
+ uk:['Виробництва','Працівники','Години','Дні відсутності','На перевірці','Непрочитані повідомлення','Внутрішнє','Підключене','Виробництв ще немає.','Немає активних працівників.','Частина даних ще завантажується — повторюємо автоматично.','Спробувати знову','Календар працівника','Закрити','Зміна','Відсутність','Субота й неділя','Зміна за графіком','Години на перевірці','Немає записів','Усі виробництва','Усі працівники','Показати ще','Призначено працівників','Виберіть день, щоб переглянути записи.','Перевірити години','Відкрити повідомлення'],
 };
 const productionWords={
  en:{title:'Production overview',stats:'Hours this month',factory:'Production partner',history:'Worked here this month',empty:'No workers assigned and no hours recorded for this month.',open:'Open production settings',shifts:'Shifts'},
@@ -40,7 +40,7 @@ const factoryHoursStatus={
  pl:{live:'Niewysłany wpis zakładu',awaiting:'Do sprawdzenia',expected:'Przewidywane zakończenie'},
  uk:{live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
 };
-type Read<T>={data?:T;error?:true};
+type Read<T>={data?:T;error?:true;denied?:true};
 // Stale-while-revalidate: the last successful read for this workspace and
 // member paints instantly, a fresh read runs behind it and silently replaces
 // it. A failed refresh keeps the stale data and retries itself when the tab
@@ -49,7 +49,7 @@ type Read<T>={data?:T;error?:true};
 function useRead<T>(name:string,org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>,scope=''){
  const key=readCacheKey(name,org,member,scope);
  const [state,setState]=useState<Read<T>&{key?:string}>(()=>({key,data:getCachedRead<T>(key)?.data}));
- const [attempt,retry]=useState(0);
+ const [attempt,retry]=useState(0),[tick,setTick]=useState(0);
  const busy=useRef<AbortController|undefined>(undefined),forced=useRef(revision);
  useEffect(()=>{
   if(!enabled)return;
@@ -61,19 +61,27 @@ function useRead<T>(name:string,org:string,member:string,enabled:boolean,revisio
   forced.current=revision;
   const c=new AbortController();busy.current=c;
   // Retry transient failures automatically; the manual Retry button stays as the last resort.
-  void readWithRetry(read,c.signal,2).then(data=>{
+  void readWithRetry(read,c.signal,4).then(data=>{
    if(c.signal.aborted)return;
    setCachedRead(key,data);setState({key,data});
   },error=>{
    if(c.signal.aborted)return;
    const denied=error instanceof Error&&(error.message==='denied'||error.message==='login')||
     error instanceof TemporaryReadError&&(error.status===401||error.status===403);
-   if(denied){dropCachedRead(key);setState({key,error:true});return}
+   if(denied){dropCachedRead(key);setState({key,error:true,denied:true});return}
    setState(current=>({key,data:current.key===key?current.data:getCachedRead<T>(key)?.data,error:true}));
   }).finally(()=>{if(busy.current===c)busy.current=undefined});
   return()=>c.abort();
  // read closes over the workspace identity only.
  },[org,member,enabled,revision,key,attempt]);
+ const failed=state.key===key&&state.error===true&&!state.denied;
+ useEffect(()=>{
+  if(!enabled||!failed)return;
+  // A failed load retries itself on a timer while the section stays open;
+  // nobody should have to reload the page to see their hours.
+  const timer=window.setTimeout(()=>{if(busy.current||document.visibilityState==='hidden')setTick(n=>n+1);else retry(n=>n+1)},autoRetryDelay(attempt));
+  return()=>window.clearTimeout(timer);
+ },[enabled,failed,attempt,key,tick]);
  useEffect(()=>{
   if(!enabled)return;
   const wake=()=>{

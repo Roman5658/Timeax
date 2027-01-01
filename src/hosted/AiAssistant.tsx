@@ -5,7 +5,7 @@ import {Mic,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,installDiagnostics} from './assistant-diagnostics';
 import '../styles/ai-assistant.css';
 
-type Action={type:'navigate'|'report';section?:string;organizationId?:string;label:string};
+type Action={type:'navigate'|'report'|'reload';section?:string;organizationId?:string;label:string};
 type Message={role:'user'|'assistant';text:string;actions?:Action[];quickReplies?:string[];notice?:string};
 
 const COPY={
@@ -101,6 +101,7 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
 
  function runAction(action:Action){
   if(action.type==='report'){void report();return}
+  if(action.type==='reload'){window.location.reload();return}
   if(action.type==='navigate'&&action.section){
    const root='/workspace/'+(action.organizationId??organizationId);
    navigate(action.section==='home'?root:root+'/'+action.section);

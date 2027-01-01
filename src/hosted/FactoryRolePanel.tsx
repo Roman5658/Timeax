@@ -21,6 +21,8 @@ import {LeaderAccessPrepared,leaderAccessCall,leaderAccessStatus,initialPassword
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {LeaderNameForm,LeaderTeamPanel,LeaderTransferForm,leaderTeamCopy,useLeaderTeamAdmin} from './LeaderTeamPanel';
 import {factoryCall,parseSetupContext,type SetupContext} from './factory-enrollment';
+import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {independenceCall,parseIndependence,type FactoryIndependenceContext} from './factory-independence';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {factoryRoleCopy} from './factory-role-copy';
@@ -108,13 +110,14 @@ function FactoryManagement({access,section,ownForeman,locations}:{access:Workspa
  },[admin,needHours,sharedHours]);
  useEffect(()=>{
   const a=new AbortController();
-  function load<T>(p:Promise<T>,apply:(state:Result<T>)=>void){void p.then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
-  if(needSetup)load(factoryCall('context',undefined,a.signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
-  if(needHours)load((admin?factoryHoursCall(org,'context',undefined,a.signal,{month:warsawDay().slice(0,7)}).then(v=>parseFactoryHours(v,org)):sharedHours?sharedHours.read(a.signal,'calendar'):readForemanHoursContext(org,access.membership.id,undefined,a.signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
+  function load<T>(make:(signal:AbortSignal)=>Promise<T>,apply:(state:Result<T>)=>void){void readWithRetry(make,a.signal,3).then(value=>{if(!a.signal.aborted)apply({value})}).catch(()=>{if(!a.signal.aborted)apply({error:true})})}
+  if(needSetup)load(signal=>factoryCall('context',undefined,signal).then(parseSetupContext).then(v=>{if(!v.memberships.some(m=>m.organizationId===org&&m.id===access.membership.id&&m.kind==='factory'&&m.role==='factory_admin'))throw Error();return v}),setSetup);
+  if(needHours)load(signal=>(admin?factoryHoursCall(org,'context',undefined,signal,{month:warsawDay().slice(0,7)}).then(v=>parseFactoryHours(v,org)):sharedHours?sharedHours.read(signal,'calendar'):readForemanHoursContext(org,access.membership.id,undefined,signal)).then(v=>{if(v.role!==access.membership.role||v.membershipId!==access.membership.id)throw Error();return v}),setHours);
   if(admin&&section==='teams')void leaderAccessStatus(a.signal).then(result=>{if(!a.signal.aborted)setLeaderEnabled(result?.enabled===true)});
-  if(needInvites)load(independenceCall('context',undefined,a.signal).then(parseIndependence),setIndependent);
+  if(needInvites)load(signal=>independenceCall('context',undefined,signal).then(parseIndependence),setIndependent);
   return()=>a.abort();
  },[needSetup,needHours,needInvites,org,access.membership.id,access.membership.role,refresh,admin,section,sharedHours]);
+ useAutoRetryWake(!!(setup.error||hours.error||independent.error),refresh,()=>reload(n=>n+1));
  useWorkspaceBootPending(section==='home'&&(needSetup&&!setup.value&&!setup.error||needHours&&!hours.value&&!hours.error));
  const sites=admin&&setup.value?setup.value.worksites.filter(s=>s.ownerKind==='factory'&&s.ownerId===org&&s.organizationId===org&&s.role==='factory_admin'):access.worksites;
  const siteIds=new Set(sites.map(s=>s.id)),filterSite=siteIds.has(selected)?selected:'';

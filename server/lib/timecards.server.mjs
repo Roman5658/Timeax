@@ -125,7 +125,7 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
   } catch(e) {
    // Short rollout bridge: only the exact old SQL's unsupported action errors.
    const priorLive=action==='context-live'&&((e?.code==='22023'&&e.message==='Unknown action')
-    ||(e?.code==='42501'&&e.message==='Agency administrator required'&&s.workspaceRole==='worker'));
+    ||(e?.code==='42501'&&e.message==='Agency administrator required'&&['worker','agency_admin'].includes(s.workspaceRole)));
    if(priorLive&&await active()){
     const older=await store.invoke(actor,'context',{organizationId});
     if(older?.organizationId!==organizationId||!id(older.membershipId)||!['agency_admin','worker'].includes(older.role)
@@ -174,5 +174,5 @@ export function createTimecardsHandler({origin,resolveSession,store=null,now=Dat
     &&result?.role==='agency_admin'&&result.organizationId===organizationId&&result.membershipId===s.workspaceMembershipId)
    return reply(200,{...result,issuedArchiveAmountsEnabled:true});
   return reply(200,result);
- }catch(e){const code=e?.code;return reply(code==='42501'?403:['23505','P0001','P0002'].includes(code)?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
+ }catch(e){const code=e?.code;if(code==='42501')console.warn('[timeax-denied]',JSON.stringify({lane:'timecards',message:String(e?.message??'').slice(0,80)}));return reply(code==='42501'?403:['23505','P0001','P0002'].includes(code)?409:['22023','22007','22008','23514'].includes(code)?400:503,{error:code==='P0002'?'unresolved':code==='P0001'?'period-closed':code==='23505'?'conflict':code==='42501'?'denied':['22023','22007','22008','23514'].includes(code)?'invalid':'unavailable'})}};
 }

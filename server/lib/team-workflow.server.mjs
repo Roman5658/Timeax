@@ -144,7 +144,7 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
   catch(error){
    // App-first rollout only: exact old Team RPC messages for unsupported action.
    // Fallback uses the same scoped full-context read and returns no payloads.
-   const unsupported=error?.code==='22023'&&error.message==='Operation required'||error?.code==='42501'&&error.message==='Factory communication only'&&s.workspaceRole==='factory_admin';
+   const unsupported=error?.code==='22023'&&error.message==='Operation required'||error?.code==='42501'&&(error.message==='Factory communication only'&&s.workspaceRole==='factory_admin'||action==='home'&&['worker','agency_admin'].includes(s.workspaceRole));
    if(action==='worker-absence-page'&&error?.code==='22023'&&error.message==='Operation required'&&await active()){
     value=projectLegacyWorkerAbsencePage(await store.invoke(s,'context',{organizationId:org}),org,s,b);
    }else{
@@ -163,5 +163,5 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
 
   if(!await active())return reply(401,{error:'login'});
   return write?reply(200,token?{...value,code:token}:value):privateReadResponse(request,s,value,{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
- }catch(e){return reply(e?.code==='42501'?403:e?.code==='22023'||e?.code?.startsWith('22')?400:e?.code==='23505'?409:503,{error:e?.code==='42501'?'denied':e?.code==='23505'?'conflict':'unavailable'})}};
+ }catch(e){if(e?.code==='42501')console.warn('[timeax-denied]',JSON.stringify({lane:'team',message:String(e?.message??'').slice(0,80)}));return reply(e?.code==='42501'?403:e?.code==='22023'||e?.code?.startsWith('22')?400:e?.code==='23505'?409:503,{error:e?.code==='42501'?'denied':e?.code==='23505'?'conflict':'unavailable'})}};
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {readWithRetry,retryableStatus,TemporaryReadError} from '../src/hosted/retry-read.ts';
+import {autoRetryDelay,readWithRetry,retryableReadError,retryableStatus,TemporaryReadError} from '../src/hosted/retry-read.ts';
 
 test('one transient read failure recovers automatically',async()=>{
  let calls=0;
@@ -13,15 +13,16 @@ test('one transient read failure recovers automatically',async()=>{
  assert.equal(value,'loaded');assert.equal(calls,2);
  assert.equal(retryableStatus(503),true);assert.equal(retryableStatus(401),false);
 });
-test('agency overview reads retry twice before asking for a manual retry',async()=>{
+test('agency overview reads retry four times before asking for a manual retry',async()=>{
  let calls=0;
  const value=await readWithRetry(async()=>{
-  if(++calls<3)throw new TemporaryReadError();
+  if(++calls<5)throw new TemporaryReadError();
   return 'loaded';
- },new AbortController().signal,2);
- assert.equal(value,'loaded');assert.equal(calls,3);
+ },new AbortController().signal,4);
+ assert.equal(value,'loaded');assert.equal(calls,5);
  const overview=readFileSync(new URL('../src/hosted/AgencyOverview.tsx',import.meta.url),'utf8');
- assert.match(overview,/readWithRetry\(read,c\.signal,2\)/);
+ assert.match(overview,/readWithRetry\(read,c\.signal,4\)/);
+ assert.match(overview,/useAutoRetryWake|autoRetryDelay\(attempt\)/);
 });
 test('session and access denials are not retried',async()=>{
  let calls=0;
@@ -43,4 +44,18 @@ test('leaving the cabinet aborts the request and prevents a retry',async()=>{
  }),controller.signal);
  controller.abort(Error('left'));
  await assert.rejects(promise,/left/);assert.equal(calls,1);
+});
+test('collapsed transient errors retry, denials do not',async()=>{
+ assert.equal(retryableReadError(Error('unavailable')),true);
+ assert.equal(retryableReadError(Error('uncertain')),true);
+ assert.equal(retryableReadError(Error('denied')),false);
+ assert.equal(retryableReadError(Error('login')),false);
+ let calls=0;
+ const value=await readWithRetry(async()=>{
+  if(++calls<3)throw Error('unavailable');
+  return 'loaded';
+ },new AbortController().signal,4);
+ assert.equal(value,'loaded');assert.equal(calls,3);
+ assert.equal(autoRetryDelay(0),5000);
+ assert.equal(autoRetryDelay(9),30000);
 });

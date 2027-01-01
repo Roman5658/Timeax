@@ -13,6 +13,8 @@ import {buildFactoryStaffMonthlyReport} from './factory-staff-monthly-report';
 import {ForemanTimesheetPreview} from './ForemanTimesheetPreview';
 import {ForemanReceiptHistory} from './ForemanReceiptHistory';
 import {readForemanHoursContext} from './foreman-hours-context';
+import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {returnedTimesheetCopy} from './returned-timesheet-copy';
 import {ForemanWorkerCalendar} from './ForemanWorkerCalendar';
 import {ForemanNfcAttendance,foremanNfcAttendanceHint} from './ForemanNfcAttendance';
@@ -75,7 +77,8 @@ export function FactoryTimecardsPanel({organizationId,revision=0,archiveOnly=fal
  const contextMonth=foremanTimesheets?reportMonth:undefined;
  useEffect(()=>{if(embeddedWorker)onWorkerBusy?.(busy||!!editing||attendanceOpen)},[embeddedWorker,onWorkerBusy,busy,editing,attendanceOpen]);
  const attendanceForm=useRef<HTMLFormElement>(null),op=useRef(crypto.randomUUID()),pending=useRef(false),dirty=()=>{op.current=crypto.randomUUID();setNotice('')};
- useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void (expectedRole==='team_leader'&&expectedMembershipId?readForemanHoursContext(organizationId,expectedMembershipId,contextMonth,c.signal):factoryHoursCall(organizationId,'context',undefined,c.signal).then(v=>parseFactoryHours(v,organizationId))).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId,contextMonth]);
+ useEffect(()=>{const c=new AbortController();setContext(undefined);setStatus('checking');void readWithRetry(signal=>expectedRole==='team_leader'&&expectedMembershipId?readForemanHoursContext(organizationId,expectedMembershipId,contextMonth,signal):factoryHoursCall(organizationId,'context',undefined,signal).then(v=>parseFactoryHours(v,organizationId)),c.signal,3).then(v=>{if(expectedRole&&v.role!==expectedRole||expectedMembershipId&&v.membershipId!==expectedMembershipId)throw Error('denied');if(!c.signal.aborted){setContext(v);setStatus('ready')}}).catch(e=>{if(!c.signal.aborted)setStatus(['login','denied'].includes(e.message)?e.message:'unavailable')});return()=>c.abort()},[organizationId,revision,refresh,expectedRole,expectedMembershipId,contextMonth]);
+ useAutoRetryWake(status==='unavailable',refresh,()=>setRefresh(n=>n+1));
  useEffect(()=>{setSnapshot(undefined);setHistory(undefined);setEditing(undefined)},[organizationId,revision]);
  const activeSite=placementOnly?placementSiteId??'':site,chosen=context?.sites.find(s=>s.id===activeSite),leader=context?.role==='team_leader',factoryAdmin=context?.role==='factory_admin',own=context?.role==='worker';
  const placementWorkers=context?.role==='agency_admin'?availableFactoryPlacementWorkers(context,organizationId,activeSite):[];

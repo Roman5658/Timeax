@@ -26,6 +26,9 @@ test('app-first fallback only exact unsupported action, scoped output equivalent
  assert.equal((await handler(async()=>({...compact,scopeMonth:'2026-11'}))(new Request(url))).status,503);
  assert.equal((await handler(async()=>({...compact,organizationId:other}))(new Request(url))).status,503);
  assert.equal((await handler(async()=>({...compact,badge:{...compact.badge,membershipId:other}}))(new Request(url))).status,503);
- let denied=0;assert.equal((await handler(async()=>{denied++;throw Object.assign(Error('Own membership required'),{code:'42501'})})(new Request(url))).status,403);assert.equal(denied,1);
+ let denied=0;assert.equal((await handler(async()=>{denied++;throw Object.assign(Error('Own membership required'),{code:'42501'})})(new Request(url))).status,403);assert.equal(denied,2);
+ // Cabinet owner: month-scoped home denied by RPC, plain context allowed -> data still loads.
+ const ownerCalls=[];const owner=handler(async(s,action)=>{ownerCalls.push(action);if(action==='home')throw Object.assign(Error('Own membership required'),{code:'42501'});return full;});
+ const ownerResult=await owner(new Request(url));assert.equal(ownerResult.status,200);assert.deepEqual(await ownerResult.json(),compact);assert.deepEqual(ownerCalls,['home','context']);
  let active=0;assert.equal((await handler(async()=>compact,{...actor,isActive:async()=>++active===1})(new Request(url))).status,401);
 });

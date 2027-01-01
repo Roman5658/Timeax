@@ -1,4 +1,5 @@
 import {isWorkerLocal} from './worker-enrollment';
+import {retryableStatus,TemporaryReadError} from './retry-read.ts';
 export type SetupMembership={id:string;organizationId:string;name:string;kind:'agency'|'factory';role:string};
 export type SetupSite={id:string;name:string;ownerId:string;ownerKind:'agency'|'factory';organizationId:string;role:string};
 export type SetupConnection={id:string;factoryId:string;factoryName:string;agencyId:string;agencyName:string;worksiteId:string;worksiteName:string;state:'pending'|'active'|'rejected'|'revoked'};
@@ -13,8 +14,9 @@ export async function factoryCall(action:string,body?:unknown,signal?:AbortSigna
   if(body?.error==='open-nfc-shift'||body?.error==='new-reconnect-offer-required')throw Error(body.error);
   throw Error('conflict');
  }
+ if(body===undefined&&retryableStatus(r.status))throw new TemporaryReadError(r.status);
  if(!r.ok)throw Error(r.status===401?'login':r.status===403?'denied':r.status===409?'conflict':r.status===400?'invalid':'unavailable');
- if(r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('unavailable');return r.json();
+ if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){if(body===undefined)throw new TemporaryReadError(undefined,'invalid-response');throw Error('unavailable')}return r.json();
 }
 export function parseSetupContext(v:unknown):SetupContext{
  const c=v as SetupContext;

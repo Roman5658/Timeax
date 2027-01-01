@@ -9,6 +9,8 @@ import {FactoryIndependencePanel} from './FactoryIndependencePanel';
 import {FactoryTimecardsPanel} from './FactoryTimecardsPage';
 import {useMemberNames} from './MemberNames';
 import {factoryCall,parseSetupContext,type SetupContext,type SetupConnection} from './factory-enrollment';
+import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 import {getProductionCopy} from './agency-production-copy';
 import {AgencyProductionSettings} from './AgencyProductionSettings';
 import {zonedDateTime} from '../modules/workflows/domain/zoned-time';
@@ -33,12 +35,13 @@ export function AgencyProductions({organizationId,initialSites,enabled,factoryIn
  useEffect(()=>{
   if(!enabled)return;
   const request=new AbortController();setLoadError(false);
-  void factoryCall('context',undefined,request.signal).then(parseSetupContext).then(c=>{
+  void readWithRetry(signal=>factoryCall('context',undefined,signal).then(parseSetupContext),request.signal,3).then(c=>{
    if(!c.memberships.some(m=>m.organizationId===organizationId&&m.role==='agency_admin'))throw Error('denied');
    if(!request.signal.aborted){setValue(c);setNewSite(v=>c.worksites.some(w=>w.id===v?.id)?undefined:v)}
   }).catch(()=>{if(!request.signal.aborted)setLoadError(true)});
   return()=>request.abort();
  },[enabled,organizationId,attempt]);
+ useAutoRetryWake(loadError,attempt,()=>setAttempt(n=>n+1));
  const sites=value?value.worksites.filter(w=>w.ownerId===organizationId&&w.organizationId===organizationId):enabled?[]:initialSites;
  const siteId=search.get('site');
  const site=sites.find(w=>w.id===siteId)??(newSite?.id===siteId?newSite:undefined);
