@@ -67,24 +67,25 @@ const DAY=/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
 const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates']);
 
-// Validate a model tool choice. Returns {tool,params} or
-// {clarify} for a clarifying question, or null when the choice is
-// unusable (caller falls back to deterministic routing). Numbers the
+// Validate a model tool choice. Returns {tool,params},
+// {clarify} for a clarifying question, {denied} for a foreign role, or
+// {invalid:reason} when the choice is unusable (caller falls back to
+// deterministic routing and logs the reason, without personal data). Numbers the
 // model invents are dropped unless the user stated them: rate/basis
 // params are accepted only when the user text supports them, checked
 // by the caller through parseRate/parseBasis.
 export function validateModelChoice(raw,{role}={}){
  let parsed=raw;
  if(typeof raw==='string'){
-  try{parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim())}catch{return null}
+  try{parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim())}catch{return {invalid:'bad-json'}}
  }
- if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return null;
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {invalid:'not-object'};
  if(typeof parsed.clarify==='string'&&parsed.clarify.trim()){
   const text=parsed.clarify.replace(/\s+/g,' ').trim().slice(0,300);
-  return text?{clarify:text}:null;
+  return text?{clarify:text}:{invalid:'empty-clarify'};
  }
  const tool=BY_ID.get(parsed.tool);
- if(!tool)return null;
+ if(!tool)return {invalid:'unknown-tool'};
  if(role&&!tool.roles.includes(role))return {denied:tool.id};
  const input=parsed.params&&typeof parsed.params==='object'&&!Array.isArray(parsed.params)
   ?parsed.params:{};

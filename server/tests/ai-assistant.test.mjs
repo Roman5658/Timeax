@@ -93,7 +93,9 @@ test('payslip readiness comes from the payslips context tool',async()=>{
 
 test('mock provider phrases the answer and receives tool facts',async()=>{
  let seen;
- const provider={complete:async({system,messages})=>{seen={system,messages};return 'Готово: 160 часов.'}};
+ const provider={complete:async({system,messages})=>{
+  if(system.includes('understanding layer'))return JSON.stringify({tool:'hours_read',params:{}});
+  seen={system,messages};return 'Готово: 160 часов.'}};
  const handler=make({provider});
  const body=await (await handler(request(ASSISTANT_PATH,
   {message:'сколько у меня часов в месяце',language:'ru',organizationId:org}))).json();
@@ -174,7 +176,9 @@ test('hours request with slips calls the month tool and anchors to that month',a
 
 test('known role goes to the model and is never asked back; markdown is stripped',async()=>{
  let seen;
- const provider={complete:async({system})=>{seen=system;return '**За прошлый месяц: 160 часов.**'}};
+ const provider={complete:async({system})=>{
+  if(system.includes('understanding layer'))return JSON.stringify({tool:'cabinet_help',params:{}});
+  seen=system;return '**За прошлый месяц: 160 часов.**'}};
  const handler=make({provider});
  const body=await (await handler(request(ASSISTANT_PATH,
   {message:'я работник, проверь мой кабинет',language:'ru',organizationId:org,section:'home'}))).json();
@@ -1061,4 +1065,62 @@ test('router failure falls back deterministically with honest notice',async()=>{
  assert.equal(body.aiUsed,false);
  assert.match(body.notice,/встроенным сценариям/);
  assert.doesNotMatch(body.text,/Я помощник Timeax\. Могу/);
+});
+
+test('«ассчетный лист» live slip: fuzzy fallback and model router both reach payslip',async()=>{
+ assert.equal(detectIntent('Покажи мой ассчетный лист'),'payslips');
+ assert.equal(detectIntent('ассчетный'),'payslips');
+ assert.equal(detectIntent('ответный лист'),'help');
+ // Deterministic fallback (no model key): nearest scenario, not help list.
+ const fallback=make({now:()=>Date.parse('2027-01-01T15:10:00Z')});
+ const body=await (await fallback(request(ASSISTANT_PATH,
+  {message:'Покажи мой ассчетный лист',language:'ru',organizationId:org,section:'payslips'}))).json();
+ assert.doesNotMatch(body.text,/Я помощник Timeax\. Могу/);
+ assert.match(body.text,/листок|листк/i);
+ assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='payslips'));
+ // Model router mock picks payslips for the same slip.
+ const routed=make({provider:routerProvider({tool:'payslips',params:{month:'2026-12'}}),
+  now:()=>Date.parse('2027-01-01T15:10:00Z')});
+ const routedBody=await (await routed(request(ASSISTANT_PATH,
+  {message:'Покажи мой ассчетный лист',language:'ru',organizationId:org,section:'payslips'}))).json();
+ assert.equal(routedBody.aiUsed,true);
+ assert.doesNotMatch(routedBody.text,/Я помощник Timeax\. Могу/);
+ assert.match(routedBody.text,/2026-12|листок|листк/i);
+});
+test('unknown request clarifies with nearest section buttons, explicit help lists capabilities',async()=>{
+ const handler=make({now:()=>Date.parse('2027-01-01T15:10:00Z')});
+ const unknown=await (await handler(request(ASSISTANT_PATH,
+  {message:'абракадабра квантовая флуктуация',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(unknown.text,/Не совсем понял/);
+ assert.doesNotMatch(unknown.text,/Я помощник Timeax\. Могу/);
+ const sections=unknown.actions.filter(a=>a.type==='navigate').map(a=>a.section);
+ assert.ok(sections.includes('payslips')&&sections.includes('schedule'),sections.join(','));
+ assert.ok(unknown.actions.every(a=>a.label&&!/^[a-z-]+$/.test(a.label)));
+ // Model choosing explain_app for a concrete unknown request also clarifies.
+ const explain=make({provider:routerProvider({tool:'explain_app',params:{}})});
+ const explained=await (await explain(request(ASSISTANT_PATH,
+  {message:'абракадабра квантовая флуктуация',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(explained.text,/Не совсем понял/);
+ assert.doesNotMatch(explained.text,/Я помощник Timeax\. Могу/);
+ // Explicit help is the only path to the capability list.
+ for(const message of ['help','что ты умеешь']){
+  const help=await (await handler(request(ASSISTANT_PATH,
+   {message,language:'ru',organizationId:org,section:'home'}))).json();
+  assert.match(help.text,/Я помощник Timeax\. Могу/,message);
+ }
+});
+test('invalid model choice logs fallback reason and deterministic layer still answers',async()=>{
+ const lines=[],original=console.info;
+ console.info=(...args)=>lines.push(args.join(' '));
+ try{
+  const handler=make({provider:{complete:async()=>'not json at all'},
+   now:()=>Date.parse('2027-01-01T15:10:00Z')});
+  const body=await (await handler(request(ASSISTANT_PATH,
+   {message:'Покажи мой ассчетный лист',language:'ru',organizationId:org,section:'payslips'}))).json();
+  assert.doesNotMatch(body.text,/Я помощник Timeax\. Могу/);
+  assert.match(body.notice,/встроенным сценариям/);
+ }finally{console.info=original}
+ assert.ok(lines.some(line=>line.includes('[timeax-assistant] router=fallback reason=invalid-choice detail=bad-json')),
+  lines.join('\n'));
+ assert.ok(lines.every(line=>!line.includes('ассчетный')),'log must not carry message text');
 });
