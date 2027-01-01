@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {retryInstalledStartup} from '../src/hosted/retry-installed-startup.ts';
+import {browserStartupTiming,retryInstalledStartup} from '../src/hosted/retry-installed-startup.ts';
 
 const timing={windows:[30,30,30],backoff:[1,1]};
 test('temporary errors recover without a user action',async()=>{
@@ -33,6 +33,11 @@ test('a definitive anonymous result does not retry and does not open a cabinet',
  assert.equal(reads,1);
 });
 
+test('browser entry keeps the fast first check, then retries across a host wake-up within a bounded window',()=>{
+ assert.equal(browserStartupTiming.windows[0],3500);
+ assert.ok(browserStartupTiming.windows.length>1);
+ assert.ok(browserStartupTiming.retryForMs>=30_000&&browserStartupTiming.retryForMs<=45_000);
+});
 test('persistent failure stops after the limit and cancellation stops all further reads',async()=>{
  let reads=0;
  const down=async()=>{reads++;return {state:'unavailable'};};

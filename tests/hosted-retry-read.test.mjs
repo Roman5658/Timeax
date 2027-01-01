@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {readWithRetry,retryableStatus,TemporaryReadError} from '../src/hosted/retry-read.ts';
 
@@ -11,6 +12,16 @@ test('one transient read failure recovers automatically',async()=>{
  },new AbortController().signal,1);
  assert.equal(value,'loaded');assert.equal(calls,2);
  assert.equal(retryableStatus(503),true);assert.equal(retryableStatus(401),false);
+});
+test('agency overview reads retry twice before asking for a manual retry',async()=>{
+ let calls=0;
+ const value=await readWithRetry(async()=>{
+  if(++calls<3)throw new TemporaryReadError();
+  return 'loaded';
+ },new AbortController().signal,2);
+ assert.equal(value,'loaded');assert.equal(calls,3);
+ const overview=readFileSync(new URL('../src/hosted/AgencyOverview.tsx',import.meta.url),'utf8');
+ assert.match(overview,/readWithRetry\(read,c\.signal,2\)/);
 });
 test('session and access denials are not retried',async()=>{
  let calls=0;

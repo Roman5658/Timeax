@@ -46,7 +46,8 @@ function useRead<T>(org:string,member:string,enabled:boolean,revision:number,rea
  useEffect(()=>{
   if(!enabled)return;
   const c=new AbortController();setState({key});
-  void readWithRetry(read,c.signal,0).then(data=>{if(!c.signal.aborted)setState({key,data})},()=>{if(!c.signal.aborted)setState({key,error:true})});
+  // Retry transient failures automatically; the manual Retry button stays as the last resort.
+  void readWithRetry(read,c.signal,2).then(data=>{if(!c.signal.aborted)setState({key,data})},()=>{if(!c.signal.aborted)setState({key,error:true})});
   return()=>c.abort();
  // read closes over the workspace identity only.
  },[org,member,enabled,revision,key]);

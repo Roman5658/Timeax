@@ -11,7 +11,7 @@ import type {CabinetFeatures} from "../modules/auth/registration/contract/regist
 
 import type {WorkspaceAccess} from "./workspace-access";
 
-import {retryInstalledStartup} from "./retry-installed-startup";
+import {browserStartupTiming,retryInstalledStartup} from "./retry-installed-startup";
 function isStandalone(){
  // Safari's install mode is also exposed by navigator.standalone on iOS.
  return window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
@@ -46,11 +46,11 @@ export function InstalledAppResume({children}:{children:ReactNode}){
    if(reads++>0)setReconnecting(true);
    return checkInstalledLaunch(window.location.origin,window.fetch.bind(window),signal,launch,(_,value,verifiedAccess)=>{features=value;access=verifiedAccess;},hint,()=>{if(!controller.signal.aborted&&!signal.aborted){setVerified(true);setReconnecting(false)}});
   },controller.signal,
-   launch==="browser-entry"?{windows:[3500],backoff:[]}:undefined);
+   launch==="browser-entry"?browserStartupTiming:undefined);
   void checking.then(result=>{
    if(controller.signal.aborted)return;
    if(launch==="browser-entry"){
-    // One bounded attempt on the public site; keep sign-in and the landing page usable if the check fails.
+    // Bounded retries on the public site; keep sign-in and the landing page usable if the check still fails.
     setBrowserChecked(true);
     if(result.state==="unavailable")return;
    }else if(result.state==="unavailable"){setUnavailable(true);return;}
