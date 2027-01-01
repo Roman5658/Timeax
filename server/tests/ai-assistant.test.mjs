@@ -889,3 +889,67 @@ test('deleted shift with failed notification hands the exact text to the worker'
  assert.ok(done.actions.some(a=>a.type==='navigate'&&a.section==='messages'));
  assert.equal(done.actions.some(a=>a.payload?.step==='retry-message'),false);
 });
+
+test('pending absence-cancel never captures a new absence or a payslip request (live 2027-01-01)',async()=>{
+ assert.equal(detectIntent('03 числа надо отсутствие отметить'),'absence');
+ assert.equal(detectIntent('Покажи мою рассчеткк за декабрь'),'payslips');
+ const agency='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const entry1='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ const entry2='ffffffff-ffff-4fff-8fff-ffffffffffff';
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-01T12:15:00Z'),
+  provider:{complete:async()=>{throw Error('model must not phrase exact scenario')}},
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    messageThreads:true,sites:[{id:site,name:'Carrier',canPlan:true}],
+    recipients:[{id:agency,role:'agency_admin',organizationName:'BUD TECH',organizationId:org,displayName:null,worksiteIds:[]}],
+    absenceRecipients:{agency:[{id:agency,role:'agency_admin',name:null,organizationName:'BUD TECH'}]},
+    entries:[
+     {id:entry1,kind:'absence',siteId:site,state:'active',revision:2,sender:member,outgoing:true,recipients:[agency],
+      payload:{dateFrom:'2027-01-01',dateTo:'2027-01-01'}},
+     {id:entry2,kind:'absence',siteId:site,state:'active',revision:3,sender:member,outgoing:true,recipients:[agency],
+      payload:{dateFrom:'2027-01-02',dateTo:'2027-01-02'}}]});
+   if(path.startsWith('/api/payslips/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    settings:null,workers:[],accountants:[],groups:[],groupAssignments:[],rates:[],sources:[],drafts:[],
+    published:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',issued_at:'2027-01-01T09:00:00Z',
+     document:{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      source:{kind:'factory',agencyId:org,siteId:site,workerKey:member,dateFrom:'2026-12-01',dateTo:'2026-12-31'},
+      calculation:{paidMinutes:5609,grossCents:280000,netCents:224360,deductionCents:55640}}}],
+    workerPublicationPage:{next:null}});
+   return new Response('{}',{status:404});
+  }});
+ // Pending pick state, exactly like the live screen.
+ const pick=await (await handler(request(ASSISTANT_PATH,
+  {message:'Я передумал и приду на работу',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(pick.text,/Какое отменить/);
+ assert.ok(pick.actions.some(a=>a.payload?.kind==='reset'&&a.label==='Выйти'));
+ assert.ok(pick.state);
+ // Live example 1: new absence on the 3rd, not a cancellation answer.
+ const absence=await (await handler(request(ASSISTANT_PATH,
+  {message:'03 числа надо отсутствие отметить',language:'ru',organizationId:org,section:'home',state:pick.state}))).json();
+ assert.doesNotMatch(absence.text,/Какое отменить/);
+ assert.match(absence.text,/2027-01-03/);
+ assert.equal(calls.some(([p])=>p.endsWith('/cancel')),false);
+ // Live example 2: payslip request resets the pending cancellation.
+ const slip=await (await handler(request(ASSISTANT_PATH,
+  {message:'Покажи мою рассчеткк за декабрь',language:'ru',organizationId:org,section:'home',state:pick.state}))).json();
+ assert.doesNotMatch(slip.text,/Какое отменить/);
+ assert.match(slip.text,/2026-12/);
+ assert.match(slip.text,/2 243,60/);
+ assert.ok(slip.actions.some(a=>a.type==='navigate'&&a.section==='payslips'));
+ assert.equal(slip.state,null);
+ // Exit button leaves the scenario without cancelling anything.
+ const exit=pick.actions.find(a=>a.payload?.kind==='reset');
+ const left=await (await handler(request(ASSISTANT_PATH,
+  {message:exit.confirmText,action:exit.payload,language:'ru',organizationId:org,section:'home',state:pick.state}))).json();
+ assert.match(left.text,/вышел из текущего сценария/);
+ assert.equal(left.state,null);
+ assert.equal(calls.some(([p])=>p.endsWith('/cancel')),false);
+ // Explicit help also resets instead of being captured.
+ const help=await (await handler(request(ASSISTANT_PATH,
+  {message:'help',language:'ru',organizationId:org,section:'home',state:pick.state}))).json();
+ assert.doesNotMatch(help.text,/Какое отменить/);
+});

@@ -256,7 +256,7 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // and common mishearings from voice input.
 const INTENTS=[
  ['loading',/not loading|won't load|stuck on loading|dashes instead|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
- ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
+ ['payslips',/расч[её]тн|рассч[её]т|расч[её]тк|расчетк|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
  ['delete-shift',/(delete|cancel|remove)[^.!?]{0,40}shift|shift[^.!?]{0,30}(delete|cancel|remove)|(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/forgot to clock|missed clock|phone died|battery died|разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['salary',/calculate|salary|how much.*earn|pay.*per hour|money|рассчитай|посчитай|зарплат|сколько.*заработа|денег|деньги|заработал|заработала|ile pieniędzy|pieniędzy|грошей|скільки.*грош|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
@@ -362,6 +362,9 @@ const TEXT={
   salaryUnknownBasis:(month,minutes,rate,total)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Это предварительный расчёт по ставке. Уточните: ставка netto (на руки) или brutto (до вычетов)?',
   payslips:(ready,drafts,missing,published)=>'По расчётным листкам: источников часов '+ready+', черновиков '+drafts+', опубликовано '+published+'. '+(missing>0?'Не хватает расчёта у '+missing+' черновиков — откройте раздел расчётных листков, проверьте ставки и вычеты, сохраните, затем выпустите листки. Отправка — только после вашего подтверждения там.':'Черновики выглядят готовыми: откройте раздел расчётных листков, проверьте суммы и выпустите листки. Они появятся в кабинетах работников.'),
   payslipsDenied:'Раздел расчётных листков доступен агентству. Если вы работник, свои выпущенные листки вы найдёте в разделе «Расчётные листки» вашего кабинета.',
+  workerPayslip:(month,minutes,gross,net,label)=>'Ваш расчётный листок за '+month+': записано '+hoursLabel(minutes)+', brutto '+money(gross)+', netto на руки '+money(net)+'. Сам листок — в разделе «'+label+'» по кнопке ниже.',
+  workerPayslipNone:(month,label)=>'Расчётного листка за '+month+' у вас пока нет: агентство его ещё не выпустило. Проверьте раздел «'+label+'» по кнопке ниже.',
+  workerPayslipUnavailable:label=>'Не удалось прочитать ваши расчётные листки сейчас, поэтому сумму не выдумываю. Откройте раздел «'+label+'» по кнопке ниже.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Проверил сам за '+month+' в разделе «'+label+'»: готово к выдаче '+ready+', уже выдано '+issued+(prepared?', только что подготовил и рассчитал черновиков: '+prepared:'')+'. Сумма к выдаче: '+money(total)+' netto.',
   payslipsMissing:'Не готовы:',
   payslipsReason:r=>({'no-rate':'нет сохранённой ставки — задайте ставку в разделе расчётных листков','accountant':'черновик у бухгалтера','hours-changed':'часы изменились после расчёта — пересчитайте черновик','prepare-failed':'не удалось подготовить автоматически — откройте раздел по кнопке ниже'})[r]??r,
@@ -402,6 +405,9 @@ const TEXT={
   salaryUnknownBasis:(month,minutes,rate,total)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. To wstępne wyliczenie według stawki. Doprecyzuj: stawka netto (na rękę) czy brutto?',
   payslips:(ready,drafts,missing,published)=>'Paski wypłat: źródeł godzin '+ready+', szkiców '+drafts+', opublikowanych '+published+'. '+(missing>0?'Brakuje wyliczenia w '+missing+' szkicach — otwórz sekcję pasków, sprawdź stawki i potrącenia, zapisz i wydaj paski.':'Szkice wyglądają na gotowe: otwórz sekcję pasków, sprawdź kwoty i wydaj je pracownikom do ich gabinetów.'),
   payslipsDenied:'Sekcja pasków jest dla agencji. Pracownik znajdzie swoje paski w sekcji pasków swojego gabinetu.',
+  workerPayslip:(month,minutes,gross,net,label)=>'Twoje rozliczenie za '+month+': zapisane '+hoursLabel(minutes)+', brutto '+money(gross)+', netto na rękę '+money(net)+'. Sam dokument jest w sekcji „'+label+'” przyciskiem poniżej.',
+  workerPayslipNone:(month,label)=>'Rozliczenia za '+month+' jeszcze nie masz: agencja go jeszcze nie wydała. Sprawdź sekcję „'+label+'” przyciskiem poniżej.',
+  workerPayslipUnavailable:label=>'Nie udało się teraz odczytać Twoich rozliczeń, więc kwoty nie wymyślam. Otwórz sekcję „'+label+'” przyciskiem poniżej.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Sam sprawdziłem za '+month+' w sekcji „'+label+'”: gotowych do wydania '+ready+', już wydanych '+issued+(prepared?', właśnie przygotowałem i wyliczyłem szkiców: '+prepared:'')+'. Suma do wydania: '+money(total)+' netto.',
   payslipsMissing:'Nie są gotowe:',
   payslipsReason:r=>({'no-rate':'brak zapisanej stawki — ustaw stawkę w sekcji rozliczeń','accountant':'szkic jest u księgowego','hours-changed':'godziny zmieniły się po wyliczeniu — przelicz szkic','prepare-failed':'nie udało się przygotować automatycznie — otwórz sekcję przyciskiem poniżej'})[r]??r,
@@ -442,6 +448,9 @@ const TEXT={
   salaryUnknownBasis:(month,minutes,rate,total)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Це попередній розрахунок за ставкою. Уточніть: ставка netto (на руки) чи brutto (до вирахувань)?',
   payslips:(ready,drafts,missing,published)=>'Розрахункові листки: джерел годин '+ready+', чернеток '+drafts+', опубліковано '+published+'. '+(missing>0?'Не вистачає розрахунку у '+missing+' чернетках — відкрийте розділ листків, перевірте ставки і вирахування, збережіть і випустіть листки.':'Чернетки виглядають готовими: відкрийте розділ листків, перевірте суми і випустіть їх працівникам.'),
   payslipsDenied:'Розділ розрахункових листків доступний агентству. Працівник знайде свої листки у своєму кабінеті.',
+  workerPayslip:(month,minutes,gross,net,label)=>'Ваш розрахунковий листок за '+month+': записано '+hoursLabel(minutes)+', brutto '+money(gross)+', netto на руки '+money(net)+'. Сам листок — у розділі «'+label+'» кнопкою нижче.',
+  workerPayslipNone:(month,label)=>'Розрахункового листка за '+month+' у вас поки немає: агенція його ще не випустила. Перевірте розділ «'+label+'» кнопкою нижче.',
+  workerPayslipUnavailable:label=>'Не вдалося прочитати ваші розрахункові листки зараз, тож суму не вигадую. Відкрийте розділ «'+label+'» кнопкою нижче.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Перевірив сам за '+month+' у розділі «'+label+'»: готово до видачі '+ready+', уже видано '+issued+(prepared?', щойно підготував і розрахував чернеток: '+prepared:'')+'. Сума до видачі: '+money(total)+' netto.',
   payslipsMissing:'Не готові:',
   payslipsReason:r=>({'no-rate':'немає збереженої ставки — задайте ставку в розділі розрахункових листків','accountant':'чернетка у бухгалтера','hours-changed':'години змінилися після розрахунку — перерахуйте чернетку','prepare-failed':'не вдалося підготувати автоматично — відкрийте розділ кнопкою нижче'})[r]??r,
@@ -482,6 +491,9 @@ const TEXT={
   salaryUnknownBasis:(month,minutes,rate,total)=>'Using your Timeax hours for '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. This is a preliminary calculation from the rate. Please clarify: is the rate net (take-home) or gross (before deductions)?',
   payslips:(ready,drafts,missing,published)=>'Payslips: hour sources '+ready+', drafts '+drafts+', published '+published+'. '+(missing>0?missing+' drafts still lack a calculation — open the payslips section, check rates and deductions, save, then issue the payslips. Sending happens only after your confirmation there.':'The drafts look ready: open the payslips section, check the amounts and issue them. They will appear in the workers’ workspaces.'),
   payslipsDenied:'The payslips section is for the agency. If you are a worker, your issued payslips are in the “Payslips” section of your workspace.',
+  workerPayslip:(month,minutes,gross,net,label)=>'Your payslip for '+month+': '+hoursLabel(minutes)+' recorded, gross '+money(gross)+', net take-home '+money(net)+'. The payslip itself is in the “'+label+'” section, button below.',
+  workerPayslipNone:(month,label)=>'You have no payslip for '+month+' yet: the agency has not issued it. Check the “'+label+'” section with the button below.',
+  workerPayslipUnavailable:label=>'I could not read your payslips right now, so I will not invent the amount. Open the “'+label+'” section with the button below.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'I checked '+month+' myself in the “'+label+'” section: ready to issue '+ready+', already issued '+issued+(prepared?', just prepared and calculated drafts: '+prepared:'')+'. Total to issue: '+money(total)+' net.',
   payslipsMissing:'Not ready:',
   payslipsReason:r=>({'no-rate':'no saved rate — set the rate in the payslips section','accountant':'the draft is with the accountant','hours-changed':'hours changed after calculation — recalculate the draft','prepare-failed':'could not prepare automatically — open the section with the button below'})[r]??r,
@@ -724,7 +736,30 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const confirm=actionPayload?.kind==='payslips'&&actionPayload.step==='issue'
     ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу|confirm issuing|confirm.*payslips/i.test(message);
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
-   if(read?.status!==200||!read.value||context.role==='worker'){
+   if(context.role==='worker'){
+    // Worker's own payslip: read the published documents the worker
+    // cabinet shows and answer with the sum, never deflect to the
+    // section instead of answering.
+    const month=parseMonth(message,new Date(now()));
+    nav('payslips');
+    if(read?.status!==200||!read.value||!Array.isArray(read.value.published)){
+     facts.payslips={month,own:true,available:false,status:read?.status??null};
+     return {text:t.workerPayslipUnavailable(L.payslips),actions,facts,exact:true};
+    }
+    const own=read.value.published.filter(p=>{
+     const source=p?.document?.source,calc=p?.document?.calculation;
+     return source&&calc&&Number.isSafeInteger(calc.netCents)&&Number.isSafeInteger(calc.grossCents)
+      &&Number.isSafeInteger(calc.paidMinutes)
+      &&String(source.dateFrom??'').slice(0,7)<=month&&String(source.dateTo??'').slice(0,7)>=month;
+    });
+    const minutes=own.reduce((n,p)=>n+p.document.calculation.paidMinutes,0);
+    const gross=own.reduce((n,p)=>n+p.document.calculation.grossCents,0);
+    const net=own.reduce((n,p)=>n+p.document.calculation.netCents,0);
+    facts.payslips={month,own:true,available:true,count:own.length,minutes,grossCents:gross,netCents:net};
+    return {text:own.length?t.workerPayslip(month,minutes,gross,net,L.payslips)
+     :t.workerPayslipNone(month,L.payslips),actions,facts,exact:true};
+   }
+   if(read?.status!==200||!read.value){
     nav('payslips');
     return {text:t.payslipsDenied,actions,facts};
    }
@@ -1040,8 +1075,24 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     else{
      const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
      const dotted=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
+     // «03 числа» — day of month: this month, or next when the day has
+     // already passed (or does not exist in this month).
+     const dayOfMonth=message.match(/\b(\d{1,2})\s*(?:числа|число|дня|dnia)(?!\p{L})/iu);
      if(iso)date=iso[1];
      else if(dotted)date=(dotted[3]??todayWarsaw.slice(0,4))+'-'+dotted[2].padStart(2,'0')+'-'+dotted[1].padStart(2,'0');
+     else if(dayOfMonth){
+      const wanted=Number(dayOfMonth[1]);
+      if(wanted>=1&&wanted<=31){
+       let [year,month]=todayWarsaw.split('-').map(Number);
+       const todayDay=Number(todayWarsaw.slice(8,10));
+       for(let i=0;i<3&&!date;i++){
+        const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate();
+        if(wanted<=daysInMonth&&(i>0||wanted>=todayDay))
+         date=year+'-'+String(month).padStart(2,'0')+'-'+String(wanted).padStart(2,'0');
+        month++;if(month>12){month=1;year++;}
+       }
+      }
+     }
     }
    }
    if(context.role&&context.role!=='worker'){nav('absence');return {text:A.notWorker,actions,facts,exact:true};}
@@ -1871,18 +1922,44 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    &&typeof body.action.kind==='string'?body.action:null;
   // Only server-signed state is trusted; unsigned or tampered state is
   // dropped and the scenario restarts instead of acting on forged data.
-  const state=verifyState(session,organizationId,body.state);
+  let state=verifyState(session,organizationId,body.state);
   let intent=detectIntent(message),toolMessage=message;
+  // Explicit help/tour words are a new request, not a scenario answer:
+  // «help» must not be swallowed by a pending absence cancellation.
+  const explicitHelp=/^(help|помощь|допомога|pomoc|тур|tour|как пользоваться|як користуватися|jak korzystać|объясни приложение|поясни застосунок|wyjaśnij aplikację)[.!?]?$/i.test(message.trim());
+  if(actionPayload?.kind==='reset'){
+   const resetText={ru:'Хорошо, вышел из текущего сценария, ничего не отправлял и не отменял. Чем помочь?',
+    pl:'Dobrze, wyszedłem z bieżącego scenariusza, nic nie wysłałem ani nie odwołałem. W czym pomóc?',
+    uk:'Добре, вийшов із поточного сценарію, нічого не надсилав і не скасовував. Чим допомогти?',
+    en:'OK, I left the current scenario and sent or cancelled nothing. How can I help?'}[language];
+   return reply(200,{text:resetText,actions:[],quickReplies:[],aiUsed:false,state:null});
+  }
   if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
   else if(actionPayload?.kind==='absence')intent='absence';
   else if(actionPayload?.kind==='message')intent='message';
   else if(actionPayload?.kind==='payslips')intent='payslips';
   else if(actionPayload?.kind==='missed-clock')intent='missed-clock';
   else if(actionPayload?.kind==='delete-shift')intent='delete-shift';
-  else if(state?.kind==='delete-shift')intent='delete-shift';
-  else if(state?.kind==='missed-clock'&&['help','missed-clock','message'].includes(intent))intent='missed-clock';
-  else if(state?.kind==='message'&&(intent==='help'||intent==='message'))intent='message';
-  else if(state?.kind==='absence-cancel'&&['help','absence-cancel','absence','message'].includes(intent))intent='absence-cancel';
+  else if(state&&explicitHelp){state=null;intent='help';}
+  else if(state){
+   // A pending scenario only continues on its own answers (typed «да»,
+   // a date, a draft edit — all detect as help) or its own intent.
+   // Any explicit new intent (new absence, payslip, hours, money,
+   // message, loading…) drops the pending state instead of being
+   // captured by it: «03 числа надо отсутствие отметить» is a new
+   // absence, not an answer to «какое отсутствие отменить?».
+   const continues={
+    'absence-cancel':['help','absence-cancel'],
+    'delete-shift':['help','delete-shift'],
+    // «Напиши ему» continues a missed clock-out; a message with its
+    // own topic is a new request and resets the pending scenario.
+    'missed-clock':['help','missed-clock',
+     ...(/ему|ей|jemu|jej|йому|їй/i.test(message)?['message']:[])],
+    'message':['help','message'],
+   }[state.kind]??[];
+   if(continues.includes(intent))intent=state.kind;
+   else state=null;
+  }
   if(intent==='message'&&!state&&/(ему|ей|jemu|jej|йому|їй)/i.test(message)){
    const previous=[...history].reverse().find(h=>h.role==='user'&&detectIntent(h.text)==='missed-clock');
    if(previous){intent='missed-clock';toolMessage=previous.text+' '+message;}
@@ -2010,7 +2087,14 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     notice=error?.code==='rate-limited'?TEXT[language].rateLimited:TEXT[language].notConfigured;
    }
   }else if(!tool.exact)notice=TEXT[language].notConfigured;
-  return reply(200,{text,actions:tool.actions,quickReplies:tool.quickReplies??[],aiUsed,
+  // Every choice scenario gets a visible way out, so old buttons are
+  // never the only path forward.
+  const actions=[...tool.actions];
+  if(actions.some(a=>a.type==='confirm'&&a.payload?.kind&&a.payload.kind!=='reset')){
+   const exitLabel={ru:'Выйти',pl:'Zakończ',uk:'Вийти',en:'Exit'}[language];
+   actions.push({type:'confirm',label:exitLabel,confirmText:exitLabel,payload:{kind:'reset'}});
+  }
+  return reply(200,{text,actions,quickReplies:tool.quickReplies??[],aiUsed,
    state:signState(session,organizationId,tool.state??null),...(notice?{notice}:{})});
  };
 }
