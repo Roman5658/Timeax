@@ -83,7 +83,7 @@ export function calculatePay({minutes,rateCents,basis,deductionCents=0}){
  return {minutes,rateCents,basis,grossCents:total,netCents:deductionCents>0?net:null,deductionCents};
 }
 
-const money=cents=>cents===null||cents===undefined?null:(cents/100).toFixed(2).replace('.',',')+' zł';
+const money=cents=>cents===null||cents===undefined?null:(cents/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' zł';
 const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';
 
 // Intent routing is deterministic so core scenarios work even without a
@@ -92,10 +92,12 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 const INTENTS=[
  ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
+ ['delete-shift',/(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
  ['cabinet',/кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
+ ['absence-cancel',/передумал|передумала|приду на работу|всё-таки приду|все-таки приду|отмени\S*\s+(моё\s+|мое\s+)?отсутств|отменить отсутств|не нужно отсутств|zmienił\S* zdanie|przyjdę do pracy|odwołaj nieobecno|anuluj nieobecno|przeduma|передумав|передумала|прийду на роботу|скасуй відсутн|відміни відсутн|скасувати відсутн/i],
  ['absence',/не выйду|не приду|отсутств|выходн|меня не будет|nie przyjdę|nieobecno|wolne|nie będzie mnie|відсутн|не вийду|вихідн|мене не буде/i],
  ['message',/напиш|написать|отправ\S*\s+(сообщени|письм)|сообщени|письмо|napisz|napisać|wyślij|wiadomoś|повідомлен|надішл|написати|штаны|штанов|одежд|обув|перчатк|куртк|каск|жилет|инструмент|spodni|ubran|buty|butów|rękawic|kurtk|kask|kamizelk|narzędzi|штани|одяг|взуття|рукавиц|інструмент|попросить|попроси|прошу|poprosić|proszę o|попросити/i],
  ['diagnostics',/тормоз|ошибк|медленно|лагает|błąd|wolno|помилк|гальму/i],
@@ -188,7 +190,8 @@ const TEXT={
   askBasis:'Уточните: эта ставка netto (на руки) или brutto (до вычетов)? И за какой месяц считаем, если не текущий?',
   salaryNet:(month,minutes,rate,net)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Это предварительный расчёт по ставке, без премий и вычетов.',
   salaryGross:(month,minutes,rate,gross)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сколько будет на руки, зависит от договора и вычетов — точная сумма будет в расчётном листке.',
-  askRate:'Какая у вас ставка в час, и это netto или brutto? Часы я возьму сам из Timeax.',
+  askRate:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' смен). Какая у вас ставка в час, и это netto или brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Это предварительный расчёт по ставке. Уточните: ставка netto (на руки) или brutto (до вычетов)?',
   payslips:(ready,drafts,missing,published)=>'По расчётным листкам: источников часов '+ready+', черновиков '+drafts+', опубликовано '+published+'. '+(missing>0?'Не хватает расчёта у '+missing+' черновиков — откройте раздел расчётных листков, проверьте ставки и вычеты, сохраните, затем выпустите листки. Отправка — только после вашего подтверждения там.':'Черновики выглядят готовыми: откройте раздел расчётных листков, проверьте суммы и выпустите листки. Они появятся в кабинетах работников.'),
   payslipsDenied:'Раздел расчётных листков доступен агентству. Если вы работник, свои выпущенные листки вы найдёте в разделе «Расчётные листки» вашего кабинета.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Проверил сам за '+month+' в разделе «'+label+'»: готово к выдаче '+ready+', уже выдано '+issued+(prepared?', только что подготовил и рассчитал черновиков: '+prepared:'')+'. Сумма к выдаче: '+money(total)+' netto.',
@@ -225,7 +228,8 @@ const TEXT={
   askBasis:'Doprecyzuj: stawka jest netto (na rękę) czy brutto? I za który miesiąc liczymy, jeśli nie bieżący?',
   salaryNet:(month,minutes,rate,net)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' na rękę. To wstępne wyliczenie według stawki.',
   salaryGross:(month,minutes,rate,gross)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Kwota na rękę zależy od umowy i potrąceń.',
-  askRate:'Jaka jest Twoja stawka godzinowa i czy to netto czy brutto? Godziny pobiorę sam z Timeax.',
+  askRate:(month,minutes,shifts)=>'Za '+month+' masz zapisane '+hoursLabel(minutes)+' ('+shifts+' zmian). Jaka jest Twoja stawka godzinowa i czy to netto czy brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. To wstępne wyliczenie według stawki. Doprecyzuj: stawka netto (na rękę) czy brutto?',
   payslips:(ready,drafts,missing,published)=>'Paski wypłat: źródeł godzin '+ready+', szkiców '+drafts+', opublikowanych '+published+'. '+(missing>0?'Brakuje wyliczenia w '+missing+' szkicach — otwórz sekcję pasków, sprawdź stawki i potrącenia, zapisz i wydaj paski.':'Szkice wyglądają na gotowe: otwórz sekcję pasków, sprawdź kwoty i wydaj je pracownikom do ich gabinetów.'),
   payslipsDenied:'Sekcja pasków jest dla agencji. Pracownik znajdzie swoje paski w sekcji pasków swojego gabinetu.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Sam sprawdziłem za '+month+' w sekcji „'+label+'”: gotowych do wydania '+ready+', już wydanych '+issued+(prepared?', właśnie przygotowałem i wyliczyłem szkiców: '+prepared:'')+'. Suma do wydania: '+money(total)+' netto.',
@@ -262,7 +266,8 @@ const TEXT={
   askBasis:'Уточніть: ставка netto (на руки) чи brutto (до вирахувань)? І за який місяць рахуємо?',
   salaryNet:(month,minutes,rate,net)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Це попередній розрахунок за ставкою.',
   salaryGross:(month,minutes,rate,gross)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сума на руки залежить від договору і вирахувань.',
-  askRate:'Яка у вас ставка за годину, netto чи brutto? Години я візьму сам із Timeax.',
+  askRate:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' змін). Яка у вас ставка за годину, netto чи brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Це попередній розрахунок за ставкою. Уточніть: ставка netto (на руки) чи brutto (до вирахувань)?',
   payslips:(ready,drafts,missing,published)=>'Розрахункові листки: джерел годин '+ready+', чернеток '+drafts+', опубліковано '+published+'. '+(missing>0?'Не вистачає розрахунку у '+missing+' чернетках — відкрийте розділ листків, перевірте ставки і вирахування, збережіть і випустіть листки.':'Чернетки виглядають готовими: відкрийте розділ листків, перевірте суми і випустіть їх працівникам.'),
   payslipsDenied:'Розділ розрахункових листків доступний агентству. Працівник знайде свої листки у своєму кабінеті.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Перевірив сам за '+month+' у розділі «'+label+'»: готово до видачі '+ready+', уже видано '+issued+(prepared?', щойно підготував і розрахував чернеток: '+prepared:'')+'. Сума до видачі: '+money(total)+' netto.',
@@ -427,17 +432,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      :t.hoursTeam(month,minutes,own.length,workers))+partialNote,actions,facts};
    }
    const rate=parseRate(message),basis=parseBasis(message);
-   if(!rate)return {text:t.askRate,actions,facts,quickReplies:['30 zł netto','30 zł brutto']};
-   if(!basis)return {text:t.askBasis,actions,facts,quickReplies:['netto','brutto']};
    if(own.length===0&&otherWorker){
     nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
-    return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
+    return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts,exact:true};
+   }
+   nav(section,null,month);
+   if(!rate)return {text:t.askRate(month,minutes,own.length)+partialNote,actions,facts,exact:true,
+    quickReplies:['30 zł netto','30 zł brutto']};
+   if(!basis){
+    const total=Math.round(minutes*rate/60);
+    facts.calculation={minutes,rateCents:rate,basis:null,totalCents:total};
+    return {text:t.salaryUnknownBasis(month,minutes,rate,total)+partialNote,actions,facts,exact:true,
+     quickReplies:['netto','brutto']};
    }
    const calc=calculatePay({minutes,rateCents:rate,basis});
    facts.calculation=calc;
-   nav(section,null,month);
    return {text:(basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents)
-    :t.salaryGross(month,minutes,rate,calc.grossCents))+partialNote,actions,facts};
+    :t.salaryGross(month,minutes,rate,calc.grossCents))+partialNote,actions,facts,exact:true};
   }
   if(intent==='payslips'){
    const L=SECTION_LABELS[language];
@@ -562,6 +573,148 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    actions.push({type:'report',label:t.report});
    return {text:context.role?t.cabinetOk(context.role):t.cabinetDenied,actions,facts};
   }
+  if(intent==='absence-cancel'){
+   // Cancel own reported absence for real: find the active entry, show
+   // the full message, and only after confirmation call the same team
+   // cancel handler as the UI button, then notify the original
+   // recipients through the team message handler. Success is reported
+   // only when the handlers actually returned 200 — never invented.
+   const C={
+    ru:{agency:'Агентство',leader:'Руководитель',factory:'Производство',
+     notWorker:'Отменить отсутствие может сам работник в своём кабинете. Откройте раздел по кнопке ниже.',
+     none:'Активного отсутствия, которое можно отменить, в этом кабинете я не нашёл. Проверьте раздел по кнопке ниже — возможно, оно уже отменено.',
+     askWhich:'Нашёл несколько активных отсутствий. Какое отменить?',
+     range:(from,to)=>from===to?from:from+' – '+to,
+     shift:(day,start,end)=>' Смена по графику '+day+', '+start+'–'+end+'.',
+     draft:(range,shift)=>'Здравствуйте! Отменяю своё отсутствие на '+range+': я передумал и приду на работу.'+shift+' Запись об отсутствии в Timeax отменена. Спасибо!',
+     subject:'Отмена отсутствия',
+     summary:(range,who,draft)=>'Проверьте: отменяю отсутствие на '+range+' и отправляю сообщение получателю — '+who+':\n«'+draft+'»\nОтменить и отправить?',
+     confirm:'Отменить отсутствие',
+     done:(range,who,draft)=>'Готово: отсутствие на '+range+' отменено, сообщение отправлено получателю — '+who+': «'+draft+'»',
+     cancelFailed:'Не удалось отменить отсутствие — запись по-прежнему действует, ничего не отправлял. Откройте раздел по кнопке ниже и отмените там, либо сообщите разработчику.',
+     messageFailed:(range,draft)=>'Отсутствие на '+range+' отменено, но сообщение отправить не удалось. Отправьте его сами из раздела «Сообщения»: «'+draft+'»',
+     readFailed:'Не удалось прочитать ваши отсутствия сейчас, поэтому ничего не отменял. Откройте раздел по кнопке ниже или сообщите разработчику.'},
+    pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',
+     notWorker:'Nieobecność może odwołać sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.',
+     none:'Nie znalazłem w tym gabinecie aktywnej nieobecności do odwołania. Sprawdź sekcję przyciskiem poniżej — może już jest odwołana.',
+     askWhich:'Znalazłem kilka aktywnych nieobecności. Którą odwołać?',
+     range:(from,to)=>from===to?from:from+' – '+to,
+     shift:(day,start,end)=>' Zmiana według grafiku '+day+', '+start+'–'+end+'.',
+     draft:(range,shift)=>'Dzień dobry! Odwołuję swoją nieobecność na '+range+': zmieniłem zdanie i przyjdę do pracy.'+shift+' Wpis o nieobecności w Timeax został odwołany. Dziękuję!',
+     subject:'Odwołanie nieobecności',
+     summary:(range,who,draft)=>'Sprawdź: odwołuję nieobecność na '+range+' i wysyłam wiadomość do odbiorcy — '+who+':\n„'+draft+'”\nOdwołać i wysłać?',
+     confirm:'Odwołaj nieobecność',
+     done:(range,who,draft)=>'Gotowe: nieobecność na '+range+' odwołana, wiadomość wysłana do odbiorcy — '+who+': „'+draft+'”',
+     cancelFailed:'Nie udało się odwołać nieobecności — wpis nadal obowiązuje, nic nie wysłałem. Otwórz sekcję przyciskiem poniżej i odwołaj tam albo zgłoś do programisty.',
+     messageFailed:(range,draft)=>'Nieobecność na '+range+' odwołana, ale wiadomości nie udało się wysłać. Wyślij ją sam z sekcji „Wiadomości”: „'+draft+'”',
+     readFailed:'Nie udało się teraz odczytać Twoich nieobecności, więc nic nie odwołałem. Otwórz sekcję przyciskiem poniżej albo zgłoś do programisty.'},
+    uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',
+     notWorker:'Скасувати відсутність може сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.',
+     none:'Активної відсутності, яку можна скасувати, у цьому кабінеті я не знайшов. Перевірте розділ кнопкою нижче — можливо, її вже скасовано.',
+     askWhich:'Знайшов кілька активних відсутностей. Яку скасувати?',
+     range:(from,to)=>from===to?from:from+' – '+to,
+     shift:(day,start,end)=>' Зміна за графіком '+day+', '+start+'–'+end+'.',
+     draft:(range,shift)=>'Доброго дня! Скасовую свою відсутність на '+range+': я передумав і прийду на роботу.'+shift+' Запис про відсутність у Timeax скасовано. Дякую!',
+     subject:'Скасування відсутності',
+     summary:(range,who,draft)=>'Перевірте: скасовую відсутність на '+range+' і надсилаю повідомлення отримувачу — '+who+':\n«'+draft+'»\nСкасувати і надіслати?',
+     confirm:'Скасувати відсутність',
+     done:(range,who,draft)=>'Готово: відсутність на '+range+' скасовано, повідомлення надіслано отримувачу — '+who+': «'+draft+'»',
+     cancelFailed:'Не вдалося скасувати відсутність — запис досі діє, нічого не надсилав. Відкрийте розділ кнопкою нижче і скасуйте там або повідомте розробника.',
+     messageFailed:(range,draft)=>'Відсутність на '+range+' скасовано, але повідомлення надіслати не вдалося. Надішліть його самі з розділу «Повідомлення»: «'+draft+'»',
+     readFailed:'Не вдалося прочитати ваші відсутності зараз, тож нічого не скасовував. Відкрийте розділ кнопкою нижче або повідомте розробника.'},
+   }[language];
+   if(context.role&&context.role!=='worker'){nav('absence');return {text:C.notWorker,actions,facts,exact:true};}
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+   const team=await internal(request,'/api/team/'+organizationId+'/context');
+   if(team?.status!==200||!team.value){nav('absence');actions.push({type:'report',label:t.report});
+    return {text:C.readFailed,actions,facts,exact:true};}
+   const ctx=team.value;
+   const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+   const active=(Array.isArray(ctx.entries)?ctx.entries:[]).filter(e=>
+    e?.kind==='absence'&&e.state==='active'&&e.outgoing===true&&e.canManage!==false
+    &&UUID.test(e.id??'')&&Number.isSafeInteger(e.revision)&&e.revision>=1
+    &&validDay(e.payload?.dateFrom)&&validDay(e.payload?.dateTo)
+    &&e.payload.dateTo>=today)
+    .sort((a,b)=>a.payload.dateFrom.localeCompare(b.payload.dateFrom));
+   facts.absenceCancel={active:active.map(e=>({from:e.payload.dateFrom,to:e.payload.dateTo}))};
+   if(!active.length){nav('absence');return {text:C.none,actions,facts,exact:true,state:null};}
+   const payload=actionPayload?.kind==='absence-cancel'?actionPayload:null;
+   const pending=state?.kind==='absence-cancel'?state:null;
+   const wantedId=(UUID.test(payload?.entryId??'')?payload.entryId:null)
+    ??(UUID.test(pending?.entryId??'')?pending.entryId:null);
+   const statedDay=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/)?.[1]??null;
+   let entry=wantedId?active.find(e=>e.id===wantedId):null;
+   if(!entry&&statedDay)entry=active.find(e=>e.payload.dateFrom<=statedDay&&statedDay<=e.payload.dateTo);
+   if(!entry&&active.length===1)entry=active[0];
+   if(!entry){
+    for(const e of active.slice(0,6)){
+     const label=C.range(e.payload.dateFrom,e.payload.dateTo);
+     actions.push({type:'confirm',label,confirmText:label,
+      payload:{kind:'absence-cancel',step:'pick',entryId:e.id}});
+    }
+    nav('absence');
+    return {text:C.askWhich,actions,facts,exact:true,state:{kind:'absence-cancel',step:'pick'}};
+   }
+   const from=entry.payload.dateFrom,to=entry.payload.dateTo,range=C.range(from,to);
+   // Original recipients of the absence entry get the cancellation note.
+   const recipientIds=(Array.isArray(entry.recipients)?entry.recipients:[]).filter(id=>UUID.test(id??''));
+   const known=new Map();
+   for(const r of ctx.recipients??[])if(UUID.test(r?.id??''))known.set(r.id,r);
+   for(const list of Object.values(ctx.absenceRecipients??{}))
+    if(Array.isArray(list))for(const r of list)if(UUID.test(r?.id??'')&&!known.has(r.id))
+     known.set(r.id,{...r,displayName:r.name});
+   const labelOf=id=>{
+    const r=known.get(id);
+    if(!r)return C.agency;
+    const kind=r.role==='team_leader'?C.leader:r.role==='factory_admin'?C.factory:C.agency;
+    return kind+((r.displayName??r.name)?' · '+String(r.displayName??r.name).slice(0,60):'')
+     +(r.organizationName?' · '+String(r.organizationName).slice(0,60):'');
+   };
+   const who=recipientIds.length?[...new Set(recipientIds.map(labelOf))].join(', '):C.agency;
+   const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+   const plans=[];
+   for(const p of ctx.agencySchedule??[])
+    if(p&&validDay(p.localDate)&&validTime(p.startTime)&&validTime(p.endTime)
+     &&(!Array.isArray(p.recipients)||!p.recipients.length||p.recipients.includes(context.membershipId)))
+     plans.push({day:p.localDate,start:p.startTime,end:p.endTime});
+   for(const e of ctx.entries??[])
+    if(e?.kind==='schedule'&&e.state==='active'&&validDay(e.payload?.localDate)
+     &&validTime(e.payload.startTime)&&validTime(e.payload.endTime)
+     &&(!Array.isArray(e.recipients)||!e.recipients.length||e.recipients.includes(context.membershipId)))
+     plans.push({day:e.payload.localDate,start:e.payload.startTime,end:e.payload.endTime});
+   const plan=plans.find(p=>from<=p.day&&p.day<=to)??null;
+   const draft=C.draft(range,plan?C.shift(plan.day,plan.start,plan.end):'');
+   facts.absenceCancel={...facts.absenceCancel,from,to,who,plan};
+   const confirming=payload?.step==='confirm'
+    ||pending?.step==='confirm'&&/^(да|так|tak|yes|подтверждаю|potwierdzam|підтверджую)[.!]?$/i.test(message.trim());
+   if(!confirming){
+    actions.push({type:'confirm',label:C.confirm,confirmText:C.confirm,
+     payload:{kind:'absence-cancel',step:'confirm',entryId:entry.id}});
+    nav('absence');
+    facts.absenceCancel.step='confirm';
+    return {text:C.summary(range,who,draft),actions,facts,exact:true,
+     state:{kind:'absence-cancel',step:'confirm',entryId:entry.id}};
+   }
+   const cancelled=await internal(request,'/api/team/'+organizationId+'/cancel',
+    {operationId:randomUUID(),id:entry.id,revision:entry.revision});
+   facts.absenceCancel.cancelled=cancelled?.status===200;
+   nav('absence');
+   if(cancelled?.status!==200){
+    actions.push({type:'report',label:t.report});
+    return {text:C.cancelFailed,actions,facts,exact:true,state:null};
+   }
+   let sent=false;
+   if(recipientIds.length){
+    const result=await internal(request,'/api/team/'+organizationId+'/message',
+     {operationId:randomUUID(),siteId:UUID.test(entry.siteId??'')?entry.siteId:null,
+      recipients:recipientIds,
+      payload:{text:draft,...(ctx.messageThreads?{subject:C.subject}:{})}});
+    sent=result?.status===200;
+   }
+   facts.absenceCancel.messageSent=sent;
+   if(!sent){nav('messages');return {text:C.messageFailed(range,draft),actions,facts,exact:true,state:null};}
+   return {text:C.done(range,who,draft),actions,facts,exact:true,state:null};
+  }
   if(intent==='absence'){
    const A={
     ru:{askDate:'На какой день предупредить об отсутствии?',today:'Сегодня',tomorrow:'Завтра',choose:'Выбрать дату',
@@ -601,7 +754,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      else if(dotted)date=(dotted[3]??todayWarsaw.slice(0,4))+'-'+dotted[2].padStart(2,'0')+'-'+dotted[1].padStart(2,'0');
     }
    }
-   if(context.role&&context.role!=='worker'){nav('absence');return {text:A.notWorker,actions,facts};}
+   if(context.role&&context.role!=='worker'){nav('absence');return {text:A.notWorker,actions,facts,exact:true};}
    if(!date){
     actions.push(
      {type:'confirm',label:A.today+' · '+todayWarsaw,confirmText:A.today+' · '+todayWarsaw,
@@ -610,7 +763,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
       payload:{kind:'absence',step:'date',date:shiftDay(todayWarsaw,1)}});
     nav('absence',A.choose);
     facts.absence={step:'date'};
-    return {text:A.askDate,actions,facts};
+    return {text:A.askDate,actions,facts,exact:true};
    }
    const team=await internal(request,'/api/team/'+organizationId+'/context');
    const value=team?.value;
@@ -629,7 +782,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }
    facts.absence={date,recipients:options.length};
    if(team?.status!==200||!options.length){nav('absence');actions.push({type:'report',label:t.report});
-    return {text:team?.status===200?A.noRecipients:A.failed,actions,facts};}
+    return {text:team?.status===200?A.noRecipients:A.failed,actions,facts,exact:true};}
    const chosenId=(UUID.test(payload?.recipientId??'')?payload.recipientId:null)??encoded?.[3]??null;
    const chosenSite=payload?(UUID.test(payload.siteId??'')?payload.siteId:null):encoded?.[2]==='null'?null:encoded?.[2];
    const chosen=chosenId?options.find(o=>o.id===chosenId&&o.siteId===chosenSite):options.length===1?options[0]:null;
@@ -639,23 +792,255 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     for(const option of options.slice(0,6))actions.push({type:'confirm',label:option.label,confirmText:option.label,
      payload:{kind:'absence',step:'recipient',date,siteId:option.siteId,recipientId:option.id}});
     nav('absence');
-    return {text:A.askWho(date),actions,facts};
+    return {text:A.askWho(date),actions,facts,exact:true};
    }
    if(!confirming){
     actions.push({type:'confirm',label:A.send,confirmText:A.send,
      payload:{kind:'absence',step:'send',date,siteId:chosen.siteId,recipientId:chosen.id}});
     nav('absence');
     facts.absence.step='confirm';
-    return {text:A.summary(date,chosen.label),actions,facts};
+    return {text:A.summary(date,chosen.label),actions,facts,exact:true};
    }
    const result=await internal(request,'/api/team/'+organizationId+'/absence',
     {operationId:randomUUID(),siteId:chosen.siteId,recipients:[chosen.id],
-     payload:{dateFrom:date,dateTo:date}});
+     payload:{dateFrom:date,dateTo:date,
+      ...(value?.absenceComments?{comment:A.summary(date,chosen.label).match(/«([^»]+)»/)?.[1]??date}:{})}});
    facts.absence.sent=result?.status===200;
    nav('absence');
    if(result?.status!==200){actions.push({type:'report',label:t.report});
-    return {text:A.failed,actions,facts};}
-   return {text:A.sent(date,chosen.label),actions,facts};
+    return {text:A.failed,actions,facts,exact:true};}
+   return {text:A.sent(date,chosen.label),actions,facts,exact:true};
+  }
+
+  if(intent==='delete-shift'){
+   // Delete own shift + always notify the agency. Direct deletion only
+   // where existing worker-cancel rights allow it (workerCanCancel from
+   // the same contexts the calendar uses); otherwise the assistant sends
+   // an informative request and never bypasses permissions silently.
+   const D={
+    ru:{agency:'Агентство',leader:'Руководитель',factory:'Производство',
+     notWorker:'Удалить смену через помощника может сам работник в своём кабинете. Откройте раздел по кнопке ниже.',
+     none:day=>'Проверил: записанных смен'+(day?' за '+day:' за этот месяц')+' у вас не нашёл, удалять нечего.',
+     choose:'Нашёл несколько смен. Какую удалить?',
+     canDelete:'Эту смену ваши права позволяют удалить: она ещё не исправлялась, не закрыта и не включена в расчёт.',
+     cannotDelete:status=>'Самостоятельно удалить эту смену права не позволяют ('+status+'): такие смены удаляет агентство или руководитель. Я подготовлю сообщение с просьбой удалить её и причиной.',
+     statusSent:'уже отправлена в табель',statusReady:'уже подтверждена',statusNfc:'записана картой NFC',statusCorrected:'уже исправлялась или на проверке',statusArchived:'период закрыт',statusOther:'статус смены',
+     summary:(shift,who,draft,can)=>'Проверьте смену: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Сообщение получателю — '+who+':\n«'+draft+'»\n'+(can?'Удалить смену и отправить это сообщение?':'Отправить просьбу? Смена пока останется, пока агентство её не удалит.'),
+     deleteSend:'Удалить и предупредить',requestSend:'Отправить просьбу',retryMessage:'Отправить сообщение ещё раз',
+     done:(shift,who)=>'Готово: удалил смену '+shift.day+', '+shift.start+'–'+shift.end+' и отправил сообщение получателю — '+who+'. Отмена сохранена в системе для проверки.',
+     requested:(shift,who)=>'Готово: отправил просьбу получателю — '+who+' удалить смену '+shift.day+', '+shift.start+'–'+shift.end+'. Сама смена пока на месте: удалить её может агентство или руководитель.',
+     cancelFailed:'Не удалось удалить смену: сервер отказал или смена изменилась. Ничего не удалял и сообщение не отправлял. Могу отправить агентству просьбу удалить её кнопкой ниже.',
+     messageFailed:'Смена удалена, но сообщение агентству отправить не удалось. Не оставляйте это без уведомления — нажмите кнопку ниже, чтобы отправить сообщение ещё раз.',
+     noRecipients:'Не нашёл получателя в агентстве или у руководителя, чтобы предупредить об удалении. Без уведомления смену не удаляю. Откройте раздел «Сообщения» по кнопке ниже.',
+     readFailed:'Не удалось прочитать ваши смены сейчас, поэтому ничего не удалял. Попробуйте ещё раз или сообщите разработчику.',
+     subjectDelete:'Удаление смены',subjectRequest:'Просьба удалить смену',
+     draftDelete:(shift,reason)=>'Здравствуйте! Я удалил свою смену '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' через помощника Timeax.'+(reason?' Причина: '+reason+'.':'')+' Прошу учесть, что этих часов не должно быть в табеле. Спасибо!',
+     draftRequest:(shift,reason)=>'Здравствуйте! Прошу удалить мою смену '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Причина: '+reason+'.':'')+' Сам удалить её не могу. Прошу подтвердить удаление. Спасибо!',
+     reasonAbsent:'на работу не пришёл, смена записана ошибочно',reasonMistake:'смена записана ошибочно'},
+    pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',
+     notWorker:'Usunąć zmianę przez asystenta może sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.',
+     none:day=>'Sprawdziłem: zapisanych zmian'+(day?' za '+day:' w tym miesiącu')+' nie znalazłem, nie ma czego usuwać.',
+     choose:'Znalazłem kilka zmian. Którą usunąć?',
+     canDelete:'Tę zmianę Twoje uprawnienia pozwalają usunąć: nie była poprawiana, zamknięta ani rozliczona.',
+     cannotDelete:status=>'Samodzielnie usunąć tej zmiany uprawnienia nie pozwalają ('+status+'): takie zmiany usuwa agencja albo kierownik. Przygotuję wiadomość z prośbą o usunięcie i powodem.',
+     statusSent:'już wysłana do karty czasu',statusReady:'już potwierdzona',statusNfc:'zapisana kartą NFC',statusCorrected:'już poprawiana albo do weryfikacji',statusArchived:'okres zamknięty',statusOther:'status zmiany',
+     summary:(shift,who,draft,can)=>'Sprawdź zmianę: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Wiadomość do odbiorcy — '+who+':\n„'+draft+'”\n'+(can?'Usunąć zmianę i wysłać tę wiadomość?':'Wysłać prośbę? Zmiana zostaje, dopóki agencja jej nie usunie.'),
+     deleteSend:'Usuń i powiadom',requestSend:'Wyślij prośbę',retryMessage:'Wyślij wiadomość jeszcze raz',
+     done:(shift,who)=>'Gotowe: usunąłem zmianę '+shift.day+', '+shift.start+'–'+shift.end+' i wysłałem wiadomość do odbiorcy — '+who+'. Anulowanie jest zachowane w systemie do wglądu.',
+     requested:(shift,who)=>'Gotowe: wysłałem prośbę do odbiorcy — '+who+' o usunięcie zmiany '+shift.day+', '+shift.start+'–'+shift.end+'. Sama zmiana na razie zostaje: usunąć ją może agencja albo kierownik.',
+     cancelFailed:'Nie udało się usunąć zmiany: serwer odmówił albo zmiana się zmieniła. Nic nie usunąłem i wiadomości nie wysłałem. Mogę wysłać do agencji prośbę o usunięcie przyciskiem poniżej.',
+     messageFailed:'Zmiana usunięta, ale wiadomości do agencji wysłać się nie udało. Nie zostawiaj tego bez powiadomienia — naciśnij przycisk poniżej, aby wysłać wiadomość jeszcze raz.',
+     noRecipients:'Nie znalazłem odbiorcy w agencji ani u kierownika, aby powiadomić o usunięciu. Bez powiadomienia zmiany nie usuwam. Otwórz sekcję „Wiadomości” przyciskiem poniżej.',
+     readFailed:'Nie udało się teraz odczytać Twoich zmian, więc nic nie usunąłem. Spróbuj ponownie albo zgłoś do programisty.',
+     subjectDelete:'Usunięcie zmiany',subjectRequest:'Prośba o usunięcie zmiany',
+     draftDelete:(shift,reason)=>'Dzień dobry! Usunąłem swoją zmianę '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' przez asystenta Timeax.'+(reason?' Powód: '+reason+'.':'')+' Proszę o uwzględnienie, że tych godzin nie powinno być w karcie czasu. Dziękuję!',
+     draftRequest:(shift,reason)=>'Dzień dobry! Proszę o usunięcie mojej zmiany '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Powód: '+reason+'.':'')+' Sam usunąć jej nie mogę. Proszę o potwierdzenie usunięcia. Dziękuję!',
+     reasonAbsent:'nie przyszedłem do pracy, zmiana zapisana błędnie',reasonMistake:'zmiana zapisana błędnie'},
+    uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',
+     notWorker:'Видалити зміну через помічника може сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.',
+     none:day=>'Перевірив: записаних змін'+(day?' за '+day:' за цей місяць')+' у вас не знайшов, видаляти нічого.',
+     choose:'Знайшов кілька змін. Яку видалити?',
+     canDelete:'Цю зміну ваші права дозволяють видалити: її ще не виправляли, не закрито й не враховано в розрахунку.',
+     cannotDelete:status=>'Самостійно видалити цю зміну права не дозволяють ('+status+'): такі зміни видаляє агенція або керівник. Я підготую повідомлення з проханням видалити її та причиною.',
+     statusSent:'уже надіслана до табеля',statusReady:'уже підтверджена',statusNfc:'записана карткою NFC',statusCorrected:'уже виправлялася або на перевірці',statusArchived:'період закрито',statusOther:'статус зміни',
+     summary:(shift,who,draft,can)=>'Перевірте зміну: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Повідомлення отримувачу — '+who+':\n«'+draft+'»\n'+(can?'Видалити зміну й надіслати це повідомлення?':'Надіслати прохання? Зміна поки залишиться, доки агенція її не видалить.'),
+     deleteSend:'Видалити й попередити',requestSend:'Надіслати прохання',retryMessage:'Надіслати повідомлення ще раз',
+     done:(shift,who)=>'Готово: видалив зміну '+shift.day+', '+shift.start+'–'+shift.end+' і надіслав повідомлення отримувачу — '+who+'. Скасування збережено в системі для перевірки.',
+     requested:(shift,who)=>'Готово: надіслав прохання отримувачу — '+who+' видалити зміну '+shift.day+', '+shift.start+'–'+shift.end+'. Сама зміна поки на місці: видалити її може агенція або керівник.',
+     cancelFailed:'Не вдалося видалити зміну: сервер відмовив або зміна змінилася. Нічого не видаляв і повідомлення не надсилав. Можу надіслати агенції прохання видалити її кнопкою нижче.',
+     messageFailed:'Зміну видалено, але повідомлення агенції надіслати не вдалося. Не залишайте це без сповіщення — натисніть кнопку нижче, щоб надіслати повідомлення ще раз.',
+     noRecipients:'Не знайшов отримувача в агенції або в керівника, щоб попередити про видалення. Без сповіщення зміну не видаляю. Відкрийте розділ «Повідомлення» кнопкою нижче.',
+     readFailed:'Не вдалося зараз прочитати ваші зміни, тож нічого не видаляв. Спробуйте ще раз або повідомте розробника.',
+     subjectDelete:'Видалення зміни',subjectRequest:'Прохання видалити зміну',
+     draftDelete:(shift,reason)=>'Доброго дня! Я видалив свою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' через помічника Timeax.'+(reason?' Причина: '+reason+'.':'')+' Прошу врахувати, що цих годин не має бути в табелі. Дякую!',
+     draftRequest:(shift,reason)=>'Доброго дня! Прошу видалити мою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Причина: '+reason+'.':'')+' Сам видалити її не можу. Прошу підтвердити видалення. Дякую!',
+     reasonAbsent:'на роботу не прийшов, зміна записана помилково',reasonMistake:'зміна записана помилково'},
+   }[language];
+   const homeLabel=sectionLabel(language,'home',context.role,context.kind);
+   if(context.role&&context.role!=='worker'){nav('home');return {text:D.notWorker,actions,facts,exact:true};}
+   const pending=state?.kind==='delete-shift'?state:null;
+   const payload=actionPayload?.kind==='delete-shift'?actionPayload:null;
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+   const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
+   let day=null;
+   if(typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day))day=pending.day;
+   else if(/сегодня|dziś|dzisiaj|сьогодні/i.test(message))day=today;
+   else if(/вчера|wczoraj|учора/i.test(message))day=shiftDay(today,-1);
+   else if(/завтра|jutro/i.test(message))day=shiftDay(today,1);
+   else{
+    const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const dotted=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
+    if(iso)day=iso[1];
+    else if(dotted)day=(dotted[3]??today.slice(0,4))+'-'+dotted[2].padStart(2,'0')+'-'+dotted[1].padStart(2,'0');
+   }
+   const month=(day??today).slice(0,7);
+   const reason=typeof pending?.reason==='string'&&pending.reason?pending.reason
+    :/не приш|не вышел|не вышла|не було|не прийшов|nie przysz|nie byłem|nie byłam/i.test(message)?D.reasonAbsent
+    :/ошиб|помил|błęd|помилков/i.test(message)?D.reasonMistake:null;
+   const [team,internalRead,factoryRead]=await Promise.all([
+    internal(request,'/api/team/'+organizationId+'/context'),
+    context.kind==='factory'?Promise.resolve(null)
+     :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
+    internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month)]);
+   if(team?.status!==200||(!internalRead&&!factoryRead)
+    ||internalRead&&internalRead.status!==200&&factoryRead?.status!==200){
+    nav('home',null,month);actions.push({type:'report',label:t.report});
+    return {text:D.readFailed,actions,facts,exact:true};
+   }
+   const teamCtx=team.value;
+   const siteNameOf=id=>(teamCtx?.sites??[]).find(x=>x.id===id)?.name
+    ??(factoryRead?.value?.sites??[]).find(x=>x.id===id)?.name
+    ??(internalRead?.value?.worksites??[]).find(x=>x.id===id)?.name??null;
+   const shifts=[];
+   const pendingCorrections=new Set((internalRead?.value?.reviewRequests??[])
+    .filter(r=>r.state==='pending').map(r=>r.targetShiftId));
+   for(const r of internalRead?.value?.shifts??[]){
+    if(r.membershipId!==context.membershipId||typeof r.data?.localDate!=='string')continue;
+    const cancellable=internalRead.value?.workerShiftEdit===true&&r.state==='recorded'
+     &&r.workerCanCancel===true&&!pendingCorrections.has(r.id);
+    shifts.push({source:'internal',id:r.id,revision:r.revision,siteId:r.worksiteId,
+     siteName:r.worksiteName??siteNameOf(r.worksiteId),day:r.data.localDate,
+     start:r.data.startTime,end:r.data.endTime,cancellable,
+     statusLabel:r.state==='archived'?D.statusArchived:pendingCorrections.has(r.id)?D.statusCorrected
+      :r.data?.nfcTaps?D.statusNfc:D.statusCorrected});
+   }
+   for(const r of factoryRead?.value?.shifts??[]){
+    if(r.membership_id!==context.membershipId||r.agency_id!==organizationId
+     ||typeof r.data?.localDate!=='string')continue;
+    const cancellable=r.source==='self'&&r.state==='needs-review'&&r.sent!==true
+     &&!r.data?.nfcTaps&&r.workerCanCancel===true;
+    shifts.push({source:'factory',id:r.id,revision:r.revision,siteId:r.worksite_id,
+     siteName:siteNameOf(r.worksite_id),day:r.data.localDate,
+     start:r.data.startTime,end:r.data.endTime,cancellable,
+     statusLabel:r.sent===true?D.statusSent:r.state==='ready'?D.statusReady
+      :r.data?.nfcTaps?D.statusNfc:D.statusCorrected});
+   }
+   shifts.sort((a,b)=>(b.day+b.start).localeCompare(a.day+a.start));
+   const candidates=day?shifts.filter(x=>x.day===day):shifts;
+   // Recipients: agency first (Roman's rule), else leader at the site.
+   const recipients=(teamCtx?.recipients??[]).filter(r=>UUID.test(r?.id??'')
+    &&['agency_admin','team_leader','factory_admin'].includes(r.role));
+   const labelOf=r=>(r.role==='team_leader'?D.leader:r.role==='factory_admin'?D.factory:D.agency)
+    +(r.displayName?' · '+String(r.displayName).slice(0,60):'')
+    +(r.organizationName?' · '+String(r.organizationName).slice(0,60):'');
+   const recipientFor=shift=>{
+    const agencies=recipients.filter(r=>r.role==='agency_admin'&&r.organizationId===organizationId);
+    if(agencies.length===1)return agencies[0];
+    const leaders=recipients.filter(r=>r.role==='team_leader'
+     &&Array.isArray(r.worksiteIds)&&r.worksiteIds.includes(shift.siteId));
+    if(leaders.length===1)return leaders[0];
+    return agencies[0]??leaders[0]??recipients[0]??null;
+   };
+   const sendMessage=async(shift,recipient,can)=>{
+    const draft=can?D.draftDelete(shift,reason):D.draftRequest(shift,reason);
+    const result=await internal(request,'/api/team/'+organizationId+'/message',
+     {operationId:randomUUID(),siteId:recipient.role==='team_leader'?shift.siteId:null,
+      recipients:[recipient.id],
+      payload:{text:draft,...(teamCtx?.messageThreads?{subject:can?D.subjectDelete:D.subjectRequest}:{})}});
+    return result?.status===200;
+   };
+   facts.deleteShift={month,day,candidates:candidates.length};
+   const selectedId=(UUID.test(payload?.shiftId??'')?payload.shiftId:null)
+    ??(UUID.test(pending?.shiftId??'')?pending.shiftId:null);
+   const selected=selectedId?shifts.find(x=>x.id===selectedId)
+    ??(pending?.shift?.id===selectedId?pending.shift:null)
+    :candidates.length===1?candidates[0]:null;
+   if(!selected){
+    if(!candidates.length){nav('home',null,month,undefined,day??undefined);
+     return {text:D.none(day),actions,facts,exact:true};}
+    for(const shift of candidates.slice(0,6)){
+     const label=shift.day+' · '+shift.start+'–'+shift.end+(shift.siteName?' · '+shift.siteName:'');
+     actions.push({type:'confirm',label,confirmText:label,
+      payload:{kind:'delete-shift',step:'select',shiftId:shift.id}});
+    }
+    nav('home',null,month);
+    return {text:D.choose,actions,facts,exact:true,
+     state:{kind:'delete-shift',step:'select',day,reason}};
+   }
+   const recipient=recipientFor(selected);
+   if(!recipient){nav('messages');actions.push({type:'report',label:t.report});
+    return {text:D.noRecipients,actions,facts,exact:true};}
+   const can=selected.cancellable===true;
+   const draft=can?D.draftDelete(selected,reason):D.draftRequest(selected,reason);
+   const baseState={kind:'delete-shift',step:'confirm',day:selected.day,reason,shiftId:selected.id,
+    shift:{id:selected.id,source:selected.source,revision:selected.revision,siteId:selected.siteId,
+     siteName:selected.siteName,day:selected.day,start:selected.start,end:selected.end,
+     cancellable:selected.cancellable,statusLabel:selected.statusLabel}};
+   facts.deleteShift={...facts.deleteShift,shift:{day:selected.day,start:selected.start,end:selected.end,
+    source:selected.source,cancellable:can},recipient:labelOf(recipient)};
+   const summary=()=>{
+    actions.push({type:'confirm',label:can?D.deleteSend:D.requestSend,
+     confirmText:can?D.deleteSend:D.requestSend,
+     payload:{kind:'delete-shift',step:'execute',shiftId:selected.id}});
+    nav('home',null,month,undefined,selected.day);
+    return {text:D.summary(selected,labelOf(recipient),draft,can),actions,facts,exact:true,state:baseState};
+   };
+   if(payload?.step==='retry-message'){
+    const sent=await sendMessage(selected,recipient,true);
+    nav('messages');
+    if(!sent){actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
+      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
+     actions.push({type:'report',label:t.report});
+     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};}
+    return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
+   }
+   const typedConfirm=!payload&&pending?.step==='confirm'
+    &&/^(да|удали|удалить|отправь|tak|usuń|wyslij|wyślij|так|видали|надішли)[.!]?$/i.test(message.trim());
+   if(payload?.step!=='execute'&&payload?.step!=='request'&&!typedConfirm)return summary();
+   if(can&&(payload?.step==='execute'||typedConfirm)){
+    const body={operationId:randomUUID(),id:selected.id,revision:selected.revision,
+     worksiteId:selected.siteId,confirmed:true};
+    const result=selected.source==='factory'
+     ?await internal(request,'/api/factory-timecards/'+organizationId+'/worker-cancel',body)
+     :await internal(request,'/api/timecards/'+organizationId+'/worker-cancel',body);
+    facts.deleteShift.cancelled=result?.status===200&&result.value?.cancelled===true;
+    if(!facts.deleteShift.cancelled){
+     actions.push({type:'confirm',label:D.requestSend,confirmText:D.requestSend,
+      payload:{kind:'delete-shift',step:'request',shiftId:selected.id}});
+     nav('home',null,month,undefined,selected.day);
+     actions.push({type:'report',label:t.report});
+     return {text:D.cancelFailed,actions,facts,exact:true,state:baseState};
+    }
+    const sent=await sendMessage(selected,recipient,true);
+    facts.deleteShift.notified=sent;
+    if(!sent){
+     actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
+      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
+     nav('messages');actions.push({type:'report',label:t.report});
+     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};
+    }
+    nav('home',null,month,undefined,selected.day);
+    return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
+   }
+   // Not cancellable by the worker (or cancel just failed): honest request.
+   const sent=await sendMessage(selected,recipient,false);
+   facts.deleteShift.requested=sent;
+   nav('messages');
+   if(!sent){actions.push({type:'confirm',label:D.requestSend,confirmText:D.requestSend,
+    payload:{kind:'delete-shift',step:'request',shiftId:selected.id}});
+    actions.push({type:'report',label:t.report});
+    return {text:D.cancelFailed,actions,facts,exact:true,state:baseState};}
+   return {text:D.requested(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
   }
   if(intent==='missed-clock'){
    // Missed clock-in/out: check the worker's own shift and schedule first,
@@ -1148,21 +1533,40 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const actionPayload=body.action&&typeof body.action==='object'&&!Array.isArray(body.action)
    &&typeof body.action.kind==='string'?body.action:null;
   const state=body.state&&typeof body.state==='object'&&!Array.isArray(body.state)
-   &&['message','missed-clock'].includes(body.state.kind)?body.state:null;
+   &&['message','missed-clock','absence-cancel','delete-shift'].includes(body.state.kind)?body.state:null;
   let intent=detectIntent(message),toolMessage=message;
-  if(actionPayload?.kind==='absence')intent='absence';
+  if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
+  else if(actionPayload?.kind==='absence')intent='absence';
   else if(actionPayload?.kind==='message')intent='message';
   else if(actionPayload?.kind==='payslips')intent='payslips';
   else if(actionPayload?.kind==='missed-clock')intent='missed-clock';
+  else if(actionPayload?.kind==='delete-shift')intent='delete-shift';
+  else if(state?.kind==='delete-shift')intent='delete-shift';
   else if(state?.kind==='missed-clock'&&['help','missed-clock','message'].includes(intent))intent='missed-clock';
   else if(state?.kind==='message'&&(intent==='help'||intent==='message'))intent='message';
+  else if(state?.kind==='absence-cancel'&&['help','absence-cancel','absence','message'].includes(intent))intent='absence-cancel';
   if(intent==='message'&&!state&&/(ему|ей|jemu|jej|йому|їй)/i.test(message)){
    const previous=[...history].reverse().find(h=>h.role==='user'&&detectIntent(h.text)==='missed-clock');
    if(previous){intent='missed-clock';toolMessage=previous.text+' '+message;}
   }
-  if(intent==='help'&&(parseBasis(message)||parseRate(message))){
+  const bareRate=message.match(/^(\d{1,4})(?:[.,](\d{1,2}))?\s*(zł|zl)?$/i);
+  if(intent==='help'&&(parseBasis(message)||parseRate(message)||bareRate)){
    const previous=[...history].reverse().find(h=>h.role==='user'&&['salary','hours'].includes(detectIntent(h.text)));
-   if(previous){intent='salary';toolMessage=previous.text+' '+message;}
+   if(previous){intent='salary';
+    toolMessage=previous.text+' '+(bareRate&&!parseRate(message)?'ставка '+message.replace(/\s*(zł|zl)$/i,'')+' в час':message);}
+  }
+  if(intent==='salary'){
+   // Rate and basis named in earlier turns stay in force: a follow-up
+   // clarification must not reset to example buttons or a zero.
+   if(!parseRate(toolMessage)){
+    const earlier=[...history].reverse().find(h=>h.role==='user'
+     &&(parseRate(h.text)||/^(\d{1,4})(?:[.,]\d{1,2})?\s*(zł|zl)?$/i.test(h.text.trim())));
+    if(earlier)toolMessage+=' ставка '+((parseRate(earlier.text)??Math.round(parseFloat(earlier.text.replace(',','.'))*100))/100)+' в час';
+   }
+   if(!parseBasis(toolMessage)){
+    const earlier=[...history].reverse().find(h=>h.role==='user'&&parseBasis(h.text));
+    if(earlier)toolMessage+=' '+(parseBasis(earlier.text)==='net'?'netto':'brutto');
+   }
   }
   // Who is asking is known from the session's workspace access; the model
   // must never ask the user for a role the system already knows.
@@ -1187,6 +1591,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     'Plain text only: no markdown, no **, no headings, no bullet lists.',
     'If TOOL_RESULT says something is unavailable or denied, explain that honestly and give the next step.',
     'Important actions (sending, changing hours or money) always need human confirmation; you only prepare and guide.',
+    'Never claim an action is done (cancelled, sent, recorded, issued) unless TOOL_RESULT explicitly reports the tool succeeded. If no tool ran or it failed, say so plainly.',
     'Never say you cannot send messages or cannot act for the user when the action exists in your tools with confirmation: you draft it, show it, and send it yourself after the user confirms. Carry details from earlier messages (dates, times, reasons) into the draft instead of asking again.',
     capabilityMap(language),
     'Current context: section='+section+', intent='+intent+', role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+', currentMonth='+context.currentMonth+'.',
