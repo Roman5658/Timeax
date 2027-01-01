@@ -18,6 +18,7 @@ import {ISSUER} from './provider-adapters.mjs';
 import {factoryProfilePath} from './factory-profile.server.mjs';
 import {leaderAccessPath} from './leader-access.server.mjs';
 import {readBody} from './session-router.mjs';
+import {createAssistantHandler,ASSISTANT_PATH,ASSISTANT_REPORT_PATH} from './ai-assistant.server.mjs';
 const endpoint='/v1/session/timeax-email',logout='/api/timeax/auth/public/logout',workerSession='/api/timeax/auth/public/worker-session';
 const ttl=900,workerPasswordProofMs=5*60_000;
 const loopback=/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/;
@@ -34,7 +35,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,billingProfileFactory=null,enterpriseQuoteFactory=null,ownerPromoTestFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,billingProfileFactory=null,enterpriseQuoteFactory=null,ownerPromoTestFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now,env=process.env,assistantFetch}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -161,6 +162,16 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const enterpriseQuote=enterpriseQuoteFactory?.(resolve);
  const ownerPromoTest=!localLoopback?ownerPromoTestFactory?.(resolve):null;
  ops=onboarding&&agencyOperationsFactory?.(resolve);
+ const assistant=createAssistantHandler({origin,resolveSession:resolve,env,fetchImpl:assistantFetch,now,
+  callInternal:async(request,path)=>{
+   const target=new URL(path,origin);
+   const handler=target.pathname.startsWith('/api/workspace-access/')?workspace:ops?.find(target.pathname);
+   if(!handler)return null;
+   const headers=new Headers();
+   for(const name of ['cookie','accept-language'])if(request.headers.get(name))headers.set(name,request.headers.get(name));
+   headers.set('origin',origin);headers.set('sec-fetch-site','same-origin');headers.set('accept','application/json');
+   return handler(new Request(target,{method:'GET',headers}));
+  }});
  const workerPassword=ops?.workerPassword&&createWorkerPasswordHandler({origin,now,provider,resolveSession:resolve,
   eligible:workerPasswordEligible,
   getProof:request=>workerProofs.get(idFrom(request,name))});
@@ -262,6 +273,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(billingProfilePath(url.pathname)){if(!billingProfile)incidents?.suppress(request);return billingProfile?billingProfile(request):reply(503,{error:'not-enabled'});}
   if(factoryProfilePath(url.pathname))return factoryProfile?factoryProfile(request):reply(503,{error:'not-enabled'});
   if(leaderAccessPath(url.pathname))return leaderProvisioning?leaderProvisioning(request):reply(404,{error:'not-enabled'});
+  if(url.pathname===ASSISTANT_PATH||url.pathname===ASSISTANT_REPORT_PATH)return assistant(request);
   const operational=ops?.find(url.pathname);
   if(operational)return operational(request);
   if(url.pathname===ACCOUNT_ADMIN_ROUTE)return admin?admin(request):reply(503,{error:'admin-not-configured'});

@@ -1,0 +1,23 @@
+.ai-assistant-fab{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:8px;
+ padding:12px 16px;border:0;border-radius:999px;background:var(--accent,#0f766e);color:#fff;font-weight:600;
+ box-shadow:0 8px 24px rgb(0 0 0/.25);cursor:pointer}
+.ai-assistant-panel{position:fixed;right:16px;bottom:16px;z-index:61;width:min(420px,calc(100vw - 24px));
+ max-height:min(640px,calc(100dvh - 24px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden;
+ background:var(--surface,#fff);color:var(--text,#111);box-shadow:0 16px 48px rgb(0 0 0/.3);border:1px solid rgb(0 0 0/.08)}
+.ai-assistant-panel header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;
+ background:var(--accent,#0f766e);color:#fff}
+.ai-assistant-panel header strong{display:flex;gap:8px;align-items:center}
+.ai-assistant-panel header button{background:none;border:0;color:inherit;cursor:pointer}
+.ai-assistant-messages{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ai-assistant-msg{max-width:88%;padding:10px 12px;border-radius:14px;background:rgb(0 0 0/.05)}
+.ai-assistant-msg p{margin:0;white-space:pre-wrap}
+.ai-assistant-msg small{display:block;margin-top:6px;opacity:.65}
+.ai-assistant-msg.is-user{align-self:flex-end;background:var(--accent,#0f766e);color:#fff}
+.ai-assistant-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ai-assistant-actions button{border:1px solid var(--accent,#0f766e);color:var(--accent,#0f766e);background:none;
+ border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600}
+.ai-assistant-form{display:flex;gap:8px;padding:12px;border-top:1px solid rgb(0 0 0/.08)}
+.ai-assistant-form input{flex:1;min-width:0;padding:10px 12px;border-radius:999px;border:1px solid rgb(0 0 0/.15)}
+.ai-assistant-form button{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:10px 14px;
+ background:var(--accent,#0f766e);color:#fff;cursor:pointer}
+.ai-assistant-form button:disabled{opacity:.5;cursor:default}
