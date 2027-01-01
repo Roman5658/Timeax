@@ -42,14 +42,21 @@ test('leader and factory menus only show their own sections',()=>{
  assert.ok(factory.every(s=>s.text.length>20));
 });
 
-test('tour auto-plays: assistant opens sections, user only skips or closes',()=>{
+test('tour auto-plays with pause, back and ask; assistant opens sections itself',()=>{
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/isHelpRequest\(message\)/);
  assert.match(assistant,/navigate\(step\.path\)/); // opens the section itself
  assert.match(assistant,/setTimeout/); // reading pause, then next step alone
  assert.match(assistant,/tourCopy\.skipStep/);
  assert.match(assistant,/tourCopy\.close/);
- assert.doesNotMatch(assistant,/tourCopy\.next|tourCopy\.back/);
+ assert.match(assistant,/tourCopy\.back/); // step back
+ assert.match(assistant,/tour\.paused/); // pause stops auto-advance
+ assert.match(assistant,/tourCopy\.pause/);
+ assert.match(assistant,/tourCopy\.resume/);
+ assert.match(assistant,/askAboutTourStep/); // question from the tour card
+ assert.match(assistant,/kind:'tour-question'/);
+ assert.match(assistant,/kind:'tour',menu:/); // server plan from visible menu
+ assert.match(assistant,/applyTourPlan/);
  assert.match(assistant,/Escape/);
  assert.match(assistant,/data-tour="assistant"/);
  const cabinet=readFileSync(new URL('../src/hosted/HostedCabinet.tsx',import.meta.url),'utf8');

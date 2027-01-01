@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAbuseGate,attachPublicRequestSource,publicRequestSource,createRenderPublicSource,directPublicSource} from '../lib/public-abuse-gate.mjs';
+import {createAbuseGate,attachPublicRequestSource,publicRequestSource,createRenderPublicSource,createHostedPublicSource,directPublicSource} from '../lib/public-abuse-gate.mjs';
 import {createAgencyOnboardingRoutes} from '../lib/agency-onboarding.server.mjs';
 import {createPublicEmailRoutes} from '../lib/public-email-routes.mjs';
 import {createHourlySendBudget} from '../lib/hosted-email-auth.mjs';
@@ -212,4 +212,63 @@ test('default email preserves hard 30 sends/min and verifies independently of th
  assert.equal((await route(authRequest(api+'start',{email:'limit@example.test',flow:'login'}))).status,429);
  assert.equal((await route(authRequest(api+'verify',{code:'12345678'},null,{cookie}))).status,200);
  assert.equal(sends.length,30);assert.deepEqual(checks,['email0@example.test']);
+});
+
+test('hosted source: Render edge headers only when consistent, spoofed XFF rejected',()=>{
+ const edge={'cf-connecting-ip':'203.0.113.8','true-client-ip':'203.0.113.8','x-forwarded-for':'203.0.113.8, 10.0.0.1'};
+ const req=(headers,peer='10.1.2.3')=>({socket:{remoteAddress:peer},headers});
+ // Not on Render and no pinned ingress: headers are never trusted.
+ assert.equal(createHostedPublicSource({}),null);
+ assert.equal(createHostedPublicSource({RENDER:'false'}),null);
+ const render=createHostedPublicSource({RENDER:'true'});
+ assert.equal(render(req(edge)),'v4:203.0.113.8');
+ // true-client-ip is absent on some edge plans; cf + consistent XFF suffices.
+ const {['true-client-ip']:_omit,...cfOnly}=edge;
+ assert.equal(render(req(cfOnly)),'v4:203.0.113.8');
+ // Spoofed or inconsistent assertions do not become a source.
+ assert.equal(render(req({'x-forwarded-for':'203.0.113.8'})),null);
+ assert.equal(render(req({...edge,'true-client-ip':'203.0.113.9'})),null);
+ assert.equal(render(req({...edge,'x-forwarded-for':'198.51.100.7'})),null);
+ assert.equal(render(req({...edge,'cf-connecting-ip':'not-an-ip','true-client-ip':'not-an-ip'})),null);
+ assert.equal(render(req(edge,null)),null);
+ // Rotating a forged XFF alone cannot mint fresh sources.
+ assert.equal(render(req({'x-forwarded-for':'198.51.100.1'})),render(req({'x-forwarded-for':'198.51.100.2'})));
+});
+test('hosted source: pinned ingress CIDRs win over the Render fallback',()=>{
+ const edge={'cf-connecting-ip':'203.0.113.8','true-client-ip':'203.0.113.8','x-forwarded-for':'203.0.113.8'};
+ const req=peer=>({socket:{remoteAddress:peer},headers:edge});
+ const pinned=createHostedPublicSource({RENDER:'true',TIMEAX_PUBLIC_INGRESS_CIDRS:'192.0.2.0/24'});
+ assert.equal(pinned(req('192.0.2.12')),'v4:203.0.113.8');
+ assert.equal(pinned(req('10.1.2.3')),null);
+ // Invalid pinning disables per-source limiting instead of widening trust.
+ const broken=createHostedPublicSource({RENDER:'true',TIMEAX_PUBLIC_INGRESS_CIDRS:'0.0.0.0/0'});
+ assert.equal(broken(req('192.0.2.12')),null);
+});
+test('HTTP adapter wires the hosted source in production shape and strips edge headers',async()=>{
+ const seen=[];const runtime={handler:async r=>{
+  seen.push({source:publicRequestSource(r),forwarded:r.headers.get('x-forwarded-for'),
+   cf:r.headers.get('cf-connecting-ip')});
+  return Response.json({ok:true});
+ }};
+ const server=await createRuntimeServer({runtime,origin:'https://timeax.pl',
+  publicDir:fileURLToPath(new URL('../public/',import.meta.url)),
+  publicSource:createHostedPublicSource({RENDER:'true'})});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{
+  const http=headers=>new Promise((resolve,reject)=>{
+   import('node:http').then(({request})=>{
+    const req=request({host:'127.0.0.1',port:server.address().port,path:api+'password',method:'POST',
+     headers:{host:'timeax.pl',...headers}},res=>{res.resume();res.once('end',()=>resolve(res.statusCode))});
+    req.once('error',reject);req.end('{}');
+   });
+  });
+  const edge={'cf-connecting-ip':'203.0.113.8','true-client-ip':'203.0.113.8','x-forwarded-for':'203.0.113.8'};
+  assert.equal(await http(edge),200);
+  assert.ok(seen[0].source);assert.equal(seen[0].forwarded,null);assert.equal(seen[0].cf,null);
+  // Same visitor again: same source key, so the per-source limit can bite.
+  assert.equal(await http(edge),200);assert.equal(seen[1].source,seen[0].source);
+  // Inconsistent spoof: no source, global/account gates still apply.
+  assert.equal(await http({'x-forwarded-for':'198.51.100.9'}),200);
+  assert.equal(seen[2].source,null);
+ }finally{server.closeAllConnections();server.close();await once(server,'close')}
 });

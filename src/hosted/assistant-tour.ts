@@ -1,23 +1,29 @@
 // Guided tour («help»): steps are built only from the real cabinet menu of
 // the current role, with the real translated labels the user sees. The tour
 // only highlights and explains; it never changes data.
-export type TourLang='pl'|'ru'|'uk';
+export type TourLang='pl'|'ru'|'uk'|'en';
 export type TourMenuItem={section:string;label:string;path:string};
 export type TourStep={id:string;title:string;text:string;target:string;path?:string};
 
-const HELP=/^(help|помощь|помогите|помоги|pomoc|pomocy|dopomoga|допомога|допоможіть|как пользоваться|как пользоваться приложением|объясни приложение|объясни как пользоваться|покажи приложение|обзор приложения|jak korzystać|jak działa aplikacja|wyjaśnij aplikację|pokaż aplikację|як користуватися|поясни застосунок|покажи застосунок)[\s!.?]*$/i;
+const HELP=/^(help|show me around|tour|тур|покажи тур|guide me|how does (this|the app) work|помощь|помогите|помоги|pomoc|pomocy|dopomoga|допомога|допоможіть|как пользоваться|как пользоваться приложением|объясни приложение|объясни как пользоваться|покажи приложение|обзор приложения|jak korzystać|jak działa aplikacja|wyjaśnij aplikację|pokaż aplikację|як користуватися|поясни застосунок|покажи застосунок)[\s!.?]*$/i;
 export function isHelpRequest(text:string){return HELP.test(text.trim())}
+const HIDE_TOUR=/^(скрыть тур|спрятать тур|убрать тур|ukryj tur|schowaj tur|сховати тур|прибрати тур|hide (the )?tour)[\s!.?]*$/i;
+export function isHideTourRequest(text:string){return HIDE_TOUR.test(text.trim())}
 
 export const TOUR_COPY={
  pl:{tour:'Tur',start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
-  skipStep:'Pomiń krok',close:'Zamknij',done:'Gotowe',open:'Otwórz dział',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
+  skipStep:'Pomiń krok',close:'Zamknij',done:'Gotowe',open:'Otwórz dział',back:'Wstecz',pause:'Pauza',resume:'Wznów',ask:'Zapytaj o ten dział',askPlaceholder:'Pytanie o ten dział…',resumeTour:'Wznów tur',tourPaused:'Tur wstrzymany',hideTour:'Ukryj przycisk turu',showTour:'Pokaż przycisk turu',tourHidden:'Przycisk turu ukryty. Napisz help albo tur, aby go przywrócić.',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność'},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
-  skipStep:'Пропустить шаг',close:'Закрыть',done:'Готово',open:'Открыть раздел',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
+  skipStep:'Пропустить шаг',close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',pause:'Пауза',resume:'Продолжить',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Продолжить тур',tourPaused:'Тур на паузе',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии'},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
-  skipStep:'Пропустити крок',close:'Закрити',done:'Готово',open:'Відкрити розділ',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
+  skipStep:'Пропустити крок',close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',pause:'Пауза',resume:'Продовжити',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Продовжити тур',tourPaused:'Тур на паузі',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність'},
+ en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
+  skipStep:'Skip step',close:'Close',done:'Done',open:'Open section',back:'Back',pause:'Pause',resume:'Resume',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Resume the tour',tourPaused:'Tour paused',hideTour:'Hide the Tour button',showTour:'Show the Tour button',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
+  step:(a:number,b:number)=>`Step ${a} of ${b}`,
+  assistantTitle:'Timeax assistant',absenceTitle:'Report absence'},
 } as const;
 
 // Plain-language explanations per real menu section. Role variants where the
@@ -85,10 +91,59 @@ const TEXT:Record<string,Partial<Record<TourLang,string>>>={
   uk:'Це я, помічник. Запитайте своїми словами або голосом: години, зарплата, відсутність, повідомлення агентству, розрахункові листки. Я сам перевірю дані й зроблю кроки, а надсилання попрошу підтвердити.'},
 };
 
+// English explanations (mirror the en menu labels) and extra role
+// variants: the same section means different work for a worker, a
+// foreman, an agency and a factory, so the tour accents differ.
+const TEXT_EN:Record<string,string>={
+ home:'The home of your workspace: the calendar of shifts and absences, recorded hours and the preliminary amount for the month. You can see what is already recorded and what is still only scheduled.',
+ 'home:agency':'The company overview: worksites, workers and hours for the month in one place. From here you move to time tracking and payslips.',
+ 'home:leader':'The foreman dashboard: your team, shifts awaiting review and timesheets. The chain is simple: the schedule sets the shifts, you review the hours, then they go into the timesheet.',
+ setup:'The productions and worksites where your people work. A worker belongs to a worksite, so hours and the schedule are counted per workplace.',
+ workers:'All workers: invitations, cards and access. From here a person enters the schedule and time tracking.',
+ 'own-workers':'Your shifts and hours. A recorded shift lands in the calendar and then in the monthly calculation.',
+ teams:'Teams and worksite managers: who is responsible for whom and who reviews the shifts.',
+ timecards:'Your recorded shifts day by day. If the hours look wrong, the shift is visible here and the assistant can help fix it or write to the agency.',
+ 'timecards:agency':'Time tracking for all workers: recorded shifts, review and corrections. This is the source of hours for the timesheet and payslips: first the hours here, then the money in the payslips.',
+ 'factory-timecards':'Worksite hours and the timesheets received from foremen. Reviewed hours move on to payroll.',
+ schedule:'The schedule: who should come and when. The schedule is the plan, recorded shifts are the fact. If a shift is scheduled but no hours are recorded, the assistant will remind you.',
+ absence:'If you will not come to work, report it here or just tell the assistant. The agency or foreman gets a clear warning with the date.',
+ messages:'Correspondence inside Timeax: agency, foreman and workers. The assistant can compose a message itself and send it after your confirmation.',
+ notifications:'Notifications: absences, timesheets, reviews and payslips. Here you see what needs your attention.',
+ payslips:'Payslips for the month. For a worker this is the finished calculation; for the company, drafts, rate checks and issuing to workers after confirmation.',
+ timesheets:'Monthly timesheets: reviewed hours collect into a timesheet and go on to payroll.',
+ accountants:'Accountant invitations: the accountant sees the data needed for payroll without extra access.',
+ subscription:'Subscription and seats: how many workers can use the workspace and what the plan includes.',
+ settings:'Company settings: details, worksites and workspace rules. Change things here carefully — it affects everyone.',
+ assistant:'That is me, the assistant. Ask in your own words or by voice: hours, salary, absence, a message to the agency, payslips. I check the data and do the steps myself, and ask you to confirm before sending.',
+};
+const ROLE_TEXT:Record<string,Partial<Record<TourLang,string>>>={
+ 'payslips:worker':{ru:'Ваши выпущенные расчётные листки: сумма берётся из проверенных часов за месяц. Если цифра не сходится, спросите помощника — он покажет часы, из которых она собралась.',
+  pl:'Twoje wydane rozliczenia: kwota bierze się ze sprawdzonych godzin za miesiąc. Jeśli liczba się nie zgadza, zapytaj asystenta — pokaże godziny, z których powstała.',
+  uk:'Ваші видані розрахункові листки: сума береться з перевірених годин за місяць. Якщо цифра не сходиться, запитайте помічника — він покаже години, з яких вона зібралася.',
+  en:'Your issued payslips: the amount comes from the reviewed hours for the month. If a figure looks off, ask the assistant — it will show the hours behind it.'},
+ 'payslips:agency':{ru:'Расчётные листки компании: черновики собираются из проверенных часов и сохранённых ставок, вы проверяете суммы и выпускаете листки в кабинеты работников. Без вашего подтверждения помощник ничего не выдаёт.',
+  pl:'Rozliczenia firmy: szkice zbierają się ze sprawdzonych godzin i zapisanych stawek, sprawdzasz kwoty i wydajesz rozliczenia do gabinetów pracowników. Bez Twojego potwierdzenia asystent nic nie wydaje.',
+  uk:'Розрахункові листки компанії: чернетки збираються з перевірених годин і збережених ставок, ви перевіряєте суми й випускаєте листки в кабінети працівників. Без вашого підтвердження помічник нічого не видає.',
+  en:'Company payslips: drafts collect from reviewed hours and saved rates, you check the amounts and issue the payslips into the workers’ workspaces. The assistant issues nothing without your confirmation.'},
+ 'schedule:leader':{ru:'График вашей команды: кто и когда должен выйти. По графику видно, у кого смена есть, а записанных часов нет, — это пропущенная отметка или отсутствие, и помощник поможет разобраться.',
+  pl:'Grafik Twojego zespołu: kto i kiedy ma przyjść. Widać, kto ma zmianę, a nie ma zapisanych godzin — to brak odbicia albo nieobecność, asystent pomoże to wyjaśnić.',
+  uk:'Графік вашої команди: хто і коли має вийти. За графіком видно, у кого зміна є, а записаних годин немає, — це пропущена відмітка або відсутність, і помічник допоможе розібратися.',
+  en:'Your team’s schedule: who should come and when. It shows who has a shift but no recorded hours — a missed clock-in or an absence — and the assistant helps sort it out.'},
+ 'workers:leader':{ru:'Ваша команда: кто работает на площадке и чьи смены вы проверяете. Отсюда видно, кого не хватает в графике.',
+  pl:'Twój zespół: kto pracuje na zakładzie i czyje zmiany sprawdzasz. Stąd widać, kogo brakuje w grafiku.',
+  uk:'Ваша команда: хто працює на майданчику і чиї зміни ви перевіряєте. Звідси видно, кого не вистачає в графіку.',
+  en:'Your team: who works at the worksite and whose shifts you review. From here you can see who is missing from the schedule.'},
+ 'workers:factory':{ru:'Работники производства: свои сотрудники и люди агентств на ваших площадках. Кто чей — видно по принадлежности, часы считаются по месту работы.',
+  pl:'Pracownicy produkcji: własni pracownicy i ludzie agencji na Twoich zakładach. Kto jest czyj, widać po przynależności, godziny liczą się według miejsca pracy.',
+  uk:'Працівники виробництва: свої співробітники й люди агентств на ваших майданчиках. Хто чий — видно за належністю, години рахуються за місцем роботи.',
+  en:'Production workers: your own staff and agency people at your worksites. Who belongs to whom is visible, and hours are counted per workplace.'},
+};
+
 const FALLBACK:Record<TourLang,(label:string)=>string>={
  ru:label=>`Раздел «${label}» вашего кабинета. Он связан с остальными: данные отсюда помощник учитывает, когда отвечает и действует по вашим просьбам.`,
  pl:label=>`Dział „${label}” Twojego panelu. Łączy się z pozostałymi: asystent uwzględnia te dane, gdy odpowiada i działa na Twoją prośbę.`,
- uk:label=>`Розділ «${label}» вашого кабінету. Він пов’язаний з іншими: помічник враховує ці дані, коли відповідає й діє за вашими проханнями.`};
+ uk:label=>`Розділ «${label}» вашого кабінету. Він пов’язаний з іншими: помічник враховує ці дані, коли відповідає й діє за вашими проханнями.`,
+ en:label=>`The “${label}” section of your workspace. It connects with the rest: the assistant uses this data when answering and acting on your requests.`};
 
 export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang:TourLang):TourStep[]{
  // Steps follow the visible menu of this account in menu order, so every
@@ -103,16 +158,41 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
   const id=item.section;
   const variant=id==='home'&&(role==='agency_admin'||role==='factory_admin')?'home:agency'
    :id==='home'&&role==='team_leader'?'home:leader'
-   :id==='timecards'&&role!=='worker'?'timecards:agency':id;
-  const text=TEXT[variant]?.[lang]??TEXT[id]?.[lang]??FALLBACK[lang](item.label);
+   :id==='timecards'&&role!=='worker'?'timecards:agency'
+   :id==='payslips'&&role==='worker'?'payslips:worker'
+   :id==='payslips'&&role==='agency_admin'?'payslips:agency'
+   :id==='schedule'&&role==='team_leader'?'schedule:leader'
+   :id==='workers'&&role==='team_leader'?'workers:leader'
+   :id==='workers'&&role==='factory_admin'?'workers:factory':id;
+  const text=ROLE_TEXT[variant]?.[lang]??TEXT[variant]?.[lang]
+   ??(lang==='en'?TEXT_EN[variant]??TEXT_EN[id]:undefined)
+   ??TEXT[id]?.[lang]??FALLBACK[lang](item.label);
   steps.push({id,title:item.label,text,target:id,path:item.path});
   if(id==='schedule'&&role==='worker'){
    // Workers report absence from the calendar button / absence section;
    // only show the step where that action exists.
-   steps.push({id:'absence',title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]!,
+   steps.push({id:'absence',title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]??TEXT_EN.absence,
     target:'absence',path:menu.find(m=>m.section==='home')?.path});
   }
  }
- steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]!,target:'assistant'});
+ steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]??TEXT_EN.assistant,target:'assistant'});
  return steps;
+}
+
+// Server tour plan (capability map + role + visible menu, optionally
+// rephrased by Gemini): personalised text wins, otherwise the built-in
+// explanation gains the server's connective chain sentence. Step order,
+// titles and targets always stay the client's real menu.
+export type TourPlanStep={id:string;title?:string;text?:string;chain?:string|null};
+export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPlanStep[]}|null|undefined):TourStep[]{
+ if(!plan?.steps?.length)return steps;
+ const byId=new Map(plan.steps.map(step=>[step.id,step]));
+ return steps.map(step=>{
+  const planned=byId.get(step.id);
+  if(!planned)return step;
+  if(planned.text&&planned.text.length>=20)return {...step,text:planned.text};
+  if(planned.chain&&!step.text.includes(planned.chain))
+   return {...step,text:step.text+' '+planned.chain};
+  return step;
+ });
 }

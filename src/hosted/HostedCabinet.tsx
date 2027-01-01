@@ -392,7 +392,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     {!showAgencyProfile&&<><LanguageSwitcher compact/><ThemeToggle/></>}</div>
    </header>
    <main className="portal-content">
-    <PageHeading eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
+    <PageHeading tourSection={section} eyebrow={worker?organizationLabel(access.membership.id):undefined} title={section==='subscription'?hostedSubscriptionCopy(i18n.resolvedLanguage).title:section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):foremanName&&section==='home'?home+' · '+foremanName:t(unifiedHours?'nav.timekeeping':heading)} />
     {section==='home'&&wave>=2&&(publicAgency||factoryAdmin)&&<BillingProfileReminder key={'invoice-reminder:'+org+access.membership.id} organizationId={org} membershipId={access.membership.id} settingsHref={route('settings')}/>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} home/>}
     {section==='home'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationSiteSelection')&&<PublicNipSettings key={'nip-'+org} organizationId={org}/>}
@@ -463,7 +463,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
   </div>
 
   {agencyWorker&&payDrawer&&<PersonalPayDrawer rate={payRate} onSave={savePersonalRate} onClose={()=>setPayDrawer(false)}/>}
-  <Suspense fallback={null}><AiAssistant organizationId={org} section={section} role={access.membership.role} kind={access.organization.kind} menu={visibleMenu.map(x=>({section:x.section,label:x.section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(x.label),path:route(x.section)}))}/></Suspense>
+  <Suspense fallback={null}><AiAssistant organizationId={org} section={section} role={access.membership.role} kind={access.organization.kind} menu={visibleMenu.map(x=>({section:x.section,label:x.section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(x.label),path:route(x.section)}))} personalRate={payRate}/></Suspense>
  </div></TeamContextProvider>;
 }
 

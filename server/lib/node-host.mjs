@@ -5,11 +5,28 @@ import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {brotliCompress,gzip,constants} from 'node:zlib';
+import {createHash} from 'node:crypto';
 const zipped=promisify(gzip);
 const brotli=promisify(brotliCompress);
 const hashedText=/^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,32}\.(?:js|css)$/;
-const hashedWebImage=/^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,32}\.webp$/;
+const hashedAsset=/^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,32}\.(?:webp|svg|png|jpe?g|gif|ico|woff2?)$/;
 const immutable='public, max-age=31536000, immutable';
+// Unhashed public files (icons, manifest, shell) are not private: let
+// browsers and Cloudflare cache them, but revalidate with ETags instead of
+// the old blanket no-store that forced a full download on every visit.
+const publicImage='public, max-age=86400, stale-while-revalidate=604800';
+const publicManifest='public, max-age=3600, must-revalidate';
+function staticCacheControl(key){
+ if(hashedAsset.test(key))return immutable;
+ if(key.endsWith('.webmanifest'))return publicManifest;
+ if(/\.(?:png|svg|webp|jpe?g|gif|ico)$/.test(key))return publicImage;
+ // The app shell and the push service worker must be revalidated so a new
+ // deploy is picked up immediately; ETags keep that a cheap 304.
+ if(key.startsWith('/nfc/'))return undefined; // NFC card pages stay no-store
+ if(key.endsWith('.html')||key==='/timeax-push-sw.js')return 'no-cache';
+ return undefined; // unhashed code and anything else stays no-store
+}
+const etagFor=body=>'"'+createHash('sha256').update(body).digest('base64url').slice(0,22)+'"';
 const brotliOptions={params:{[constants.BROTLI_PARAM_QUALITY]:5}};
 const publicHome='https://timeax.pl/';
 const robotsMeta=/<meta name="robots" content="noindex,nofollow"\s*\/?>/;
@@ -45,7 +62,7 @@ function isAppRoute(pathname){
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 export async function createRuntimeServer({runtime,origin,publicDir,localReload=false,publicSource=null}){
- let assets=new Map(),compressed=new Map(),revision=0,publicHomeHtml;
+ let assets=new Map(),compressed=new Map(),etags=new Map(),revision=0,publicHomeHtml,publicHomeEtag;
  const base=new URL(origin);
  const publicSite=!localReload&&['https://timeax.pl','https://www.timeax.pl'].includes(base.origin);
  if(localReload&&(base.hostname!=='127.0.0.1'||!base.port))throw Error('Live reload is local only');
@@ -68,11 +85,17 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
   const fallback=next.get('/index.html')?.toString('utf8');
   publicHomeHtml=publicSite&&fallback&&robotsMeta.test(fallback)&&fallback.includes('<title>Timeax</title>')
    ?Buffer.from(fallback.replace(robotsMeta,seoHead).replace('<title>Timeax</title>','<title>Timeax | Ewidencja czasu pracy dla agencji</title>')):undefined;
+  etags=new Map([...next].map(([key,value])=>[key,etagFor(value)]));
+  publicHomeEtag=publicHomeHtml?etagFor(publicHomeHtml):undefined;
   assets=next;compressed=variants;revision++;
  }
  await reloadAssets();
  const server=http.createServer(async(req,res)=>{
   const safe={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+   // HSTS only when the configured origin is HTTPS; on the local HTTP
+   // listener it would be meaningless. No includeSubDomains/preload yet:
+   // those are hard to undo for subdomains we do not control here.
+   ...(base.protocol==='https:'?{'Strict-Transport-Security':'max-age=31536000'}:{}),
    'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"};
   const send=(status,body,headers={})=>{res.writeHead(status,{...safe,...headers});res.end(body)};
   if(!req.url?.startsWith('/')||req.url.startsWith('//'))return send(400,'Invalid request');
@@ -116,9 +139,9 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
   const canonicalHost=publicHomeHtml&&req.headers.host?.toLowerCase()==='timeax.pl';
   const indexable=canonicalHost&&target.pathname==='/';
   if(target.pathname==='/robots.txt')return send(200,req.method==='HEAD'?undefined:
-   'User-agent: *\nDisallow:\n'+(canonicalHost?'Sitemap: '+publicHome+'sitemap.xml\n':''),{'Content-Type':'text/plain; charset=utf-8'});
+   'User-agent: *\nDisallow:\n'+(canonicalHost?'Sitemap: '+publicHome+'sitemap.xml\n':''),{'Content-Type':'text/plain; charset=utf-8',...(localReload?{}:{'Cache-Control':'public, max-age=3600, must-revalidate'})});
   if(target.pathname==='/sitemap.xml')return canonicalHost
-   ?send(200,req.method==='HEAD'?undefined:publicSitemap,{'Content-Type':'application/xml; charset=utf-8'})
+   ?send(200,req.method==='HEAD'?undefined:publicSitemap,{'Content-Type':'application/xml; charset=utf-8',...(localReload?{}:{'Cache-Control':'public, max-age=3600, must-revalidate'})})
    :send(404,req.method==='HEAD'?undefined:'Not found',{'X-Robots-Tag':'noindex'});
   let key=target.pathname;
   if(!assets.has(key)){if(!isAppRoute(key))return send(404,'Not found');key='/index.html'}
@@ -127,15 +150,26 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
   if(!indexable&&path.extname(key)==='.html')responseHeaders['X-Robots-Tag']='noindex, nofollow';
   const variants=compressed.get(key);
   let body=value;
-  if(!localReload&&hashedWebImage.test(key))responseHeaders['Cache-Control']=immutable;
+  const cacheControl=localReload?undefined:staticCacheControl(key);
+  if(cacheControl)responseHeaders['Cache-Control']=cacheControl;
+  let etag=cacheControl?(indexable?publicHomeEtag:etags.get(key)):undefined;
   if(variants){
    const encoding=preferredEncoding(req.headers['accept-encoding']);
    if(!encoding)return send(406,'No acceptable asset encoding',{'Vary':'Accept-Encoding'});
    responseHeaders['Vary']='Accept-Encoding';
    responseHeaders['Cache-Control']=immutable;
    if(encoding!=='identity'){body=variants[encoding];responseHeaders['Content-Encoding']=encoding}
-   responseHeaders['Content-Length']=body.length;
+   if(etag&&encoding!=='identity')etag=etag.slice(0,-1)+'-'+encoding+'"';
   }
+  if(etag){
+   responseHeaders['ETag']=etag;
+   const offered=String(req.headers['if-none-match']??'').split(',').map(token=>token.trim().replace(/^W\//,''));
+   if(offered.includes(etag)||offered.includes('*')){
+    const {['Content-Type']:_,...notModified}=responseHeaders;
+    return send(304,undefined,notModified);
+   }
+  }
+  responseHeaders['Content-Length']=body.length;
   send(200,req.method==='HEAD'?undefined:body,responseHeaders);
  });
  server.requestTimeout=5000;server.headersTimeout=5000;server.on('clientError',(_e,socket)=>socket.destroy());

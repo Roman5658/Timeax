@@ -19,6 +19,16 @@ export function browserEntryLaunch(location:LaunchLocation&{state?:unknown},orig
  if(location.pathname==="/"||location.pathname==="/login")return "browser-entry";
 }
 
+/** The landing page renders immediately; the session check runs behind it.
+ * Auto-resume only when it answers fast and the visitor has not started
+ * using the page — otherwise offer the cabinet with a banner instead of
+ * yanking the page away, and drop the offer once they leave the entry. */
+export const browserResumeGraceMs=2_500;
+export function browserResumeAction({elapsedMs,interacted,pathname}:{elapsedMs:number;interacted:boolean;pathname:string}):"navigate"|"banner"|"drop"{
+ if(pathname!=="/"&&pathname!=="/login")return "drop";
+ return !interacted&&elapsedMs<=browserResumeGraceMs?"navigate":"banner";
+}
+
 export async function checkInstalledLaunch(origin:string,transport:typeof fetch,signal:AbortSignal,_launch:InstalledLaunch,onWorkspace?:(path:string,features:CabinetFeatures,access?:WorkspaceAccess)=>void,hint?:WorkspaceHint,onVerified?:()=>void):Promise<LaunchResult>{
  try{
   if(!isEmailIdentityOrigin(origin)||signal.aborted)return {state:"unavailable"};

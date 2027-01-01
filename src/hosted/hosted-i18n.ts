@@ -13,6 +13,8 @@ const normalize=(value?:string|null)=>languageCodes.find(code=>code===value?.toL
 let stored:string|null=null;
 try{stored=localStorage.getItem("timeax-language")}catch{}
 const initial=normalize(stored)??normalize(navigator.language)??normalize(navigator.languages?.[0])??"pl";
+/** Language known synchronously, before the dictionary chunk arrives. */
+export const hostedInitialLanguage=initial;
 document.documentElement.lang=initial;
 const backend:BackendModule={
  type:"backend",

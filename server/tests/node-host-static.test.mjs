@@ -29,13 +29,16 @@ async function fixture(t,localReload=false,html='<!doctype html><body><main>Test
   writeFile(join(publicDir,'logo.webp'),imageBody),
   writeFile(join(publicDir,'assets','helper.js'),body),
   writeFile(join(publicDir,'assets','ticket-Aa1Bb2Cc.svg'),'<svg xmlns="http://www.w3.org/2000/svg"/>'),
+  writeFile(join(publicDir,'apple-touch-icon.png'),imageBody),
+  writeFile(join(publicDir,'timeax.webmanifest'),'{"name":"Timeax"}'),
+  writeFile(join(publicDir,'timeax-push-sw.js'),'self.addEventListener("push",()=>{})'),
  ]);
  const server=await createRuntimeServer({runtime,origin:localReload?'http://127.0.0.1:55081':siteOrigin,publicDir,localReload});
  await new Promise((resolve,reject)=>server.on('error',reject).listen(0,'127.0.0.1',resolve));
  t.after(()=>new Promise(resolve=>server.close(resolve)));
- const get=(path,encoding,method='GET',host=localReload?'127.0.0.1:55081':'timeax.pl')=>new Promise((resolve,reject)=>{
+ const get=(path,encoding,method='GET',host=localReload?'127.0.0.1:55081':'timeax.pl',extra={})=>new Promise((resolve,reject)=>{
   const r=request({host:'127.0.0.1',port:server.address().port,path,method,headers:{
-   host,...(encoding===undefined?{}:{'Accept-Encoding':encoding}),
+   host,...(encoding===undefined?{}:{'Accept-Encoding':encoding}),...extra,
   }},res=>{
    const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,h:res.headers,body:Buffer.concat(chunks)}));res.on('error',reject);
   });
@@ -113,16 +116,49 @@ test('only the canonical production homepage is indexable and appears in the sit
  assert.equal((await dev.get('/')).h['x-robots-tag'],'noindex, nofollow');
 });
 
-test('HTML, auth, SVG and unhashed JS preserve existing uncached and uncompressed responses',async t=>{
+test('shell revalidates, hashed SVG is immutable, auth and unhashed JS stay uncached',async t=>{
  const {get,html}=await fixture(t);
- for(const path of ['/','/login','/index.html','/assets/helper.js','/assets/ticket-Aa1Bb2Cc.svg','/healthz','/v1/session/timeax-email','/api/test']){
+ for(const path of ['/','/login','/index.html']){
+  const value=await get(path,'gzip,br');
+  assert.equal(value.status,200);
+  assert.equal(value.h['cache-control'],'no-cache');
+  assert.ok(value.h.etag);
+  assert.equal(value.h['content-encoding'],undefined);
+  assert.equal(value.body.toString(),html);
+  const revalidated=await get(path,undefined,'GET','timeax.pl',{'If-None-Match':value.h.etag});
+  assert.equal(revalidated.status,304);
+  assert.equal(revalidated.body.length,0);
+  assert.equal(revalidated.h.etag,value.h.etag);
+ }
+ const svg=await get('/assets/ticket-Aa1Bb2Cc.svg','gzip,br');
+ assert.equal(svg.h['cache-control'],'public, max-age=31536000, immutable');
+ for(const path of ['/assets/helper.js','/healthz','/v1/session/timeax-email','/api/test']){
   const value=await get(path,'gzip,br');
   assert.equal(value.status,200);
   assert.match(value.h['cache-control'],/no-store/);
   assert.equal(value.h['content-encoding'],undefined);
-  if(['/','/login','/index.html'].includes(path))assert.equal(value.body.toString(),html);
   if(path.startsWith('/api/')||path.startsWith('/v1/'))assert.equal(value.h.vary,'Cookie');
  }
+});
+
+test('icons and manifest are publicly cacheable with ETags; the push worker revalidates',async t=>{
+ const {get}=await fixture(t);
+ const icon=await get('/apple-touch-icon.png');
+ assert.equal(icon.h['cache-control'],'public, max-age=86400, stale-while-revalidate=604800');
+ assert.ok(icon.h.etag);
+ assert.equal(Number(icon.h['content-length']),icon.body.length);
+ const icon304=await get('/apple-touch-icon.png',undefined,'GET','timeax.pl',{'If-None-Match':icon.h.etag});
+ assert.equal(icon304.status,304);
+ assert.equal(icon304.body.length,0);
+ const manifest=await get('/timeax.webmanifest');
+ assert.equal(manifest.h['cache-control'],'public, max-age=3600, must-revalidate');
+ assert.ok(manifest.h.etag);
+ const worker=await get('/timeax-push-sw.js');
+ assert.equal(worker.h['cache-control'],'no-cache');
+ assert.ok(worker.h.etag);
+ const local=await fixture(t,true);
+ for(const path of ['/apple-touch-icon.png','/timeax.webmanifest','/timeax-push-sw.js','/'])
+  assert.equal((await local.get(path)).h['cache-control'],'no-store',path);
 });
 
 test('fingerprinted WebP is delivered as an immutable image without recompression',async t=>{
@@ -133,7 +169,7 @@ test('fingerprinted WebP is delivered as an immutable image without recompressio
  assert.equal(value.h['cache-control'],'public, max-age=31536000, immutable');
  assert.equal(value.h['content-encoding'],undefined);
  assert.deepEqual(value.body,imageBody);
- assert.equal((await get('/logo.webp')).h['cache-control'],'no-store');
+ assert.equal((await get('/logo.webp')).h['cache-control'],'public, max-age=86400, stale-while-revalidate=604800');
  const local=await fixture(t,true);
  assert.equal((await local.get(image)).h['cache-control'],'no-store');
 });
@@ -145,4 +181,12 @@ test('local live reload continues to serve raw uncached assets',async t=>{
  assert.equal(result.h['content-encoding'],undefined);
  assert.equal(result.h['cache-control'],'no-store');
  assert.deepEqual(result.body,body);
+});
+
+test('HSTS is sent for the HTTPS origin (static and API) and not on local HTTP',async t=>{
+ const {get}=await fixture(t);
+ assert.equal((await get('/')).h['strict-transport-security'],'max-age=31536000');
+ assert.equal((await get('/api/timeax/auth/public/password',undefined,'POST')).h['strict-transport-security'],'max-age=31536000');
+ const local=await fixture(t,true);
+ assert.equal((await local.get('/')).h['strict-transport-security'],undefined);
 });
