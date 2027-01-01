@@ -39,9 +39,11 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const planLabel=lang==='ru'?'Смена по графику':lang==='pl'?'Zmiana w grafiku':lang==='uk'?'Запланована зміна':'Scheduled shift';
  const [searchParams]=useSearchParams();
  const anchorMonth=/^20\d{2}-(0[1-9]|1[0-2])$/.test(searchParams.get('month')??'')?searchParams.get('month')!:undefined;
- const [selected,setSelected]=useState(()=>anchorMonth?anchorMonth+'-01':wardate()),
-  [month,setMonth]=useState(()=>monthOf(anchorMonth??wardate()));
- useEffect(()=>{if(anchorMonth){setMonth(monthOf(anchorMonth));setSelected(anchorMonth+'-01')}},[anchorMonth]);
+ const anchorDay=/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(searchParams.get('day')??'')?searchParams.get('day')!:undefined;
+ const [selected,setSelected]=useState(()=>anchorDay??(anchorMonth?anchorMonth+'-01':wardate())),
+  [month,setMonth]=useState(()=>monthOf(anchorDay??anchorMonth??wardate()));
+ useEffect(()=>{if(anchorDay){setMonth(monthOf(anchorDay));setSelected(anchorDay)}
+  else if(anchorMonth){setMonth(monthOf(anchorMonth));setSelected(anchorMonth+'-01')}},[anchorMonth,anchorDay]);
  const [internalData,setInternal]=useState<TimecardContext>(),[factoryData,setFactory]=useState<FactoryHoursContext>();
  const internal=enableInternal&&internalData?.organizationId===organizationId&&internalData.membershipId===membershipId?internalData:undefined;
  const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId?factoryData:undefined;

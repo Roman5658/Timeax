@@ -306,7 +306,8 @@ test('payslip scenario prepares drafts itself and issues only after explicit con
  assert.doesNotMatch(body.text,/сначала проверьте и сохраните/i);
  const confirm=body.actions.find(a=>a.type==='confirm');
  assert.ok(confirm&&/Выдать 1/.test(confirm.label));
- assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='payslips'&&a.month==='2026-12'
+ // Payslips UI has no ?month scoping; the anchor opens the section plainly.
+ assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='payslips'&&!a.month
   &&/Расчётные листки/.test(a.label)));
  assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='timecards'&&/Учёт времени/.test(a.label)));
  // Explicit confirmation issues through the same handler.
@@ -346,15 +347,247 @@ test('absence tomorrow: recipient choice, confirmation gate, then existing team 
  assert.equal(calls.some(([p])=>p.endsWith('/absence')),false);
  const pick=ask.actions.find(a=>a.type==='confirm'&&/Piotr/.test(a.label));
  assert.ok(pick);
+ // Technical payload travels separately; visible text stays human.
+ assert.doesNotMatch(pick.confirmText+pick.label,/site=|recipient=|[0-9a-f]{8}-[0-9a-f-]{27}/);
  const summary=await (await handler(request(ASSISTANT_PATH,
-  {message:pick.confirmText,language:'ru',organizationId:org,section:'home'}))).json();
+  {message:pick.confirmText,action:pick.payload,language:'ru',organizationId:org,section:'home'}))).json();
  assert.match(summary.text,/Меня не будет 2027-01-02/);
  assert.equal(calls.some(([p])=>p.endsWith('/absence')),false);
  const send=summary.actions.find(a=>a.type==='confirm'&&a.label==='Отправить');
  assert.ok(send);
+ assert.doesNotMatch(send.confirmText,/site=|recipient=/);
  const done=await (await handler(request(ASSISTANT_PATH,
-  {message:send.confirmText,language:'ru',organizationId:org,section:'home'}))).json();
+  {message:send.confirmText,action:send.payload,language:'ru',organizationId:org,section:'home'}))).json();
  assert.equal(calls.filter(([p])=>p.endsWith('/absence')).length,1);
  assert.match(done.text,/предупредил об отсутствии 2027-01-02/);
  assert.match(done.text,/Piotr/);
+});
+
+function messageHandler(calls,options={}){
+ const leader='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const agency='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const handler=make({now:()=>Date.parse('2027-01-01T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    messageThreads:true,sites:[{id:site,name:'Carrier',canPlan:true}],
+    recipients:[
+     {id:agency,role:'agency_admin',organizationName:'BUD TECH',organizationId:org,displayName:null,worksiteIds:[]},
+     {id:leader,role:'team_leader',organizationName:'Carrier',organizationId:org,displayName:'Piotr',worksiteIds:[site]}]});
+   if(path.endsWith('/message')){
+    assert.equal(body.siteId,null);
+    assert.deepEqual(body.recipients,[agency]);
+    assert.match(body.payload.text,/штаны/);
+    return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,state:'active'});
+   }
+   return new Response('{}',{status:404});
+  },...options});
+ return {handler,leader,agency,site};
+}
+
+test('clothing request: assistant drafts, sends only after confirmation via team message handler',async()=>{
+ assert.equal(detectIntent('Надо в агенцию написать сообщение, попросить новые штаны'),'message');
+ assert.equal(detectIntent('Мне надо новые штаны'),'message');
+ assert.equal(detectIntent('Напиши сообщение в агенцию'),'message');
+ assert.equal(detectIntent('отправь сообщение агенции что я сегодня не выйду'),'absence');
+ const calls=[];
+ const {handler}=messageHandler(calls);
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Надо в агенцию написать сообщение, попросить новые штаны',language:'ru',organizationId:org,section:'home'}))).json();
+ // Draft prepared by the assistant, agency recipient resolved, no send yet.
+ assert.match(ask.text,/Подготовил сообщение/);
+ assert.match(ask.text,/мне нужны новые рабочие штаны/i);
+ assert.match(ask.text,/Агентство · BUD TECH/);
+ assert.doesNotMatch(ask.text,/зайдите в раздел|нельзя/i);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const send=ask.actions.find(a=>a.type==='confirm'&&a.label==='Отправить');
+ assert.ok(send);
+ assert.doesNotMatch(send.confirmText+send.label,/site=|recipient=|[0-9a-f]{8}-[0-9a-f-]{27}/);
+ assert.ok(ask.actions.some(a=>a.type==='navigate'&&a.section==='messages'&&/Сообщения/.test(a.label)));
+ // Edit updates the draft without sending.
+ const edited=await (await handler(request(ASSISTANT_PATH,
+  {message:'добавь размер L',language:'ru',organizationId:org,section:'home',state:ask.state}))).json();
+ assert.match(edited.text,/Обновил черновик/);
+ assert.match(edited.text,/Размер L/);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const editedSend=edited.actions.find(a=>a.type==='confirm'&&a.label==='Отправить');
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:editedSend.confirmText,action:editedSend.payload,state:edited.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(calls.filter(([p])=>p.endsWith('/message')).length,1);
+ const sentBody=calls.find(([p])=>p.endsWith('/message'))[1];
+ assert.match(sentBody.payload.text,/Размер L/);
+ assert.equal(sentBody.payload.subject,'Рабочая одежда');
+ assert.match(done.text,/отправил сообщение/);
+ assert.match(done.text,/Агентство · BUD TECH/);
+ assert.equal(done.state,null);
+});
+
+test('message without topic asks the topic, no absence date buttons, then drafts from the answer',async()=>{
+ const calls=[];
+ const {handler}=messageHandler(calls);
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Напиши сообщение в агенцию',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/О чём написать/);
+ assert.equal(ask.actions.some(a=>/Сегодня|Завтра|Выбрать дату/.test(a.label)),false);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const draft=await (await handler(request(ASSISTANT_PATH,
+  {message:'нужны новые штаны',language:'ru',organizationId:org,section:'home',state:ask.state}))).json();
+ assert.match(draft.text,/мне нужны новые рабочие штаны/i);
+ assert.ok(draft.actions.some(a=>a.type==='confirm'&&a.label==='Отправить'));
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+});
+
+test('bare clothing need offers recipient choice when nobody is named',async()=>{
+ const calls=[];
+ const {handler}=messageHandler(calls);
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Мне надо новые штаны',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/мне нужны новые рабочие штаны/i);
+ assert.match(ask.text,/Кому отправить/);
+ assert.ok(ask.actions.some(a=>/Агентство/.test(a.label)));
+ assert.ok(ask.actions.some(a=>/Piotr/.test(a.label)));
+ assert.equal(ask.actions.some(a=>a.label==='Отправить'),false);
+ for(const a of ask.actions)assert.doesNotMatch(a.label+(a.confirmText??''),/site=|recipient=|[0-9a-f]{8}-[0-9a-f-]{27}/);
+});
+
+test('missed clock-out: checks schedule, asks end, records only after confirmation',async()=>{
+ assert.equal(detectIntent('У меня телефон разрядился и я не отметился на конец смены'),'missed-clock');
+ assert.equal(detectIntent('zapomniałem się odbić na koniec zmiany'),'missed-clock');
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-01T15:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:site,name:'Carrier',canPlan:true}],recipients:[],entries:[],
+    agencySchedule:[{id:'99999999-9999-4999-8999-999999999999',siteId:site,localDate:'2027-01-01',
+     startTime:'06:00',endTime:'14:00',state:'active',recipients:[member]}]});
+   if(path.startsWith('/api/timecards/')&&path.includes('context-live'))return jsonResponse({
+    organizationId:org,membershipId:member,role:'worker',scopeMonth:'2027-01',
+    worksites:[{id:site,name:'Carrier',manualEntry:true}],shifts:[]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({
+    organizationId:org,membershipId:member,role:'worker',scopeMonth:'2027-01',
+    sites:[],assignments:[],shifts:[],monthTotals:{recorded:0}});
+   if(path.endsWith('/timecards/'+org+'/create')){
+    assert.equal(body.worksiteId,site);
+    assert.equal(body.localDate,'2027-01-01');
+    assert.equal(body.startTime,'06:00');
+    assert.equal(body.endTime,'14:00');
+    return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,saved:true});
+   }
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'У меня телефон разрядился и я не отметился на конец смены',language:'ru',organizationId:org,section:'home'}))).json();
+ // Checked the schedule itself; no generic January total, no instruction.
+ assert.match(ask.text,/по графику 2027-01-01 у вас смена 06:00–14:00/);
+ assert.match(ask.text,/Во сколько вы фактически закончили/);
+ assert.doesNotMatch(ask.text,/за январь|зайдите/i);
+ const bySchedule=ask.actions.find(a=>/По графику/.test(a.label));
+ assert.ok(bySchedule);
+ const anchor=ask.actions.find(a=>a.type==='navigate'&&a.section==='home');
+ assert.equal(anchor.month,'2027-01');assert.equal(anchor.day,'2027-01-01');
+ assert.equal(calls.some(([p])=>p.endsWith('/create')),false);
+ const summary=await (await handler(request(ASSISTANT_PATH,
+  {message:bySchedule.confirmText,action:bySchedule.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(summary.text,/Проверьте: смена 2027-01-01, 06:00–14:00/);
+ assert.equal(calls.some(([p])=>p.endsWith('/create')),false);
+ const record=summary.actions.find(a=>a.label==='Записать часы');
+ assert.ok(record);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:record.confirmText,action:record.payload,state:summary.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(calls.filter(([p])=>p.endsWith('/create')).length,1);
+ assert.match(done.text,/записал смену 2027-01-01, 06:00–14:00/);
+});
+
+test('missed clock-out on an NFC factory site drafts a leader message instead of manual hours',async()=>{
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const leader='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const factory='ffffffff-ffff-4fff-8fff-ffffffffffff';
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-01T15:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:site,name:'Carrier',canPlan:true}],entries:[],
+    recipients:[{id:leader,role:'team_leader',organizationName:'Carrier',organizationId:org,displayName:'Piotr',worksiteIds:[site]}],
+    agencySchedule:[{id:'99999999-9999-4999-8999-999999999999',siteId:site,localDate:'2027-01-01',
+     startTime:'06:00',endTime:'14:00',state:'active',recipients:[member]}]});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({organizationId:org,membershipId:member,
+    role:'worker',scopeMonth:'2027-01',worksites:[],shifts:[]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({organizationId:org,membershipId:member,
+    role:'worker',scopeMonth:'2027-01',monthTotals:{recorded:0},shifts:[],
+    sites:[{id:site,name:'Carrier',factoryId:factory,mode:'attendance',modeRevision:1}],
+    assignments:[{worksiteId:site,membershipId:member,agencyId:org,agencyName:'BUD TECH',nfc:true}]});
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'телефон разрядился, не отметился на конец смены, закончил в 14:30',language:'ru',organizationId:org,section:'home'}))).json();
+ // Typed end time is accepted; NFC site cannot be written manually.
+ assert.match(ask.text,/06:00–14:30/);
+ assert.equal(ask.actions.some(a=>a.label==='Записать часы'),false);
+ const toLeader=ask.actions.find(a=>a.label==='Написать руководителю');
+ assert.ok(toLeader);
+ const draft=await (await handler(request(ASSISTANT_PATH,
+  {message:toLeader.confirmText,action:toLeader.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(draft.text,/разрядился телефон/);
+ assert.match(draft.text,/с 06:00 до 14:30/);
+ assert.match(draft.text,/Piotr/);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+});
+
+test('Roman scenario: dead phone 6:00-10:00 today, then «Напиши ему» drafts leader message with details',async()=>{
+ assert.equal(detectIntent('у меня был телефон разряжен, я сегодня был на работе с 6:00 до 10:00'),'missed-clock');
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const leader='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-01T15:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:site,name:'Carrier',canPlan:true}],entries:[],agencySchedule:[],
+    recipients:[{id:leader,role:'team_leader',organizationName:'Carrier',organizationId:org,displayName:'Piotr',worksiteIds:[site]}]});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({organizationId:org,membershipId:member,
+    role:'worker',scopeMonth:'2027-01',worksites:[{id:site,name:'Carrier',manualEntry:true}],shifts:[]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({organizationId:org,membershipId:member,
+    role:'worker',scopeMonth:'2027-01',monthTotals:{recorded:0},shifts:[],sites:[],assignments:[]});
+   if(path.endsWith('/message'))return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,state:'active'});
+   return new Response('{}',{status:404});
+  }});
+ const first=await (await handler(request(ASSISTANT_PATH,
+  {message:'у меня был телефон разряжен, я сегодня был на работе с 6:00 до 10:00',
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(first.text,/06:00–10:00/);
+ assert.doesNotMatch(first.text,/не могу отправлять|не могу.*сообщен/i);
+ const draft=await (await handler(request(ASSISTANT_PATH,
+  {message:'Напиши ему',language:'ru',organizationId:org,section:'home',state:first.state,
+   history:[{role:'user',text:'у меня был телефон разряжен, я сегодня был на работе с 6:00 до 10:00'},
+    {role:'assistant',text:first.text}]}))).json();
+ assert.match(draft.text,/Подготовил сообщение/);
+ assert.match(draft.text,/Piotr/);
+ assert.match(draft.text,/разрядился телефон/);
+ assert.match(draft.text,/не отметился/);
+ assert.match(draft.text,/2027-01-01/);
+ assert.match(draft.text,/с 06:00 до 10:00/);
+ assert.doesNotMatch(draft.text,/не могу отправлять|не могу.*сообщен|зайдите в раздел/i);
+ const send=draft.actions.find(a=>a.type==='confirm'&&a.label==='Отправить');
+ assert.ok(send);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:send.confirmText,action:send.payload,state:draft.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(calls.filter(([p])=>p.endsWith('/message')).length,1);
+ const sentBody=calls.find(([p])=>p.endsWith('/message'))[1];
+ assert.deepEqual(sentBody.recipients,[leader]);
+ assert.match(sentBody.payload.text,/с 06:00 до 10:00/);
+ assert.match(done.text,/отправил сообщение/);
 });
