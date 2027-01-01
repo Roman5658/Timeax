@@ -92,6 +92,7 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 const INTENTS=[
  ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
+ ['delete-shift',/(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
@@ -810,6 +811,237 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text:A.failed,actions,facts,exact:true};}
    return {text:A.sent(date,chosen.label),actions,facts,exact:true};
   }
+
+  if(intent==='delete-shift'){
+   // Delete own shift + always notify the agency. Direct deletion only
+   // where existing worker-cancel rights allow it (workerCanCancel from
+   // the same contexts the calendar uses); otherwise the assistant sends
+   // an informative request and never bypasses permissions silently.
+   const D={
+    ru:{agency:'Агентство',leader:'Руководитель',factory:'Производство',
+     notWorker:'Удалить смену через помощника может сам работник в своём кабинете. Откройте раздел по кнопке ниже.',
+     none:day=>'Проверил: записанных смен'+(day?' за '+day:' за этот месяц')+' у вас не нашёл, удалять нечего.',
+     choose:'Нашёл несколько смен. Какую удалить?',
+     canDelete:'Эту смену ваши права позволяют удалить: она ещё не исправлялась, не закрыта и не включена в расчёт.',
+     cannotDelete:status=>'Самостоятельно удалить эту смену права не позволяют ('+status+'): такие смены удаляет агентство или руководитель. Я подготовлю сообщение с просьбой удалить её и причиной.',
+     statusSent:'уже отправлена в табель',statusReady:'уже подтверждена',statusNfc:'записана картой NFC',statusCorrected:'уже исправлялась или на проверке',statusArchived:'период закрыт',statusOther:'статус смены',
+     summary:(shift,who,draft,can)=>'Проверьте смену: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Сообщение получателю — '+who+':\n«'+draft+'»\n'+(can?'Удалить смену и отправить это сообщение?':'Отправить просьбу? Смена пока останется, пока агентство её не удалит.'),
+     deleteSend:'Удалить и предупредить',requestSend:'Отправить просьбу',retryMessage:'Отправить сообщение ещё раз',
+     done:(shift,who)=>'Готово: удалил смену '+shift.day+', '+shift.start+'–'+shift.end+' и отправил сообщение получателю — '+who+'. Отмена сохранена в системе для проверки.',
+     requested:(shift,who)=>'Готово: отправил просьбу получателю — '+who+' удалить смену '+shift.day+', '+shift.start+'–'+shift.end+'. Сама смена пока на месте: удалить её может агентство или руководитель.',
+     cancelFailed:'Не удалось удалить смену: сервер отказал или смена изменилась. Ничего не удалял и сообщение не отправлял. Могу отправить агентству просьбу удалить её кнопкой ниже.',
+     messageFailed:'Смена удалена, но сообщение агентству отправить не удалось. Не оставляйте это без уведомления — нажмите кнопку ниже, чтобы отправить сообщение ещё раз.',
+     noRecipients:'Не нашёл получателя в агентстве или у руководителя, чтобы предупредить об удалении. Без уведомления смену не удаляю. Откройте раздел «Сообщения» по кнопке ниже.',
+     readFailed:'Не удалось прочитать ваши смены сейчас, поэтому ничего не удалял. Попробуйте ещё раз или сообщите разработчику.',
+     subjectDelete:'Удаление смены',subjectRequest:'Просьба удалить смену',
+     draftDelete:(shift,reason)=>'Здравствуйте! Я удалил свою смену '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' через помощника Timeax.'+(reason?' Причина: '+reason+'.':'')+' Прошу учесть, что этих часов не должно быть в табеле. Спасибо!',
+     draftRequest:(shift,reason)=>'Здравствуйте! Прошу удалить мою смену '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Причина: '+reason+'.':'')+' Сам удалить её не могу. Прошу подтвердить удаление. Спасибо!',
+     reasonAbsent:'на работу не пришёл, смена записана ошибочно',reasonMistake:'смена записана ошибочно'},
+    pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',
+     notWorker:'Usunąć zmianę przez asystenta może sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.',
+     none:day=>'Sprawdziłem: zapisanych zmian'+(day?' za '+day:' w tym miesiącu')+' nie znalazłem, nie ma czego usuwać.',
+     choose:'Znalazłem kilka zmian. Którą usunąć?',
+     canDelete:'Tę zmianę Twoje uprawnienia pozwalają usunąć: nie była poprawiana, zamknięta ani rozliczona.',
+     cannotDelete:status=>'Samodzielnie usunąć tej zmiany uprawnienia nie pozwalają ('+status+'): takie zmiany usuwa agencja albo kierownik. Przygotuję wiadomość z prośbą o usunięcie i powodem.',
+     statusSent:'już wysłana do karty czasu',statusReady:'już potwierdzona',statusNfc:'zapisana kartą NFC',statusCorrected:'już poprawiana albo do weryfikacji',statusArchived:'okres zamknięty',statusOther:'status zmiany',
+     summary:(shift,who,draft,can)=>'Sprawdź zmianę: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Wiadomość do odbiorcy — '+who+':\n„'+draft+'”\n'+(can?'Usunąć zmianę i wysłać tę wiadomość?':'Wysłać prośbę? Zmiana zostaje, dopóki agencja jej nie usunie.'),
+     deleteSend:'Usuń i powiadom',requestSend:'Wyślij prośbę',retryMessage:'Wyślij wiadomość jeszcze raz',
+     done:(shift,who)=>'Gotowe: usunąłem zmianę '+shift.day+', '+shift.start+'–'+shift.end+' i wysłałem wiadomość do odbiorcy — '+who+'. Anulowanie jest zachowane w systemie do wglądu.',
+     requested:(shift,who)=>'Gotowe: wysłałem prośbę do odbiorcy — '+who+' o usunięcie zmiany '+shift.day+', '+shift.start+'–'+shift.end+'. Sama zmiana na razie zostaje: usunąć ją może agencja albo kierownik.',
+     cancelFailed:'Nie udało się usunąć zmiany: serwer odmówił albo zmiana się zmieniła. Nic nie usunąłem i wiadomości nie wysłałem. Mogę wysłać do agencji prośbę o usunięcie przyciskiem poniżej.',
+     messageFailed:'Zmiana usunięta, ale wiadomości do agencji wysłać się nie udało. Nie zostawiaj tego bez powiadomienia — naciśnij przycisk poniżej, aby wysłać wiadomość jeszcze raz.',
+     noRecipients:'Nie znalazłem odbiorcy w agencji ani u kierownika, aby powiadomić o usunięciu. Bez powiadomienia zmiany nie usuwam. Otwórz sekcję „Wiadomości” przyciskiem poniżej.',
+     readFailed:'Nie udało się teraz odczytać Twoich zmian, więc nic nie usunąłem. Spróbuj ponownie albo zgłoś do programisty.',
+     subjectDelete:'Usunięcie zmiany',subjectRequest:'Prośba o usunięcie zmiany',
+     draftDelete:(shift,reason)=>'Dzień dobry! Usunąłem swoją zmianę '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' przez asystenta Timeax.'+(reason?' Powód: '+reason+'.':'')+' Proszę o uwzględnienie, że tych godzin nie powinno być w karcie czasu. Dziękuję!',
+     draftRequest:(shift,reason)=>'Dzień dobry! Proszę o usunięcie mojej zmiany '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Powód: '+reason+'.':'')+' Sam usunąć jej nie mogę. Proszę o potwierdzenie usunięcia. Dziękuję!',
+     reasonAbsent:'nie przyszedłem do pracy, zmiana zapisana błędnie',reasonMistake:'zmiana zapisana błędnie'},
+    uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',
+     notWorker:'Видалити зміну через помічника може сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.',
+     none:day=>'Перевірив: записаних змін'+(day?' за '+day:' за цей місяць')+' у вас не знайшов, видаляти нічого.',
+     choose:'Знайшов кілька змін. Яку видалити?',
+     canDelete:'Цю зміну ваші права дозволяють видалити: її ще не виправляли, не закрито й не враховано в розрахунку.',
+     cannotDelete:status=>'Самостійно видалити цю зміну права не дозволяють ('+status+'): такі зміни видаляє агенція або керівник. Я підготую повідомлення з проханням видалити її та причиною.',
+     statusSent:'уже надіслана до табеля',statusReady:'уже підтверджена',statusNfc:'записана карткою NFC',statusCorrected:'уже виправлялася або на перевірці',statusArchived:'період закрито',statusOther:'статус зміни',
+     summary:(shift,who,draft,can)=>'Перевірте зміну: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Повідомлення отримувачу — '+who+':\n«'+draft+'»\n'+(can?'Видалити зміну й надіслати це повідомлення?':'Надіслати прохання? Зміна поки залишиться, доки агенція її не видалить.'),
+     deleteSend:'Видалити й попередити',requestSend:'Надіслати прохання',retryMessage:'Надіслати повідомлення ще раз',
+     done:(shift,who)=>'Готово: видалив зміну '+shift.day+', '+shift.start+'–'+shift.end+' і надіслав повідомлення отримувачу — '+who+'. Скасування збережено в системі для перевірки.',
+     requested:(shift,who)=>'Готово: надіслав прохання отримувачу — '+who+' видалити зміну '+shift.day+', '+shift.start+'–'+shift.end+'. Сама зміна поки на місці: видалити її може агенція або керівник.',
+     cancelFailed:'Не вдалося видалити зміну: сервер відмовив або зміна змінилася. Нічого не видаляв і повідомлення не надсилав. Можу надіслати агенції прохання видалити її кнопкою нижче.',
+     messageFailed:'Зміну видалено, але повідомлення агенції надіслати не вдалося. Не залишайте це без сповіщення — натисніть кнопку нижче, щоб надіслати повідомлення ще раз.',
+     noRecipients:'Не знайшов отримувача в агенції або в керівника, щоб попередити про видалення. Без сповіщення зміну не видаляю. Відкрийте розділ «Повідомлення» кнопкою нижче.',
+     readFailed:'Не вдалося зараз прочитати ваші зміни, тож нічого не видаляв. Спробуйте ще раз або повідомте розробника.',
+     subjectDelete:'Видалення зміни',subjectRequest:'Прохання видалити зміну',
+     draftDelete:(shift,reason)=>'Доброго дня! Я видалив свою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' через помічника Timeax.'+(reason?' Причина: '+reason+'.':'')+' Прошу врахувати, що цих годин не має бути в табелі. Дякую!',
+     draftRequest:(shift,reason)=>'Доброго дня! Прошу видалити мою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Причина: '+reason+'.':'')+' Сам видалити її не можу. Прошу підтвердити видалення. Дякую!',
+     reasonAbsent:'на роботу не прийшов, зміна записана помилково',reasonMistake:'зміна записана помилково'},
+   }[language];
+   const homeLabel=sectionLabel(language,'home',context.role,context.kind);
+   if(context.role&&context.role!=='worker'){nav('home');return {text:D.notWorker,actions,facts,exact:true};}
+   const pending=state?.kind==='delete-shift'?state:null;
+   const payload=actionPayload?.kind==='delete-shift'?actionPayload:null;
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+   const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
+   let day=null;
+   if(typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day))day=pending.day;
+   else if(/сегодня|dziś|dzisiaj|сьогодні/i.test(message))day=today;
+   else if(/вчера|wczoraj|учора/i.test(message))day=shiftDay(today,-1);
+   else if(/завтра|jutro/i.test(message))day=shiftDay(today,1);
+   else{
+    const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const dotted=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
+    if(iso)day=iso[1];
+    else if(dotted)day=(dotted[3]??today.slice(0,4))+'-'+dotted[2].padStart(2,'0')+'-'+dotted[1].padStart(2,'0');
+   }
+   const month=(day??today).slice(0,7);
+   const reason=typeof pending?.reason==='string'&&pending.reason?pending.reason
+    :/не приш|не вышел|не вышла|не було|не прийшов|nie przysz|nie byłem|nie byłam/i.test(message)?D.reasonAbsent
+    :/ошиб|помил|błęd|помилков/i.test(message)?D.reasonMistake:null;
+   const [team,internalRead,factoryRead]=await Promise.all([
+    internal(request,'/api/team/'+organizationId+'/context'),
+    context.kind==='factory'?Promise.resolve(null)
+     :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
+    internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month)]);
+   if(team?.status!==200||(!internalRead&&!factoryRead)
+    ||internalRead&&internalRead.status!==200&&factoryRead?.status!==200){
+    nav('home',null,month);actions.push({type:'report',label:t.report});
+    return {text:D.readFailed,actions,facts,exact:true};
+   }
+   const teamCtx=team.value;
+   const siteNameOf=id=>(teamCtx?.sites??[]).find(x=>x.id===id)?.name
+    ??(factoryRead?.value?.sites??[]).find(x=>x.id===id)?.name
+    ??(internalRead?.value?.worksites??[]).find(x=>x.id===id)?.name??null;
+   const shifts=[];
+   const pendingCorrections=new Set((internalRead?.value?.reviewRequests??[])
+    .filter(r=>r.state==='pending').map(r=>r.targetShiftId));
+   for(const r of internalRead?.value?.shifts??[]){
+    if(r.membershipId!==context.membershipId||typeof r.data?.localDate!=='string')continue;
+    const cancellable=internalRead.value?.workerShiftEdit===true&&r.state==='recorded'
+     &&r.workerCanCancel===true&&!pendingCorrections.has(r.id);
+    shifts.push({source:'internal',id:r.id,revision:r.revision,siteId:r.worksiteId,
+     siteName:r.worksiteName??siteNameOf(r.worksiteId),day:r.data.localDate,
+     start:r.data.startTime,end:r.data.endTime,cancellable,
+     statusLabel:r.state==='archived'?D.statusArchived:pendingCorrections.has(r.id)?D.statusCorrected
+      :r.data?.nfcTaps?D.statusNfc:D.statusCorrected});
+   }
+   for(const r of factoryRead?.value?.shifts??[]){
+    if(r.membership_id!==context.membershipId||r.agency_id!==organizationId
+     ||typeof r.data?.localDate!=='string')continue;
+    const cancellable=r.source==='self'&&r.state==='needs-review'&&r.sent!==true
+     &&!r.data?.nfcTaps&&r.workerCanCancel===true;
+    shifts.push({source:'factory',id:r.id,revision:r.revision,siteId:r.worksite_id,
+     siteName:siteNameOf(r.worksite_id),day:r.data.localDate,
+     start:r.data.startTime,end:r.data.endTime,cancellable,
+     statusLabel:r.sent===true?D.statusSent:r.state==='ready'?D.statusReady
+      :r.data?.nfcTaps?D.statusNfc:D.statusCorrected});
+   }
+   shifts.sort((a,b)=>(b.day+b.start).localeCompare(a.day+a.start));
+   const candidates=day?shifts.filter(x=>x.day===day):shifts;
+   // Recipients: agency first (Roman's rule), else leader at the site.
+   const recipients=(teamCtx?.recipients??[]).filter(r=>UUID.test(r?.id??'')
+    &&['agency_admin','team_leader','factory_admin'].includes(r.role));
+   const labelOf=r=>(r.role==='team_leader'?D.leader:r.role==='factory_admin'?D.factory:D.agency)
+    +(r.displayName?' · '+String(r.displayName).slice(0,60):'')
+    +(r.organizationName?' · '+String(r.organizationName).slice(0,60):'');
+   const recipientFor=shift=>{
+    const agencies=recipients.filter(r=>r.role==='agency_admin'&&r.organizationId===organizationId);
+    if(agencies.length===1)return agencies[0];
+    const leaders=recipients.filter(r=>r.role==='team_leader'
+     &&Array.isArray(r.worksiteIds)&&r.worksiteIds.includes(shift.siteId));
+    if(leaders.length===1)return leaders[0];
+    return agencies[0]??leaders[0]??recipients[0]??null;
+   };
+   const sendMessage=async(shift,recipient,can)=>{
+    const draft=can?D.draftDelete(shift,reason):D.draftRequest(shift,reason);
+    const result=await internal(request,'/api/team/'+organizationId+'/message',
+     {operationId:randomUUID(),siteId:recipient.role==='team_leader'?shift.siteId:null,
+      recipients:[recipient.id],
+      payload:{text:draft,...(teamCtx?.messageThreads?{subject:can?D.subjectDelete:D.subjectRequest}:{})}});
+    return result?.status===200;
+   };
+   facts.deleteShift={month,day,candidates:candidates.length};
+   const selectedId=(UUID.test(payload?.shiftId??'')?payload.shiftId:null)
+    ??(UUID.test(pending?.shiftId??'')?pending.shiftId:null);
+   const selected=selectedId?shifts.find(x=>x.id===selectedId)
+    ??(pending?.shift?.id===selectedId?pending.shift:null)
+    :candidates.length===1?candidates[0]:null;
+   if(!selected){
+    if(!candidates.length){nav('home',null,month,undefined,day??undefined);
+     return {text:D.none(day),actions,facts,exact:true};}
+    for(const shift of candidates.slice(0,6)){
+     const label=shift.day+' · '+shift.start+'–'+shift.end+(shift.siteName?' · '+shift.siteName:'');
+     actions.push({type:'confirm',label,confirmText:label,
+      payload:{kind:'delete-shift',step:'select',shiftId:shift.id}});
+    }
+    nav('home',null,month);
+    return {text:D.choose,actions,facts,exact:true,
+     state:{kind:'delete-shift',step:'select',day,reason}};
+   }
+   const recipient=recipientFor(selected);
+   if(!recipient){nav('messages');actions.push({type:'report',label:t.report});
+    return {text:D.noRecipients,actions,facts,exact:true};}
+   const can=selected.cancellable===true;
+   const draft=can?D.draftDelete(selected,reason):D.draftRequest(selected,reason);
+   const baseState={kind:'delete-shift',step:'confirm',day:selected.day,reason,shiftId:selected.id,
+    shift:{id:selected.id,source:selected.source,revision:selected.revision,siteId:selected.siteId,
+     siteName:selected.siteName,day:selected.day,start:selected.start,end:selected.end,
+     cancellable:selected.cancellable,statusLabel:selected.statusLabel}};
+   facts.deleteShift={...facts.deleteShift,shift:{day:selected.day,start:selected.start,end:selected.end,
+    source:selected.source,cancellable:can},recipient:labelOf(recipient)};
+   const summary=()=>{
+    actions.push({type:'confirm',label:can?D.deleteSend:D.requestSend,
+     confirmText:can?D.deleteSend:D.requestSend,
+     payload:{kind:'delete-shift',step:'execute',shiftId:selected.id}});
+    nav('home',null,month,undefined,selected.day);
+    return {text:D.summary(selected,labelOf(recipient),draft,can),actions,facts,exact:true,state:baseState};
+   };
+   if(payload?.step==='retry-message'){
+    const sent=await sendMessage(selected,recipient,true);
+    nav('messages');
+    if(!sent){actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
+      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
+     actions.push({type:'report',label:t.report});
+     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};}
+    return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
+   }
+   const typedConfirm=!payload&&pending?.step==='confirm'
+    &&/^(да|удали|удалить|отправь|tak|usuń|wyslij|wyślij|так|видали|надішли)[.!]?$/i.test(message.trim());
+   if(payload?.step!=='execute'&&payload?.step!=='request'&&!typedConfirm)return summary();
+   if(can&&(payload?.step==='execute'||typedConfirm)){
+    const body={operationId:randomUUID(),id:selected.id,revision:selected.revision,
+     worksiteId:selected.siteId,confirmed:true};
+    const result=selected.source==='factory'
+     ?await internal(request,'/api/factory-timecards/'+organizationId+'/worker-cancel',body)
+     :await internal(request,'/api/timecards/'+organizationId+'/worker-cancel',body);
+    facts.deleteShift.cancelled=result?.status===200&&result.value?.cancelled===true;
+    if(!facts.deleteShift.cancelled){
+     actions.push({type:'confirm',label:D.requestSend,confirmText:D.requestSend,
+      payload:{kind:'delete-shift',step:'request',shiftId:selected.id}});
+     nav('home',null,month,undefined,selected.day);
+     actions.push({type:'report',label:t.report});
+     return {text:D.cancelFailed,actions,facts,exact:true,state:baseState};
+    }
+    const sent=await sendMessage(selected,recipient,true);
+    facts.deleteShift.notified=sent;
+    if(!sent){
+     actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
+      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
+     nav('messages');actions.push({type:'report',label:t.report});
+     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};
+    }
+    nav('home',null,month,undefined,selected.day);
+    return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
+   }
+   // Not cancellable by the worker (or cancel just failed): honest request.
+   const sent=await sendMessage(selected,recipient,false);
+   facts.deleteShift.requested=sent;
+   nav('messages');
+   if(!sent){actions.push({type:'confirm',label:D.requestSend,confirmText:D.requestSend,
+    payload:{kind:'delete-shift',step:'request',shiftId:selected.id}});
+    actions.push({type:'report',label:t.report});
+    return {text:D.cancelFailed,actions,facts,exact:true,state:baseState};}
+   return {text:D.requested(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
+  }
   if(intent==='missed-clock'){
    // Missed clock-in/out: check the worker's own shift and schedule first,
    // ask only for the missing time, then record/correct through the same
@@ -1301,13 +1533,15 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const actionPayload=body.action&&typeof body.action==='object'&&!Array.isArray(body.action)
    &&typeof body.action.kind==='string'?body.action:null;
   const state=body.state&&typeof body.state==='object'&&!Array.isArray(body.state)
-   &&['message','missed-clock','absence-cancel'].includes(body.state.kind)?body.state:null;
+   &&['message','missed-clock','absence-cancel','delete-shift'].includes(body.state.kind)?body.state:null;
   let intent=detectIntent(message),toolMessage=message;
   if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
   else if(actionPayload?.kind==='absence')intent='absence';
   else if(actionPayload?.kind==='message')intent='message';
   else if(actionPayload?.kind==='payslips')intent='payslips';
   else if(actionPayload?.kind==='missed-clock')intent='missed-clock';
+  else if(actionPayload?.kind==='delete-shift')intent='delete-shift';
+  else if(state?.kind==='delete-shift')intent='delete-shift';
   else if(state?.kind==='missed-clock'&&['help','missed-clock','message'].includes(intent))intent='missed-clock';
   else if(state?.kind==='message'&&(intent==='help'||intent==='message'))intent='message';
   else if(state?.kind==='absence-cancel'&&['help','absence-cancel','absence','message'].includes(intent))intent='absence-cancel';

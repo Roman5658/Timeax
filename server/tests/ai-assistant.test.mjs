@@ -708,3 +708,99 @@ test('earnings use the same combined hours as the calendar; bare rate reply calc
  assert.match(again.text,/2 524,05 zł/);
  assert.ok(!again.quickReplies.some(x=>x.includes('30')));
 });
+
+function deleteShiftHandler(calls,{cancellable=true,cancelStatus=200}={}){
+ const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const agency='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ const shiftId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const handler=make({now:()=>Date.parse('2027-01-01T15:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/team/'+org+'/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    messageThreads:true,sites:[{id:site,name:'Carrier',canPlan:true}],entries:[],
+    recipients:[{id:agency,role:'agency_admin',organizationName:'BUD TECH',organizationId:org,displayName:null,worksiteIds:[]}]});
+   if(path.startsWith('/api/timecards/')&&path.includes('context-live'))return jsonResponse({
+    organizationId:org,membershipId:member,role:'worker',scopeMonth:'2027-01',workerShiftEdit:true,
+    worksites:[{id:site,name:'Carrier',manualEntry:true}],reviewRequests:[],
+    shifts:[{id:shiftId,membershipId:member,worksiteId:site,worksiteName:'Carrier',revision:1,
+     state:'recorded',workerCanCancel:cancellable,
+     data:{localDate:'2027-01-01',startTime:'06:00',endTime:'14:00',paidMinutes:480}}]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({
+    organizationId:org,membershipId:member,role:'worker',scopeMonth:'2027-01',
+    sites:[],assignments:[],shifts:[],monthTotals:{recorded:0}});
+   if(path.endsWith('/worker-cancel')){
+    assert.equal(body.id,shiftId);assert.equal(body.revision,1);
+    assert.equal(body.worksiteId,site);assert.equal(body.confirmed,true);
+    if(cancelStatus!==200)return new Response('{}',{status:cancelStatus});
+    return jsonResponse({id:shiftId,revision:2,cancelled:true});
+   }
+   if(path.endsWith('/message'))return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,state:'active'});
+   return new Response('{}',{status:404});
+  }});
+ return {handler,agency,shiftId};
+}
+
+test('delete own shift: summary first, then worker-cancel and agency message after confirmation',async()=>{
+ assert.equal(detectIntent('удали мою смену сегодня, я на работу не пришёл'),'delete-shift');
+ assert.equal(detectIntent('usuń moją zmianę z dziś'),'delete-shift');
+ assert.equal(detectIntent('видали мою зміну'),'delete-shift');
+ const calls=[];
+ const {handler,agency}=deleteShiftHandler(calls);
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня, я на работу не пришёл',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/2027-01-01, 06:00–14:00/);
+ assert.match(ask.text,/права позволяют удалить/);
+ assert.match(ask.text,/Агентство · BUD TECH/);
+ assert.match(ask.text,/на работу не пришёл/);
+ assert.equal(calls.some(([p])=>p.endsWith('/worker-cancel')),false);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const confirm=ask.actions.find(a=>a.label==='Удалить и предупредить');
+ assert.ok(confirm);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(calls.filter(([p])=>p.endsWith('/worker-cancel')).length,1);
+ assert.equal(calls.filter(([p])=>p.endsWith('/message')).length,1);
+ const sent=calls.find(([p])=>p.endsWith('/message'))[1];
+ assert.deepEqual(sent.recipients,[agency]);
+ assert.equal(sent.payload.subject,'Удаление смены');
+ assert.match(sent.payload.text,/удалил свою смену 2027-01-01, 06:00–14:00/);
+ assert.match(sent.payload.text,/на работу не пришёл/);
+ assert.match(done.text,/удалил смену 2027-01-01/);
+ assert.equal(done.state,null);
+});
+
+test('shift the worker cannot delete: honest request to agency, no silent bypass',async()=>{
+ const calls=[];
+ const {handler}=deleteShiftHandler(calls,{cancellable:false});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня, я на работу не пришёл',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/права не позволяют/);
+ assert.match(ask.text,/Прошу удалить мою смену 2027-01-01/);
+ const confirm=ask.actions.find(a=>a.label==='Отправить просьбу');
+ assert.ok(confirm);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(calls.some(([p])=>p.endsWith('/worker-cancel')),false);
+ assert.equal(calls.filter(([p])=>p.endsWith('/message')).length,1);
+ assert.match(done.text,/отправил просьбу/);
+ assert.match(done.text,/смена пока на месте/);
+ assert.doesNotMatch(done.text,/^Готово: удалил/);
+});
+
+test('worker-cancel refusal is honest and offers the agency request',async()=>{
+ const calls=[];
+ const {handler}=deleteShiftHandler(calls,{cancelStatus:403});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня',language:'ru',organizationId:org,section:'home'}))).json();
+ const confirm=ask.actions.find(a=>a.label==='Удалить и предупредить');
+ const failed=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(failed.text,/Не удалось удалить смену/);
+ assert.match(failed.text,/Ничего не удалял/);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ assert.ok(failed.actions.some(a=>a.label==='Отправить просьбу'));
+});
