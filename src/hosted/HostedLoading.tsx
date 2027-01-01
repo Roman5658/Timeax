@@ -1,7 +1,9 @@
-import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {useTranslation} from "react-i18next";
 import {BootRibbons} from "./BootRibbons";
 import {workspaceRevealDelay} from "./workspace-reveal";
+import {bootWakeCopy,formatBootElapsed,wakeHintAfterSeconds} from "./boot-copy";
+import {hostedInitialLanguage} from "./hosted-i18n";
 import "./hosted-loading.css";
 
 const copy={
@@ -25,8 +27,8 @@ type RegisterPhase=(phase:BootPhase,delta:1|-1)=>void;
 const BootRequests=createContext<{register:RegisterPhase;ready:Register;primary:Register}|undefined>(undefined);
 
 export function HostedLoadingProvider({children}:{children:ReactNode}){
- const {i18n}=useTranslation();
- const lang=(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0];
+ const {i18n}=useTranslation(undefined,{useSuspense:false});
+ const lang=(i18n.resolvedLanguage??i18n.language??hostedInitialLanguage).split("-")[0];
  const [requests,setRequests]=useState<Partial<Record<BootPhase,number>>>({}),[workspaces,setWorkspaces]=useState(0);
  const [hold,setHold]=useState(false),[primary,setPrimary]=useState(0);
  const [callbacks]=useState(()=>({
@@ -89,22 +91,22 @@ export function WorkspaceSectionLoading(){
 }
 
 function useLoadingWords(){
- const {i18n}=useTranslation();
- const lang=(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0];
+ const {i18n}=useTranslation(undefined,{useSuspense:false});
+ const lang=(i18n.resolvedLanguage??i18n.language??hostedInitialLanguage).split("-")[0];
  return copy[lang as keyof typeof copy]??copy.pl;
 }
 
 export function HostedLoading({compact=false,phase="module"}:{compact?:boolean;phase?:BootPhase}){
  const register=useContext(BootRequests)?.register;
  const words=useLoadingWords();
- const {i18n}=useTranslation();
+ const {i18n}=useTranslation(undefined,{useSuspense:false});
  useLayoutEffect(()=>{
   if(compact||!register)return;
   register(phase,1);
   return()=>register(phase,-1);
  },[compact,register,phase]);
  if(compact)return <p role="status">{words}</p>;
- return register?null:<HostedLoadingScene active phase={phase} lang={(i18n.resolvedLanguage??i18n.language??"pl").split("-")[0]}/>;
+ return register?null:<HostedLoadingScene active phase={phase} lang={(i18n.resolvedLanguage??i18n.language??hostedInitialLanguage).split("-")[0]}/>;
 }
 
 export function HostedLoadingScene({active,lang,phase="module",opening=false}:{active:boolean;lang:string;phase?:BootPhase;opening?:boolean}){
@@ -113,12 +115,24 @@ export function HostedLoadingScene({active,lang,phase="module",opening=false}:{a
  const milestone=progress[phase];
  useLayoutEffect(()=>{setLastMilestone(previous=>active?Math.max(previous,milestone):0)},[active,milestone]);
  const percent=opening?100:Math.max(lastMilestone,milestone);
+ // Elapsed time is the honest primary signal while a sleeping host wakes;
+ // the phase percentage stays secondary. The wake explanation appears only
+ // once the wait is clearly longer than an ordinary load.
+ const [elapsed,setElapsed]=useState(0);
+ useEffect(()=>{
+  if(!active){setElapsed(0);return;}
+  const started=performance.now();
+  setElapsed(0);
+  const timer=window.setInterval(()=>setElapsed(Math.floor((performance.now()-started)/1000)),250);
+  return()=>window.clearInterval(timer);
+ },[active]);
+ const waking=active&&!opening&&elapsed>=wakeHintAfterSeconds;
  return <div className="boot-scene" data-active={active?"true":"false"} aria-hidden={!active} aria-label="Timeax" aria-busy={active}>
   {active&&<div className="boot-atmosphere" aria-hidden="true"><BootRibbons/></div>}
   <div className="boot-content">
    <div className="boot-wordmark" aria-hidden="true">TIME<span>AX</span></div>
-   <div className="boot-status" role="status">{opening?stages.ready:stages[phase]}</div>
-   <div className="boot-progress"><progress aria-label={stages.progress} max={100} value={percent}/><strong aria-hidden="true">{percent}%</strong></div>
+   <div className="boot-status" role="status">{opening?stages.ready:stages[phase]}{waking&&<small>{bootWakeCopy(lang)}</small>}</div>
+   <div className="boot-progress"><progress aria-label={stages.progress} max={100} value={percent}/><strong aria-hidden="true">{formatBootElapsed(elapsed,lang)}</strong><span className="boot-percent" aria-hidden="true">{percent}%</span></div>
    <div className="boot-pulse" aria-hidden="true"><i/><i/><i/></div>
   </div>
  </div>;

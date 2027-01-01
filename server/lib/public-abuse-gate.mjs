@@ -28,10 +28,22 @@ function networkKey(ip){
 }
 export const directPublicSource=req=>networkKey(canonicalIP(req.socket?.remoteAddress));
 
+// The edge visitor header and the XFF chain must agree; true-client-ip is
+// only set by some edge plans, so it is required to match when present but
+// not required to exist. Never select arbitrary XFF entries as asserted by
+// the browser. Callers decide when these headers may be trusted at all.
+function edgeVisitorSource(req){
+ const a=canonicalIP(req.headers['cf-connecting-ip']),b=canonicalIP(req.headers['true-client-ip']);
+ const forwarded=req.headers['x-forwarded-for'];
+ if(!a||req.headers['true-client-ip']!==undefined&&a!==b
+  ||typeof forwarded!=='string'||forwarded.length>1024)return null;
+ const chain=forwarded.split(',').map(value=>canonicalIP(value.trim()));
+ if(chain.length>16||chain.some(ip=>!ip)||chain[0]!==a&&chain.at(-1)!==a)return null;
+ return networkKey(a);
+}
+
 // Deliberately opt-in after staging proves the ingress behavior. Socket peers
 // must match a narrowly pinned ingress range, not generic private networks.
-// Require both edge-provided visitor headers and a consistent XFF chain; never
-// select arbitrary XFF entries as asserted by the browser.
 export function createRenderPublicSource(cidrs){
  if(typeof cidrs!=='string'||!cidrs.trim())throw Error('Verified ingress prefixes required');
  const trusted=new BlockList(),entries=cidrs.split(',').map(s=>s.trim());
@@ -49,13 +61,38 @@ export function createRenderPublicSource(cidrs){
   // An unrecognized hosted peer may be a newly rotated shared proxy.
   // Fall back to the existing global/account gates, not a shared-IP lockout.
   if(!trusted.check(peer,isIP(peer)===4?'ipv4':'ipv6'))return null;
-  const a=canonicalIP(req.headers['cf-connecting-ip']),b=canonicalIP(req.headers['true-client-ip']);
-  const forwarded=req.headers['x-forwarded-for'];
-  if(!a||a!==b||typeof forwarded!=='string'||forwarded.length>1024)return null;
-  const chain=forwarded.split(',').map(value=>canonicalIP(value.trim()));
-  if(chain.length>16||chain.some(ip=>!ip)||chain[0]!==a&&chain.at(-1)!==a)return null;
-  return networkKey(a);
+  return edgeVisitorSource(req);
  };
+}
+
+// Production wiring. Preferred: TIMEAX_PUBLIC_INGRESS_CIDRS pins the socket
+// peer to verified ingress ranges (createRenderPublicSource). Without pinned
+// ranges we still cannot use the socket peer on Render: it is the shared
+// ingress proxy, so per-source limits would lock out every visitor at once.
+// On Render (RENDER=true is set by the platform, already used for the bind
+// address) the process is reachable only through that ingress, which sets
+// the edge visitor headers; a browser cannot reach the socket directly to
+// assert them. So there we accept the visitor only when the edge header
+// agrees with a consistent XFF chain, and otherwise return null so the
+// global/account gates apply instead of a shared-proxy lockout. Spoofing
+// would require the ingress to forward client-asserted cf-connecting-ip /
+// true-client-ip unchanged; even then it only evades the per-source
+// dimension, never the global or per-account limits. Pinning CIDRs removes
+// that residual trust once staging proves the ingress ranges.
+export function createHostedPublicSource(env=process.env){
+ const cidrs=typeof env?.TIMEAX_PUBLIC_INGRESS_CIDRS==='string'
+  ?env.TIMEAX_PUBLIC_INGRESS_CIDRS.trim():'';
+ if(cidrs){
+  try{return createRenderPublicSource(cidrs)}
+  catch{
+   // A typo must not brick the service or silently widen trust: source
+   // limiting stays off (global/account gates remain) until fixed.
+   console.error('[timeax] TIMEAX_PUBLIC_INGRESS_CIDRS invalid; per-source public limits disabled');
+   return ()=>null;
+  }
+ }
+ if(env?.RENDER!=='true')return null;
+ return req=>canonicalIP(req.socket?.remoteAddress)?edgeVisitorSource(req):null;
 }
 
 // Single-instance, rolling-window admission plus bounded concurrency. Every

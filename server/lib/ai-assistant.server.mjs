@@ -13,7 +13,7 @@
 // - Sending messages / changing data is never automatic: the assistant
 //   prepares a draft and a navigation action, the human confirms.
 import {readBody} from './session-router.mjs';
-import {randomUUID} from 'node:crypto';
+import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 
 export const ASSISTANT_PATH='/api/timeax/assistant';
 export const ASSISTANT_REPORT_PATH='/api/timeax/assistant/report';
@@ -41,6 +41,15 @@ export const SECTION_LABELS={
   notifications:'Сповіщення',factoryHours:'Заводські години й отримані табелі',payslips:'Розрахункові листки',accountants:'Бухгалтери',
   subscription:'Підписка',settings:'Налаштування компанії',factorySettings:'Налаштування',agencies:'Агенції',teams:'Керівники',
   timesheets:'Місячні табелі',absence:'Повідомити про відсутність',templates:'Мої шаблони змін'},
+ // English labels mirror src/i18n/locales/en.json (nav.*, team.*,
+ // canonicalPayslips.title, factoryHours.title, agencySettings.title,
+ // workflow.factory.*) so the assistant names sections exactly as the
+ // English interface shows them.
+ en:{agencyHome:'Company workspace',workerHome:'My office',factoryHome:'Production overview',leaderHome:'Foreman dashboard',
+  setup:'Productions',workers:'Workers',timekeeping:'Time tracking',shifts:'Shifts',schedule:'Schedule',messages:'Messages',
+  notifications:'Notifications',factoryHours:'Factory hours and received timecards',payslips:'Payslips',accountants:'Accountant invitations',
+  subscription:'Subscription',settings:'Company settings',factorySettings:'Settings',agencies:'Agencies',teams:'Managers',
+  timesheets:'Monthly timesheets',absence:'Report absence',templates:'My shift templates'},
 };
 export function sectionLabel(language,section,role,kind){
  const L=SECTION_LABELS[language]??SECTION_LABELS.pl;
@@ -52,20 +61,176 @@ export function sectionLabel(language,section,role,kind){
  if(section==='settings')return kind==='factory'?L.factorySettings:L.settings;
  return L[section]??section;
 }
-export function capabilityMap(language){
+// Application capability map the assistant (and the guided tour) reads
+// before speaking: real sections per role plus how the logic connects
+// front end and back end (schedule -> recorded shifts -> review ->
+// monthly timesheet -> payslips). With a context, the map is narrowed to
+// who is asking and the menu actually visible in their cabinet, so the
+// tour explains this person's workplace, not a generic brochure.
+export function capabilityMap(language,context=null){
  const L=SECTION_LABELS[language]??SECTION_LABELS.pl;
- return [
+ const lines=[
   'Timeax cabinet sections by role. Use ONLY these exact menu labels when naming a section to the user; never invent or transliterate section names:',
   '- agency_admin: «'+L.agencyHome+'», «'+L.setup+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.factoryHours+'», «'+L.payslips+'», «'+L.accountants+'», «'+L.subscription+'», «'+L.settings+'».',
   '- worker in agency cabinet: «'+L.workerHome+'» (own calendar and hours), «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.payslips+'» (own issued payslips), «'+L.absence+'».',
   '- factory_admin: «'+L.factoryHome+'», «'+L.agencies+'», «'+L.workers+'», «'+L.teams+'», «'+L.notifications+'», «'+L.subscription+'», «'+L.factorySettings+'».',
   '- team_leader: «'+L.leaderHome+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.timesheets+'».',
   '- worker in factory cabinet: «'+L.workerHome+'», «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.absence+'».',
-  'Payslips are issued into the worker cabinet; there is no e-mail sending of payslips.',
+  'How the logic connects (explain these chains, do not invent others):',
+  '- «'+L.schedule+'» is the plan (who should come); recorded shifts in «'+L.shifts+'»/«'+L.timekeeping+'» are the fact. A planned shift with no recorded hours means a missed clock-in/out or an absence.',
+  '- Clocking in/out (NFC card or the cabinet) creates recorded hours; the foreman/agency reviews and corrects them in «'+L.timekeeping+'»; reviewed hours collect into «'+L.timesheets+'» and become the source for «'+L.payslips+'». First hours, then money.',
+  '- «'+L.absence+'» warns the agency/foreman ahead; it creates a notification and a message, and the planned shift stays visible as planned, not recorded.',
+  '- «'+L.workers+'» and «'+L.setup+'» decide who works where: a worker belongs to a worksite, so schedule, hours and payslips are counted per workplace.',
+  '- «'+L.messages+'» is correspondence inside the workspace (agency, foreman, workers); «'+L.notifications+'» shows what needs attention (absences, timesheets, reviews, payslips).',
+  '- Payslips are issued into the worker cabinet; there is no e-mail sending of payslips. «'+L.accountants+'» gives an accountant only the data needed for payroll.',
+  'What the assistant itself can do: show recorded hours, calculate pay from a stated rate, check and prepare payslips (issue only after confirmation), report/cancel an absence, draft and after confirmation send a message, fix a missed clock-out, delete an own shift where rights allow, explain loading problems and report them to the developer, and guide a tour of the visible menu.',
   'Not in Timeax: booking transport, loans/advances requests, document OCR, chat with people outside the workspace.',
- ].join('\n');
+ ];
+ if(context&&(context.role||context.kind||context.menu?.length)){
+  lines.push('Who is asking now: role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+'.');
+  if(context.menu?.length)lines.push('Sections visible in this cabinet right now (explain only these, in this order): '
+   +context.menu.map(item=>'«'+item.label+'»').join(', ')+'.');
+ }
+ return lines.join('\n');
 }
 export const CAPABILITY_MAP=capabilityMap('ru');
+
+// --- Guided tour plan -------------------------------------------------
+// The server builds the tour from the capability map above, the role and
+// cabinet from workspace access, and the menu actually visible on the
+// client. Intro and the connective "chain" sentence of each step differ
+// by role; when Gemini is available it rephrases intro and step texts
+// from this map (validated below), otherwise the client shows its built-in
+// explanations plus these chains. Only real visible labels are named.
+const TOUR_INTRO={
+ ru:{worker:'Покажу ваш кабинет глазами работника: где ваши смены и часы, как график превращается в записанные часы и где потом лежат расчётные листки.',
+  team_leader:'Покажу кабинет руководителя: как график задаёт смены команды, где вы проверяете часы и как они собираются в месячный табель.',
+  agency_admin:'Покажу кабинет компании: площадки и работники, учёт времени и как проверенные часы становятся расчётными листками.',
+  factory_admin:'Покажу кабинет производства: агентства и свои работники, руководители площадок и где видно, что требует внимания.',
+  fallback:'Покажу по шагам, что есть в вашем кабинете и как разделы связаны между собой.'},
+ pl:{worker:'Pokażę Twój panel oczami pracownika: gdzie są Twoje zmiany i godziny, jak grafik zamienia się w zapisane godziny i gdzie potem leżą rozliczenia.',
+  team_leader:'Pokażę panel brygadzisty: jak grafik wyznacza zmiany zespołu, gdzie sprawdzasz godziny i jak zbierają się w miesięczną kartę czasu.',
+  agency_admin:'Pokażę panel firmy: zakłady i pracownicy, ewidencja czasu i jak sprawdzone godziny stają się rozliczeniami wynagrodzeń.',
+  factory_admin:'Pokażę panel produkcji: agencje i własni pracownicy, kierownicy zakładów i gdzie widać, co wymaga uwagi.',
+  fallback:'Pokażę krok po kroku, co jest w Twoim panelu i jak działy się łączą.'},
+ uk:{worker:'Покажу ваш кабінет очима працівника: де ваші зміни й години, як графік перетворюється на записані години і де потім лежать розрахункові листки.',
+  team_leader:'Покажу кабінет керівника: як графік задає зміни команди, де ви перевіряєте години і як вони збираються в місячний табель.',
+  agency_admin:'Покажу кабінет компанії: майданчики й працівники, облік часу і як перевірені години стають розрахунковими листками.',
+  factory_admin:'Покажу кабінет виробництва: агенції й власні працівники, керівники майданчиків і де видно, що потребує уваги.',
+  fallback:'Покажу по кроках, що є у вашому кабінеті і як розділи пов’язані між собою.'},
+ en:{worker:'I will show your workspace through a worker’s eyes: where your shifts and hours are, how the schedule becomes recorded hours, and where payslips end up.',
+  team_leader:'I will show the foreman dashboard: how the schedule sets the team’s shifts, where you review hours, and how they collect into the monthly timesheet.',
+  agency_admin:'I will show the company workspace: worksites and workers, time tracking, and how reviewed hours become payslips.',
+  factory_admin:'I will show the production workspace: agencies and your own workers, worksite managers, and where you see what needs attention.',
+  fallback:'I will walk through your workspace step by step and show how the sections connect.'},
+};
+// Connective sentence per section; {id} placeholders resolve to the real
+// visible label of that section and the sentence is dropped when the
+// linked section is not visible in this cabinet.
+const TOUR_CHAIN={
+ schedule:{ru:'Это план: записанный факт потом виден в разделе «{timecards}».',pl:'To plan: zapisany fakt widać potem w sekcji „{timecards}”.',uk:'Це план: записаний факт потім видно в розділі «{timecards}».',en:'This is the plan: the recorded fact then shows in “{timecards}”.'},
+ timecards:{ru:'Отсюда проверенные часы уходят дальше — в «{payslips}».',pl:'Stąd sprawdzone godziny idą dalej — do „{payslips}”.',uk:'Звідси перевірені години йдуть далі — у «{payslips}».',en:'From here reviewed hours move on to “{payslips}”.'},
+ 'factory-timecards':{ru:'Проверенные здесь часы дальше идут в расчёт и «{timesheets}».',pl:'Sprawdzone tu godziny idą dalej do rozliczenia i „{timesheets}”.',uk:'Перевірені тут години далі йдуть у розрахунок і «{timesheets}».',en:'Hours reviewed here move on to payroll and “{timesheets}”.'},
+ timesheets:{ru:'Собранный табель — источник часов для расчёта зарплаты.',pl:'Zebrana karta czasu to źródło godzin do rozliczenia wynagrodzeń.',uk:'Зібраний табель — джерело годин для розрахунку зарплати.',en:'The collected timesheet is the source of hours for payroll.'},
+ payslips:{ru:'Сумма здесь берётся из проверенных часов, а не из графика.',pl:'Kwota tutaj bierze się ze sprawdzonych godzin, nie z grafiku.',uk:'Сума тут береться з перевірених годин, а не з графіка.',en:'The amount here comes from reviewed hours, not from the schedule.'},
+ workers:{ru:'Отсюда человек попадает в «{schedule}» и учёт времени.',pl:'Stąd osoba trafia do „{schedule}” i ewidencji czasu.',uk:'Звідси людина потрапляє в «{schedule}» й облік часу.',en:'From here a person enters “{schedule}” and time tracking.'},
+ absence:{ru:'Предупреждение уйдёт сообщением, а смена по графику останется планом, а не записанными часами.',pl:'Zgłoszenie pójdzie wiadomością, a zmiana z grafiku zostanie planem, nie zapisanymi godzinami.',uk:'Попередження піде повідомленням, а зміна за графіком залишиться планом, а не записаними годинами.',en:'The warning goes out as a message, and the scheduled shift stays a plan, not recorded hours.'},
+ messages:{ru:'Сюда же помощник отправляет сообщения после вашего подтверждения.',pl:'Tu asystent wysyła wiadomości po Twoim potwierdzeniu.',uk:'Сюди ж помічник надсилає повідомлення після вашого підтвердження.',en:'This is also where the assistant sends messages after your confirmation.'},
+ notifications:{ru:'Отсутствия, табели и листки собираются здесь, чтобы ничего не потерялось.',pl:'Nieobecności, karty czasu i rozliczenia zbierają się tutaj, żeby nic nie zginęło.',uk:'Відсутності, табелі й листки збираються тут, щоб нічого не загубилося.',en:'Absences, timesheets and payslips collect here so nothing is lost.'},
+ home:{ru:'Сюда сводятся график, записанные часы и то, что требует внимания.',pl:'Tu zbierają się grafik, zapisane godziny i to, co wymaga uwagi.',uk:'Сюди зводяться графік, записані години і те, що потребує уваги.',en:'Schedule, recorded hours and things needing attention come together here.'},
+};
+const cleanLabel=value=>typeof value==='string'
+ ?value.replace(/[<>{}[\]\\]/g,'').replace(/\s+/g,' ').trim().slice(0,80):'';
+export function sanitizeTourMenu(menu,language,role,kind){
+ const seen=new Set(),items=[];
+ for(const item of Array.isArray(menu)?menu.slice(0,24):[]){
+  const section=item?.section;
+  if(!SECTIONS.has(section)||seen.has(section))continue;
+  seen.add(section);
+  let label=cleanLabel(item.label);
+  // A raw i18n key or empty label is not what the user sees; fall back to
+  // the real menu label for this language/role.
+  if(!label||/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+$/.test(label)||label===section)
+   label=sectionLabel(language,section,role,kind);
+  items.push({section,label});
+ }
+ return items;
+}
+export function tourPlan({language,role,kind,menu}={}){
+ const lang=SECTION_LABELS[language]?language:'pl';
+ const items=sanitizeTourMenu(menu,lang,role,kind);
+ const bySection=new Map(items.map(item=>[item.section,item.label]));
+ const chainFor=section=>{
+  const template=TOUR_CHAIN[section]?.[lang];
+  if(!template)return null;
+  let missing=false;
+  const text=template.replace(/\{([a-z-]+)\}/g,(_match,id)=>{
+   const label=bySection.get(id)??(id==='timecards'?bySection.get('own-workers'):null);
+   if(!label){missing=true;return '';}
+   return label;
+  });
+  return missing?null:text;
+ };
+ const steps=items.map(item=>({id:item.section,title:item.label,chain:chainFor(item.section)}));
+ if(role==='worker'&&bySection.has('schedule')&&!bySection.has('absence'))
+  steps.splice(steps.findIndex(s=>s.id==='schedule')+1,0,
+   {id:'absence',title:sectionLabel(lang,'absence',role,kind),chain:chainFor('absence')});
+ steps.push({id:'assistant',title:lang==='en'?'Timeax assistant':lang==='ru'?'Помощник Timeax':lang==='uk'?'Помічник Timeax':'Asystent Timeax',chain:null});
+ return {language:lang,role:role??null,kind:kind??null,
+  intro:(TOUR_INTRO[lang][role]??TOUR_INTRO[lang].fallback),steps};
+}
+// Deterministic answer about one tour section, from the same map. Used
+// when the user asks during the tour; Gemini may rephrase it, numbers are
+// validated the same way as every other answer.
+export function tourSectionAnswer({language,role,kind,menu,section}={}){
+ const plan=tourPlan({language,role,kind,menu});
+ const step=plan.steps.find(s=>s.id===section)??plan.steps[0];
+ const about={
+  ru:'Раздел «'+step.title+'». '+(step.chain??'Он связан с остальными разделами вашего кабинета: данные отсюда помощник учитывает, когда отвечает и действует по вашим просьбам.'),
+  pl:'Dział „'+step.title+'”. '+(step.chain??'Łączy się z pozostałymi działami panelu: asystent uwzględnia te dane, gdy odpowiada i działa na Twoją prośbę.'),
+  uk:'Розділ «'+step.title+'». '+(step.chain??'Він пов’язаний з іншими розділами кабінету: помічник враховує ці дані, коли відповідає й діє за вашими проханнями.'),
+  en:'The “'+step.title+'” section. '+(step.chain??'It connects with the rest of your workspace: the assistant uses this data when answering and acting on your requests.'),
+ };
+ return {plan,step,text:about[plan.language]};
+}
+
+// --- Model number validation ------------------------------------------
+// The model may phrase an answer, but every number in its text must come
+// from tool facts (numeric leaves, with hour/minute and money derivations),
+// from a date/time fact, or from the user's own words. Numbers that only
+// exist inside names (organisation, worker, site) are NOT allowed, so a
+// prompt injection planted in a name cannot distort hours or money: the
+// deterministic draft is shown instead.
+const numberTokens=text=>[...String(text??'').matchAll(/\d{1,3}(?:[  ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g)]
+ .map(match=>Number(match[0].replace(/[  ]/g,'').replace(',','.')))
+ .filter(value=>Number.isFinite(value));
+export function allowedNumbers(facts,userText=''){
+ const allowed=new Set(numberTokens(userText));
+ const visit=(value,key)=>{
+  if(typeof value==='number'&&Number.isFinite(value)){
+   allowed.add(value);
+   if(/minutes/i.test(key)){allowed.add(Math.floor(value/60));allowed.add(value%60);}
+   if(/cents/i.test(key))allowed.add(Math.round(value)/100);
+   return;
+  }
+  if(typeof value==='string'){
+   // Only date/time shaped strings contribute numbers, never names.
+   if(/^\d{4}-\d{2}(-\d{2})?$/.test(value)||/^([01]\d|2[0-3]):[0-5]\d$/.test(value))
+    for(const token of numberTokens(value))allowed.add(token);
+   return;
+  }
+  if(Array.isArray(value))for(const item of value)visit(item,key);
+  else if(value&&typeof value==='object')
+   for(const [childKey,child] of Object.entries(value))visit(child,childKey);
+ };
+ visit(facts,'');
+ return allowed;
+}
+export function modelNumbersOk(text,facts,userText=''){
+ const allowed=allowedNumbers(facts,userText);
+ return numberTokens(text).every(value=>
+  [...allowed].some(candidate=>Math.abs(candidate-value)<0.005));
+}
 
 // Deterministic pay calculator. The model never does arithmetic.
 // basis 'net': rate is take-home per hour; 'gross': rate is before
@@ -90,16 +255,16 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // model key and numbers always come from tools. Keywords cover pl/ru/uk
 // and common mishearings from voice input.
 const INTENTS=[
- ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
+ ['loading',/not loading|won't load|stuck on loading|dashes instead|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
- ['delete-shift',/(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
- ['missed-clock',/разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
- ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
+ ['delete-shift',/(delete|cancel|remove)[^.!?]{0,40}shift|shift[^.!?]{0,30}(delete|cancel|remove)|(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
+ ['missed-clock',/forgot to clock|missed clock|phone died|battery died|разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
+ ['salary',/calculate|salary|how much.*earn|pay.*per hour|money|рассчитай|посчитай|зарплат|сколько.*заработа|денег|деньги|заработал|заработала|ile pieniędzy|pieniędzy|грошей|скільки.*грош|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
- ['cabinet',/кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
- ['absence-cancel',/передумал|передумала|приду на работу|всё-таки приду|все-таки приду|отмени\S*\s+(моё\s+|мое\s+)?отсутств|отменить отсутств|не нужно отсутств|zmienił\S* zdanie|przyjdę do pracy|odwołaj nieobecno|anuluj nieobecno|przeduma|передумав|передумала|прийду на роботу|скасуй відсутн|відміни відсутн|скасувати відсутн/i],
- ['absence',/не выйду|не приду|отсутств|выходн|меня не будет|nie przyjdę|nieobecno|wolne|nie będzie mnie|відсутн|не вийду|вихідн|мене не буде/i],
- ['message',/напиш|написать|отправ\S*\s+(сообщени|письм)|сообщени|письмо|napisz|napisać|wyślij|wiadomoś|повідомлен|надішл|написати|штаны|штанов|одежд|обув|перчатк|куртк|каск|жилет|инструмент|spodni|ubran|buty|butów|rękawic|kurtk|kask|kamizelk|narzędzi|штани|одяг|взуття|рукавиц|інструмент|попросить|попроси|прошу|poprosić|proszę o|попросити/i],
+ ['cabinet',/won't open|not opening|my office|workspace.*open|кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
+ ['absence-cancel',/changed my mind|coming to work after all|cancel my absence|передумал|передумала|приду на работу|всё-таки приду|все-таки приду|отмени\S*\s+(моё\s+|мое\s+)?отсутств|отменить отсутств|не нужно отсутств|zmienił\S* zdanie|przyjdę do pracy|odwołaj nieobecno|anuluj nieobecno|przeduma|передумав|передумала|прийду на роботу|скасуй відсутн|відміни відсутн|скасувати відсутн/i],
+ ['absence',/won't come|will not come|report absence|day off|не выйду|не приду|отсутств|выходн|меня не будет|nie przyjdę|nieobecno|wolne|nie będzie mnie|відсутн|не вийду|вихідн|мене не буде/i],
+ ['message',/write|send a message|message to|trousers|work clothes|gloves|jacket|helmet|напиш|написать|отправ\S*\s+(сообщени|письм)|сообщени|письмо|napisz|napisać|wyślij|wiadomoś|повідомлен|надішл|написати|штаны|штанов|одежд|обув|перчатк|куртк|каск|жилет|инструмент|spodni|ubran|buty|butów|rękawic|kurtk|kask|kamizelk|narzędzi|штани|одяг|взуття|рукавиц|інструмент|попросить|попроси|прошу|poprosić|proszę o|попросити/i],
  ['diagnostics',/тормоз|ошибк|медленно|лагает|błąd|wolno|помилк|гальму/i],
 ];
 export function detectIntent(message){
@@ -108,14 +273,14 @@ export function detectIntent(message){
 }
 export function parseRate(message){
  const m=String(message).match(/(\d{1,4})(?:[.,](\d{1,2}))?\s*(zł|zl|злот|в час|за час|na godzin|godzinow|per hour|\/h)/i)
-  ??String(message).match(/(?:зарабатываю|zarabiam|заробляю|ставка|stawka)\s*(\d{1,4})(?:[.,](\d{1,2}))?/i);
+  ??String(message).match(/(?:зарабатываю|zarabiam|заробляю|ставка|stawka|i earn|my rate is|rate of)\s*(\d{1,4})(?:[.,](\d{1,2}))?/i);
  if(!m)return null;
  const cents=Number(m[1])*100+Number((m[2]??'').padEnd(2,'0'));
  return cents>0?cents:null;
 }
 export function parseBasis(message){
- if(/\bnetto\b|нетто|на руки|чистыми|na rękę/i.test(message))return 'net';
- if(/\bbrutto\b|брутто|до вычетов/i.test(message))return 'gross';
+ if(/\bnetto\b|\bnet\b|take-home|нетто|на руки|чистыми|na rękę/i.test(message))return 'net';
+ if(/\bbrutto\b|\bgross\b|before deductions|брутто|до вычетов/i.test(message))return 'gross';
  return null;
 }
 export function parseMonth(message,now=new Date()){
@@ -123,14 +288,15 @@ export function parseMonth(message,now=new Date()){
  if(m)return m[1]+'-'+m[2];
  const months={январ:1,феврал:2,март:3,апрел:4,мая:5,май:5,июн:6,июл:7,август:8,сентябр:9,октябр:10,ноябр:11,декабр:12,
   stycz:1,lut:2,marz:3,kwiec:4,maj:5,czerw:6,lip:7,sierp:8,wrześ:9,paździer:10,listopad:11,grudzień:12,grudn:12,
-  січен:1,лют:2,берез:3,квіт:4,трав:5,черв:6,липн:7,серп:8,верес:9,жовт:10,листопад:11,груд:12};
+  січен:1,лют:2,берез:3,квіт:4,трав:5,черв:6,липн:7,серп:8,верес:9,жовт:10,листопад:11,груд:12,
+  january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
  const lower=String(message).toLowerCase();
- for(const [stem,num] of Object.entries(months))if(lower.includes(stem)){
+ for(const [stem,num] of Object.entries(months))if(stem==='may'?/\bmay\b/.test(lower):lower.includes(stem)){
   const year=now.getFullYear(),month=num;
   const y=month>now.getMonth()+1?year-1:year;
   return y+'-'+String(month).padStart(2,'0');
  }
- if(/прошл|poprzedn|минул/i.test(message)){
+ if(/прошл|poprzedn|минул|last month/i.test(message)){
   const d=new Date(Date.UTC(now.getFullYear(),now.getMonth()-1,1));
   return d.toISOString().slice(0,7);
  }
@@ -187,6 +353,8 @@ const TEXT={
   rateLimited:'Сейчас отвечаю по встроенным сценариям Timeax.',
   hours:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' смен). Детали по дням — в разделе ваших смен.',
   hoursUnavailable:'Не удалось прочитать ваши часы сейчас. Откройте раздел смен — если там тоже пусто или ошибка, нажмите «Сообщить разработчику», я приложу диагностику.',
+  salaryCabinet:(month,minutes,shifts,rate,basis,total)=>'За '+month+' у вас '+shifts+' смен, записано '+hoursLabel(minutes)+'. Предварительно по вашей ставке из кабинета '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' это '+money(total)+' '+(basis==='net'?'netto на руки':'brutto')+' — та же предварительная сумма, что в вашем кабинете. Точная сумма будет в расчётном листке.',
+  preliminaryMoney:(rate,basis,total)=>'Предварительно по вашей ставке из кабинета '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' это '+money(total)+' '+(basis==='net'?'netto':'brutto')+'.',
   askBasis:'Уточните: эта ставка netto (на руки) или brutto (до вычетов)? И за какой месяц считаем, если не текущий?',
   salaryNet:(month,minutes,rate,net)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Это предварительный расчёт по ставке, без премий и вычетов.',
   salaryGross:(month,minutes,rate,gross)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сколько будет на руки, зависит от договора и вычетов — точная сумма будет в расчётном листке.',
@@ -225,6 +393,8 @@ const TEXT={
   rateLimited:'Teraz odpowiadam według wbudowanych scenariuszy Timeax.',
   hours:(month,minutes,shifts)=>'Za '+month+' masz zapisane '+hoursLabel(minutes)+' ('+shifts+' zmian). Szczegóły znajdziesz w sekcji swoich zmian.',
   hoursUnavailable:'Nie udało się teraz odczytać godzin. Otwórz sekcję zmian — jeśli tam też jest błąd, użyj „Zgłoś do programisty”.',
+  salaryCabinet:(month,minutes,shifts,rate,basis,total)=>'Za '+month+' masz '+shifts+' zmian, zapisane '+hoursLabel(minutes)+'. Wstępnie według Twojej stawki z panelu '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' to '+money(total)+' '+(basis==='net'?'netto na rękę':'brutto')+' — ta sama wstępna kwota, co w Twoim panelu. Dokładna kwota będzie w rozliczeniu wynagrodzeń.',
+  preliminaryMoney:(rate,basis,total)=>'Wstępnie według Twojej stawki z panelu '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' to '+money(total)+' '+(basis==='net'?'netto':'brutto')+'.',
   askBasis:'Doprecyzuj: stawka jest netto (na rękę) czy brutto? I za który miesiąc liczymy, jeśli nie bieżący?',
   salaryNet:(month,minutes,rate,net)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' na rękę. To wstępne wyliczenie według stawki.',
   salaryGross:(month,minutes,rate,gross)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Kwota na rękę zależy od umowy i potrąceń.',
@@ -263,6 +433,8 @@ const TEXT={
   rateLimited:'Зараз відповідаю за вбудованими сценаріями Timeax.',
   hours:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' змін). Деталі — у розділі ваших змін.',
   hoursUnavailable:'Не вдалося прочитати ваші години зараз. Відкрийте розділ змін; якщо там теж помилка — натисніть «Повідомити розробника».',
+  salaryCabinet:(month,minutes,shifts,rate,basis,total)=>'За '+month+' у вас '+shifts+' змін, записано '+hoursLabel(minutes)+'. Попередньо за вашою ставкою з кабінету '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' це '+money(total)+' '+(basis==='net'?'netto на руки':'brutto')+' — та сама попередня сума, що у вашому кабінеті. Точна сума буде в розрахунковому листку.',
+  preliminaryMoney:(rate,basis,total)=>'Попередньо за вашою ставкою з кабінету '+money(rate)+' '+(basis==='net'?'netto':'brutto')+' це '+money(total)+' '+(basis==='net'?'netto':'brutto')+'.',
   askBasis:'Уточніть: ставка netto (на руки) чи brutto (до вирахувань)? І за який місяць рахуємо?',
   salaryNet:(month,minutes,rate,net)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Це попередній розрахунок за ставкою.',
   salaryGross:(month,minutes,rate,gross)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сума на руки залежить від договору і вирахувань.',
@@ -296,8 +468,48 @@ const TEXT={
   zeroHereElsewhere:(month,name)=>'У цьому кабінеті за '+month+' ваших змін немає (це справжній нуль тут, не помилка читання). Але у вас є інший кабінет працівника'+(name?' «'+name+'»':'')+' — імовірно, зміни там.',
   noOwnHours:'Своїх змін працівника я у вас не знайшов: у доступних кабінетах ви не працівник, а години команди для особистого розрахунку брати не можна.',
  },
+ en:{
+  notConfigured:'Answering with the built-in Timeax scenarios.',
+  rateLimited:'Answering with the built-in Timeax scenarios for now.',
+  hours:(month,minutes,shifts)=>'For '+month+' you have '+hoursLabel(minutes)+' recorded ('+shifts+' shifts). Day-by-day details are in your shifts section.',
+  hoursUnavailable:'I could not read your hours right now. Open the shifts section — if it is empty or shows an error there too, use “Report to the developer” and I will attach diagnostics.',
+  salaryCabinet:(month,minutes,shifts,rate,basis,total)=>'For '+month+' you have '+shifts+' shifts, '+hoursLabel(minutes)+' recorded. Preliminary, at your workspace rate of '+money(rate)+' '+(basis==='net'?'net':'gross')+', that is '+money(total)+' '+(basis==='net'?'net take-home':'gross')+' — the same preliminary amount as in your workspace. The exact sum will be in the payslip.',
+  preliminaryMoney:(rate,basis,total)=>'Preliminary, at your workspace rate of '+money(rate)+' '+(basis==='net'?'net':'gross')+', that is '+money(total)+' '+(basis==='net'?'net':'gross')+'.',
+  askBasis:'Please clarify: is that rate net (take-home) or gross (before deductions)? And for which month, if not the current one?',
+  salaryNet:(month,minutes,rate,net)=>'Using your Timeax hours for '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' net = '+money(net)+' take-home. This is a preliminary calculation from the rate, without bonuses or deductions.',
+  salaryGross:(month,minutes,rate,gross)=>'Using your Timeax hours for '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' gross = '+money(gross)+' gross. The take-home amount depends on the contract and deductions — the exact sum will be in the payslip.',
+  askRate:(month,minutes,shifts)=>'For '+month+' you have '+hoursLabel(minutes)+' recorded ('+shifts+' shifts). What is your hourly rate, and is it net or gross?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Using your Timeax hours for '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. This is a preliminary calculation from the rate. Please clarify: is the rate net (take-home) or gross (before deductions)?',
+  payslips:(ready,drafts,missing,published)=>'Payslips: hour sources '+ready+', drafts '+drafts+', published '+published+'. '+(missing>0?missing+' drafts still lack a calculation — open the payslips section, check rates and deductions, save, then issue the payslips. Sending happens only after your confirmation there.':'The drafts look ready: open the payslips section, check the amounts and issue them. They will appear in the workers’ workspaces.'),
+  payslipsDenied:'The payslips section is for the agency. If you are a worker, your issued payslips are in the “Payslips” section of your workspace.',
+  payslipsState:(month,ready,issued,prepared,total,label)=>'I checked '+month+' myself in the “'+label+'” section: ready to issue '+ready+', already issued '+issued+(prepared?', just prepared and calculated drafts: '+prepared:'')+'. Total to issue: '+money(total)+' net.',
+  payslipsMissing:'Not ready:',
+  payslipsReason:r=>({'no-rate':'no saved rate — set the rate in the payslips section','accountant':'the draft is with the accountant','hours-changed':'hours changed after calculation — recalculate the draft','prepare-failed':'could not prepare automatically — open the section with the button below'})[r]??r,
+  payslipsConfirmAsk:(n,total)=>'Issue '+n+' payslips to workers totalling '+money(total)+' net? They will appear in the workers’ workspaces. I never issue without your confirmation.',
+  payslipsConfirmButton:n=>'Issue '+n+' payslips',
+  payslipsConfirmText:month=>'I confirm issuing the payslips for '+month,
+  payslipsIssued:(month,issued,failed,label)=>'Done: issued '+issued+' payslips for '+month+'. They are already in the workers’ workspaces.'+(failed?' Could not issue: '+failed+' — details in the “'+label+'” section.':''),
+  payslipsNothing:(month,label)=>'There are no payslips ready to issue for '+month+'. Check the “'+label+'” section with the button below.',
+  payslipsNoSources:(month,timeLabel,label)=>'There are no hour sources for payslips for '+month+': the timesheet for that month is not saved yet or there are no hours. Open “'+timeLabel+'” with the button below and save the timesheet — then I will prepare the payslips in the “'+label+'” section.',
+  payslipsDisabled:(month,label)=>'Payslips are switched off in this workspace in the settings of the “'+label+'” section. Switch them on there with the button below, then I will prepare the drafts myself.',
+  cabinetOk:role=>'Your session and workspace access are fine (role: '+role+'). If the screen stuck on loading, the server was most likely waking up after a pause: wait up to a minute, the app retries loading by itself. If it repeats, use “Report to the developer”.',
+  cabinetDenied:'Access to this workspace was not confirmed. Possible reasons: the session expired (sign in again) or the agency has not confirmed your connection yet. If signing in does not help, report it to the developer with the button below.',
+  absence:'Open the absence section, choose today and send the warning to the agency/foreman. I do not send it myself — confirmation is yours, so it never goes to the wrong place by accident.',
+  diagnostics:n=>n>0?'I can see recent loading events: '+n+'. I can attach them to a developer report — use “Report to the developer” and Roman will get the details from the server logs.':'I see no loading errors in this tab. If the app was slow earlier, describe the screen and use “Report to the developer”.',
+  loading:(detail)=>'It looks like some data did not finish loading. '+detail+' The app retries loading in the background — wait a little on this screen, the hours should appear without reloading the page. If the dashes remain, use “Refresh section”, and if that does not help, “Report to the developer” and I will attach diagnostics.',
+  reload:'Refresh section',loadingDetail:(n,e,slow)=>'In this tab I see loading events: '+n+' (errors '+e+', slow '+slow+').',loadingNone:'I see no loading errors in this tab — the data may already have loaded, or the failure happened before the assistant was opened.',
+  help:'I am the Timeax assistant. I can show your hours for a month, calculate pay from a rate, check payslip readiness, explain why a workspace did not open, report an absence, prepare and after your confirmation send a message to the agency or foreman, and send the developer an error report. Ask in your own words or by voice.',
+  open:'Open',report:'Report to the developer',
+  hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
+  hoursDenied:'The server refused access to the hours (403), so I cannot see the figure right now and will not invent one. Open the section with the button below; if it refuses there too, report it to the developer.',
+  hoursTeam:(month,minutes,shifts,workers)=>'For '+month+' this workspace has '+hoursLabel(minutes)+' recorded ('+shifts+' shifts, '+workers+' workers). Details are in the time tracking section.',
+  openMonth:month=>'Open '+month,
+  elsewhere:name=>'Your personal shifts seem to be in another of your workspaces'+(name?' “'+name+'”':'')+'. I work within the current workspace and never mix in hours from others — go there with the button below and ask there, the figure will be exact.',
+  zeroHereElsewhere:(month,name)=>'In this workspace you have no shifts for '+month+' (that is a real zero here, not a reading error). But you have another worker workspace'+(name?' “'+name+'”':'')+' — the shifts are probably there. Go there with the button below.',
+  noOwnHours:'I found no worker shifts of your own: in the workspaces available to you, you are not a worker, and team hours must not be used for a personal calculation. If your shifts are in another worker workspace, open it and ask there, or report it to the developer.',
+ },
 };
-const langOf=value=>['pl','ru','uk'].includes(value)?value:'pl';
+const langOf=value=>['pl','ru','uk','en'].includes(value)?value:'pl';
 // The panel renders plain text; model markdown must never show raw marks.
 export function stripMarkdown(text){
  return String(text??'')
@@ -315,15 +527,57 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
  console.info('[timeax-assistant] aiConfigured='+Boolean(apiKey)+' model='+(env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite'));
  const model=provider??createGeminiProvider({apiKey,model:env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite',fetchImpl});
  const sink=reportSink??(entry=>console.info('[timeax-assistant-report] '+JSON.stringify(entry)));
- // Per-user budget protects the free provider quota from one noisy tab.
- const budget=new Map();
- const admit=subject=>{
-  const t=now(),windowStart=t-10*60_000;
-  const hits=(budget.get(subject)??[]).filter(x=>x>windowStart);
-  if(hits.length>=20)return false;
-  hits.push(t);budget.set(subject,hits);
-  if(budget.size>5000)for(const [key,value] of budget)if(!value.some(x=>x>windowStart))budget.delete(key);
-  return true;
+ // Per-user budgets protect the free provider quota and the developer log
+ // from one noisy tab.
+ const makeBudget=limit=>{
+  const budget=new Map();
+  return subject=>{
+   const t=now(),windowStart=t-10*60_000;
+   const hits=(budget.get(subject)??[]).filter(x=>x>windowStart);
+   if(hits.length>=limit)return false;
+   hits.push(t);budget.set(subject,hits);
+   if(budget.size>5000)for(const [key,value] of budget)if(!value.some(x=>x>windowStart))budget.delete(key);
+   return true;
+  };
+ };
+ const admit=makeBudget(20);
+ const admitReport=makeBudget(5);
+ // Pending scenario state round-trips through the browser, so it is signed:
+ // a forged or edited state must never drive a confirming action. The key
+ // is derived with a purpose label from the existing per-session secret
+ // (sessionKey, itself a hash of the session id), which also binds the
+ // state to that session and survives restarts via the session store.
+ // Sessions without a sessionKey (tests, local fixtures) fall back to a
+ // per-process key; state then simply stops verifying after a restart and
+ // the scenario starts over. No new env secret is introduced.
+ const processStateKey=randomBytes(32);
+ const stateKey=session=>/^[a-f0-9]{64}$/.test(session?.sessionKey??'')
+  ?createHmac('sha256',Buffer.from(session.sessionKey,'hex'))
+   .update('timeax:assistant-state:key:v1').digest()
+  :processStateKey;
+ const STATE_KINDS=['message','missed-clock','absence-cancel','delete-shift'];
+ const signState=(session,organizationId,state)=>{
+  if(!state||typeof state!=='object')return null;
+  const body=Buffer.from(JSON.stringify(
+   {exp:now()+30*60_000,org:organizationId??null,data:state}),'utf8').toString('base64url');
+  const sig=createHmac('sha256',stateKey(session))
+   .update('timeax:assistant-state:v1\0'+session.subject+'\0'+body).digest('base64url');
+  return 'v1.'+body+'.'+sig;
+ };
+ const verifyState=(session,organizationId,raw)=>{
+  if(typeof raw!=='string'||raw.length>8192)return null;
+  const parts=raw.split('.');
+  if(parts.length!==3||parts[0]!=='v1')return null;
+  const expected=createHmac('sha256',stateKey(session))
+   .update('timeax:assistant-state:v1\0'+session.subject+'\0'+parts[1]).digest();
+  const given=Buffer.from(parts[2],'base64url');
+  if(given.length!==expected.length||!timingSafeEqual(given,expected))return null;
+  let payload;try{payload=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'))}catch{return null}
+  if(!payload||typeof payload!=='object'||!(payload.exp>now())
+   ||payload.org!==(organizationId??null))return null;
+  const data=payload.data;
+  return data&&typeof data==='object'&&!Array.isArray(data)&&STATE_KINDS.includes(data.kind)
+   ?data:null;
  };
  async function internal(request,path,body){
   if(typeof callInternal!=='function')return null;
@@ -333,7 +587,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {status:200,value:await response.json().catch(()=>null)};
   }catch{return {status:503,value:null}}
  }
- async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={},actionPayload=null,state=null}){
+ async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={},actionPayload=null,state=null,personalRate=null}){
   const t=TEXT[language],actions=[],facts={context:{role:context.role??null,kind:context.kind??null,
    section:context.section??null,currentMonth:context.currentMonth??null,accessStatus:context.accessStatus??null}};
   const nav=(section,label,month,org,day)=>actions.push({type:'navigate',section,organizationId:org??organizationId,
@@ -428,10 +682,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
     }
     nav(section,null,month);
-    return {text:(context.role==='worker'?t.hours(month,minutes,own.length)
-     :t.hoursTeam(month,minutes,own.length,workers))+partialNote,actions,facts};
+    let text=(context.role==='worker'?t.hours(month,minutes,own.length)
+     :t.hoursTeam(month,minutes,own.length,workers))+partialNote;
+    if(context.role==='worker'&&personalRate){
+     const calc=calculatePay({minutes,rateCents:personalRate.cents,basis:personalRate.basis});
+     if(calc){facts.calculation={...calc,source:'cabinet-rate'};
+      text+=' '+t.preliminaryMoney(personalRate.cents,personalRate.basis,
+       personalRate.basis==='net'?calc.netCents:calc.grossCents);}
+    }
+    return {text,actions,facts};
    }
-   const rate=parseRate(message),basis=parseBasis(message);
+   const statedRate=parseRate(message),statedBasis=parseBasis(message);
+   // Money question without a stated rate: use the same preliminary
+   // amount the cabinet shows (personal rate x recorded minutes) and
+   // answer with the sum itself; the section button is only an anchor.
+   const rate=statedRate??personalRate?.cents??null;
+   const basis=statedBasis??(statedRate?null:personalRate?.basis??null);
+   const fromCabinet=!statedRate&&Boolean(personalRate);
    if(own.length===0&&otherWorker){
     nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
     return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts,exact:true};
@@ -446,14 +713,16 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      quickReplies:['netto','brutto']};
    }
    const calc=calculatePay({minutes,rateCents:rate,basis});
-   facts.calculation=calc;
-   return {text:(basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents)
+   facts.calculation=fromCabinet?{...calc,source:'cabinet-rate'}:calc;
+   const total=basis==='net'?calc.netCents:calc.grossCents;
+   return {text:(fromCabinet?t.salaryCabinet(month,minutes,own.length,rate,basis,total)
+    :basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents)
     :t.salaryGross(month,minutes,rate,calc.grossCents))+partialNote,actions,facts,exact:true};
   }
   if(intent==='payslips'){
    const L=SECTION_LABELS[language];
    const confirm=actionPayload?.kind==='payslips'&&actionPayload.step==='issue'
-    ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу/i.test(message);
+    ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу|confirm issuing|confirm.*payslips/i.test(message);
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
    if(read?.status!==200||!read.value||context.role==='worker'){
     nav('payslips');
@@ -461,7 +730,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }
    const ctx=read.value;
    const allSources=Array.isArray(ctx.sources)?ctx.sources:[];
-   const explicitMonth=/прошл|poprzedn|минул|\b20\d{2}-(0[1-9]|1[0-2])\b|январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр|stycz|lut|marz|kwiec|czerw|lip|sierp|wrześ|paździer|listopad|grud|січен|лют|берез|квіт|трав|черв|липн|серп|верес|жовт|груд/i.test(message);
+   const explicitMonth=/прошл|poprzedn|минул|\b20\d{2}-(0[1-9]|1[0-2])\b|январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр|stycz|lut|marz|kwiec|czerw|lip|sierp|wrześ|paździer|listopad|grud|січен|лют|берез|квіт|трав|черв|липн|серп|верес|жовт|груд|last month|january|february|march|april|june|july|august|september|october|november|december/i.test(message);
    let month=parseMonth(message,new Date(now()));
    if(!explicitMonth&&allSources.length){
     const latest=allSources.map(x=>String(x.dateTo??'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort().at(-1);
@@ -622,6 +891,20 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      cancelFailed:'Не вдалося скасувати відсутність — запис досі діє, нічого не надсилав. Відкрийте розділ кнопкою нижче і скасуйте там або повідомте розробника.',
      messageFailed:(range,draft)=>'Відсутність на '+range+' скасовано, але повідомлення надіслати не вдалося. Надішліть його самі з розділу «Повідомлення»: «'+draft+'»',
      readFailed:'Не вдалося прочитати ваші відсутності зараз, тож нічого не скасовував. Відкрийте розділ кнопкою нижче або повідомте розробника.'},
+    en:{agency:'Agency',leader:'Foreman',factory:'Production',
+     notWorker:'Only the worker can cancel their own absence, in their workspace. Open the section with the button below.',
+     none:'I found no active absence that can be cancelled in this workspace. Check the section with the button below — it may already be cancelled.',
+     askWhich:'I found several active absences. Which one should I cancel?',
+     range:(from,to)=>from===to?from:from+' – '+to,
+     shift:(day,start,end)=>' Scheduled shift '+day+', '+start+'–'+end+'.',
+     draft:(range,shift)=>'Hello! I am cancelling my absence for '+range+': I changed my mind and will come to work.'+shift+' The absence entry in Timeax has been cancelled. Thank you!',
+     subject:'Absence cancellation',
+     summary:(range,who,draft)=>'Please check: I cancel the absence for '+range+' and send a message to — '+who+':\n“'+draft+'”\nCancel and send?',
+     confirm:'Cancel the absence',
+     done:(range,who,draft)=>'Done: the absence for '+range+' is cancelled and the message was sent to — '+who+': “'+draft+'”',
+     cancelFailed:'Could not cancel the absence — the entry is still active and I sent nothing. Open the section with the button below and cancel it there, or report it to the developer.',
+     messageFailed:(range,draft)=>'The absence for '+range+' is cancelled, but the message could not be sent. Send it yourself from the “Messages” section: “'+draft+'”',
+     readFailed:'I could not read your absences right now, so I cancelled nothing. Open the section with the button below or report it to the developer.'},
    }[language];
    if(context.role&&context.role!=='worker'){nav('absence');return {text:C.notWorker,actions,facts,exact:true};}
    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
@@ -738,6 +1021,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      failed:'Не вдалося надіслати попередження про відсутність. Відкрийте розділ кнопкою нижче або повідомте розробника.',
      noRecipients:'У цьому кабінеті не знайшов адресатів для попередження про відсутність. Відкрийте розділ кнопкою нижче.',
      notWorker:'Попередження про відсутність ставить сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.'},
+    en:{askDate:'For which day should I report the absence?',today:'Today',tomorrow:'Tomorrow',choose:'Choose a date',
+     askWho:date=>'I will report the absence for '+date+'. Who should receive it?',agency:'Agency',leader:'Foreman',factory:'Production',
+     summary:(date,who)=>'Please check: absence '+date+', recipient — '+who+'. Message: “I will not be there on '+date+'”. Send?',
+     send:'Send',sent:(date,who)=>'Done: absence reported for '+date+', recipient — '+who+'. The entry is already in the system.',
+     failed:'Could not send the absence warning. Open the section with the button below and try there, or report it to the developer.',
+     noRecipients:'I found no recipients for an absence warning in this workspace. Open the section with the button below.',
+     notWorker:'Only the worker reports their own absence, in their workspace. Open the section with the button below.'},
    }[language];
    const todayWarsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
    const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
@@ -745,8 +1035,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const payload=actionPayload?.kind==='absence'?actionPayload:null;
    let date=(typeof payload?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(payload.date)?payload.date:null)??encoded?.[1]??null;
    if(!date){
-    if(/сегодня|dziś|dzisiaj|сьогодні/i.test(message))date=todayWarsaw;
-    else if(/завтра|jutro/i.test(message))date=shiftDay(todayWarsaw,1);
+    if(/сегодня|dziś|dzisiaj|сьогодні|\btoday\b/i.test(message))date=todayWarsaw;
+    else if(/завтра|jutro|\btomorrow\b/i.test(message))date=shiftDay(todayWarsaw,1);
     else{
      const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
      const dotted=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
@@ -826,11 +1116,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      cannotDelete:status=>'Самостоятельно удалить эту смену права не позволяют ('+status+'): такие смены удаляет агентство или руководитель. Я подготовлю сообщение с просьбой удалить её и причиной.',
      statusSent:'уже отправлена в табель',statusReady:'уже подтверждена',statusNfc:'записана картой NFC',statusCorrected:'уже исправлялась или на проверке',statusArchived:'период закрыт',statusOther:'статус смены',
      summary:(shift,who,draft,can)=>'Проверьте смену: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Сообщение получателю — '+who+':\n«'+draft+'»\n'+(can?'Удалить смену и отправить это сообщение?':'Отправить просьбу? Смена пока останется, пока агентство её не удалит.'),
-     deleteSend:'Удалить и предупредить',requestSend:'Отправить просьбу',retryMessage:'Отправить сообщение ещё раз',
+     deleteSend:'Удалить и предупредить',requestSend:'Отправить просьбу',
      done:(shift,who)=>'Готово: удалил смену '+shift.day+', '+shift.start+'–'+shift.end+' и отправил сообщение получателю — '+who+'. Отмена сохранена в системе для проверки.',
      requested:(shift,who)=>'Готово: отправил просьбу получателю — '+who+' удалить смену '+shift.day+', '+shift.start+'–'+shift.end+'. Сама смена пока на месте: удалить её может агентство или руководитель.',
      cancelFailed:'Не удалось удалить смену: сервер отказал или смена изменилась. Ничего не удалял и сообщение не отправлял. Могу отправить агентству просьбу удалить её кнопкой ниже.',
-     messageFailed:'Смена удалена, но сообщение агентству отправить не удалось. Не оставляйте это без уведомления — нажмите кнопку ниже, чтобы отправить сообщение ещё раз.',
+     messageFailed:draft=>'Смена удалена, но сообщение агентству отправить не удалось. Не оставляйте это без уведомления — откройте «Сообщения» по кнопке ниже и отправьте сами: «'+draft+'»',
+     retryUnavailable:'Этой смены в вашем списке уже нет (удалена или изменена), поэтому уведомление о её удалении я отправить не могу — не хочу сообщать агентству непроверенное. Если смену удаляли вы, предупредите агентство сами из раздела «Сообщения» по кнопке ниже.',
      noRecipients:'Не нашёл получателя в агентстве или у руководителя, чтобы предупредить об удалении. Без уведомления смену не удаляю. Откройте раздел «Сообщения» по кнопке ниже.',
      readFailed:'Не удалось прочитать ваши смены сейчас, поэтому ничего не удалял. Попробуйте ещё раз или сообщите разработчику.',
      subjectDelete:'Удаление смены',subjectRequest:'Просьба удалить смену',
@@ -845,11 +1136,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      cannotDelete:status=>'Samodzielnie usunąć tej zmiany uprawnienia nie pozwalają ('+status+'): takie zmiany usuwa agencja albo kierownik. Przygotuję wiadomość z prośbą o usunięcie i powodem.',
      statusSent:'już wysłana do karty czasu',statusReady:'już potwierdzona',statusNfc:'zapisana kartą NFC',statusCorrected:'już poprawiana albo do weryfikacji',statusArchived:'okres zamknięty',statusOther:'status zmiany',
      summary:(shift,who,draft,can)=>'Sprawdź zmianę: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Wiadomość do odbiorcy — '+who+':\n„'+draft+'”\n'+(can?'Usunąć zmianę i wysłać tę wiadomość?':'Wysłać prośbę? Zmiana zostaje, dopóki agencja jej nie usunie.'),
-     deleteSend:'Usuń i powiadom',requestSend:'Wyślij prośbę',retryMessage:'Wyślij wiadomość jeszcze raz',
+     deleteSend:'Usuń i powiadom',requestSend:'Wyślij prośbę',
      done:(shift,who)=>'Gotowe: usunąłem zmianę '+shift.day+', '+shift.start+'–'+shift.end+' i wysłałem wiadomość do odbiorcy — '+who+'. Anulowanie jest zachowane w systemie do wglądu.',
      requested:(shift,who)=>'Gotowe: wysłałem prośbę do odbiorcy — '+who+' o usunięcie zmiany '+shift.day+', '+shift.start+'–'+shift.end+'. Sama zmiana na razie zostaje: usunąć ją może agencja albo kierownik.',
      cancelFailed:'Nie udało się usunąć zmiany: serwer odmówił albo zmiana się zmieniła. Nic nie usunąłem i wiadomości nie wysłałem. Mogę wysłać do agencji prośbę o usunięcie przyciskiem poniżej.',
-     messageFailed:'Zmiana usunięta, ale wiadomości do agencji wysłać się nie udało. Nie zostawiaj tego bez powiadomienia — naciśnij przycisk poniżej, aby wysłać wiadomość jeszcze raz.',
+     messageFailed:draft=>'Zmiana usunięta, ale wiadomości do agencji wysłać się nie udało. Nie zostawiaj tego bez powiadomienia — otwórz „Wiadomości” przyciskiem poniżej i wyślij sam: „'+draft+'”',
+     retryUnavailable:'Tej zmiany nie ma już na Twojej liście (usunięta albo zmieniona), więc powiadomienia o jej usunięciu wysłać nie mogę — nie chcę zgłaszać agencji czegoś niesprawdzonego. Jeśli to Ty ją usunąłeś, powiadom agencję sam z sekcji „Wiadomości” przyciskiem poniżej.',
      noRecipients:'Nie znalazłem odbiorcy w agencji ani u kierownika, aby powiadomić o usunięciu. Bez powiadomienia zmiany nie usuwam. Otwórz sekcję „Wiadomości” przyciskiem poniżej.',
      readFailed:'Nie udało się teraz odczytać Twoich zmian, więc nic nie usunąłem. Spróbuj ponownie albo zgłoś do programisty.',
      subjectDelete:'Usunięcie zmiany',subjectRequest:'Prośba o usunięcie zmiany',
@@ -864,17 +1156,37 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      cannotDelete:status=>'Самостійно видалити цю зміну права не дозволяють ('+status+'): такі зміни видаляє агенція або керівник. Я підготую повідомлення з проханням видалити її та причиною.',
      statusSent:'уже надіслана до табеля',statusReady:'уже підтверджена',statusNfc:'записана карткою NFC',statusCorrected:'уже виправлялася або на перевірці',statusArchived:'період закрито',statusOther:'статус зміни',
      summary:(shift,who,draft,can)=>'Перевірте зміну: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Повідомлення отримувачу — '+who+':\n«'+draft+'»\n'+(can?'Видалити зміну й надіслати це повідомлення?':'Надіслати прохання? Зміна поки залишиться, доки агенція її не видалить.'),
-     deleteSend:'Видалити й попередити',requestSend:'Надіслати прохання',retryMessage:'Надіслати повідомлення ще раз',
+     deleteSend:'Видалити й попередити',requestSend:'Надіслати прохання',
      done:(shift,who)=>'Готово: видалив зміну '+shift.day+', '+shift.start+'–'+shift.end+' і надіслав повідомлення отримувачу — '+who+'. Скасування збережено в системі для перевірки.',
      requested:(shift,who)=>'Готово: надіслав прохання отримувачу — '+who+' видалити зміну '+shift.day+', '+shift.start+'–'+shift.end+'. Сама зміна поки на місці: видалити її може агенція або керівник.',
      cancelFailed:'Не вдалося видалити зміну: сервер відмовив або зміна змінилася. Нічого не видаляв і повідомлення не надсилав. Можу надіслати агенції прохання видалити її кнопкою нижче.',
-     messageFailed:'Зміну видалено, але повідомлення агенції надіслати не вдалося. Не залишайте це без сповіщення — натисніть кнопку нижче, щоб надіслати повідомлення ще раз.',
+     messageFailed:draft=>'Зміну видалено, але повідомлення агенції надіслати не вдалося. Не залишайте це без сповіщення — відкрийте «Повідомлення» кнопкою нижче і надішліть самі: «'+draft+'»',
+     retryUnavailable:'Цієї зміни у вашому списку вже немає (видалена або змінена), тож сповіщення про її видалення я надіслати не можу — не хочу повідомляти агенції неперевірене. Якщо зміну видаляли ви, попередьте агенцію самі з розділу «Повідомлення» кнопкою нижче.',
      noRecipients:'Не знайшов отримувача в агенції або в керівника, щоб попередити про видалення. Без сповіщення зміну не видаляю. Відкрийте розділ «Повідомлення» кнопкою нижче.',
      readFailed:'Не вдалося зараз прочитати ваші зміни, тож нічого не видаляв. Спробуйте ще раз або повідомте розробника.',
      subjectDelete:'Видалення зміни',subjectRequest:'Прохання видалити зміну',
      draftDelete:(shift,reason)=>'Доброго дня! Я видалив свою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' через помічника Timeax.'+(reason?' Причина: '+reason+'.':'')+' Прошу врахувати, що цих годин не має бути в табелі. Дякую!',
      draftRequest:(shift,reason)=>'Доброго дня! Прошу видалити мою зміну '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Причина: '+reason+'.':'')+' Сам видалити її не можу. Прошу підтвердити видалення. Дякую!',
      reasonAbsent:'на роботу не прийшов, зміна записана помилково',reasonMistake:'зміна записана помилково'},
+    en:{agency:'Agency',leader:'Foreman',factory:'Production',
+     notWorker:'Only the worker can delete a shift through the assistant, in their workspace. Open the section with the button below.',
+     none:day=>'I checked: no recorded shifts'+(day?' for '+day:' this month')+' found, nothing to delete.',
+     choose:'I found several shifts. Which one should I delete?',
+     canDelete:'Your rights allow deleting this shift: it was not corrected, closed or included in payroll yet.',
+     cannotDelete:status=>'Your rights do not allow deleting this shift yourself ('+status+'): such shifts are deleted by the agency or foreman. I will prepare a message asking to delete it, with the reason.',
+     statusSent:'already sent to the timesheet',statusReady:'already confirmed',statusNfc:'recorded with an NFC card',statusCorrected:'already corrected or under review',statusArchived:'the period is closed',statusOther:'shift status',
+     summary:(shift,who,draft,can)=>'Please check the shift: '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?', '+shift.siteName:'')+'. '+(can?D.canDelete:D.cannotDelete(shift.statusLabel))+' Message to — '+who+':\n“'+draft+'”\n'+(can?'Delete the shift and send this message?':'Send the request? The shift stays until the agency deletes it.'),
+     deleteSend:'Delete and notify',requestSend:'Send the request',retryMessage:'Send the message again',
+     done:(shift,who)=>'Done: deleted the shift '+shift.day+', '+shift.start+'–'+shift.end+' and sent a message to — '+who+'. The cancellation is kept in the system for review.',
+     requested:(shift,who)=>'Done: sent a request to — '+who+' to delete the shift '+shift.day+', '+shift.start+'–'+shift.end+'. The shift itself is still there: the agency or foreman can delete it.',
+     cancelFailed:'Could not delete the shift: the server refused or the shift changed. I deleted nothing and sent no message. I can send the agency a deletion request with the button below.',
+     messageFailed:'The shift is deleted, but the message to the agency could not be sent. Do not leave this without a notification — use the button below to send the message again.',
+     noRecipients:'I found no recipient at the agency or foreman to notify about the deletion. Without a notification I do not delete the shift. Open the “Messages” section with the button below.',
+     readFailed:'I could not read your shifts right now, so I deleted nothing. Try again or report it to the developer.',
+     subjectDelete:'Shift deletion',subjectRequest:'Request to delete a shift',
+     draftDelete:(shift,reason)=>'Hello! I deleted my shift '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+' through the Timeax assistant.'+(reason?' Reason: '+reason+'.':'')+' Please make sure these hours are not in the timesheet. Thank you!',
+     draftRequest:(shift,reason)=>'Hello! Please delete my shift '+shift.day+', '+shift.start+'–'+shift.end+(shift.siteName?' ('+shift.siteName+')':'')+'.'+(reason?' Reason: '+reason+'.':'')+' I cannot delete it myself. Please confirm the deletion. Thank you!',
+     reasonAbsent:'I did not come to work, the shift was recorded by mistake',reasonMistake:'the shift was recorded by mistake'},
    }[language];
    const homeLabel=sectionLabel(language,'home',context.role,context.kind);
    if(context.role&&context.role!=='worker'){nav('home');return {text:D.notWorker,actions,facts,exact:true};}
@@ -884,8 +1196,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
    let day=null;
    if(typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day))day=pending.day;
-   else if(/сегодня|dziś|dzisiaj|сьогодні/i.test(message))day=today;
-   else if(/вчера|wczoraj|учора/i.test(message))day=shiftDay(today,-1);
+   else if(/сегодня|dziś|dzisiaj|сьогодні|\btoday\b/i.test(message))day=today;
+   else if(/вчера|wczoraj|учора|\byesterday\b/i.test(message))day=shiftDay(today,-1);
    else if(/завтра|jutro/i.test(message))day=shiftDay(today,1);
    else{
     const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
@@ -962,10 +1274,16 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    facts.deleteShift={month,day,candidates:candidates.length};
    const selectedId=(UUID.test(payload?.shiftId??'')?payload.shiftId:null)
     ??(UUID.test(pending?.shiftId??'')?pending.shiftId:null);
-   const selected=selectedId?shifts.find(x=>x.id===selectedId)
-    ??(pending?.shift?.id===selectedId?pending.shift:null)
+   // The shift comes only from the fresh read above, never from client
+   // state: a remembered shift could be stale or forged and would let a
+   // false "I deleted my shift" notification go out.
+   const selected=selectedId?shifts.find(x=>x.id===selectedId)??null
     :candidates.length===1?candidates[0]:null;
    if(!selected){
+    // A retry-notification for a shift the fresh read no longer shows
+    // cannot be verified, so nothing is sent on the client's word.
+    if(payload?.step==='retry-message'){nav('messages');actions.push({type:'report',label:t.report});
+     return {text:D.retryUnavailable,actions,facts,exact:true,state:null};}
     if(!candidates.length){nav('home',null,month,undefined,day??undefined);
      return {text:D.none(day),actions,facts,exact:true};}
     for(const shift of candidates.slice(0,6)){
@@ -982,10 +1300,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text:D.noRecipients,actions,facts,exact:true};}
    const can=selected.cancellable===true;
    const draft=can?D.draftDelete(selected,reason):D.draftRequest(selected,reason);
-   const baseState={kind:'delete-shift',step:'confirm',day:selected.day,reason,shiftId:selected.id,
-    shift:{id:selected.id,source:selected.source,revision:selected.revision,siteId:selected.siteId,
-     siteName:selected.siteName,day:selected.day,start:selected.start,end:selected.end,
-     cancellable:selected.cancellable,statusLabel:selected.statusLabel}};
+   const baseState={kind:'delete-shift',step:'confirm',day:selected.day,reason,shiftId:selected.id};
    facts.deleteShift={...facts.deleteShift,shift:{day:selected.day,start:selected.start,end:selected.end,
     source:selected.source,cancellable:can},recipient:labelOf(recipient)};
    const summary=()=>{
@@ -995,15 +1310,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     nav('home',null,month,undefined,selected.day);
     return {text:D.summary(selected,labelOf(recipient),draft,can),actions,facts,exact:true,state:baseState};
    };
-   if(payload?.step==='retry-message'){
-    const sent=await sendMessage(selected,recipient,true);
-    nav('messages');
-    if(!sent){actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
-      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
-     actions.push({type:'report',label:t.report});
-     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};}
-    return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
-   }
+   // Retry-notification while the shift is still in the fresh read means
+   // it was not deleted: go through the normal summary/confirmation path
+   // instead of claiming a deletion that did not happen.
+   if(payload?.step==='retry-message')return summary();
    const typedConfirm=!payload&&pending?.step==='confirm'
     &&/^(да|удали|удалить|отправь|tak|usuń|wyslij|wyślij|так|видали|надішли)[.!]?$/i.test(message.trim());
    if(payload?.step!=='execute'&&payload?.step!=='request'&&!typedConfirm)return summary();
@@ -1024,10 +1334,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     const sent=await sendMessage(selected,recipient,true);
     facts.deleteShift.notified=sent;
     if(!sent){
-     actions.push({type:'confirm',label:D.retryMessage,confirmText:D.retryMessage,
-      payload:{kind:'delete-shift',step:'retry-message',shiftId:selected.id}});
+     // The shift is gone from the next fresh read, so an automatic resend
+     // could not be verified; hand the exact text to the worker instead.
      nav('messages');actions.push({type:'report',label:t.report});
-     return {text:D.messageFailed,actions,facts,exact:true,state:baseState};
+     return {text:D.messageFailed(D.draftDelete(selected,reason)),actions,facts,exact:true,state:null};
     }
     nav('home',null,month,undefined,selected.day);
     return {text:D.done(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
@@ -1100,6 +1410,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      draftSubject:'Пропущена відмітка кінця зміни',
      draftReady:(draft,who)=>'Підготував повідомлення'+(who?' для отримувача — '+who:'')+':\n«'+draft+'»\n'+(who?'Надіслати?':'Кому надіслати?'),
      send:'Надіслати'},
+    en:{agency:'Agency',leader:'Foreman',factory:'Production',
+     notWorker:'Only the worker can fix a missed clock-out, in their workspace. Open the section with the button below.',
+     recorded:(day,start,end)=>'I checked: for '+day+' you already have a recorded shift '+start+'–'+end+'. If the end was actually different, write the correct end time, e.g. 14:00 — I will fix it after your confirmation. Or send a message to the foreman with the button below.',
+     open:(day,start,site)=>'I checked: for '+day+' I see the shift start at '+start+(site?' ('+site+')':'')+', but no clock-out. What time did you actually finish?',
+     plan:(day,start,end,site)=>'I checked: the schedule has your shift '+start+'–'+end+' on '+day+(site?' ('+site+')':'')+', but no recorded hours for that day. What time did you actually finish?',
+     noPlan:day=>'I checked: no recorded hours for '+day+', and I see no scheduled shift that day. Write the start and end time, e.g. 06:00–14:00 — I will record it after confirmation or prepare a message to the foreman.',
+     bySchedule:end=>'As scheduled · '+end,askOwn:'Or write your own time, e.g. 14:00.',
+     summary:(day,start,end,site)=>'Please check: shift '+day+', '+start+'–'+end+(site?', '+site:'')+'. Record these hours?',
+     summaryMessage:(day,start,end)=>'Please check: shift '+day+', '+start+'–'+end+'. At this worksite hours are not recorded manually, so I will prepare a message to the foreman/agency with the actual time.',
+     record:'Record the hours',correct:'Correct the hours',message:'Write to the foreman',
+     recordedOk:(day,start,end,label)=>'Done: recorded the shift '+day+', '+start+'–'+end+'. The hours are already in the “'+label+'” section.',
+     correctedOk:(day,start,end,label)=>'Done: corrected the shift '+day+' to '+start+'–'+end+'. Check it in the “'+label+'” section.',
+     failed:'Could not record the hours. Try again with the button below, send a message to the foreman, or report it to the developer.',
+     draft:(day,start,end)=>'Hello! My phone battery died and I did not clock out at the end of the shift on '+day+'. I actually worked from '+start+' to '+end+'. Please take this time into account. Thank you!',
+     draftSubject:'Missed clock-out',
+     draftReady:(draft,who)=>'I prepared a message'+(who?' for — '+who:'')+':\n“'+draft+'”\n'+(who?'Send?':'Who should receive it?'),
+     send:'Send'},
    }[language];
    const homeLabel=sectionLabel(language,'home',context.role,context.kind);
    if(context.role&&context.role!=='worker'){nav('home');return {text:K.notWorker,actions,facts,exact:true};}
@@ -1110,7 +1437,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const yesterday=shiftDay(today,-1);
    const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
    let day=typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day)?pending.day
-    :/вчера|wczoraj|учора/i.test(message)?yesterday:today;
+    :/вчера|wczoraj|учора|\byesterday\b/i.test(message)?yesterday:today;
    const month=day.slice(0,7);
    const [team,internalRead,factoryRead]=await Promise.all([
     internal(request,'/api/team/'+organizationId+'/context'),
@@ -1313,20 +1640,27 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      failed:'Не вдалося надіслати повідомлення. Чернетку збережено — спробуйте ще раз кнопкою нижче, відкрийте розділ «Повідомлення» або повідомте розробника.',
      noRecipients:'У цьому кабінеті не знайшов отримувачів для повідомлення. Відкрийте розділ «Повідомлення» кнопкою нижче.',
      edited:'Оновив чернетку.'},
+    en:{agency:'Agency',leader:'Foreman',factory:'Production',worker:'Worker',
+     askTopic:'What should I write about? Say it in your own words, e.g. “I need new trousers” or “a question about next week’s schedule”. I will compose the text and show it before sending.',
+     draft:(draft,who)=>'I prepared a message'+(who?' for — '+who:'')+':\n“'+draft+'”\n'+(who?'Send? If you want to change the text, just write the correction.':'Who should receive it?'),
+     send:'Send',sent:(who,draft,label)=>'Done: sent the message to — '+who+': “'+draft+'”. It is already in the “'+label+'” section.',
+     failed:'Could not send the message. The draft is kept — try again with the button below, open the “Messages” section, or report it to the developer.',
+     noRecipients:'I found no message recipients in this workspace. Open the “Messages” section with the button below.',
+     edited:'Updated the draft.'},
    }[language];
    const messagesLabel=sectionLabel(language,'messages',context.role,context.kind);
    const pending=state?.kind==='message'?state:null;
    const payload=actionPayload?.kind==='message'?actionPayload:null;
    // Request items the assistant can phrase as a polite request by itself.
    const ITEMS=[
-    [/штаны|штанов|spodni|штани/i,{ru:'мне нужны новые рабочие штаны',pl:'potrzebuję nowych spodni roboczych',uk:'мені потрібні нові робочі штани'}],
-    [/обув|buty|butów|взуття/i,{ru:'мне нужна новая рабочая обувь',pl:'potrzebuję nowych butów roboczych',uk:'мені потрібне нове робоче взуття'}],
-    [/перчатк|rękawic|рукавиц/i,{ru:'мне нужны новые рабочие перчатки',pl:'potrzebuję nowych rękawic roboczych',uk:'мені потрібні нові робочі рукавиці'}],
-    [/куртк|kurtk/i,{ru:'мне нужна новая рабочая куртка',pl:'potrzebuję nowej kurtki roboczej',uk:'мені потрібна нова робоча куртка'}],
-    [/каск|kask/i,{ru:'мне нужна новая защитная каска',pl:'potrzebuję nowego kasku ochronnego',uk:'мені потрібна нова захисна каска'}],
-    [/жилет|kamizelk/i,{ru:'мне нужен новый сигнальный жилет',pl:'potrzebuję nowej kamizelki odblaskowej',uk:'мені потрібний новий сигнальний жилет'}],
-    [/одежд|ubran|одяг/i,{ru:'мне нужна новая рабочая одежда',pl:'potrzebuję nowego ubrania roboczego',uk:'мені потрібний новий робочий одяг'}],
-    [/инструмент|narzędzi|інструмент/i,{ru:'мне нужны инструменты для работы',pl:'potrzebuję narzędzi do pracy',uk:'мені потрібні інструменти для роботи'}],
+    [/штаны|штанов|spodni|штани/i,{ru:'мне нужны новые рабочие штаны',pl:'potrzebuję nowych spodni roboczych',uk:'мені потрібні нові робочі штани',en:'I need new work trousers'}],
+    [/обув|buty|butów|взуття/i,{ru:'мне нужна новая рабочая обувь',pl:'potrzebuję nowych butów roboczych',uk:'мені потрібне нове робоче взуття',en:'I need new work shoes'}],
+    [/перчатк|rękawic|рукавиц/i,{ru:'мне нужны новые рабочие перчатки',pl:'potrzebuję nowych rękawic roboczych',uk:'мені потрібні нові робочі рукавиці',en:'I need new work gloves'}],
+    [/куртк|kurtk/i,{ru:'мне нужна новая рабочая куртка',pl:'potrzebuję nowej kurtki roboczej',uk:'мені потрібна нова робоча куртка',en:'I need a new work jacket'}],
+    [/каск|kask/i,{ru:'мне нужна новая защитная каска',pl:'potrzebuję nowego kasku ochronnego',uk:'мені потрібна нова захисна каска',en:'I need a new safety helmet'}],
+    [/жилет|kamizelk/i,{ru:'мне нужен новый сигнальный жилет',pl:'potrzebuję nowej kamizelki odblaskowej',uk:'мені потрібний новий сигнальний жилет',en:'I need a new hi-vis vest'}],
+    [/одежд|ubran|одяг/i,{ru:'мне нужна новая рабочая одежда',pl:'potrzebuję nowego ubrania roboczego',uk:'мені потрібний новий робочий одяг',en:'I need new work clothes'}],
+    [/инструмент|narzędzi|інструмент/i,{ru:'мне нужны инструменты для работы',pl:'potrzebuję narzędzi do pracy',uk:'мені потрібні інструменти для роботи',en:'I need tools for work'}],
    ];
    const compose=text=>{
     const item=ITEMS.find(([pattern])=>pattern.test(text));
@@ -1334,12 +1668,14 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      const need=item[1][language];
      const draft=language==='pl'?'Dzień dobry! '+need[0].toUpperCase()+need.slice(1)+'. Proszę o informację, gdzie i kiedy mogę je odebrać. Dziękuję!'
       :language==='uk'?'Доброго дня! '+need[0].toUpperCase()+need.slice(1)+'. Підкажіть, будь ласка, де і коли я можу їх отримати? Дякую!'
+      :language==='en'?'Hello! '+need[0].toUpperCase()+need.slice(1)+'. Please let me know where and when I can pick them up. Thank you!'
       :'Здравствуйте! '+need[0].toUpperCase()+need.slice(1)+'. Подскажите, пожалуйста, где и когда я могу их получить? Спасибо!';
-     return {draft,subject:language==='pl'?'Odzież robocza':language==='uk'?'Робочий одяг':'Рабочая одежда'};
+     return {draft,subject:language==='pl'?'Odzież robocza':language==='uk'?'Робочий одяг':language==='en'?'Work clothes':'Рабочая одежда'};
     }
     const topic=text.trim().replace(/[.!?]+$/,'');
     const draft=language==='pl'?'Dzień dobry! Zwracam się z prośbą: '+topic+'. Proszę o informację, jak można to załatwić. Dziękuję!'
      :language==='uk'?'Доброго дня! Звертаюся з проханням: '+topic+'. Підкажіть, будь ласка, як це можна вирішити? Дякую!'
+     :language==='en'?'Hello! I am writing with a request: '+topic+'. Please let me know how this can be arranged. Thank you!'
      :'Здравствуйте! Обращаюсь с просьбой: '+topic+'. Подскажите, пожалуйста, как это можно решить? Спасибо!';
     return {draft,subject:topic.slice(0,80)};
    };
@@ -1498,6 +1834,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   return {text:t.help,actions,facts};
  }
  async function handleReport(request,session){
+  if(!admitReport(session.subject))return reply(429,{error:'assistant-report-rate-limited'});
   const raw=await readBody(request,8192);
   let body;try{body=JSON.parse(raw)}catch{return reply(400,{error:'invalid'})}
   if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'invalid'});
@@ -1532,8 +1869,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const diagnostics=sanitizeDiagnostics(body.diagnostics);
   const actionPayload=body.action&&typeof body.action==='object'&&!Array.isArray(body.action)
    &&typeof body.action.kind==='string'?body.action:null;
-  const state=body.state&&typeof body.state==='object'&&!Array.isArray(body.state)
-   &&['message','missed-clock','absence-cancel','delete-shift'].includes(body.state.kind)?body.state:null;
+  // Only server-signed state is trusted; unsigned or tampered state is
+  // dropped and the scenario restarts instead of acting on forged data.
+  const state=verifyState(session,organizationId,body.state);
   let intent=detectIntent(message),toolMessage=message;
   if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
   else if(actionPayload?.kind==='absence')intent='absence';
@@ -1577,7 +1915,68 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     role:access?.value?.membership?.role??null,kind:access?.value?.organization?.kind??null,
     membershipId:access?.value?.membership?.id??null};
   }
-  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state});
+  // Guided tour: the plan is built from the capability map, the role and
+  // cabinet from workspace access and the menu visible on the client.
+  // Gemini may personalise the wording for this person; every returned
+  // text is validated (known step, no digits, bounded length) and any
+  // failure keeps the deterministic plan, so the tour never breaks.
+  if(actionPayload?.kind==='tour'||actionPayload?.kind==='tour-question'){
+   const menu=sanitizeTourMenu(actionPayload.menu,language,context.role,context.kind);
+   const map=capabilityMap(language,{role:context.role,kind:context.kind,menu});
+   const cleanTourText=value=>typeof value==='string'&&!/\d/.test(value)
+    ?stripMarkdown(value).slice(0,420):null;
+   if(actionPayload.kind==='tour'){
+    const plan=tourPlan({language,role:context.role,kind:context.kind,menu});
+    let intro=plan.intro,texts={},aiUsed=false;
+    if(model){
+     try{
+      const raw=await model.complete({system:[
+       'You are the built-in assistant of Timeax, guiding this exact person through their own cabinet.',
+       'Answer in the user language ('+language+'). Role and cabinet are known facts; never ask who the user is.',
+       map,
+       'Write a warm intro and one short explanation (1-2 sentences) per tour step, personalised to this role: what this person does in the section and how it connects to the next sections. Use ONLY the exact visible labels. No digits or numbers at all. Plain text, no markdown.',
+       'Return ONLY JSON: {"intro":"...","texts":{"<step id>":"..."}} with exactly these step ids: '+plan.steps.map(step=>step.id).join(', ')+'.',
+       'Deterministic intro to improve, keep its meaning: '+plan.intro,
+      ].join('\n'),messages:[{role:'user',text:message}]});
+      const parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim());
+      const candidateIntro=cleanTourText(parsed?.intro);
+      if(candidateIntro&&candidateIntro.length>=20){intro=candidateIntro;aiUsed=true;}
+      for(const step of plan.steps){
+       const candidate=cleanTourText(parsed?.texts?.[step.id]);
+       if(candidate&&candidate.length>=20){texts[step.id]=candidate;aiUsed=true;}
+      }
+     }catch(error){
+      console.warn('[timeax-assistant] tour personalisation failed code='+(error?.code??'unknown'));
+     }
+    }
+    return reply(200,{text:intro,actions:[],quickReplies:[],aiUsed,state:null,
+     tour:{intro,steps:plan.steps.map(step=>({...step,...(texts[step.id]?{text:texts[step.id]}:{})}))}});
+   }
+   const section=SECTIONS.has(actionPayload.section)?actionPayload.section:'home';
+   const {step,text:fallback}=tourSectionAnswer({language,role:context.role,kind:context.kind,menu,section});
+   let text=fallback,aiUsed=false;
+   if(model){
+    try{
+     const candidate=stripMarkdown(await model.complete({system:[
+      'You are the built-in assistant of Timeax. The user paused the guided tour at the section «'+step.title+'» and asks about it.',
+      'Answer in the user language ('+language+'), briefly and warmly, from the capability map only. Use ONLY exact visible labels. Never invent features, numbers or causes; if the map does not cover it, say so plainly and offer the tour or a message to the agency/foreman.',
+      map,
+      'Deterministic draft answer (keep its facts, you may phrase it better): '+fallback,
+     ].join('\n'),messages:[{role:'user',text:message}]}));
+     if(candidate&&modelNumbersOk(candidate,{},message)){text=candidate;aiUsed=true;}
+    }catch(error){
+     console.warn('[timeax-assistant] tour question failed code='+(error?.code??'unknown'));
+    }
+   }
+   const actions=menu.some(item=>item.section===step.id)
+    ?[{type:'navigate',section:step.id,organizationId,label:step.title}]:[];
+   return reply(200,{text,actions,quickReplies:[],aiUsed,state:null});
+  }
+  const personalRate=body.personalRate&&['net','gross'].includes(body.personalRate.basis)
+   &&Number.isSafeInteger(body.personalRate.cents)
+   &&body.personalRate.cents>=1&&body.personalRate.cents<=9999999
+   ?{basis:body.personalRate.basis,cents:body.personalRate.cents}:null;
+  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state,personalRate});
   tool.facts.diagnosticsCount=diagnostics.length;
   let text=tool.text,aiUsed=false,notice=null;
   if(model&&!tool.exact){
@@ -1593,20 +1992,25 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     'Important actions (sending, changing hours or money) always need human confirmation; you only prepare and guide.',
     'Never claim an action is done (cancelled, sent, recorded, issued) unless TOOL_RESULT explicitly reports the tool succeeded. If no tool ran or it failed, say so plainly.',
     'Never say you cannot send messages or cannot act for the user when the action exists in your tools with confirmation: you draft it, show it, and send it yourself after the user confirms. Carry details from earlier messages (dates, times, reasons) into the draft instead of asking again.',
-    capabilityMap(language),
+    capabilityMap(language,{role:context.role,kind:context.kind}),
     'Current context: section='+section+', intent='+intent+', role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+', currentMonth='+context.currentMonth+'.',
     'TOOL_RESULT: '+JSON.stringify(tool.facts),
     'Deterministic draft answer (keep its facts, you may phrase it better): '+tool.text,
    ].join('\n');
    try{
-    text=stripMarkdown(await model.complete({system,messages:[...history,{role:'user',text:message}]}))||tool.text;
-    aiUsed=true;
+    const candidate=stripMarkdown(await model.complete({system,messages:[...history,{role:'user',text:message}]}))||tool.text;
+    // Numbers in the phrasing must come from tool facts or the user's own
+    // words; anything else (e.g. injected through an organisation name)
+    // keeps the deterministic draft with the exact figures.
+    if(modelNumbersOk(candidate,tool.facts,message+' '+history.map(h=>h.text).join(' '))){
+     text=candidate;aiUsed=true;
+    }else console.warn('[timeax-assistant] model numbers rejected, deterministic draft kept');
    }catch(error){
     console.warn('[timeax-assistant] provider failed code='+(error?.code??'unknown')+' status='+(error?.status??'-'));
     notice=error?.code==='rate-limited'?TEXT[language].rateLimited:TEXT[language].notConfigured;
    }
   }else if(!tool.exact)notice=TEXT[language].notConfigured;
   return reply(200,{text,actions:tool.actions,quickReplies:tool.quickReplies??[],aiUsed,
-   state:tool.state??null,...(notice?{notice}:{})});
+   state:signState(session,organizationId,tool.state??null),...(notice?{notice}:{})});
  };
 }

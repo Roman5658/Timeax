@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {assembleRuntime} from './lib/runtime.mjs';
 import {assembleHostedEmailAuth} from './lib/hosted-email-auth.mjs';
 import {createRuntimeServer} from './lib/node-host.mjs';
+import {createHostedPublicSource} from './lib/public-abuse-gate.mjs';
 import {loadHostedConfiguration,targetNode} from './lib/hosted-config.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url));
 let phase='config';
@@ -39,7 +40,8 @@ try{
  phase='listener';
  const port=Number(process.env.PORT??10000),bind=process.env.TIMEAX_BIND??'127.0.0.1';
  if(!Number.isInteger(port)||port<0||port>65535||!['127.0.0.1','0.0.0.0'].includes(bind))throw Error('Listener configuration denied');
- const server=await createRuntimeServer({runtime,origin:config.origin,publicDir:path.join(root,'public')});
+ const server=await createRuntimeServer({runtime,origin:config.origin,publicDir:path.join(root,'public'),
+  publicSource:createHostedPublicSource(process.env)});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,bind,resolve)});
  runtime.startPush?.();
  console.log(JSON.stringify({state:runtime.state,port:server.address().port,targetNode:targetNode(process.versions.node),publicRegistrationEnabled:runtime.publicRegistrationEnabled===true}));

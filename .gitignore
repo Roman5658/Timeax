@@ -8,3 +8,8 @@ dist/
 
 /server/public/
 /server/runtime-manifest.json
+
+# Secrets: never commit real env files; the example stays trackable.
+.env
+.env.*
+!.env.example

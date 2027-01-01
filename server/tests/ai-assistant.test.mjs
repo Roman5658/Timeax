@@ -709,11 +709,12 @@ test('earnings use the same combined hours as the calendar; bare rate reply calc
  assert.ok(!again.quickReplies.some(x=>x.includes('30')));
 });
 
-function deleteShiftHandler(calls,{cancellable=true,cancelStatus=200}={}){
+function deleteShiftHandler(calls,{cancellable=true,cancelStatus=200,messageStatus=200,session:sessionOverride,nowFn}={}){
  const site='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
  const agency='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
  const shiftId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
- const handler=make({now:()=>Date.parse('2027-01-01T15:00:00Z'),
+ const handler=make({now:nowFn??(()=>Date.parse('2027-01-01T15:00:00Z')),
+  ...(sessionOverride?{resolveSession:async()=>sessionOverride}:{}),
   callInternal:async(_request,path,body)=>{
    calls.push([path,body]);
    if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
@@ -735,7 +736,10 @@ function deleteShiftHandler(calls,{cancellable=true,cancelStatus=200}={}){
     if(cancelStatus!==200)return new Response('{}',{status:cancelStatus});
     return jsonResponse({id:shiftId,revision:2,cancelled:true});
    }
-   if(path.endsWith('/message'))return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,state:'active'});
+   if(path.endsWith('/message')){
+    if(messageStatus!==200)return new Response('{}',{status:messageStatus});
+    return jsonResponse({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',revision:1,state:'active'});
+   }
    return new Response('{}',{status:404});
   }});
  return {handler,agency,shiftId};
@@ -803,4 +807,85 @@ test('worker-cancel refusal is honest and offers the agency request',async()=>{
  assert.match(failed.text,/Ничего не удалял/);
  assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
  assert.ok(failed.actions.some(a=>a.label==='Отправить просьбу'));
+});
+
+test('signed state: valid typed confirmation executes, tampered or unsigned state does not',async()=>{
+ const calls=[];const {handler,shiftId}=deleteShiftHandler(calls);
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня, я на работу не пришёл',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.equal(typeof ask.state,'string');
+ const tampered=ask.state.slice(0,-2)+(ask.state.endsWith('aa')?'bb':'aa');
+ for(const forged of [tampered,{kind:'delete-shift',step:'confirm',shiftId,day:'2027-01-01'}]){
+  const body=await (await handler(request(ASSISTANT_PATH,
+   {message:'да',state:forged,language:'ru',organizationId:org,section:'home'}))).json();
+  assert.doesNotMatch(body.text,/Готово: удалил/);
+ }
+ assert.equal(calls.some(([p])=>p.endsWith('/worker-cancel')),false);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:'да',state:ask.state,language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(done.text,/Готово: удалил смену/);
+ assert.equal(calls.filter(([p])=>p.endsWith('/worker-cancel')).length,1);
+ assert.equal(calls.filter(([p])=>p.endsWith('/message')).length,1);
+});
+test('signed state is bound to the session and expires',async()=>{
+ const keyA='a'.repeat(64),keyB='b'.repeat(64);
+ const sessionA={state:'verified',subject:'user-1',sessionKey:keyA,isActive:async()=>true};
+ const sessionB={state:'verified',subject:'user-1',sessionKey:keyB,isActive:async()=>true};
+ let at=Date.parse('2027-01-01T15:00:00Z');
+ const callsA=[];const a=deleteShiftHandler(callsA,{session:sessionA,nowFn:()=>at});
+ const ask=await (await a.handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня',language:'ru',organizationId:org,section:'home'}))).json();
+ const callsB=[];const b=deleteShiftHandler(callsB,{session:sessionB,nowFn:()=>at});
+ const foreign=await (await b.handler(request(ASSISTANT_PATH,
+  {message:'да',state:ask.state,language:'ru',organizationId:org,section:'home'}))).json();
+ assert.doesNotMatch(foreign.text,/Готово: удалил/);
+ assert.equal(callsB.some(([p])=>p.endsWith('/worker-cancel')),false);
+ at+=31*60_000;
+ const expired=await (await a.handler(request(ASSISTANT_PATH,
+  {message:'да',state:ask.state,language:'ru',organizationId:org,section:'home'}))).json();
+ assert.doesNotMatch(expired.text,/Готово: удалил/);
+ assert.equal(callsA.some(([p])=>p.endsWith('/worker-cancel')),false);
+});
+test('developer report is rate limited per user',async()=>{
+ const entries=[];let subject='user-1';
+ const handler=make({reportSink:entry=>entries.push(entry),
+  resolveSession:async()=>({state:'verified',subject,isActive:async()=>true})});
+ const send=()=>handler(request(ASSISTANT_REPORT_PATH,{note:'завис',organizationId:org,section:'home'}));
+ for(let i=0;i<5;i++)assert.equal((await send()).status,200);
+ assert.equal((await send()).status,429);
+ assert.equal(entries.length,5);
+ subject='user-2';
+ assert.equal((await send()).status,200);
+ assert.equal(entries.length,6);
+});
+test('retry notification never trusts client state: missing shift sends nothing, present shift re-confirms',async()=>{
+ const calls=[];const {handler,shiftId}=deleteShiftHandler(calls);
+ const missing=await (await handler(request(ASSISTANT_PATH,
+  {message:'отправь сообщение ещё раз',language:'ru',organizationId:org,section:'home',
+   action:{kind:'delete-shift',step:'retry-message',shiftId:'ffffffff-ffff-4fff-8fff-ffffffffffff'},
+   state:{kind:'delete-shift',step:'confirm',shiftId:'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    shift:{id:'ffffffff-ffff-4fff-8fff-ffffffffffff',day:'2027-01-01',start:'06:00',end:'14:00',cancellable:true}}}))).json();
+ assert.match(missing.text,/уже нет/);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ const present=await (await handler(request(ASSISTANT_PATH,
+  {message:'отправь сообщение ещё раз',language:'ru',organizationId:org,section:'home',
+   action:{kind:'delete-shift',step:'retry-message',shiftId}}))).json();
+ assert.match(present.text,/Проверьте смену/);
+ assert.equal(calls.some(([p])=>p.endsWith('/message')),false);
+ assert.equal(calls.some(([p])=>p.endsWith('/worker-cancel')),false);
+});
+test('deleted shift with failed notification hands the exact text to the worker',async()=>{
+ const calls=[];const {handler}=deleteShiftHandler(calls,{messageStatus:500});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'удали мою смену сегодня, я на работу не пришёл',language:'ru',organizationId:org,section:'home'}))).json();
+ const confirm=ask.actions.find(a=>a.label==='Удалить и предупредить');
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,state:ask.state,
+   language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(done.text,/Смена удалена, но сообщение агентству отправить не удалось/);
+ assert.match(done.text,/Я удалил свою смену 2027-01-01, 06:00–14:00/);
+ assert.equal(done.state,null);
+ assert.ok(done.actions.some(a=>a.type==='navigate'&&a.section==='messages'));
+ assert.equal(done.actions.some(a=>a.payload?.step==='retry-message'),false);
 });
