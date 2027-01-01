@@ -5,7 +5,7 @@ import {Mic,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,installDiagnostics} from './assistant-diagnostics';
 import '../styles/ai-assistant.css';
 
-type Action={type:'navigate'|'report'|'reload';section?:string;organizationId?:string;month?:string;label:string};
+type Action={type:'navigate'|'report'|'reload'|'confirm';section?:string;organizationId?:string;month?:string;label:string;confirmText?:string};
 // The panel renders plain text; never show raw model markdown marks.
 const plain=(text:string)=>text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
  .replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1')
@@ -47,6 +47,7 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  const [messages,setMessages]=useState<Message[]>([]);
  const recognitionRef=useRef<SpeechRecognitionLike|null>(null);
  const listRef=useRef<HTMLDivElement|null>(null);
+ const inputRef=useRef<HTMLTextAreaElement|null>(null);
  useEffect(()=>{installDiagnostics()},[]);
  useEffect(()=>{listRef.current?.scrollTo({top:listRef.current.scrollHeight})},[messages,busy,open]);
 
@@ -74,7 +75,7 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  async function send(text:string){
   const message=text.trim();
   if(!message||busy)return;
-  setDraft('');
+  setDraft('');if(inputRef.current)inputRef.current.style.height='auto';
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
   setMessages(prev=>[...prev,{role:'user',text:message}]);
   setBusy(true);
@@ -104,6 +105,7 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  }
 
  function runAction(action:Action){
+  if(action.type==='confirm'&&action.confirmText){void send(action.confirmText);return}
   if(action.type==='report'){void report();return}
   if(action.type==='reload'){window.location.reload();return}
   if(action.type==='navigate'&&action.section){
@@ -114,8 +116,8 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
   }
  }
 
- if(!open)return <button type="button" className="ai-assistant-fab" aria-label={copy.title} onClick={()=>setOpen(true)}>
-  <Sparkles size={22}/><span>{copy.title}</span></button>;
+ if(!open)return <button type="button" className="ai-assistant-fab" aria-label={copy.title} title={copy.title} onClick={()=>setOpen(true)}>
+  <Sparkles size={24}/></button>;
  return <section className="ai-assistant-panel" aria-label={copy.title}>
   <header><strong><Sparkles size={17}/> {copy.title}</strong>
    <button type="button" aria-label={copy.close} onClick={()=>setOpen(false)}><X size={18}/></button></header>
