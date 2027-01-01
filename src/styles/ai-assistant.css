@@ -69,3 +69,29 @@
  .ai-assistant-form .ai-assistant-voice span{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ai-assistant-fab{transition:none}}
+.ai-assistant-header-actions{display:flex;gap:6px;flex:none}
+/* Guided tour: dim everything, cut a highlight around the real element. */
+.ai-tour{position:fixed;inset:0;z-index:90;pointer-events:none}
+.ai-tour-dim{position:absolute;inset:0;background:rgb(6 18 28/.62);pointer-events:auto}
+.ai-tour-highlight{position:fixed;border:2px solid #b8eb70;border-radius:14px;pointer-events:none;
+ box-shadow:0 0 0 9999px rgb(6 18 28/.62),0 0 24px rgb(184 235 112/.55);
+ transition:top .35s ease,left .35s ease,width .35s ease,height .35s ease}
+.ai-tour-card{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));
+ width:min(356px,calc(100vw - 24px));box-sizing:border-box;pointer-events:auto;
+ display:flex;flex-direction:column;gap:6px;padding:16px 18px;border-radius:20px;color:#f2f7f4;
+ background:linear-gradient(160deg,rgb(32 54 74/.92),rgb(16 32 47/.94));
+ border:1px solid rgb(255 255 255/.3);box-shadow:0 24px 60px rgb(5 18 30/.5),inset 0 1px 0 rgb(255 255 255/.35);
+ -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+.ai-tour-card small{opacity:.75;font-weight:600}
+.ai-tour-card strong{font-size:17px}
+.ai-tour-card p{margin:0;line-height:1.5;font-size:15px}
+.ai-tour-progress{height:4px;border-radius:999px;background:rgb(255 255 255/.18);overflow:hidden;margin-top:6px}
+.ai-tour-progress span{display:block;height:100%;width:0;background:#b8eb70;border-radius:999px;
+ animation-name:ai-tour-fill;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes ai-tour-fill{from{width:0}to{width:100%}}
+.ai-tour-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ai-tour-actions button{border:1px solid rgb(184 235 112/.75);color:#dff5c2;background:rgb(184 235 112/.14);
+ border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:600;box-sizing:border-box;min-height:42px}
+.ai-tour-actions button.is-primary{color:#17301f;background:linear-gradient(145deg,rgb(205 247 150/.95),rgb(149 207 71/.9))}
+@media (min-width:641px){.ai-tour-card{transform:none}}
+@media (prefers-reduced-motion:reduce){.ai-tour-highlight{transition:none}}
