@@ -31,6 +31,7 @@ test('gateway query allowlist covers exactly the scoped month/cursor reads',()=>
  assert.equal(isScopedReadQuery('GET',url('/api/timecards/'+org+'/context-live?month=2027-01')),true);
  assert.equal(isScopedReadQuery('GET',url('/api/payslips/'+org+'/context?workerPublicationPage=2027-01-01T00:00:00.000000Z~'+member)),true);
  assert.equal(isScopedReadQuery('GET',url('/api/factory-timecards/'+org+'/context?month=2027-01')),true);
+ assert.equal(isScopedReadQuery('GET',url('/api/factory-timecards/'+org+'/context?workerMonth=2026-12')),true);
  for(const p of ['/api/team/'+org+'/home?month=2027-13','/api/team/'+org+'/home?month=2027-01&x=1',
   '/api/team/'+org+'/home?month=2027-01&month=2027-02','/api/team/'+org+'/context?month=2027-01',
   '/api/timecards/'+org+'/context?month=2027-01','/api/timecards/'+org+'/context-live?limit=5',
