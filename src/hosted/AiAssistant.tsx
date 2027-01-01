@@ -50,6 +50,15 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  const inputRef=useRef<HTMLTextAreaElement|null>(null);
  useEffect(()=>{installDiagnostics()},[]);
  useEffect(()=>{listRef.current?.scrollTo({top:listRef.current.scrollHeight})},[messages,busy,open]);
+ // Grow the composer like a messenger: reset first so shrinking works too,
+ // then fit the full text up to the CSS cap and scroll inside beyond it.
+ useEffect(()=>{
+  const el=inputRef.current;if(!el)return;
+  el.style.height='auto';
+  const border=el.offsetHeight-el.clientHeight;
+  el.style.height=Math.min(el.scrollHeight+border,132)+'px';
+  el.style.overflowY=el.scrollHeight+border>132?'auto':'hidden';
+ },[draft,open]);
 
  const speechCtor=typeof window!=='undefined'
   ?(window as unknown as {SpeechRecognition?:new()=>SpeechRecognitionLike;webkitSpeechRecognition?:new()=>SpeechRecognitionLike}).SpeechRecognition
@@ -136,10 +145,18 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
    {busy&&<p className="ai-assistant-msg is-assistant">{copy.thinking}</p>}
   </div>
   <form className="ai-assistant-form" onSubmit={event=>{event.preventDefault();void send(draft)}}>
-   {speechCtor&&<button type="button" aria-label={copy.voice} aria-pressed={listening} onClick={listen}>
-    <Mic size={18}/>{listening?copy.listening:copy.voice}</button>}
-   <input value={draft} onChange={event=>setDraft(event.target.value)} placeholder={copy.placeholder} maxLength={2000}/>
-   <button type="submit" aria-label={copy.send} disabled={busy||!draft.trim()}><Send size={18}/></button>
+   {speechCtor&&<button type="button" className="ai-assistant-voice" aria-label={copy.voice} title={copy.voice}
+    aria-pressed={listening} onClick={listen}>
+    <Mic size={18}/><span>{listening?copy.listening:copy.voice}</span></button>}
+   <textarea ref={inputRef} value={draft} rows={1} onChange={event=>setDraft(event.target.value)}
+    onKeyDown={event=>{
+     if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){
+      event.preventDefault();void send(draft);
+     }
+    }}
+    placeholder={copy.placeholder} maxLength={2000}/>
+   <button type="submit" className="ai-assistant-send" aria-label={copy.send} title={copy.send}
+    disabled={busy||!draft.trim()}><Send size={18}/></button>
   </form>
  </section>;
 }
