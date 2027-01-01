@@ -52,13 +52,40 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   for(const [id,s] of sessions)if(s.expiresAt<=current)sessions.delete(id);
   for(const [subject,until] of removedSubjects)if(until<=current)removedSubjects.delete(subject);
  }
- const resolve=async request=>{
-  purge();const id=idFrom(request,name),local=sessions.get(id),s=local??await sessionStore?.get(id);
-  const active=id&&s&&s.expiresAt>now()&&!removedSubjects.has(s.subject);
-  if(active&&s.issuer===ISSUER)incidents?.actor(request,s.subject);
-  return active?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,
-   state:'verified',leaderPasswordFresh:leaderPasswordProofs.get(id)?.subject===s.subject,nfcEmailOtpAt:nfcOtpProofs.get(id)?.subject===s.subject?nfcOtpProofs.get(id)?.at:undefined,...(!local?{pushSessionKey:createHash('sha256').update(id).digest('hex')}:local.flow==='registration'&&sessionStore&&ops?.workerSession?{workerSessionCanUpgrade:true}:{}),sessionKey:createHash('sha256').update('timeax-hosted-session:nfc:v1:').update(id).digest('hex'),registrationAllowed:true,isActive:async()=>s.expiresAt>now()&&!removedSubjects.has(s.subject)&&(local?sessions.get(id)===s:(await sessionStore.get(id))?.subject===s.subject)}
-   :{state:'anonymous'};
+ // One request resolves its session once, however many handlers ask, and
+ // isActive reuses that read instead of repeating the store lookup before,
+ // during and after the operation. Expiry and in-process revocation are
+ // still checked on every isActive call; the generation bump on logout and
+ // revocation below forces a fresh store read after either. A revocation
+ // made outside this process is seen by the next request, as before for any
+ // check that already ran.
+ let sessionGeneration=0;
+ const resolvedRequests=new WeakMap();
+ const resolve=request=>{
+  const known=resolvedRequests.get(request);
+  if(known)return known;
+  const pending=(async()=>{
+   purge();const id=idFrom(request,name),local=sessions.get(id),s=local??await sessionStore?.get(id);
+   const active=id&&s&&s.expiresAt>now()&&!removedSubjects.has(s.subject);
+   if(active&&s.issuer===ISSUER)incidents?.actor(request,s.subject);
+   // The first isActive re-reads the store (a logout elsewhere since resolve
+   // must be seen); repeats within the request reuse that one read.
+   let checked;
+   const isActive=async()=>{
+    if(s.expiresAt<=now()||removedSubjects.has(s.subject))return false;
+    if(local)return sessions.get(id)===s;
+    if(!checked||checked.generation!==sessionGeneration)
+     checked={generation:sessionGeneration,value:sessionStore.get(id).then(stored=>stored?.subject===s.subject)};
+    return checked.value;
+   };
+   return active?{issuer:s.issuer,subject:s.subject,email:s.email,emailConfirmed:true,isAnonymous:false,expiresAt:s.expiresAt,
+    state:'verified',leaderPasswordFresh:leaderPasswordProofs.get(id)?.subject===s.subject,nfcEmailOtpAt:nfcOtpProofs.get(id)?.subject===s.subject?nfcOtpProofs.get(id)?.at:undefined,...(!local?{pushSessionKey:createHash('sha256').update(id).digest('hex')}:local.flow==='registration'&&sessionStore&&ops?.workerSession?{workerSessionCanUpgrade:true}:{}),sessionKey:createHash('sha256').update('timeax-hosted-session:nfc:v1:').update(id).digest('hex'),registrationAllowed:true,isActive}
+    :{state:'anonymous'};
+  })();
+  resolvedRequests.set(request,pending);
+  // A failed lookup must not poison the request for a later handler.
+  pending.catch(()=>{if(resolvedRequests.get(request)===pending)resolvedRequests.delete(request)});
+  return pending;
  };
  async function issueIdentitySession(identity,credential=null,prior=null,freshEmailOtp=false){
   purge();if(removedSubjects.has(identity.subject))throw Error('Account no longer exists');
@@ -101,7 +128,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const auth=createPublicEmailRoutes({origin,provider,otpLength,tagKey:randomBytes(32),localLoopback,now,admitSend,
   retainPasswordSetup:onboardingStore!==null,retainWorkerPassword:()=>Boolean(ops?.workerPassword),maxSessionAge:sessionStore?sessionMaxAge:ttl,
   revokeResetSessions:sessionStore?.revokeSubject?async identity=>{
-   await sessionStore.revokeSubject(identity.subject);
+   await sessionStore.revokeSubject(identity.subject);sessionGeneration++;
    for(const [id,proof] of nfcOtpProofs)if(proof.subject===identity.subject)nfcOtpProofs.delete(id);
    for(const [id,s] of sessions)if(s.subject===identity.subject)sessions.delete(id);
    for(const [id,proof] of workerProofs)if(proof.credential.subject===identity.subject)workerProofs.delete(id);
@@ -138,6 +165,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   eligible:workerPasswordEligible,
   getProof:request=>workerProofs.get(idFrom(request,name))});
  const admin=accountAdminFactory?.((subject,operation)=>{
+  sessionGeneration++;
   for(const [id,proof] of leaderPasswordProofs)if(proof.subject===subject)leaderPasswordProofs.delete(id);
   for(const [id,proof] of nfcOtpProofs)if(proof.subject===subject)nfcOtpProofs.delete(id);
   if(operation!=='sessions')removedSubjects.set(subject,now()+ttl*1000);
@@ -217,7 +245,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    if(request.method!=='POST')return reply(405,{error:'not-allowed'});
    const id=idFrom(request,name);
    try{if(id&&!sessions.has(id))await sessionStore?.delete(id)}catch{return reply(503,{error:'service-unavailable'})}
-   sessions.delete(id);workerProofs.delete(id);leaderPasswordProofs.delete(id);nfcOtpProofs.delete(id);
+   sessions.delete(id);workerProofs.delete(id);leaderPasswordProofs.delete(id);nfcOtpProofs.delete(id);sessionGeneration++;
    return reply(204,undefined,{'Set-Cookie':name+cookieEnd});
   }
   if(url.pathname===workerSession)return promoteWorkerSession(request);

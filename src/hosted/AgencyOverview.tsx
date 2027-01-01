@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
 import {Building2,ChevronLeft,ChevronRight,UsersRound} from 'lucide-react';
@@ -10,7 +10,8 @@ import {useTeamHome} from './team-workflow';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
 import {factoryHoursCall,parseFactoryHours} from './factory-timecards';
 import {timecardCall,parseTimecards,minutesLabel} from './timecards';
-import {readWithRetry} from './retry-read';
+import {readWithRetry,TemporaryReadError} from './retry-read';
+import {dropCachedRead,getCachedRead,readCacheKey,setCachedRead} from './read-cache';
 import {agencyOverview,overviewDays,productionOverview,productionWorkerShifts} from './agency-overview';
 import {warsawEstimateMonth} from './worker-pay-estimate-form';
 import './agency-overview.css';
@@ -40,18 +41,52 @@ const factoryHoursStatus={
  uk:{live:'Завод ще не надіслав зміну',awaiting:'Очікує перевірки',expected:'Очікуване завершення'},
 };
 type Read<T>={data?:T;error?:true};
-function useRead<T>(org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>,scope=''){
- const key=JSON.stringify([org,member,scope]);
- const [state,setState]=useState<Read<T>&{key?:string}>({});
+// Stale-while-revalidate: the last successful read for this workspace and
+// member paints instantly, a fresh read runs behind it and silently replaces
+// it. A failed refresh keeps the stale data and retries itself when the tab
+// regains focus or the network returns, so nobody has to reload by hand.
+// Denials evict the snapshot instead of showing data rights no longer cover.
+function useRead<T>(name:string,org:string,member:string,enabled:boolean,revision:number,read:(signal:AbortSignal)=>Promise<T>,scope=''){
+ const key=readCacheKey(name,org,member,scope);
+ const [state,setState]=useState<Read<T>&{key?:string}>(()=>({key,data:getCachedRead<T>(key)?.data}));
+ const [attempt,retry]=useState(0);
+ const busy=useRef<AbortController|undefined>(undefined),forced=useRef(revision);
  useEffect(()=>{
   if(!enabled)return;
-  const c=new AbortController();setState({key});
+  const cached=getCachedRead<T>(key);
+  if(cached)setState(current=>current.key===key&&current.data!==undefined?current:{key,data:cached.data});
+  // A fresh snapshot needs no request on a quick return to this section;
+  // the manual Retry button (revision) and focus/online retries still force one.
+  if(cached?.fresh&&attempt===0&&forced.current===revision)return;
+  forced.current=revision;
+  const c=new AbortController();busy.current=c;
   // Retry transient failures automatically; the manual Retry button stays as the last resort.
-  void readWithRetry(read,c.signal,2).then(data=>{if(!c.signal.aborted)setState({key,data})},()=>{if(!c.signal.aborted)setState({key,error:true})});
+  void readWithRetry(read,c.signal,2).then(data=>{
+   if(c.signal.aborted)return;
+   setCachedRead(key,data);setState({key,data});
+  },error=>{
+   if(c.signal.aborted)return;
+   const denied=error instanceof Error&&(error.message==='denied'||error.message==='login')||
+    error instanceof TemporaryReadError&&(error.status===401||error.status===403);
+   if(denied){dropCachedRead(key);setState({key,error:true});return}
+   setState(current=>({key,data:current.key===key?current.data:getCachedRead<T>(key)?.data,error:true}));
+  }).finally(()=>{if(busy.current===c)busy.current=undefined});
   return()=>c.abort();
  // read closes over the workspace identity only.
- },[org,member,enabled,revision,key]);
- return enabled&&state.key===key?state:{};
+ },[org,member,enabled,revision,key,attempt]);
+ useEffect(()=>{
+  if(!enabled)return;
+  const wake=()=>{
+   if(busy.current||document.visibilityState==='hidden')return;
+   const cached=getCachedRead<T>(key);
+   if(!cached?.fresh)retry(n=>n+1);
+  };
+  window.addEventListener('focus',wake);window.addEventListener('online',wake);
+  document.addEventListener('visibilitychange',wake);
+  return()=>{window.removeEventListener('focus',wake);window.removeEventListener('online',wake);
+   document.removeEventListener('visibilitychange',wake)};
+ },[enabled,key]);
+ return enabled&&state.key===key?state:{data:getCachedRead<T>(key)?.data};
 }
 type Props={org:string;member:string;sites:{id:string;name:string}[];productions:boolean;names:boolean;internal:boolean;factory:boolean;teamEnabled:boolean;reviews:Request[];reviewsReady:boolean;messageStates?:Readonly<Record<string,string>>;selectedSite?:string;onSelectSite:(id?:string)=>void};
 
@@ -74,15 +109,15 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  },[]);
  const team=useTeamHome(org,month,teamEnabled);
  const memberNames=useMemberNames(names?org:undefined,revision);
- const internalRead=useRead(org,member,internal&&summaryEnabled,revision,async signal=>{
+ const internalRead=useRead('agency-internal-hours',org,member,internal&&summaryEnabled,revision,async signal=>{
   const v=parseTimecards(await timecardCall(org,'context-live',undefined,signal,month),org);
   if(v.role!=='agency_admin'||v.membershipId!==member||v.scopeMonth!==month)throw Error('denied');return v;
  },month);
- const factoryRead=useRead(org,member,factory&&summaryEnabled,revision,async signal=>{
+ const factoryRead=useRead('agency-factory-hours',org,member,factory&&summaryEnabled,revision,async signal=>{
   const v=parseFactoryHours(await factoryHoursCall(org,'context',undefined,signal,{month}),org);
   if(v.role!=='agency_admin'||v.membershipId!==member||v.scopeMonth!==month)throw Error('denied');return v;
  },month);
- const setup=useRead(org,member,productions,revision,async signal=>{
+ const setup=useRead('agency-setup',org,member,productions,revision,async signal=>{
   const v=parseSetupContext(await factoryCall('context',undefined,signal));
   if(!v.memberships.some(x=>x.organizationId===org&&x.id===member&&x.role==='agency_admin'))throw Error('denied');return v;
  });

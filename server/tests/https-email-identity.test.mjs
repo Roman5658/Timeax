@@ -149,3 +149,36 @@ test('hosted agency sessions can access bounded factory reads, with unrelated qu
  assert.equal((await handler(request(root+'context?month=2026-12',{cookie,from:'https://elsewhere.test'}))).status,403);
  assert.equal((await handler(request(context+'?month=2026-12',{cookie}))).status,403);
 });
+
+test('one request resolves its session once and isActive reuses that read',async()=>{
+ const kept=new Map();let gets=0;
+ const sessionStore={
+  async get(id){gets++;return kept.get(id)??null},
+  async put(id,identity){kept.set(id,{...identity,expiresAt:Date.now()+43_200_000})},
+  async delete(id){kept.delete(id)}
+ };
+ let resolveSession;
+ const onboardingStore={get:async()=>null,create:async()=>null};
+ const runtime=make({sessionStore,onboardingStore,
+  workspaceFactory:resolve=>{resolveSession=resolve;return async()=>new Response(null,{status:200})}});
+ const challenge=(await runtime.handler(request(api+'start',{body:{email:'dedup@example.test',flow:'login'}}))).headers.getSetCookie()[0].split(';')[0];
+ const verified=await runtime.handler(request(api+'verify',{body:{code:'00000001'},cookie:challenge}));
+ assert.equal(verified.status,200);
+ const cookie=verified.headers.getSetCookie()[0].split(';')[0];
+ gets=0;
+ const first=request(context,{cookie});
+ const scope=await resolveSession(first);
+ assert.equal(scope.state,'verified');
+ assert.equal(await resolveSession(first),scope);
+ assert.equal(await scope.isActive(),true);
+ assert.equal(await scope.isActive(),true);
+ assert.equal(gets,2);
+ // A new request reads the store again, so external revocation is seen.
+ const again=await resolveSession(request(context,{cookie}));
+ assert.equal(await again.isActive(),true);
+ assert.equal(gets,4);
+ // Logout in this process forces even an earlier scope to recheck.
+ assert.equal((await runtime.handler(request(api+'logout',{cookie,body:{}}))).status,204);
+ assert.equal(await scope.isActive(),false);
+ assert.equal(await again.isActive(),false);
+});
