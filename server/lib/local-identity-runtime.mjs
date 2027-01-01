@@ -1,7 +1,8 @@
 import {enterpriseQuotePath} from './enterprise-quotes.server.mjs';
 import {billingProfilePath} from './billing-profile.server.mjs';
 import {ownerPromoTestPath} from './owner-promo-test.server.mjs';
-import {isScopedFactoryReceiptRead} from './factory-receipt-history.server.mjs';
+import {isScopedReadQuery} from './scoped-read-query.mjs';
+import {logDenied} from './denied-log.mjs';
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
 import {createOperationalErrorJournal} from './operational-error-journal.mjs';
 import {createHash,randomBytes} from 'node:crypto';
@@ -169,14 +170,16 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const ownerPromoTest=!localLoopback?ownerPromoTestFactory?.(resolve):null;
  ops=onboarding&&agencyOperationsFactory?.(resolve);
  const assistant=createAssistantHandler({origin,resolveSession:resolve,env,fetchImpl:assistantFetch,now,
-  callInternal:async(request,path)=>{
+  callInternal:async(request,path,body)=>{
    const target=new URL(path,origin);
    const handler=target.pathname.startsWith('/api/workspace-access/')?workspace:ops?.find(target.pathname);
    if(!handler)return null;
    const headers=new Headers();
    for(const name of ['cookie','accept-language'])if(request.headers.get(name))headers.set(name,request.headers.get(name));
    headers.set('origin',origin);headers.set('sec-fetch-site','same-origin');headers.set('accept','application/json');
-   return handler(new Request(target,{method:'GET',headers}));
+   if(body!==undefined)headers.set('content-type','application/json');
+   return handler(new Request(target,{method:body===undefined?'GET':'POST',headers,
+    ...(body===undefined?{}:{body:JSON.stringify(body)})}));
   }});
  const workerPassword=ops?.workerPassword&&createWorkerPasswordHandler({origin,now,provider,resolveSession:resolve,
   eligible:workerPasswordEligible,
@@ -233,8 +236,13 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(stationaryCalendar?.matches(url.pathname))return stationaryCalendar.handle(request);
   if(stationaryAgency?.matches(url.pathname))return stationaryAgency.handle(request);
   if(!localLoopback&&url.pathname==='/hooks/before-user-created')return signupHook.handler(request);
-  if(url.origin!==origin||url.search&&!isScopedFactoryReceiptRead(request.method,url)||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin))
+  if(url.origin!==origin||url.search&&!isScopedReadQuery(request.method,url)||url.hash||site!==null&&site!=='same-origin'||(request.method==='POST'?from!==origin:from!==null&&from!==origin)){
+   // A scoped cabinet read must never be denied silently before its handler.
+   const scoped=url.pathname.match(/^\/api\/(team|timecards|payslips|factory-timecards)\/[0-9a-f-]+\/([a-z-]+)/);
+   if(scoped)logDenied({lane:scoped[1]==='factory-timecards'?'factory-timecards':scoped[1],action:scoped[2],
+    reason:url.search&&!isScopedReadQuery(request.method,url)?'query-not-allowed':'gateway-origin'});
    return reply(403,{error:'not-permitted'});
+  }
   if(url.pathname===PUBLIC_NIP_PATH){incidents?.suppress(request);return publicNip?publicNip(request):reply(404,{error:'not-enabled'});}
   if(url.pathname===NIP_MANAGE_PATH){if(!nipManagement){incidents?.suppress(request);return reply(404,{error:'not-enabled'});}return nipManagement(request);}
   const service=onboarding?{selfService:true,agencyProductions:Boolean(productions),...(ops?{agencyOperations:[...(ops.enabled??[]),...(locationStore?.mode==='cabinet-sites'?['locationCabinetsOnly','locationSiteSelection']:locationStore?.mode==='cabinet-only'?['locationCabinetsOnly']:[])],workerSelfService:ops.workerSelfService===true,workerPassword:Boolean(workerPassword)}:{})}:{};

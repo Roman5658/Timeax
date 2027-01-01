@@ -62,8 +62,8 @@ const INTENTS=[
  ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
  ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
- ['hours',/сколько.*часов|мои часы|godzin|годин|hours/i],
- ['cabinet',/кабинет.*не откры|не открыва|не загружа|завис|gabinet.*nie|nie otwiera|не відкрива|зависл/i],
+ ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
+ ['cabinet',/кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
  ['absence',/не выйду|не приду|отсутств|сообщ.*агенц|сообщ.*бригадир|nie przyjdę|nieobecno|відсутн|не вийду/i],
  ['diagnostics',/тормоз|ошибк|медленно|лагает|błąd|wolno|помилк|гальму/i],
 ];
@@ -166,6 +166,12 @@ const TEXT={
   reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
   help:'Я помощник Timeax. Могу: показать ваши часы за месяц, посчитать зарплату по ставке, проверить готовность расчётных листков, объяснить, почему не открылся кабинет, подсказать, как сообщить об отсутствии, и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   open:'Открыть',report:'Сообщить разработчику',
+  hoursDenied:'Сервер отказал в доступе к часам (403), поэтому цифру я сейчас не вижу и выдумывать не буду. Откройте раздел по кнопке ниже; если там тоже отказ — сообщите разработчику.',
+  hoursTeam:(month,minutes,shifts,workers)=>'За '+month+' по кабинету записано '+hoursLabel(minutes)+' ('+shifts+' смен у '+workers+' работников). Детали — в разделе учёта времени.',
+  openMonth:month=>'Открыть '+month,
+  elsewhere:name=>'Ваши личные смены, похоже, лежат в другом вашем кабинете'+(name?' «'+name+'»':'')+'. Я работаю в рамках текущего кабинета и чужие часы сюда не подмешиваю — перейдите по кнопке ниже и спросите там, цифра будет точной.',
+  zeroHereElsewhere:(month,name)=>'В этом кабинете за '+month+' ваших смен нет (это настоящий ноль здесь, не ошибка чтения). Но у вас есть другой кабинет работника'+(name?' «'+name+'»':'')+' — вероятно, смены там. Перейдите по кнопке ниже.',
+  noOwnHours:'Своих смен работника я у вас не нашёл: в доступных кабинетах вы не работник, а часов команды для личного расчёта брать нельзя. Если смены лежат в другом кабинете работника, откройте его и спросите там, либо сообщите разработчику.',
  },
  pl:{
   notConfigured:'Odpowiadam według wbudowanych scenariuszy Timeax.',
@@ -186,6 +192,12 @@ const TEXT={
   reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
   help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, policzyć wynagrodzenie według stawki, sprawdzić gotowość pasków, wyjaśnić problem z gabinetem, podpowiedzieć zgłoszenie nieobecności i wysłać zgłoszenie błędów do programisty.',
   open:'Otwórz',report:'Zgłoś do programisty',
+  hoursDenied:'Serwer odmówił dostępu do godzin (403), więc nie widzę teraz liczby i nie będę jej zgadywać. Otwórz sekcję przyciskiem poniżej; jeśli tam też jest odmowa — zgłoś do programisty.',
+  hoursTeam:(month,minutes,shifts,workers)=>'Za '+month+' w gabinecie zapisano '+hoursLabel(minutes)+' ('+shifts+' zmian, '+workers+' pracowników). Szczegóły w sekcji ewidencji czasu.',
+  openMonth:month=>'Otwórz '+month,
+  elsewhere:name=>'Twoje osobiste zmiany są chyba w innym Twoim gabinecie'+(name?' „'+name+'”':'')+'. Pracuję w ramach bieżącego gabinetu i nie mieszam godzin z innych — przejdź przyciskiem poniżej i zapytaj tam.',
+  zeroHereElsewhere:(month,name)=>'W tym gabinecie za '+month+' nie masz zmian (to prawdziwe zero tutaj, nie błąd odczytu). Masz jednak inny gabinet pracownika'+(name?' „'+name+'”':'')+' — zmiany są prawdopodobnie tam.',
+  noOwnHours:'Nie znalazłem Twoich zmian pracowniczych: w dostępnych gabinetach nie jesteś pracownikiem, a godzin zespołu nie wolno brać do osobistego wyliczenia.',
  },
  uk:{
   notConfigured:'Відповідаю за вбудованими сценаріями Timeax.',
@@ -206,9 +218,25 @@ const TEXT={
   reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
   help:'Я помічник Timeax. Можу показати години за місяць, порахувати зарплату за ставкою, перевірити готовність розрахункових листків, пояснити проблему з кабінетом, підказати про відсутність і надіслати звіт про помилки розробнику.',
   open:'Відкрити',report:'Повідомити розробника',
+  hoursDenied:'Сервер відмовив у доступі до годин (403), тож цифри зараз не бачу і вигадувати не буду. Відкрийте розділ кнопкою нижче; якщо там теж відмова — повідомте розробника.',
+  hoursTeam:(month,minutes,shifts,workers)=>'За '+month+' по кабінету записано '+hoursLabel(minutes)+' ('+shifts+' змін у '+workers+' працівників). Деталі — у розділі обліку часу.',
+  openMonth:month=>'Відкрити '+month,
+  elsewhere:name=>'Ваші особисті зміни, схоже, лежать в іншому вашому кабінеті'+(name?' «'+name+'»':'')+'. Я працюю в межах поточного кабінету і чужі години сюди не підмішую — перейдіть кнопкою нижче і запитайте там.',
+  zeroHereElsewhere:(month,name)=>'У цьому кабінеті за '+month+' ваших змін немає (це справжній нуль тут, не помилка читання). Але у вас є інший кабінет працівника'+(name?' «'+name+'»':'')+' — імовірно, зміни там.',
+  noOwnHours:'Своїх змін працівника я у вас не знайшов: у доступних кабінетах ви не працівник, а години команди для особистого розрахунку брати не можна.',
  },
 };
 const langOf=value=>['pl','ru','uk'].includes(value)?value:'pl';
+// The panel renders plain text; model markdown must never show raw marks.
+export function stripMarkdown(text){
+ return String(text??'')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+  .replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1')
+  .replace(/\*([^*\n]+)\*/g,'$1').replace(/`([^`]+)`/g,'$1')
+  .replace(/^#{1,6}\s+/gm,'').replace(/^\s*[-*]\s+/gm,'• ')
+  .replace(/\*\*/g,'').trim();
+}
+const warsawMonth=(nowMs)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit'}).format(new Date(nowMs));
 
 export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink}={}){
  const rawKey=env.TIMEAX_GEMINI_API_KEY||env.GEMINI_API_KEY;
@@ -226,39 +254,84 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   if(budget.size>5000)for(const [key,value] of budget)if(!value.some(x=>x>windowStart))budget.delete(key);
   return true;
  };
- async function internal(request,path){
+ async function internal(request,path,body){
   if(typeof callInternal!=='function')return null;
   try{
-   const response=await callInternal(request,path);
+   const response=await callInternal(request,path,body);
    if(!response||response.status!==200)return {status:response?.status??503,value:null};
    return {status:200,value:await response.json().catch(()=>null)};
   }catch{return {status:503,value:null}}
  }
- async function runTools(request,{intent,message,organizationId,language,diagnostics=[]}){
-  const t=TEXT[language],actions=[],facts={};
-  const nav=(section,label)=>actions.push({type:'navigate',section,organizationId,label:label??t.open});
+ async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={}}){
+  const t=TEXT[language],actions=[],facts={context:{role:context.role??null,kind:context.kind??null,
+   section:context.section??null,currentMonth:context.currentMonth??null,accessStatus:context.accessStatus??null}};
+  const nav=(section,label,month,org)=>actions.push({type:'navigate',section,organizationId:org??organizationId,
+   ...(month?{month}:{}),label:label??(month?t.openMonth(month):t.open)});
   if(!organizationId||!UUID.test(organizationId)){
    return {text:t.help,actions,facts};
   }
   if(intent==='hours'||intent==='salary'){
    const month=parseMonth(message,new Date(now()));
-   const read=await internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month);
+   // The assistant works inside the current cabinet and role. Other
+   // memberships are only used to point the user to the cabinet where
+   // their personal shifts live; hours are never summed across cabinets.
+   const directory=await internal(request,'/api/worker-enrollment/context');
+   const memberships=(Array.isArray(directory?.value?.memberships)?directory.value.memberships:[])
+    .filter(m=>UUID.test(m?.organizationId??'')&&UUID.test(m?.membershipId??'')
+     &&['agency','factory'].includes(m.kind)&&typeof m.role==='string');
+   const otherWorker=memberships.find(m=>m.role==='worker'&&m.membershipId!==context.membershipId);
+   const elsewhere=()=>{
+    if(otherWorker)nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
+    else nav(context.kind==='factory'?'own-workers':context.role==='worker'?'home':'timecards',null,month);
+    return otherWorker?t.elsewhere(typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null):t.noOwnHours;
+   };
+   if(intent==='salary'&&context.role&&context.role!=='worker'){
+    return {text:elsewhere(),actions,facts:{...facts,hours:{month,personal:false,
+     otherWorkerCabinet:otherWorker?{kind:otherWorker.kind,name:otherWorker.name??null}:null}}};
+   }
+   const read=context.kind==='factory'
+    ?await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
+    :await internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month);
    const shifts=Array.isArray(read?.value?.shifts)?read.value.shifts:[];
-   const own=read?.value?.membershipId?shifts.filter(s=>s.membershipId===read.value.membershipId):shifts;
-   const minutes=read?.value?.monthTotals?.recorded??own.reduce((sum,s)=>sum+(s.data?.paidMinutes??0),0);
-   facts.hours={month,minutes,shifts:own.length,available:read?.status===200};
+   const own=context.role==='worker'&&context.membershipId
+    ?shifts.filter(x=>x.membershipId===context.membershipId):shifts;
+   const minutes=context.role==='worker'&&read?.value?.monthTotals?.recorded!==undefined
+    ?read.value.monthTotals.recorded:own.reduce((sum,x)=>sum+(x.data?.paidMinutes??0),0);
+   const workers=new Set(own.map(x=>x.membershipId).filter(Boolean)).size;
+   facts.hours={month,minutes,shifts:own.length,workers,role:context.role,kind:context.kind,
+    available:read?.status===200,status:read?.status??null,
+    otherWorkerCabinet:otherWorker?{kind:otherWorker.kind,name:otherWorker.name??null}:null};
+   const section=context.kind==='factory'?'own-workers':context.role==='worker'?'home':'timecards';
+   if(read?.status!==200){
+    // A denial is not zero. If personal shifts may live elsewhere, say so
+    // and anchor there instead of inventing a figure.
+    const base=read?.status===403?t.hoursDenied:t.hoursUnavailable;
+    if(otherWorker&&context.role==='worker'){nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
+     return {text:base+' '+t.elsewhere(typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};}
+    nav(section,null,month);
+    return {text:base,actions,facts};
+   }
    if(intent==='hours'){
-    nav('timecards');
-    return {text:read?.status===200?t.hours(month,minutes,own.length):t.hoursUnavailable,actions,facts};
+    if(context.role==='worker'&&own.length===0&&otherWorker){
+     nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
+     return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
+    }
+    nav(section,null,month);
+    return {text:context.role==='worker'?t.hours(month,minutes,own.length)
+     :t.hoursTeam(month,minutes,own.length,workers),actions,facts};
    }
    const rate=parseRate(message),basis=parseBasis(message);
    if(!rate)return {text:t.askRate,actions,facts,quickReplies:['30 zł netto','30 zł brutto']};
    if(!basis)return {text:t.askBasis,actions,facts,quickReplies:['netto','brutto']};
-   if(read?.status!==200)return {text:t.hoursUnavailable,actions,facts};
+   if(own.length===0&&otherWorker){
+    nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
+    return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
+   }
    const calc=calculatePay({minutes,rateCents:rate,basis});
    facts.calculation=calc;
-   nav('payslips');
-   return {text:basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents):t.salaryGross(month,minutes,rate,calc.grossCents),actions,facts};
+   nav(section,null,month);
+   return {text:basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents)
+    :t.salaryGross(month,minutes,rate,calc.grossCents),actions,facts};
   }
   if(intent==='payslips'){
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
@@ -270,11 +343,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {text:t.payslips(sources,drafts.length,missing,published),actions,facts};
   }
   if(intent==='cabinet'){
-   const read=await internal(request,'/api/workspace-access/'+organizationId);
-   const role=read?.value?.membership?.role;
-   facts.cabinet={accessStatus:read?.status??null,role:role??null};
+   facts.cabinet={accessStatus:context.accessStatus??null,role:context.role??null,kind:context.kind??null};
+   nav('home');
    actions.push({type:'report',label:t.report});
-   return {text:read?.status===200&&role?t.cabinetOk(role):t.cabinetDenied,actions,facts};
+   return {text:context.role?t.cabinetOk(context.role):t.cabinetDenied,actions,facts};
   }
   if(intent==='absence'){
    nav('absence');nav('messages');
@@ -327,24 +399,41 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    h&&['user','assistant'].includes(h.role)&&typeof h.text==='string'&&h.text.trim()
     ?[{role:h.role,text:h.text.slice(0,2000)}]:[]):[];
   const diagnostics=sanitizeDiagnostics(body.diagnostics);
-  const intent=detectIntent(message);
-  const tool=await runTools(request,{intent,message,organizationId,language,diagnostics});
+  let intent=detectIntent(message),toolMessage=message;
+  if(intent==='help'&&(parseBasis(message)||parseRate(message))){
+   const previous=[...history].reverse().find(h=>h.role==='user'&&['salary','hours'].includes(detectIntent(h.text)));
+   if(previous){intent='salary';toolMessage=previous.text+' '+message;}
+  }
+  // Who is asking is known from the session's workspace access; the model
+  // must never ask the user for a role the system already knows.
+  let context={role:null,kind:null,membershipId:null,section,currentMonth:warsawMonth(now()),accessStatus:null};
+  if(organizationId){
+   const access=await internal(request,'/api/workspace-access/'+organizationId);
+   context={...context,accessStatus:access?.status??null,
+    role:access?.value?.membership?.role??null,kind:access?.value?.organization?.kind??null,
+    membershipId:access?.value?.membership?.id??null};
+  }
+  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context});
   tool.facts.diagnosticsCount=diagnostics.length;
   let text=tool.text,aiUsed=false,notice=null;
   if(model){
    const system=[
     'You are the built-in assistant of Timeax, workforce timekeeping for agencies, factories and workers.',
     'Answer in the user language ('+language+'), briefly and warmly, like a helpful colleague. The user may speak with slips or voice-recognition errors; infer intent.',
-    'Never invent data, numbers, people or features. Numbers only from TOOL_RESULT. Money was calculated by code; do not recalculate.',
+    'Never invent data, numbers, people, features or causes. Numbers only from TOOL_RESULT. Money was calculated by code; do not recalculate.',
+    'The user role and cabinet kind are in TOOL_RESULT.context and are known facts: never ask who the user is or what their role is.',
+    'Answer with the tool result first (the number), then one short next step. Ask a question only when TOOL_RESULT truly lacks the data and no tool can get it.',
+    'Do not name a cause (NFC tags, assignments, settings, permissions) unless TOOL_RESULT states it. If a read was denied or unavailable, say exactly that.',
+    'Plain text only: no markdown, no **, no headings, no bullet lists.',
     'If TOOL_RESULT says something is unavailable or denied, explain that honestly and give the next step.',
     'Important actions (sending, changing hours or money) always need human confirmation; you only prepare and guide.',
     CAPABILITY_MAP,
-    'Current context: section='+section+', intent='+intent+'.',
+    'Current context: section='+section+', intent='+intent+', role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+', currentMonth='+context.currentMonth+'.',
     'TOOL_RESULT: '+JSON.stringify(tool.facts),
     'Deterministic draft answer (keep its facts, you may phrase it better): '+tool.text,
    ].join('\n');
    try{
-    text=await model.complete({system,messages:[...history,{role:'user',text:message}]});
+    text=stripMarkdown(await model.complete({system,messages:[...history,{role:'user',text:message}]}))||tool.text;
     aiUsed=true;
    }catch(error){
     console.warn('[timeax-assistant] provider failed code='+(error?.code??'unknown')+' status='+(error?.status??'-'));

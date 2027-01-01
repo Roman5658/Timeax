@@ -114,15 +114,17 @@ export function AgencyTimecardsPanel({organizationId,internalEnabled,factoryEnab
 
 function AgencySource({organizationId,source,c,reviewPanel,estimatesEnabled,payslipsEnabled,onFactoryReceiptOpened,renderFactoryMonthlyActions}:{organizationId:string;source:Source;c:Copy;reviewPanel?:ReactNode;estimatesEnabled:boolean;payslipsEnabled:boolean;onFactoryReceiptOpened?:(id:string)=>void|Promise<void>;renderFactoryMonthlyActions?:RenderFactoryMonthlyActions}){
   const {t,i18n}=useTranslation(),tt=(k:string)=>t('timecards.'+k);
- const {hash,key:routeKey}=useLocation(),openedAt=useRef('');
+ const {hash,key:routeKey,search:routeSearch}=useLocation(),openedAt=useRef('');
+ const anchorMonth=/^20\d{2}-(0[1-9]|1[0-2])$/.test(new URLSearchParams(routeSearch).get('month')??'')?new URLSearchParams(routeSearch).get('month')!:undefined;
   const {value:team}=useTeam(organizationId);
   const [paySettings,setPaySettings]=useState<PayEstimateSetting[]>(),[payUnavailable,setPayUnavailable]=useState(false);
   const wageCopy=payEstimateCopy(i18n.resolvedLanguage||i18n.language||'pl');
   const [loadedData,setData]=useState<TimecardContext|FactoryHoursContext>(),[readStatus,setStatus]=useState('checking'),[revision,setRevision]=useState(0);
-  const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>agencyPeriodToday());
+  const [site,setSite]=useState(''),[worker,setWorker]=useState(''),[period,setPeriod]=useState(()=>anchorMonth?{...agencyPeriodToday(),kind:'month' as const,month:anchorMonth}:agencyPeriodToday());
   // Only the monthly view may use the month-limited result. Explicit year, day,
   // date-range and all-history views retain the existing full read.
-  const monthScope=source==='factory'||period.kind==='month'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(period.month)?period.month:undefined;
+  useEffect(()=>{if(anchorMonth)setPeriod(current=>current.month===anchorMonth&&current.kind==='month'?current:{...current,kind:'month',month:anchorMonth})},[anchorMonth]);
+ const monthScope=source==='factory'||period.kind==='month'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(period.month)?period.month:undefined;
   const data=loadedData&&(monthScope?loadedData.scopeMonth===monthScope:!loadedData.scopeMonth)?loadedData:undefined;
   const status=readStatus==='ready'&&!data?'checking':readStatus;
   const [search,setSearch]=useState(''),[days,setDays]=useState<readonly number[]>(weekdays),[detail,setDetail]=useState<string>();

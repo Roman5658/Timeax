@@ -20,6 +20,7 @@ import {createPayNoticeHandler,createPayNoticeStore,payNoticeRoute,PAY_NOTICE_SI
 import {createPayEstimateHandler,createPayEstimateStore,payEstimateRoute,PAY_ESTIMATE_SIGNATURE,PAY_ESTIMATE_ROLE,PAY_ESTIMATE_SQL} from './pay-estimates.server.mjs';
 import {createInboxHandler,createInboxStore,inboxRoute,INBOX_SIGNATURE,INBOX_ROLE,INBOX_SQL} from './inbox.server.mjs';
 import {createTeamHandler,createTeamStore,TEAM_SQL,TEAM_RANGE_SQL,TEAM_FUNCTION} from './team-workflow.server.mjs';
+import {logDenied} from './denied-log.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const orgRoute=(prefix,actions)=>new RegExp('^/api/'+prefix+'/('+id+')/(?:'+actions+')$');
@@ -205,6 +206,11 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
      if(!organization||name==='worker')return session;
      const scope=await access.get(session,organization);
      const action=pathname.slice(pathname.lastIndexOf('/')+1);
+     // Month reads denied by the workspace gate surface as 401 login in the
+     // handler; log the real role/kind so they are diagnosable, not silent.
+     const gateDenied=()=>{if(name==='team'&&action==='home'||name==='timecards'&&action==='context-live')
+      logDenied({lane:name,action,role:scope?.membership?.role,kind:scope?.organization?.kind,reason:'workspace-gate'});
+      return {state:'anonymous'}};
      if(name==='payNotices')return scope?.organization.kind==='agency'&&scope.membership.role==='worker'&&await workerTerms?.accepted(session)===true&&await session.isActive()?
       {...session,workspaceRole:'worker',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
      if(name==='estimates')return scope?.organization.kind==='agency'&&scope.membership.role==='agency_admin'&&await session.isActive()?session:{state:'anonymous'};
@@ -230,17 +236,17 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
         ||name==='factoryTimecards'&&(context||method==='GET'&&(action==='receipt-history'||new RegExp('/read/'+id+'$').test(pathname))||method==='POST'&&leaderFactoryWrites.has(action)));
       const workerChat=role==='worker'&&name==='team'&&factoryWorkerTeamActions.has(action)&&await workerTerms?.accepted(session)===true;
       // Team handler immediately rechecks this same session before any operation, and again before reply.
-      return (allowed||workerChat)&&(name==='team'||await session.isActive())?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
+      return (allowed||workerChat)&&(name==='team'||await session.isActive())?{...session,workspaceRole:role,workspaceOrganizationKind:'factory',workspaceMembershipId:scope.membership.id}:gateDenied();
      }
      if(name==='issuedArchive')return scope?.organization.kind==='agency'&&scope.membership.role==='agency_admin'&&await session.isActive()?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:{state:'anonymous'};
-     if(scope?.organization.kind!=='agency')return {state:'anonymous'};
+     if(scope?.organization.kind!=='agency')return gateDenied();
      if(scope.membership.role==='agency_admin')return (name!=='team'||agencyTeamActions.has(action))
       &&!(name==='timecards'&&action==='create')&&(name!=='factoryTimecards'||agencyFactoryActions.has(action)||request.method==='GET'&&new RegExp('/(?:read|agency-site-sheet-read)/'+id+'$').test(pathname))
       &&(name==='team'||await session.isActive())?(['timecards','team'].includes(name)?{...session,workspaceRole:'agency_admin',workspaceMembershipId:scope.membership.id}:session):{state:'anonymous'};
      if(scope.membership.role==='worker'&&(name==='team'?workerTeamActions.has(action):workerWorkspaceAction(name,pathname,request.method))
       &&await workerTerms?.accepted(session)===true&&(name==='team'||await session.isActive()))
        return {...session,workspaceRole:'worker',workspaceMembershipId:scope.membership.id,workspaceWorksites:scope.worksites.map(w=>w.id)};
-     return {state:'anonymous'};
+     return gateDenied();
     }})];
   });
   const registration=ready.find(([name])=>name==='registration')?.[1];

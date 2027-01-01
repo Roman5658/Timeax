@@ -66,7 +66,7 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
  // compact month snapshot; preserve both by using the existing full read.
  const full=demand>0||months.size>1;
  const homeMonth=!full&&months.size===1?[...months.keys()][0]:undefined;
- const active=useRef<AbortController|null>(null),dirty=useRef(false),validator=useRef(createPrivateReadValidator());
+ const active=useRef<AbortController|null>(null),dirty=useRef(false),validator=useRef(createPrivateReadValidator()),finalRef=useRef(false);
  const refresh=useCallback((afterWrite=false)=>{
   if(!enabled)return;
   if(active.current){if(afterWrite)dirty.current=true;return}
@@ -86,9 +86,12 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
     return {home:v as TeamHome,badge:v.badge};
    }
    return {value:v as TeamContext};
-  },c.signal,1).then(result=>{if(!c.signal.aborted)save({...result,error:''})},e=>{
+  },c.signal,1).then(result=>{finalRef.current=false;if(!c.signal.aborted)save({...result,error:''})},e=>{
    if(c.signal.aborted)return;
    const error=['login','denied'].includes(e?.message)?e.message:'unavailable';
+   // A final denial stops timer/focus/online polling; a manual refresh or a
+   // write (timeax-team-changed) still retries and can clear this.
+   finalRef.current=error!=='unavailable';
    const failure=describeReadFailure(e);
    save(current=>error==='unavailable'?{...current,error,failure}:{error,failure});
   }).finally(()=>{
@@ -99,7 +102,9 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
  },[enabled,org,membershipId,full,homeMonth]);
  useEffect(()=>{
   if(!enabled){save(loading);return}
-  const poll=createCabinetPoll(()=>refresh(),()=>!document.hidden&&!active.current&&navigator.onLine!==false),visible=poll.wake;
+  // A new scope (month/full) is a fresh read, not an automatic retry.
+  finalRef.current=false;
+  const poll=createCabinetPoll(()=>refresh(),()=>!finalRef.current&&!document.hidden&&!active.current&&navigator.onLine!==false),visible=poll.wake;
   const changed=()=>refresh(true);
   // Let all mounted consumers register their demand before the initial poll.
   const initial=window.setTimeout(()=>{if(document.hidden||navigator.onLine===false)refresh();else visible();},0);

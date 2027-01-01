@@ -2,7 +2,7 @@ import {useWorkspaceBootPending} from "./HostedLoading";
 import {readWorkerHoursWithRecovery,TemporaryReadError,describeReadFailure,type ReadFailure} from './retry-read';
 import {useEffect,useMemo,useRef,useState,useId} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Link} from 'react-router-dom';
+import {Link,useSearchParams} from 'react-router-dom';
 import {ChevronDown,ChevronUp,MessageCircleWarning,Plus} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
@@ -37,7 +37,11 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const {t,i18n}=useTranslation(),c=workerCalendarCopy(i18n.language),shiftCopy=workerShiftCopy(i18n.language),modeCopy=connectedTimeCopy(i18n.language);
  const lang=(i18n.resolvedLanguage??'en').split('-')[0],saveCopy=workerSaveStatus(lang);
  const planLabel=lang==='ru'?'Смена по графику':lang==='pl'?'Zmiana w grafiku':lang==='uk'?'Запланована зміна':'Scheduled shift';
- const [selected,setSelected]=useState(wardate),[month,setMonth]=useState(()=>monthOf(wardate()));
+ const [searchParams]=useSearchParams();
+ const anchorMonth=/^20\d{2}-(0[1-9]|1[0-2])$/.test(searchParams.get('month')??'')?searchParams.get('month')!:undefined;
+ const [selected,setSelected]=useState(()=>anchorMonth?anchorMonth+'-01':wardate()),
+  [month,setMonth]=useState(()=>monthOf(anchorMonth??wardate()));
+ useEffect(()=>{if(anchorMonth){setMonth(monthOf(anchorMonth));setSelected(anchorMonth+'-01')}},[anchorMonth]);
  const [internalData,setInternal]=useState<TimecardContext>(),[factoryData,setFactory]=useState<FactoryHoursContext>();
  const internal=enableInternal&&internalData?.organizationId===organizationId&&internalData.membershipId===membershipId?internalData:undefined;
  const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId?factoryData:undefined;

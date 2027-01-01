@@ -22,6 +22,12 @@ const words={
  pl:['Zakłady','Pracownicy','Godziny','Dni nieobecności','Do sprawdzenia','Nieprzeczytane wiadomości','Wewnętrzny','Połączony','Nie ma jeszcze zakładów.','Brak aktywnych pracowników.','Część danych nadal się wczytuje — ponawiamy automatycznie.','Spróbuj ponownie','Kalendarz pracownika','Zamknij','Zmiana','Nieobecność','Weekend','Planowana zmiana','Godziny do sprawdzenia','Brak wpisów','Wszystkie zakłady','Wszyscy pracownicy','Pokaż więcej','Przypisani pracownicy','Wybierz dzień, aby zobaczyć wpisy.','Sprawdź godziny','Otwórz wiadomości'],
  uk:['Виробництва','Працівники','Години','Дні відсутності','На перевірці','Непрочитані повідомлення','Внутрішнє','Підключене','Виробництв ще немає.','Немає активних працівників.','Частина даних ще завантажується — повторюємо автоматично.','Спробувати знову','Календар працівника','Закрити','Зміна','Відсутність','Субота й неділя','Зміна за графіком','Години на перевірці','Немає записів','Усі виробництва','Усі працівники','Показати ще','Призначено працівників','Виберіть день, щоб переглянути записи.','Перевірити години','Відкрити повідомлення'],
 };
+const deniedWords={
+ en:'No access to some of this information. Automatic retries are stopped — use Retry after access is restored.',
+ ru:'Нет доступа к части данных. Автоматические повторы остановлены — нажмите «Повторить», когда доступ восстановят.',
+ pl:'Brak dostępu do części danych. Automatyczne ponawianie wstrzymano — użyj „Spróbuj ponownie”, gdy dostęp wróci.',
+ uk:'Немає доступу до частини даних. Автоматичні повтори зупинено — натисніть «Спробувати знову», коли доступ відновлять.',
+};
 const productionWords={
  en:{title:'Production overview',stats:'Hours this month',factory:'Production partner',history:'Worked here this month',empty:'No workers assigned and no hours recorded for this month.',open:'Open production settings',shifts:'Shifts'},
  ru:{title:'Обзор производства',stats:'Часы за месяц',factory:'Производство-партнёр',history:'Работал здесь в этом месяце',empty:'Нет назначенных работников и записанных часов за этот месяц.',open:'Открыть настройки производства',shifts:'Смены'},
@@ -50,7 +56,8 @@ function useRead<T>(name:string,org:string,member:string,enabled:boolean,revisio
  const key=readCacheKey(name,org,member,scope);
  const [state,setState]=useState<Read<T>&{key?:string}>(()=>({key,data:getCachedRead<T>(key)?.data}));
  const [attempt,retry]=useState(0),[tick,setTick]=useState(0);
- const busy=useRef<AbortController|undefined>(undefined),forced=useRef(revision);
+ const busy=useRef<AbortController|undefined>(undefined),forced=useRef(revision),deniedRef=useRef(false);
+ deniedRef.current=state.key===key&&state.denied===true;
  useEffect(()=>{
   if(!enabled)return;
   const cached=getCachedRead<T>(key);
@@ -85,7 +92,9 @@ function useRead<T>(name:string,org:string,member:string,enabled:boolean,revisio
  useEffect(()=>{
   if(!enabled)return;
   const wake=()=>{
-   if(busy.current||document.visibilityState==='hidden')return;
+   // A final denial is not transient: focus/online must not retry it.
+   // The manual Retry button (revision) still forces a fresh read.
+   if(deniedRef.current||busy.current||document.visibilityState==='hidden')return;
    const cached=getCachedRead<T>(key);
    if(!cached?.fresh)retry(n=>n+1);
   };
@@ -143,6 +152,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
  const kinds={shift:c[14],live:hoursStatus.live,absence:c[15],weekend:c[16],planned:c[17],review:c[18],empty:c[19]};
  const legend=['shift','live','absence','weekend','planned','review'] as const;
  const error=setup.error||internalRead.error||factoryRead.error||names&&memberNames.state==='unavailable'||teamEnabled&&team.error&&team.error!=='loading';
+ const denied=setup.denied||internalRead.denied||factoryRead.denied||teamEnabled&&team.error==='denied';
  const loading=productions&&!setup.data&&!setup.error||internal&&!internalRead.data&&!internalRead.error||factory&&!factoryRead.data&&!factoryRead.error||names&&!named&&memberNames.state==='checking'||teamEnabled&&team.error==='loading';
  // Let the cabinet controls appear while reports load. Report sections keep their own loading state.
  const hoursReady=(!internal||!!internalRead.data)&&(!factory||!!factoryRead.data)&&(internal||factory);
@@ -172,7 +182,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
   <SubscriptionSummary kind="agency" used={named&&memberNames.state==='ready'?workers.length:null} organizationId={org}/>
   {pager}
   {loading&&<p role="status" className="muted-copy">{t('memberNames.checking')}</p>}
-  {error&&<p role="status" className="agency-overview__status">{c[10]} <button type="button" className="button button--outline button--small" onClick={()=>{reload(n=>n+1);team.refresh()}}>{c[11]}</button></p>}
+  {error&&<p role="status" className="agency-overview__status">{denied?(deniedWords[lang as keyof typeof deniedWords]??deniedWords.en):c[10]} <button type="button" className="button button--outline button--small" onClick={()=>{reload(n=>n+1);team.refresh()}}>{c[11]}</button></p>}
   <div className="agency-overview__panels">
    <section className="dashboard-panel">
     <div className="panel-heading"><h2><Building2 size={18}/> {c[0]}</h2><Link to={root+'/setup'}>{c[20]}</Link></div>
@@ -209,7 +219,7 @@ export function AgencyOverview({org,member,sites,productions,names,internal,fact
      {!!production.totalExpectedMinutes&&siteHasHours(site.kind)&&<div><dt>{productionCounts.planned}</dt><dd>{minutesLabel(production.totalExpectedMinutes)}</dd></div>}
     </dl>
     {loading&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{t('memberNames.checking')}</p>}
-    {!loading&&error&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{c[10]}</p>}
+    {!loading&&error&&(!siteHasRoster(site.kind)||!siteHasHours(site.kind))&&<p role="status">{denied?(deniedWords[lang as keyof typeof deniedWords]??deniedWords.en):c[10]}</p>}
     <h3>{c[1]}</h3>
     {!!productionWorkers?.length&&<ul className="agency-production-overview__workers">
      {productionWorkers.slice(0,productionWorkerLimit).map(row=>{
