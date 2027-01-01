@@ -20,6 +20,8 @@ import {useBellAnchor} from './notification-navigation';
 import {minutesLabel,parseTimecards,timecardCall,type TimecardContext,type ShiftData} from './timecards';
 import {warsawEstimateMonth} from './worker-pay-estimate-form';
 import {calendarDate} from './worker-calendar-data';
+import {readWithRetry} from './retry-read';
+import {useAutoRetryWake} from './auto-retry';
 
 type Props={organizationId:string;enrollmentEnabled:boolean;applicationQueue:ReturnType<typeof useAgencyApplications>;provisioningEnabled?:boolean;productionsEnabled:boolean;lifecycleEnabled:boolean;namesEnabled:boolean;factoryHoursEnabled?:boolean;timecardsEnabled?:boolean;absencesEnabled?:boolean;estimatesEnabled?:boolean;siteId?:string;initialSection?:'roster'|'applications'};
 type Member={membershipId:string;state:string;endedAt:string|null};
@@ -94,9 +96,9 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   if(!rosterShown||!timecardsEnabled)return;
   const c=new AbortController();
   const fail=()=>setHoursRead({org:organizationId,month,failed:true});
-  const deadline=window.setTimeout(()=>{fail();c.abort()},8500);
+  const deadline=window.setTimeout(()=>{fail();c.abort()},60000);
   const deferred=window.setTimeout(()=>{
-   void timecardCall(organizationId,'context-live',undefined,c.signal,month).then(result=>parseTimecards(result,organizationId)).then(context=>{
+   void readWithRetry(signal=>timecardCall(organizationId,'context-live',undefined,signal,month).then(result=>parseTimecards(result,organizationId)),c.signal,3).then(context=>{
     if(context.role!=='agency_admin'||context.scopeMonth!==month)throw Error('denied');
     if(!c.signal.aborted)setHoursRead({org:organizationId,month,context});
    }).catch(()=>{if(!c.signal.aborted)fail()}).finally(()=>window.clearTimeout(deadline));
@@ -106,7 +108,7 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
  useEffect(()=>{
   if(!provisioningEnabled||siteId||!cardsNeeded)return;
   const c=new AbortController();WE(false);
-  void workerCall(queuePath+'/cards',undefined,c.signal).then(readWorkerCards).then(v=>{if(!c.signal.aborted)WC(v)}).catch(()=>{if(!c.signal.aborted)WE(true)});
+  void readWithRetry(signal=>workerCall(queuePath+'/cards',undefined,signal).then(readWorkerCards),c.signal,3).then(v=>{if(!c.signal.aborted)WC(v)}).catch(()=>{if(!c.signal.aborted)WE(true)});
   return()=>c.abort();
  },[queuePath,cardsRevision,provisioningEnabled,siteId,cardsNeeded]);
 
@@ -117,12 +119,12 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   const fail=(key:string)=>{if(!c.signal.aborted)setRosterFailures(v=>v.includes(key)?v:[...v,key])};
   const timer=window.setTimeout(()=>{
    setRosterFailures(v=>[...new Set([...v,...waiting])]);c.abort();
-  },8000);
-  if(productionsEnabled)void factoryCall('context',undefined,c.signal).then(parseSetupContext).then(v=>{
+  },60000);
+  if(productionsEnabled)void readWithRetry(signal=>factoryCall('context',undefined,signal).then(parseSetupContext),c.signal,3).then(v=>{
    if(!v.memberships.some(m=>m.organizationId===organizationId&&m.role==='agency_admin'))throw Error('denied');
    if(!c.signal.aborted)S(v);
   }).catch(()=>fail('setup')).finally(()=>waiting.delete('setup'));
-  if(lifecycleEnabled)void accountCall('agency-context',{organizationId},c.signal).then(result=>{
+  if(lifecycleEnabled)void readWithRetry(signal=>accountCall('agency-context',{organizationId},signal),c.signal,3).then(result=>{
    const v=result as WorkersResponse;
    if(v?.organizationId!==organizationId||!Array.isArray(v.workers)||v.workers.some(w=>!uuid(w.membershipId)||typeof w.state!=='string'))throw Error('unavailable');
    if(!c.signal.aborted)M(v);
@@ -133,13 +135,14 @@ export function AgencyWorkersPanel({organizationId,enrollmentEnabled,application
   if(!rosterShown||!factoryHoursEnabled)return;
   const c=new AbortController();setFactoryFailure(undefined);
   const fail=()=>{if(!c.signal.aborted)setFactoryFailure({org:organizationId,month})};
-  const timer=window.setTimeout(()=>{fail();c.abort()},8000);
-  void factoryHoursCall(organizationId,'context',undefined,c.signal,{month}).then(result=>parseFactoryHours(result,organizationId)).then(v=>{
+  const timer=window.setTimeout(()=>{fail();c.abort()},60000);
+  void readWithRetry(signal=>factoryHoursCall(organizationId,'context',undefined,signal,{month}).then(result=>parseFactoryHours(result,organizationId)),c.signal,3).then(v=>{
    if(v.role!=='agency_admin'||v.scopeMonth!==month)throw Error('denied');
    if(!c.signal.aborted)F(v);
   }).catch(fail).finally(()=>window.clearTimeout(timer));
   return()=>{window.clearTimeout(timer);c.abort()};
  },[organizationId,factoryHoursEnabled,revision,rosterShown,month]);
+ useAutoRetryWake(rosterShown&&(rosterFailures.length>0||!!factoryFailure||!!hoursRead?.failed),revision,()=>R(n=>n+1));
  useEffect(()=>{
   if(section!=='roster')return;
   const wake=()=>{const at=Date.now();if(!document.hidden&&!pending.current&&at-lastWake.current>=5000){lastWake.current=at;R(n=>n+1)}};

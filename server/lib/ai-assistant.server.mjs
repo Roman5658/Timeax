@@ -59,6 +59,7 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // model key and numbers always come from tools. Keywords cover pl/ru/uk
 // and common mishearings from voice input.
 const INTENTS=[
+ ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
  ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/сколько.*часов|мои часы|godzin|годин|hours/i],
@@ -115,7 +116,7 @@ function sanitizeDiagnostics(value){
 
 // Provider abstraction: one place to swap Gemini for another model.
 // Returns text or throws {code:'rate-limited'|'provider-error'|'timeout'}.
-export function createGeminiProvider({apiKey,model='gemini-2.5-flash',fetchImpl=globalThis.fetch,timeoutMs=20000}={}){
+export function createGeminiProvider({apiKey,model='gemini-3.5-flash-lite',fetchImpl=globalThis.fetch,timeoutMs=20000}={}){
  if(!apiKey)return null;
  return {
   name:'gemini',model,
@@ -147,8 +148,8 @@ export function createGeminiProvider({apiKey,model='gemini-2.5-flash',fetchImpl=
 
 const TEXT={
  ru:{
-  notConfigured:'ИИ-модель пока не подключена (нет ключа на сервере), поэтому отвечаю по встроенным сценариям Timeax.',
-  rateLimited:'ИИ сейчас перегружен (лимит бесплатного тарифа), отвечаю по встроенным сценариям.',
+  notConfigured:'Отвечаю по встроенным сценариям Timeax.',
+  rateLimited:'Сейчас отвечаю по встроенным сценариям Timeax.',
   hours:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' смен). Детали по дням — в разделе ваших смен.',
   hoursUnavailable:'Не удалось прочитать ваши часы сейчас. Откройте раздел смен — если там тоже пусто или ошибка, нажмите «Сообщить разработчику», я приложу диагностику.',
   askBasis:'Уточните: эта ставка netto (на руки) или brutto (до вычетов)? И за какой месяц считаем, если не текущий?',
@@ -161,12 +162,14 @@ const TEXT={
   cabinetDenied:'Доступ к этому кабинету не подтвердился. Возможные причины: сессия истекла (войдите заново) или агентство ещё не подтвердило ваше подключение. Если вход не помогает — сообщите разработчику кнопкой ниже.',
   absence:'Подготовил путь: откройте раздел отсутствий, выберите сегодня и отправьте уведомление агентству/бригадиру. Я не отправляю сам — подтверждение за вами, чтобы случайно не сообщить не туда.',
   diagnostics:n=>n>0?'Вижу последние события загрузки: '+n+'. Могу приложить их к отчёту разработчику — нажмите «Сообщить разработчику», и Роман получит детали из логов сервера.':'Ошибок загрузки в этой вкладке я не вижу. Если приложение тормозило раньше, опишите, на каком экране, и нажмите «Сообщить разработчику».',
+  loading:(detail)=>'Похоже, часть данных не догрузилась. '+detail+' Приложение само повторяет загрузку в фоне — подождите немного на этом экране, часы должны появиться без перезагрузки страницы. Если прочерки останутся, нажмите «Обновить раздел», а если и это не поможет — «Сообщить разработчику», я приложу диагностику.',
+  reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
   help:'Я помощник Timeax. Могу: показать ваши часы за месяц, посчитать зарплату по ставке, проверить готовность расчётных листков, объяснить, почему не открылся кабинет, подсказать, как сообщить об отсутствии, и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   open:'Открыть',report:'Сообщить разработчику',
  },
  pl:{
-  notConfigured:'Model AI nie jest jeszcze podłączona (brak klucza na serwerze), odpowiadam według wbudowanych scenariuszy Timeax.',
-  rateLimited:'AI jest teraz przeciążone (limit darmowego planu), odpowiadam według wbudowanych scenariuszy.',
+  notConfigured:'Odpowiadam według wbudowanych scenariuszy Timeax.',
+  rateLimited:'Teraz odpowiadam według wbudowanych scenariuszy Timeax.',
   hours:(month,minutes,shifts)=>'Za '+month+' masz zapisane '+hoursLabel(minutes)+' ('+shifts+' zmian). Szczegóły znajdziesz w sekcji swoich zmian.',
   hoursUnavailable:'Nie udało się teraz odczytać godzin. Otwórz sekcję zmian — jeśli tam też jest błąd, użyj „Zgłoś do programisty”.',
   askBasis:'Doprecyzuj: stawka jest netto (na rękę) czy brutto? I za który miesiąc liczymy, jeśli nie bieżący?',
@@ -179,12 +182,14 @@ const TEXT={
   cabinetDenied:'Nie potwierdzono dostępu do tego gabinetu. Możliwe przyczyny: wygasła sesja (zaloguj się ponownie) albo agencja nie potwierdziła jeszcze połączenia.',
   absence:'Otwórz sekcję nieobecności, wybierz dziś i wyślij zgłoszenie do agencji/brygadzisty. Sam nie wysyłam — potwierdzenie należy do Ciebie.',
   diagnostics:n=>n>0?'Widzę ostatnie zdarzenia ładowania: '+n+'. Mogę dołączyć je do zgłoszenia do programisty.':'Nie widzę błędów ładowania w tej karcie. Opisz ekran i użyj „Zgłoś do programisty”.',
+  loading:(detail)=>'Wygląda na to, że część danych się nie doczytała. '+detail+' Aplikacja sama ponawia ładowanie w tle — poczekaj chwilę na tym ekranie, godziny powinny pojawić się bez odświeżania strony. Jeśli kreski zostaną, użyj „Odśwież sekcję”, a jeśli to nie pomoże — „Zgłoś do programisty”.',
+  reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
   help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, policzyć wynagrodzenie według stawki, sprawdzić gotowość pasków, wyjaśnić problem z gabinetem, podpowiedzieć zgłoszenie nieobecności i wysłać zgłoszenie błędów do programisty.',
   open:'Otwórz',report:'Zgłoś do programisty',
  },
  uk:{
-  notConfigured:'Модель ШІ ще не підключена (немає ключа на сервері), відповідаю за вбудованими сценаріями Timeax.',
-  rateLimited:'ШІ зараз перевантажений (ліміт безкоштовного тарифу), відповідаю за вбудованими сценаріями.',
+  notConfigured:'Відповідаю за вбудованими сценаріями Timeax.',
+  rateLimited:'Зараз відповідаю за вбудованими сценаріями Timeax.',
   hours:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' змін). Деталі — у розділі ваших змін.',
   hoursUnavailable:'Не вдалося прочитати ваші години зараз. Відкрийте розділ змін; якщо там теж помилка — натисніть «Повідомити розробника».',
   askBasis:'Уточніть: ставка netto (на руки) чи brutto (до вирахувань)? І за який місяць рахуємо?',
@@ -197,6 +202,8 @@ const TEXT={
   cabinetDenied:'Доступ до цього кабінету не підтвердився. Можливі причини: сесія закінчилася або агентство ще не підтвердило підключення.',
   absence:'Відкрийте розділ відсутностей, оберіть сьогодні і надішліть повідомлення агентству/бригадиру. Сам я не надсилаю — підтвердження за вами.',
   diagnostics:n=>n>0?'Бачу останні події завантаження: '+n+'. Можу додати їх до звіту розробнику.':'Помилок завантаження в цій вкладці не бачу. Опишіть екран і натисніть «Повідомити розробника».',
+  loading:(detail)=>'Схоже, частина даних не довантажилася. '+detail+' Застосунок сам повторює завантаження у фоні — зачекайте трохи на цьому екрані, години мають з’явитися без перезавантаження сторінки. Якщо прочерки залишаться, натисніть «Оновити розділ», а якщо не допоможе — «Повідомити розробника».',
+  reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
   help:'Я помічник Timeax. Можу показати години за місяць, порахувати зарплату за ставкою, перевірити готовність розрахункових листків, пояснити проблему з кабінетом, підказати про відсутність і надіслати звіт про помилки розробнику.',
   open:'Відкрити',report:'Повідомити розробника',
  },
@@ -204,8 +211,10 @@ const TEXT={
 const langOf=value=>['pl','ru','uk'].includes(value)?value:'pl';
 
 export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink}={}){
- const apiKey=env.TIMEAX_GEMINI_API_KEY||env.GEMINI_API_KEY;
- const model=provider??createGeminiProvider({apiKey,model:env.TIMEAX_GEMINI_MODEL||'gemini-2.5-flash',fetchImpl});
+ const rawKey=env.TIMEAX_GEMINI_API_KEY||env.GEMINI_API_KEY;
+ const apiKey=typeof rawKey==='string'?rawKey.trim().replace(/^["']|["']$/g,''):rawKey;
+ console.info('[timeax-assistant] aiConfigured='+Boolean(apiKey)+' model='+(env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite'));
+ const model=provider??createGeminiProvider({apiKey,model:env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite',fetchImpl});
  const sink=reportSink??(entry=>console.info('[timeax-assistant-report] '+JSON.stringify(entry)));
  // Per-user budget protects the free provider quota from one noisy tab.
  const budget=new Map();
@@ -225,7 +234,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {status:200,value:await response.json().catch(()=>null)};
   }catch{return {status:503,value:null}}
  }
- async function runTools(request,{intent,message,organizationId,language}){
+ async function runTools(request,{intent,message,organizationId,language,diagnostics=[]}){
   const t=TEXT[language],actions=[],facts={};
   const nav=(section,label)=>actions.push({type:'navigate',section,organizationId,label:label??t.open});
   if(!organizationId||!UUID.test(organizationId)){
@@ -271,7 +280,15 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    nav('absence');nav('messages');
    return {text:t.absence,actions,facts};
   }
-  if(intent==='diagnostics'){
+  if(intent==='loading'||intent==='diagnostics'){
+   const failed=diagnostics.filter(d=>d.kind==='error'),slow=diagnostics.filter(d=>d.kind==='slow');
+   facts.diagnostics={errors:failed.length,slow:slow.length,
+    labels:[...new Set(diagnostics.map(d=>d.label))].slice(0,5)};
+   const detail=diagnostics.length?t.loadingDetail(diagnostics.length,failed.length,slow.length):t.loadingNone;
+   actions.push({type:'reload',label:t.reload},{type:'report',label:t.report});
+   return {text:t.loading(detail),actions,facts};
+  }
+  if(intent==='diagnostics-unused'){
    actions.push({type:'report',label:t.report});
    return {text:t.diagnostics(facts.diagnosticsCount??0),actions,facts};
   }
@@ -311,9 +328,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     ?[{role:h.role,text:h.text.slice(0,2000)}]:[]):[];
   const diagnostics=sanitizeDiagnostics(body.diagnostics);
   const intent=detectIntent(message);
-  const tool=await runTools(request,{intent,message,organizationId,language});
+  const tool=await runTools(request,{intent,message,organizationId,language,diagnostics});
   tool.facts.diagnosticsCount=diagnostics.length;
-  if(intent==='diagnostics')tool.text=TEXT[language].diagnostics(diagnostics.length);
   let text=tool.text,aiUsed=false,notice=null;
   if(model){
    const system=[
@@ -331,6 +347,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     text=await model.complete({system,messages:[...history,{role:'user',text:message}]});
     aiUsed=true;
    }catch(error){
+    console.warn('[timeax-assistant] provider failed code='+(error?.code??'unknown')+' status='+(error?.status??'-'));
     notice=error?.code==='rate-limited'?TEXT[language].rateLimited:TEXT[language].notConfigured;
    }
   }else notice=TEXT[language].notConfigured;

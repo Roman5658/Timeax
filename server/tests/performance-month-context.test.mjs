@@ -43,3 +43,12 @@ test('factory-owned workers cannot turn the SQL role denial into a legacy month 
  const handler=createFactoryTimecardsHandler({origin,resolveSession:async()=>({...actor,workspaceOrganizationKind:'factory'}),store:{invoke:async()=>assert.fail('wrong organization kind must not query')}});
  assert.equal((await handler(req('factory-timecards','context?workerMonth='+month))).status,403);
 });
+
+test('cabinet owner context-live denied by RPC falls back to plain context',async()=>{
+ const owner={...actor,workspaceRole:'agency_admin'};
+ const calls=[];const handler=createTimecardsHandler({origin,resolveSession:async()=>owner,store:{invoke:async(_a,action)=>{calls.push(action);
+  if(action==='context-live')throw Object.assign(Error('Agency administrator required'),{code:'42501'});
+  return {...internal,role:'agency_admin'}}}});
+ const r=await handler(req('timecards','context-live?month='+month));assert.equal(r.status,200);
+ const body=await r.json();assert.equal(body.scopeMonth,month);assert.equal(body.shifts.length,1);assert.deepEqual(calls,['context-live','context']);
+});
