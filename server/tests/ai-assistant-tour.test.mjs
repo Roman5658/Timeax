@@ -133,7 +133,9 @@ test('injection in organisation name cannot distort model numbers',async()=>{
 });
 
 test('honest model phrasing with real numbers is still used',async()=>{
- const provider={complete:async()=>'В этом кабинете смен нет: настоящий ноль за этот месяц, смены, похоже, в другом кабинете работника.'};
+ const provider={complete:async({system})=>system.includes('understanding layer')
+  ?JSON.stringify({tool:'hours_read',params:{}})
+  :'В этом кабинете смен нет: настоящий ноль за этот месяц, смены, похоже, в другом кабинете работника.'};
  const handler=make({provider});
  const body=await (await handler(request({message:'сколько у меня часов в месяце',
   language:'ru',organizationId:org}))).json();

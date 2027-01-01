@@ -1,0 +1,104 @@
+// Tool registry for the Timeax assistant.
+//
+// The model is the understanding layer: it reads the capability map,
+// who is asking (role/cabinet/language/screen/month) and the message
+// with slips, then picks ONE tool from this registry. Code validates
+// the choice: the tool must exist, parameters must be well-formed, and
+// the tool must be allowed for this role/cabinet. Execution always goes
+// through the same internal handlers as the UI buttons, so rights are
+// identical to the interface; money is calculated by code and important
+// sends/issue happen only after explicit human confirmation.
+//
+// Privacy: the router prompt carries the map and context only — no
+// worker names, no organisation data. Tool results are aggregated
+// before any phrasing step, and exact answers never reach the model.
+
+export const ASSISTANT_TOOLS=[
+ {id:'hours_read',intent:'hours',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Recorded hours and shifts for a month in the current cabinet (own for a worker, team totals for staff).'},
+ {id:'salary_calc',intent:'salary',roles:['worker'],
+  about:'Own pay for a month: preliminary amount from the cabinet rate, or calculation from a stated rate and netto/brutto.'},
+ {id:'payslips',intent:'payslips',roles:['worker','agency_admin'],
+  about:'Worker: own issued payslip sum for a month. Agency: check readiness, prepare drafts, issue only after confirmation.'},
+ {id:'schedule_read',intent:'schedule',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Planned shifts (schedule) coming up: who should come and when. Plan, not recorded fact.'},
+ {id:'messages_read',intent:'messages',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'How many workspace messages need attention; opens the messages section.'},
+ {id:'notifications_read',intent:'notifications',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'What needs attention: absences, join requests, backdated shifts, receipts.'},
+ {id:'workers_read',intent:'workers',roles:['agency_admin','factory_admin','team_leader'],
+  about:'How many workers are in this cabinet and their state; no personal data beyond counts.'},
+ {id:'productions_read',intent:'productions',roles:['agency_admin','factory_admin'],
+  about:'Worksites/productions of this cabinet and linked agencies/factories.'},
+ {id:'settings_read',intent:'settings',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Cabinet settings state (payslips on/off, accountants, subscription) and where to change them.'},
+ {id:'absence_report',intent:'absence',roles:['worker'],
+  about:'Report own absence for a date; sends after confirmation to agency/foreman.'},
+ {id:'absence_cancel',intent:'absence-cancel',roles:['worker'],
+  about:'Cancel own reported absence and notify the original recipients, after confirmation.'},
+ {id:'message_send',intent:'message',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Draft a workspace message (agency/foreman/workers) and send it after confirmation.'},
+ {id:'missed_clock',intent:'missed-clock',roles:['worker'],
+  about:'Fix a missed clock-in/out (dead phone, forgotten scan): record or correct hours, or draft a message where manual entry is not allowed.'},
+ {id:'delete_shift',intent:'delete-shift',roles:['worker'],
+  about:'Delete own shift where rights allow, always notifying the agency; otherwise send a deletion request.'},
+ {id:'loading_help',intent:'loading',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Explain loading problems from tab diagnostics, offer reload and developer report.'},
+ {id:'cabinet_help',intent:'cabinet',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Why the cabinet did not open / access state.'},
+ {id:'navigate',intent:'navigate',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Open a named section of the current cabinet (params.section).'},
+ {id:'explain_app',intent:'help',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Explain what Timeax and the assistant can do for this person, from the capability map.'},
+ {id:'tour',intent:'tour',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Start the guided tour of the visible menu for this role.'},
+];
+const BY_ID=new Map(ASSISTANT_TOOLS.map(tool=>[tool.id,tool]));
+export const toolById=id=>BY_ID.get(id)??null;
+export function toolsForRole(role){
+ return ASSISTANT_TOOLS.filter(tool=>!role||tool.roles.includes(role));
+}
+export function toolCatalogue(role){
+ return toolsForRole(role).map(tool=>'- '+tool.id+': '+tool.about).join('\n');
+}
+
+const MONTH=/^20\d{2}-(0[1-9]|1[0-2])$/;
+const DAY=/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
+const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates']);
+
+// Validate a model tool choice. Returns {tool,params},
+// {clarify} for a clarifying question, {denied} for a foreign role, or
+// {invalid:reason} when the choice is unusable (caller falls back to
+// deterministic routing and logs the reason, without personal data). Numbers the
+// model invents are dropped unless the user stated them: rate/basis
+// params are accepted only when the user text supports them, checked
+// by the caller through parseRate/parseBasis.
+export function validateModelChoice(raw,{role}={}){
+ let parsed=raw;
+ if(typeof raw==='string'){
+  try{parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim())}catch{return {invalid:'bad-json'}}
+ }
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {invalid:'not-object'};
+ if(typeof parsed.clarify==='string'&&parsed.clarify.trim()){
+  const text=parsed.clarify.replace(/\s+/g,' ').trim().slice(0,300);
+  return text?{clarify:text}:{invalid:'empty-clarify'};
+ }
+ const tool=BY_ID.get(parsed.tool);
+ if(!tool)return {invalid:'unknown-tool'};
+ if(role&&!tool.roles.includes(role))return {denied:tool.id};
+ const input=parsed.params&&typeof parsed.params==='object'&&!Array.isArray(parsed.params)
+  ?parsed.params:{};
+ const params={};
+ if(typeof input.month==='string'&&MONTH.test(input.month))params.month=input.month;
+ if(typeof input.date==='string'&&DAY.test(input.date))params.date=input.date;
+ if(typeof input.section==='string'&&SECTIONS.has(input.section))params.section=input.section;
+ if(typeof input.startTime==='string'&&TIME.test(input.startTime))params.startTime=input.startTime;
+ if(typeof input.endTime==='string'&&TIME.test(input.endTime))params.endTime=input.endTime;
+ if(['net','gross'].includes(input.basis))params.basis=input.basis;
+ if(Number.isSafeInteger(input.rateCents)&&input.rateCents>=1&&input.rateCents<=1000000)
+  params.rateCents=input.rateCents;
+ if(typeof input.topic==='string'&&input.topic.trim())
+  params.topic=input.topic.replace(/[<>{}[\]\\]/g,'').replace(/\s+/g,' ').trim().slice(0,200);
+ return {tool,params};
+}
