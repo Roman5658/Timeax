@@ -224,8 +224,11 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    </div>
   </div>;
  })():null;
- if(!open)return <><button type="button" data-tour="assistant" className="ai-assistant-fab" aria-label={copy.title} title={copy.title} onClick={()=>setOpen(true)}>
-  <Sparkles size={24}/></button>{tourOverlay}</>;
+ if(!open)return <><div className="ai-assistant-dock">
+  {!tour&&<button type="button" className="ai-tour-button" aria-label={tourCopy.start} title={tourCopy.start} onClick={startTour}>
+   <Compass size={17}/><span>{tourCopy.tour}</span></button>}
+  <button type="button" data-tour="assistant" className="ai-assistant-fab" aria-label={copy.title} title={copy.title} onClick={()=>setOpen(true)}>
+   <Sparkles size={24}/></button></div>{tourOverlay}</>;
  return <section className="ai-assistant-panel" aria-label={copy.title}>
   <header><strong><Sparkles size={17}/> {copy.title}</strong>
    <span className="ai-assistant-header-actions">

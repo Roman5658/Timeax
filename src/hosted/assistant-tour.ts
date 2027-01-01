@@ -9,13 +9,13 @@ const HELP=/^(help|помощь|помогите|помоги|pomoc|pomocy|dopom
 export function isHelpRequest(text:string){return HELP.test(text.trim())}
 
 export const TOUR_COPY={
- pl:{start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
+ pl:{tour:'Tur',start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
   skipStep:'Pomiń krok',close:'Zamknij',done:'Gotowe',open:'Otwórz dział',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność'},
- ru:{start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
+ ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
   skipStep:'Пропустить шаг',close:'Закрыть',done:'Готово',open:'Открыть раздел',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии'},
- uk:{start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
+ uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
   skipStep:'Пропустити крок',close:'Закрити',done:'Готово',open:'Відкрити розділ',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність'},
 } as const;
@@ -85,32 +85,34 @@ const TEXT:Record<string,Partial<Record<TourLang,string>>>={
   uk:'Це я, помічник. Запитайте своїми словами або голосом: години, зарплата, відсутність, повідомлення агентству, розрахункові листки. Я сам перевірю дані й зроблю кроки, а надсилання попрошу підтвердити.'},
 };
 
-const ORDER=['home','setup','workers','own-workers','teams','timecards','factory-timecards','schedule','absence','messages','notifications','payslips','timesheets','accountants','subscription','settings','assistant'];
+const FALLBACK:Record<TourLang,(label:string)=>string>={
+ ru:label=>`Раздел «${label}» вашего кабинета. Он связан с остальными: данные отсюда помощник учитывает, когда отвечает и действует по вашим просьбам.`,
+ pl:label=>`Dział „${label}” Twojego panelu. Łączy się z pozostałymi: asystent uwzględnia te dane, gdy odpowiada i działa na Twoją prośbę.`,
+ uk:label=>`Розділ «${label}» вашого кабінету. Він пов’язаний з іншими: помічник враховує ці дані, коли відповідає й діє за вашими проханнями.`};
 
 export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang:TourLang):TourStep[]{
- const bySection=new Map(menu.map(item=>[item.section,item]));
+ // Steps follow the visible menu of this account in menu order, so every
+ // section the user can see is explained; sections hidden by cabinet
+ // settings never reach this list. Role/kind/menu come from the real
+ // workspace access, not from guessing.
  const steps:TourStep[]=[];
- for(const id of ORDER){
-  if(id==='assistant'){
-   steps.push({id,title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]!,target:'assistant'});
-   continue;
-  }
-  if(id==='absence'){
-   // Workers report absence from the calendar button / absence section;
-   // only show the step where that action exists.
-   if(role!=='worker')continue;
-   steps.push({id,title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]!,target:'absence',
-    path:bySection.get('home')?.path});
-   continue;
-  }
-  const item=bySection.get(id);
-  if(!item)continue;
+ const seen=new Set<string>();
+ for(const item of menu){
+  if(seen.has(item.section))continue;
+  seen.add(item.section);
+  const id=item.section;
   const variant=id==='home'&&(role==='agency_admin'||role==='factory_admin')?'home:agency'
    :id==='home'&&role==='team_leader'?'home:leader'
    :id==='timecards'&&role!=='worker'?'timecards:agency':id;
-  const text=TEXT[variant]?.[lang]??TEXT[id]?.[lang];
-  if(!text)continue;
+  const text=TEXT[variant]?.[lang]??TEXT[id]?.[lang]??FALLBACK[lang](item.label);
   steps.push({id,title:item.label,text,target:id,path:item.path});
+  if(id==='schedule'&&role==='worker'){
+   // Workers report absence from the calendar button / absence section;
+   // only show the step where that action exists.
+   steps.push({id:'absence',title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]!,
+    target:'absence',path:menu.find(m=>m.section==='home')?.path});
+  }
  }
+ steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]!,target:'assistant'});
  return steps;
 }

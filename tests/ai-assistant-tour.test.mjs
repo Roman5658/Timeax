@@ -57,3 +57,38 @@ test('tour auto-plays: assistant opens sections, user only skips or closes',()=>
  assert.match(cabinet,/menu=\{visibleMenu\.map/);
  assert.equal(TOUR_COPY.ru.skipStep,'Пропустить шаг');
 });
+
+test('visible Tour button next to the assistant starts the tour directly',()=>{
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/className="ai-tour-button"[^>]*onClick=\{startTour\}/);
+ assert.match(assistant,/\{tourCopy\.tour\}/);
+ assert.equal(TOUR_COPY.ru.tour,'Тур');
+ assert.equal(TOUR_COPY.uk.tour,'Тур');
+ assert.equal(TOUR_COPY.pl.tour,'Tur');
+ const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
+ assert.match(css,/\.ai-tour-button\{[^}]*backdrop-filter:blur/); // liquid glass like the FAB
+ assert.match(css,/\.ai-assistant-dock\{[^}]*max-width:calc\(100vw - 28px\)/);
+ assert.match(css,/@media \(max-width:480px\)\{[\s\S]*?\.ai-tour-button\{height:44px/);
+});
+
+test('steps cover every visible menu section of each role, in menu order',()=>{
+ const menus={
+  worker:['home','timecards','schedule','messages','notifications','payslips'],
+  factoryWorker:['home','own-workers','schedule','messages','notifications'],
+  agency_admin:['home','setup','workers','timecards','schedule','messages','notifications','factory-timecards','payslips','accountants','subscription','settings'],
+  team_leader:['home','workers','factory-timecards','schedule','messages','notifications','timesheets'],
+  ownForeman:['home','workers','own-workers','schedule','messages','notifications','timesheets'],
+  factory_admin:['home','setup','workers','own-workers','teams','notifications','subscription','settings'],
+ };
+ for(const [role,sections] of Object.entries(menus)){
+  const kind=role==='agency_admin'||role==='worker'?'agency':'factory';
+  const steps=buildTourSteps(role==='factoryWorker'||role==='ownForeman'?(role==='ownForeman'?'team_leader':'worker'):role,kind,menu(sections),'ru');
+  for(const section of sections)
+   assert.ok(steps.some(s=>s.id===section),role+' missing '+section);
+  assert.equal(steps.at(-1).id,'assistant');
+  assert.ok(steps.every(s=>s.text.length>30));
+ }
+ // A section without dedicated copy still gets an explained step.
+ const future=buildTourSteps('worker','agency',menu(['home','brand-new']),'ru');
+ assert.ok(future.some(s=>s.id==='brand-new'&&/Label brand-new/.test(s.text)));
+});

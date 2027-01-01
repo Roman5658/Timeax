@@ -44,7 +44,7 @@ test('panel and composer row fit phone widths 320-430px',()=>{
 });
 
 test('floating button stays fully on screen with safe-area insets',()=>{
- assert.match(css,/\.ai-assistant-fab\{[^}]*right:max\(14px,env\(safe-area-inset-right\)\)/);
- assert.match(css,/\.ai-assistant-fab\{[^}]*bottom:max\(14px,env\(safe-area-inset-bottom\)\)/);
- assert.match(css,/\.ai-assistant-fab\{[^}]*box-sizing:border-box;max-width:calc\(100vw - 28px\)/);
+ assert.match(css,/\.ai-assistant-dock\{[^}]*right:max\(14px,env\(safe-area-inset-right\)\)/);
+ assert.match(css,/\.ai-assistant-dock\{[^}]*bottom:max\(14px,env\(safe-area-inset-bottom\)\)/);
+ assert.match(css,/\.ai-assistant-dock\{[^}]*box-sizing:border-box;max-width:calc\(100vw - 28px\)/);
 });
