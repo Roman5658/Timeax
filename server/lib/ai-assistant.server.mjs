@@ -92,10 +92,12 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 const INTENTS=[
  ['loading',/не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/расч[её]тн|расветн|payslip|paski|odcinki|wypłat|зарплатн.*лист|розрахунков|квитанц/i],
+ ['missed-clock',/разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['salary',/рассчитай|посчитай|зарплат|сколько.*заработа|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
  ['cabinet',/кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
- ['absence',/не выйду|не приду|отсутств|выходн|меня не будет|предупред|сообщ.*агенц|сообщ.*бригадир|nie przyjdę|nieobecno|wolne|nie będzie mnie|uprzedz|відсутн|не вийду|вихідн|мене не буде|поперед/i],
+ ['absence',/не выйду|не приду|отсутств|выходн|меня не будет|nie przyjdę|nieobecno|wolne|nie będzie mnie|відсутн|не вийду|вихідн|мене не буде/i],
+ ['message',/напиш|написать|отправ\S*\s+(сообщени|письм)|сообщени|письмо|napisz|napisać|wyślij|wiadomoś|повідомлен|надішл|написати|штаны|штанов|одежд|обув|перчатк|куртк|каск|жилет|инструмент|spodni|ubran|buty|butów|rękawic|kurtk|kask|kamizelk|narzędzi|штани|одяг|взуття|рукавиц|інструмент|попросить|попроси|прошу|poprosić|proszę o|попросити/i],
  ['diagnostics',/тормоз|ошибк|медленно|лагает|błąd|wolno|помилк|гальму/i],
 ];
 export function detectIntent(message){
@@ -205,7 +207,7 @@ const TEXT={
   diagnostics:n=>n>0?'Вижу последние события загрузки: '+n+'. Могу приложить их к отчёту разработчику — нажмите «Сообщить разработчику», и Роман получит детали из логов сервера.':'Ошибок загрузки в этой вкладке я не вижу. Если приложение тормозило раньше, опишите, на каком экране, и нажмите «Сообщить разработчику».',
   loading:(detail)=>'Похоже, часть данных не догрузилась. '+detail+' Приложение само повторяет загрузку в фоне — подождите немного на этом экране, часы должны появиться без перезагрузки страницы. Если прочерки останутся, нажмите «Обновить раздел», а если и это не поможет — «Сообщить разработчику», я приложу диагностику.',
   reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
-  help:'Я помощник Timeax. Могу: показать ваши часы за месяц, посчитать зарплату по ставке, проверить готовность расчётных листков, объяснить, почему не открылся кабинет, подсказать, как сообщить об отсутствии, и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
+  help:'Я помощник Timeax. Могу: показать ваши часы за месяц, посчитать зарплату по ставке, проверить готовность расчётных листков, объяснить, почему не открылся кабинет, сообщить об отсутствии, подготовить и по вашему подтверждению отправить сообщение агентству или руководителю, и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   open:'Открыть',report:'Сообщить разработчику',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
   hoursDenied:'Сервер отказал в доступе к часам (403), поэтому цифру я сейчас не вижу и выдумывать не буду. Откройте раздел по кнопке ниже; если там тоже отказ — сообщите разработчику.',
@@ -242,7 +244,7 @@ const TEXT={
   diagnostics:n=>n>0?'Widzę ostatnie zdarzenia ładowania: '+n+'. Mogę dołączyć je do zgłoszenia do programisty.':'Nie widzę błędów ładowania w tej karcie. Opisz ekran i użyj „Zgłoś do programisty”.',
   loading:(detail)=>'Wygląda na to, że część danych się nie doczytała. '+detail+' Aplikacja sama ponawia ładowanie w tle — poczekaj chwilę na tym ekranie, godziny powinny pojawić się bez odświeżania strony. Jeśli kreski zostaną, użyj „Odśwież sekcję”, a jeśli to nie pomoże — „Zgłoś do programisty”.',
   reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
-  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, policzyć wynagrodzenie według stawki, sprawdzić gotowość pasków, wyjaśnić problem z gabinetem, podpowiedzieć zgłoszenie nieobecności i wysłać zgłoszenie błędów do programisty.',
+  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, policzyć wynagrodzenie według stawki, sprawdzić gotowość pasków, wyjaśnić problem z gabinetem, zgłosić nieobecność, przygotować i po Twoim potwierdzeniu wysłać wiadomość do agencji lub kierownika oraz wysłać zgłoszenie błędów do programisty.',
   open:'Otwórz',report:'Zgłoś do programisty',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
   hoursDenied:'Serwer odmówił dostępu do godzin (403), więc nie widzę teraz liczby i nie będę jej zgadywać. Otwórz sekcję przyciskiem poniżej; jeśli tam też jest odmowa — zgłoś do programisty.',
@@ -279,7 +281,7 @@ const TEXT={
   diagnostics:n=>n>0?'Бачу останні події завантаження: '+n+'. Можу додати їх до звіту розробнику.':'Помилок завантаження в цій вкладці не бачу. Опишіть екран і натисніть «Повідомити розробника».',
   loading:(detail)=>'Схоже, частина даних не довантажилася. '+detail+' Застосунок сам повторює завантаження у фоні — зачекайте трохи на цьому екрані, години мають з’явитися без перезавантаження сторінки. Якщо прочерки залишаться, натисніть «Оновити розділ», а якщо не допоможе — «Повідомити розробника».',
   reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
-  help:'Я помічник Timeax. Можу показати години за місяць, порахувати зарплату за ставкою, перевірити готовність розрахункових листків, пояснити проблему з кабінетом, підказати про відсутність і надіслати звіт про помилки розробнику.',
+  help:'Я помічник Timeax. Можу показати години за місяць, порахувати зарплату за ставкою, перевірити готовність розрахункових листків, пояснити проблему з кабінетом, повідомити про відсутність, підготувати і після вашого підтвердження надіслати повідомлення агенції або керівнику та надіслати звіт про помилки розробнику.',
   open:'Відкрити',report:'Повідомити розробника',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
   hoursDenied:'Сервер відмовив у доступі до годин (403), тож цифри зараз не бачу і вигадувати не буду. Відкрийте розділ кнопкою нижче; якщо там теж відмова — повідомте розробника.',
@@ -326,11 +328,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {status:200,value:await response.json().catch(()=>null)};
   }catch{return {status:503,value:null}}
  }
- async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={}}){
+ async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={},actionPayload=null,state=null}){
   const t=TEXT[language],actions=[],facts={context:{role:context.role??null,kind:context.kind??null,
    section:context.section??null,currentMonth:context.currentMonth??null,accessStatus:context.accessStatus??null}};
-  const nav=(section,label,month,org)=>actions.push({type:'navigate',section,organizationId:org??organizationId,
-   ...(month?{month}:{}),label:label??(sectionLabel(language,section,context.role,context.kind)+(month?' · '+month:''))});
+  const nav=(section,label,month,org,day)=>actions.push({type:'navigate',section,organizationId:org??organizationId,
+   ...(month?{month}:{}),...(day?{day}:{}),
+   label:label??(sectionLabel(language,section,context.role,context.kind)+(month?' · '+month:''))});
   if(!organizationId||!UUID.test(organizationId)){
    return {text:t.help,actions,facts};
   }
@@ -438,7 +441,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   }
   if(intent==='payslips'){
    const L=SECTION_LABELS[language];
-   const confirm=/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу/i.test(message);
+   const confirm=actionPayload?.kind==='payslips'&&actionPayload.step==='issue'
+    ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу/i.test(message);
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
    if(read?.status!==200||!read.value||context.role==='worker'){
     nav('payslips');
@@ -525,7 +529,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     ready:ready.length,prepared,alreadyIssued,totalNetCents:totalNet,
     readyWorkers:ready.map(x=>({name:x.name,netCents:readyCalc(x).netCents,minutes:x.source.paidMinutes})),
     notReady,confirm};
-   nav('timecards',null,month);nav('payslips',null,month);
+   nav('timecards',null,month);nav('payslips');
    if(confirm){
     if(!ready.length)return {text:t.payslipsNothing(month,L.payslips),actions,facts};
     let issued=0;const failed=[];
@@ -548,7 +552,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(ready.length){
     text+='\n'+t.payslipsConfirmAsk(ready.length,totalNet);
     actions.push({type:'confirm',label:t.payslipsConfirmButton(ready.length),
-     confirmText:t.payslipsConfirmText(month)});
+     confirmText:t.payslipsConfirmText(month),payload:{kind:'payslips',step:'issue',month}});
    }
    return {text,actions,facts};
   }
@@ -585,7 +589,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const todayWarsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
    const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
    const encoded=message.match(/date=(\d{4}-\d{2}-\d{2})(?:\s+site=([0-9a-f-]{36}|null))?(?:\s+recipient=([0-9a-f-]{36}))?/);
-   let date=encoded?.[1]??null;
+   const payload=actionPayload?.kind==='absence'?actionPayload:null;
+   let date=(typeof payload?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(payload.date)?payload.date:null)??encoded?.[1]??null;
    if(!date){
     if(/сегодня|dziś|dzisiaj|сьогодні/i.test(message))date=todayWarsaw;
     else if(/завтра|jutro/i.test(message))date=shiftDay(todayWarsaw,1);
@@ -599,8 +604,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(context.role&&context.role!=='worker'){nav('absence');return {text:A.notWorker,actions,facts};}
    if(!date){
     actions.push(
-     {type:'confirm',label:A.today+' · '+todayWarsaw,confirmText:'Предупредить об отсутствии date='+todayWarsaw},
-     {type:'confirm',label:A.tomorrow+' · '+shiftDay(todayWarsaw,1),confirmText:'Предупредить об отсутствии date='+shiftDay(todayWarsaw,1)});
+     {type:'confirm',label:A.today+' · '+todayWarsaw,confirmText:A.today+' · '+todayWarsaw,
+      payload:{kind:'absence',step:'date',date:todayWarsaw}},
+     {type:'confirm',label:A.tomorrow+' · '+shiftDay(todayWarsaw,1),confirmText:A.tomorrow+' · '+shiftDay(todayWarsaw,1),
+      payload:{kind:'absence',step:'date',date:shiftDay(todayWarsaw,1)}});
     nav('absence',A.choose);
     facts.absence={step:'date'};
     return {text:A.askDate,actions,facts};
@@ -623,18 +630,20 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    facts.absence={date,recipients:options.length};
    if(team?.status!==200||!options.length){nav('absence');actions.push({type:'report',label:t.report});
     return {text:team?.status===200?A.noRecipients:A.failed,actions,facts};}
-   const chosenId=encoded?.[3]??null;
-   const chosen=chosenId?options.find(o=>o.id===chosenId&&(encoded[2]==='null'?o.siteId===null:o.siteId===encoded[2])):options.length===1?options[0]:null;
-   const confirming=/подтверждаю отсутствие|potwierdzam nieobecność|підтверджую відсутність/i.test(message);
+   const chosenId=(UUID.test(payload?.recipientId??'')?payload.recipientId:null)??encoded?.[3]??null;
+   const chosenSite=payload?(UUID.test(payload.siteId??'')?payload.siteId:null):encoded?.[2]==='null'?null:encoded?.[2];
+   const chosen=chosenId?options.find(o=>o.id===chosenId&&o.siteId===chosenSite):options.length===1?options[0]:null;
+   const confirming=payload?.step==='send'
+    ||/подтверждаю отсутствие|potwierdzam nieobecność|підтверджую відсутність/i.test(message);
    if(!chosen){
-    for(const option of options.slice(0,6))actions.push({type:'confirm',label:option.label,
-     confirmText:'Предупредить об отсутствии date='+date+' site='+(option.siteId??'null')+' recipient='+option.id});
+    for(const option of options.slice(0,6))actions.push({type:'confirm',label:option.label,confirmText:option.label,
+     payload:{kind:'absence',step:'recipient',date,siteId:option.siteId,recipientId:option.id}});
     nav('absence');
     return {text:A.askWho(date),actions,facts};
    }
    if(!confirming){
-    actions.push({type:'confirm',label:A.send,
-     confirmText:'Подтверждаю отсутствие date='+date+' site='+(chosen.siteId??'null')+' recipient='+chosen.id});
+    actions.push({type:'confirm',label:A.send,confirmText:A.send,
+     payload:{kind:'absence',step:'send',date,siteId:chosen.siteId,recipientId:chosen.id}});
     nav('absence');
     facts.absence.step='confirm';
     return {text:A.summary(date,chosen.label),actions,facts};
@@ -647,6 +656,447 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(result?.status!==200){actions.push({type:'report',label:t.report});
     return {text:A.failed,actions,facts};}
    return {text:A.sent(date,chosen.label),actions,facts};
+  }
+  if(intent==='missed-clock'){
+   // Missed clock-in/out: check the worker's own shift and schedule first,
+   // ask only for the missing time, then record/correct through the same
+   // handlers as the calendar buttons or draft a message to the leader.
+   // NFC sites cannot be written manually; there the honest path is the
+   // message plus the calendar anchor where the missing-end panel lives.
+   const K={
+    ru:{agency:'Агентство',leader:'Руководитель',factory:'Производство',
+     notWorker:'Пропущенную отметку помогает исправить сам работник в своём кабинете. Откройте раздел по кнопке ниже.',
+     recorded:(day,start,end)=>'Проверил: за '+day+' у вас уже записана смена '+start+'–'+end+'. Если конец на самом деле был другой, напишите правильное время окончания, например 14:00, — исправлю после вашего подтверждения. Или отправьте сообщение руководителю кнопкой ниже.',
+     open:(day,start,site)=>'Проверил: за '+day+' вижу начало смены в '+start+(site?' ('+site+')':'')+', а отметки конца нет. Во сколько вы фактически закончили?',
+     plan:(day,start,end,site)=>'Проверил: по графику '+day+' у вас смена '+start+'–'+end+(site?' ('+site+')':'')+', а записанных часов за этот день нет. Во сколько вы фактически закончили?',
+     noPlan:day=>'Проверил: записанных часов за '+day+' нет, и смены по графику на этот день я не вижу. Напишите время начала и конца, например 06:00–14:00, — запишу после подтверждения или подготовлю сообщение руководителю.',
+     bySchedule:end=>'По графику · '+end,askOwn:'Или напишите своё время, например 14:00.',
+     summary:(day,start,end,site)=>'Проверьте: смена '+day+', '+start+'–'+end+(site?', '+site:'')+'. Записать эти часы?',
+     summaryMessage:(day,start,end)=>'Проверьте: смена '+day+', '+start+'–'+end+'. На этой площадке часы вручную не записываются, поэтому подготовлю сообщение руководителю/агентству с фактическим временем.',
+     record:'Записать часы',correct:'Исправить часы',message:'Написать руководителю',
+     recordedOk:(day,start,end,label)=>'Готово: записал смену '+day+', '+start+'–'+end+'. Часы уже в разделе «'+label+'».',
+     correctedOk:(day,start,end,label)=>'Готово: исправил смену '+day+' на '+start+'–'+end+'. Проверка в разделе «'+label+'».',
+     failed:'Не удалось записать часы. Попробуйте ещё раз кнопкой ниже, отправьте сообщение руководителю или сообщите разработчику.',
+     draft:(day,start,end)=>'Здравствуйте! У меня разрядился телефон, и я не отметился на конец смены '+day+'. Фактически работал с '+start+' до '+end+'. Прошу учесть это время. Спасибо!',
+     draftSubject:'Пропущенная отметка конца смены',
+     draftReady:(draft,who)=>'Подготовил сообщение'+(who?' для получателя — '+who:'')+':\n«'+draft+'»\n'+(who?'Отправить?':'Кому отправить?'),
+     send:'Отправить'},
+    pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',
+     notWorker:'Brakujące odbicie pomaga poprawić sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.',
+     recorded:(day,start,end)=>'Sprawdziłem: za '+day+' masz już zapisaną zmianę '+start+'–'+end+'. Jeśli koniec był inny, napisz właściwą godzinę zakończenia, np. 14:00 — poprawię po Twoim potwierdzeniu. Albo wyślij wiadomość do kierownika przyciskiem poniżej.',
+     open:(day,start,site)=>'Sprawdziłem: za '+day+' widzę początek zmiany o '+start+(site?' ('+site+')':'')+', a odbicia na koniec nie ma. O której faktycznie skończyłeś?',
+     plan:(day,start,end,site)=>'Sprawdziłem: według grafiku '+day+' masz zmianę '+start+'–'+end+(site?' ('+site+')':'')+', a zapisanych godzin za ten dzień nie ma. O której faktycznie skończyłeś?',
+     noPlan:day=>'Sprawdziłem: zapisanych godzin za '+day+' nie ma i zmiany w grafiku na ten dzień nie widzę. Napisz godzinę początku i końca, np. 06:00–14:00 — zapiszę po potwierdzeniu albo przygotuję wiadomość do kierownika.',
+     bySchedule:end=>'Według grafiku · '+end,askOwn:'Albo napisz własną godzinę, np. 14:00.',
+     summary:(day,start,end,site)=>'Sprawdź: zmiana '+day+', '+start+'–'+end+(site?', '+site:'')+'. Zapisać te godziny?',
+     summaryMessage:(day,start,end)=>'Sprawdź: zmiana '+day+', '+start+'–'+end+'. Na tym zakładzie godzin nie zapisuje się ręcznie, więc przygotuję wiadomość do kierownika/agencji z faktycznym czasem.',
+     record:'Zapisz godziny',correct:'Popraw godziny',message:'Napisz do kierownika',
+     recordedOk:(day,start,end,label)=>'Gotowe: zapisałem zmianę '+day+', '+start+'–'+end+'. Godziny są już w sekcji „'+label+'”.',
+     correctedOk:(day,start,end,label)=>'Gotowe: poprawiłem zmianę '+day+' na '+start+'–'+end+'. Sprawdź w sekcji „'+label+'”.',
+     failed:'Nie udało się zapisać godzin. Spróbuj ponownie przyciskiem poniżej, wyślij wiadomość do kierownika albo zgłoś do programisty.',
+     draft:(day,start,end)=>'Dzień dobry! Rozładował mi się telefon i nie odbiłem się na koniec zmiany '+day+'. Faktycznie pracowałem od '+start+' do '+end+'. Proszę o uwzględnienie tego czasu. Dziękuję!',
+     draftSubject:'Brak odbicia na koniec zmiany',
+     draftReady:(draft,who)=>'Przygotowałem wiadomość'+(who?' do odbiorcy — '+who:'')+':\n„'+draft+'”\n'+(who?'Wysłać?':'Do kogo wysłać?'),
+     send:'Wyślij'},
+    uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',
+     notWorker:'Пропущену відмітку допомагає виправити сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.',
+     recorded:(day,start,end)=>'Перевірив: за '+day+' у вас уже записана зміна '+start+'–'+end+'. Якщо кінець насправді був інший, напишіть правильний час завершення, наприклад 14:00, — виправлю після вашого підтвердження. Або надішліть повідомлення керівнику кнопкою нижче.',
+     open:(day,start,site)=>'Перевірив: за '+day+' бачу початок зміни о '+start+(site?' ('+site+')':'')+', а відмітки кінця немає. О котрій ви фактично закінчили?',
+     plan:(day,start,end,site)=>'Перевірив: за графіком '+day+' у вас зміна '+start+'–'+end+(site?' ('+site+')':'')+', а записаних годин за цей день немає. О котрій ви фактично закінчили?',
+     noPlan:day=>'Перевірив: записаних годин за '+day+' немає, і зміни за графіком на цей день я не бачу. Напишіть час початку і кінця, наприклад 06:00–14:00, — запишу після підтвердження або підготую повідомлення керівнику.',
+     bySchedule:end=>'За графіком · '+end,askOwn:'Або напишіть свій час, наприклад 14:00.',
+     summary:(day,start,end,site)=>'Перевірте: зміна '+day+', '+start+'–'+end+(site?', '+site:'')+'. Записати ці години?',
+     summaryMessage:(day,start,end)=>'Перевірте: зміна '+day+', '+start+'–'+end+'. На цьому майданчику години вручну не записуються, тож підготую повідомлення керівнику/агенції з фактичним часом.',
+     record:'Записати години',correct:'Виправити години',message:'Написати керівнику',
+     recordedOk:(day,start,end,label)=>'Готово: записав зміну '+day+', '+start+'–'+end+'. Години вже в розділі «'+label+'».',
+     correctedOk:(day,start,end,label)=>'Готово: виправив зміну '+day+' на '+start+'–'+end+'. Перевірка в розділі «'+label+'».',
+     failed:'Не вдалося записати години. Спробуйте ще раз кнопкою нижче, надішліть повідомлення керівнику або повідомте розробника.',
+     draft:(day,start,end)=>'Доброго дня! У мене розрядився телефон, і я не відмітився на кінець зміни '+day+'. Фактично працював з '+start+' до '+end+'. Прошу врахувати цей час. Дякую!',
+     draftSubject:'Пропущена відмітка кінця зміни',
+     draftReady:(draft,who)=>'Підготував повідомлення'+(who?' для отримувача — '+who:'')+':\n«'+draft+'»\n'+(who?'Надіслати?':'Кому надіслати?'),
+     send:'Надіслати'},
+   }[language];
+   const homeLabel=sectionLabel(language,'home',context.role,context.kind);
+   if(context.role&&context.role!=='worker'){nav('home');return {text:K.notWorker,actions,facts,exact:true};}
+   const pending=state?.kind==='missed-clock'?state:null;
+   const payload=actionPayload?.kind==='missed-clock'?actionPayload:null;
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+   const shiftDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
+   const yesterday=shiftDay(today,-1);
+   const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+   let day=typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day)?pending.day
+    :/вчера|wczoraj|учора/i.test(message)?yesterday:today;
+   const month=day.slice(0,7);
+   const [team,internalRead,factoryRead]=await Promise.all([
+    internal(request,'/api/team/'+organizationId+'/context'),
+    context.kind==='factory'?Promise.resolve(null)
+     :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
+    internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month)]);
+   const teamCtx=team?.value;
+   const plans=[];
+   for(const p of teamCtx?.agencySchedule??[])
+    if(p&&typeof p.localDate==='string'&&validTime(p.startTime)&&validTime(p.endTime)
+     &&(!Array.isArray(p.recipients)||!p.recipients.length||p.recipients.includes(context.membershipId)))
+     plans.push({day:p.localDate,start:p.startTime,end:p.endTime,siteId:UUID.test(p.siteId??'')?p.siteId:null});
+   for(const e of teamCtx?.entries??[])
+    if(e?.kind==='schedule'&&e.state==='active'&&typeof e.payload?.localDate==='string'
+     &&validTime(e.payload.startTime)&&validTime(e.payload.endTime)
+     &&(!Array.isArray(e.recipients)||!e.recipients.length||e.recipients.includes(context.membershipId)))
+     plans.push({day:e.payload.localDate,start:e.payload.startTime,end:e.payload.endTime,
+      siteId:UUID.test(e.siteId??'')?e.siteId:null});
+   const ownShifts=[];
+   for(const r of internalRead?.value?.shifts??[])
+    if(r.membershipId===context.membershipId&&typeof r.data?.localDate==='string')
+     ownShifts.push({source:'internal',id:r.id,revision:r.revision,siteId:r.worksiteId,
+      siteName:r.worksiteName??null,day:r.data.localDate,start:r.data.startTime,end:r.data.endTime,
+      breakStatus:r.data.breakStatus,breakMinutes:r.data.breakMinutes,breakTreatment:r.data.breakTreatment,
+      comment:r.data.comment??'',open:!!r.data.nfcTaps?.startAt&&!r.data.nfcTaps?.endAt});
+   for(const r of factoryRead?.value?.shifts??[])
+    if(r.membership_id===context.membershipId&&r.agency_id===organizationId&&typeof r.data?.localDate==='string')
+     ownShifts.push({source:'factory',id:r.id,revision:r.revision,siteId:r.worksite_id,
+      siteName:null,day:r.data.localDate,start:r.data.startTime,end:r.data.endTime,
+      breakStatus:r.data.breakStatus,breakMinutes:r.data.breakMinutes,breakTreatment:r.data.breakTreatment,
+      comment:r.data.comment??'',editable:r.editable===true&&!r.data.nfcTaps,
+      open:r.data.nfcPresence==='pending'||!!r.data.nfcTaps?.startAt&&!r.data.nfcTaps?.endAt});
+   // No explicit day: prefer today, else yesterday's unrecorded plan.
+   if(!pending&&!/вчера|wczoraj|учора|сегодня|dziś|dzisiaj|сьогодні/i.test(message)
+    &&!plans.some(p=>p.day===today)&&!ownShifts.some(x=>x.day===today)
+    &&plans.some(p=>p.day===yesterday)&&!ownShifts.some(x=>x.day===yesterday))day=yesterday;
+   const plan=plans.find(p=>p.day===day)??null;
+   const recorded=ownShifts.filter(x=>x.day===day);
+   const openShift=recorded.find(x=>x.open)??null;
+   const closedShift=recorded.find(x=>!x.open&&validTime(x.end))??null;
+   // Writable sites mirror resolveWorkerShiftAssignment in the UI.
+   const writable=new Map();
+   for(const w of internalRead?.value?.worksites??[])
+    if(UUID.test(w?.id??''))writable.set(w.id,{id:w.id,name:w.name??null,source:'internal',enabled:w.manualEntry===true});
+   for(const a of factoryRead?.value?.assignments??[]){
+    if(a.membershipId!==context.membershipId||a.agencyId!==organizationId)continue;
+    const site=(factoryRead?.value?.sites??[]).find(x=>x.id===a.worksiteId);
+    if(site&&!writable.has(site.id))writable.set(site.id,{id:site.id,name:site.name??null,source:'factory',
+     enabled:a.nfc!==true&&site.mode==='self'});
+   }
+   const siteName=id=>writable.get(id)?.name
+    ??(teamCtx?.sites??[]).find(x=>x.id===id)?.name??null;
+   const statedRange=!pending?message.match(/(?:с|от|od|з)\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:до|-|–|—|do)\s*([01]?\d|2[0-3])[:.]([0-5]\d)/i):null;
+   let start=statedRange?statedRange[1].padStart(2,'0')+':'+statedRange[2]
+    :validTime(pending?.start)?pending.start:openShift?.start??plan?.start??closedShift?.start??null;
+   let siteId=UUID.test(pending?.siteId??'')?pending.siteId
+    :openShift?.siteId??plan?.siteId??closedShift?.siteId
+    ??([...writable.values()].filter(x=>x.enabled).length===1
+      ?[...writable.values()].find(x=>x.enabled).id:null);
+   let mode=pending?.mode==='correct'?'correct':'create';
+   if(!pending&&closedShift&&!openShift)mode='correct';
+   const correctable=mode==='correct'&&closedShift
+    &&(closedShift.source==='internal'||closedShift.editable);
+   const canRecord=mode==='create'
+    ?!!siteId&&writable.get(siteId)?.enabled===true:!!correctable;
+   facts.missedClock={day,plan:plan?{start:plan.start,end:plan.end}:null,
+    recorded:recorded.map(x=>({start:x.start,end:x.end,open:x.open,source:x.source})),
+    canRecord,mode};
+   const baseState={kind:'missed-clock',day,start,siteId,mode};
+   const messageAction=()=>actions.push({type:'confirm',label:K.message,confirmText:K.message,
+    payload:{kind:'missed-clock',step:'message'}});
+   // Message to leader/agency: hand over to the message scenario draft.
+   const toMessage=(end)=>{
+    const draft=K.draft(day,start,end);
+    const recipients=(teamCtx?.recipients??[]).filter(r=>UUID.test(r?.id??'')
+     &&['team_leader','agency_admin','factory_admin'].includes(r.role));
+    const labelOf=r=>(r.role==='team_leader'?K.leader:r.role==='factory_admin'?K.factory:K.agency)
+     +(r.displayName?' · '+String(r.displayName).slice(0,60):'')
+     +(r.organizationName?' · '+String(r.organizationName).slice(0,60):'');
+    const leaders=recipients.filter(r=>r.role==='team_leader');
+    const chosen=leaders.length===1?leaders[0]:recipients.length===1?recipients[0]:null;
+    if(chosen)actions.push({type:'confirm',label:K.send,confirmText:K.send,
+     payload:{kind:'message',step:'send',recipientId:chosen.id,
+      siteId:chosen.role==='team_leader'?siteId:null}});
+    else for(const r of recipients.slice(0,8))actions.push({type:'confirm',label:labelOf(r),
+     confirmText:labelOf(r),payload:{kind:'message',step:'recipient',recipientId:r.id,
+      siteId:r.role==='team_leader'?siteId:null}});
+    nav('messages');
+    return {text:K.draftReady(draft,chosen?labelOf(chosen):null),actions,facts,exact:true,
+     state:{kind:'message',step:'draft',hint:chosen?.role??'team_leader',draft,
+      subject:K.draftSubject,recipientId:chosen?.id??null,
+      siteId:chosen?.role==='team_leader'?siteId:null}};
+   };
+   const summary=(end)=>{
+    if(canRecord)actions.push({type:'confirm',label:mode==='correct'?K.correct:K.record,
+     confirmText:mode==='correct'?K.correct:K.record,
+     payload:{kind:'missed-clock',step:'record',end}});
+    messageAction();
+    nav('home',null,month,undefined,day);
+    return {text:canRecord?K.summary(day,start,end,siteName(siteId)):K.summaryMessage(day,start,end),
+     actions,facts,exact:true,state:{...baseState,step:'confirm',end}};
+   };
+   // Chosen end: button payload or typed time while waiting for it.
+   let end=validTime(payload?.end)?payload.end:validTime(pending?.end)?pending.end:null;
+   if(!end&&!pending){
+    const stated=message.match(/(?:закончил|закончила|skończył\S*|закінчив|закінчила)\s+(?:в|о)?\s*([01]?\d|2[0-3])[:.]([0-5]\d)/i);
+    if(stated)end=stated[1].padStart(2,'0')+':'+stated[2];
+    else if(statedRange)end=statedRange[3].padStart(2,'0')+':'+statedRange[4];
+   }
+   if(!payload&&pending?.step==='end'){
+    const times=message.match(/([01]?\d|2[0-3])[:.]([0-5]\d)/g)??[];
+    const norm=v=>{const [h,m]=v.split(/[:.]/);return h.padStart(2,'0')+':'+m};
+    if(pending.needStart&&times.length>=2){start=norm(times[0]);end=norm(times[1]);}
+    else if(times.length>=1)end=norm(times.at(-1));
+   }
+   if(payload?.step==='message'&&start&&(end||plan?.end))return toMessage(end??plan.end);
+   // «Напиши ему» after the missed-clock details: draft to the leader
+   // with the stated day and times, confirmation button included.
+   if(!payload&&start&&(end||plan?.end)&&(pending||statedRange)
+    &&/напиш|написать|отправ\S*\s+(ему|ей|руководител|агенц)|napisz|wyślij\s+(mu|jej|kierownik)|напиши|надішл/i.test(message))
+    return toMessage(end??plan.end);
+   if(payload?.step==='record'&&start&&end){
+    if(!canRecord)return summary(end);
+    const site=writable.get(siteId);
+    let result=null;
+    if(mode==='correct'&&closedShift){
+     const body={operationId:randomUUID(),id:closedShift.id,revision:closedShift.revision,
+      worksiteId:closedShift.siteId,localDate:day,startTime:start,endTime:end,
+      breakStatus:closedShift.breakStatus??'not-reported',
+      breakMinutes:closedShift.breakMinutes??0,
+      breakTreatment:closedShift.breakTreatment??'unpaid',comment:closedShift.comment??''};
+     result=closedShift.source==='factory'
+      ?await internal(request,'/api/factory-timecards/'+organizationId+'/correct',
+        {...body,reason:'Фактическое время смены'})
+      :await internal(request,'/api/timecards/'+organizationId+'/worker-correct',body);
+    }else if(site){
+     const body={operationId:randomUUID(),worksiteId:siteId,localDate:day,
+      startTime:start,endTime:end,comment:''};
+     result=site.source==='factory'
+      ?await internal(request,'/api/factory-timecards/'+organizationId+'/create',body)
+      :await internal(request,'/api/timecards/'+organizationId+'/create',body);
+    }
+    facts.missedClock.recordedNow=result?.status===200;
+    nav('home',null,month,undefined,day);
+    if(result?.status!==200){
+     actions.push({type:'confirm',label:mode==='correct'?K.correct:K.record,
+      confirmText:mode==='correct'?K.correct:K.record,
+      payload:{kind:'missed-clock',step:'record',end}});
+     messageAction();actions.push({type:'report',label:t.report});
+     return {text:K.failed,actions,facts,exact:true,state:{...baseState,step:'confirm',end}};
+    }
+    return {text:mode==='correct'?K.correctedOk(day,start,end,homeLabel)
+     :K.recordedOk(day,start,end,homeLabel),actions,facts,exact:true,state:null};
+   }
+   if(start&&end&&(pending?.step==='end'||!pending))return summary(end);
+   if(pending?.step==='confirm'&&start&&end)return summary(end);
+   // First answer: what was found, then ask only for the missing end.
+   if(closedShift&&!openShift&&!pending){
+    messageAction();nav('home',null,month,undefined,day);
+    return {text:K.recorded(day,closedShift.start,closedShift.end),actions,facts,exact:true,
+     state:{...baseState,step:'end',start:closedShift.start,siteId:closedShift.siteId,mode:'correct'}};
+   }
+   if(start){
+    if(plan?.end)actions.push({type:'confirm',label:K.bySchedule(plan.end),
+     confirmText:K.bySchedule(plan.end),payload:{kind:'missed-clock',step:'end',end:plan.end}});
+    messageAction();nav('home',null,month,undefined,day);
+    const text=openShift?K.open(day,start,siteName(siteId))
+     :plan?K.plan(day,plan.start,plan.end,siteName(siteId)):K.noPlan(day);
+    return {text:text+' '+K.askOwn,actions,facts,exact:true,
+     state:{...baseState,step:'end'}};
+   }
+   messageAction();nav('home',null,month,undefined,day);
+   return {text:K.noPlan(day),actions,facts,exact:true,
+    state:{...baseState,step:'end',needStart:true}};
+  }
+  if(intent==='message'){
+   // The assistant drafts the message itself and sends it through the
+   // existing team message handler, only after explicit confirmation.
+   // Recipients mirror eligibleTeamRecipients in the UI, so rights and
+   // audiences match the «Сообщения» section exactly.
+   const M={
+    ru:{agency:'Агентство',leader:'Руководитель',factory:'Производство',worker:'Работник',
+     askTopic:'О чём написать? Скажите своими словами, например: «нужны новые штаны» или «вопрос по графику на следующую неделю». Я составлю текст и покажу перед отправкой.',
+     draft:(draft,who)=>'Подготовил сообщение'+(who?' для получателя — '+who:'')+':\n«'+draft+'»\n'+(who?'Отправить? Если нужно изменить текст, просто напишите правку.':'Кому отправить?'),
+     send:'Отправить',sent:(who,draft,label)=>'Готово: отправил сообщение получателю — '+who+': «'+draft+'». Оно уже в разделе «'+label+'».',
+     failed:'Не удалось отправить сообщение. Черновик сохранён — попробуйте ещё раз кнопкой ниже, откройте раздел «Сообщения» или сообщите разработчику.',
+     noRecipients:'В этом кабинете не нашёл получателей для сообщения. Откройте раздел «Сообщения» по кнопке ниже.',
+     edited:'Обновил черновик.'},
+    pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',worker:'Pracownik',
+     askTopic:'O czym napisać? Powiedz swoimi słowami, np. „potrzebuję nowych spodni” albo „pytanie o grafik na przyszły tydzień”. Przygotuję tekst i pokażę przed wysłaniem.',
+     draft:(draft,who)=>'Przygotowałem wiadomość'+(who?' do odbiorcy — '+who:'')+':\n„'+draft+'”\n'+(who?'Wysłać? Jeśli trzeba zmienić tekst, po prostu napisz poprawkę.':'Do kogo wysłać?'),
+     send:'Wyślij',sent:(who,draft,label)=>'Gotowe: wysłałem wiadomość do odbiorcy — '+who+': „'+draft+'”. Jest już w sekcji „'+label+'”.',
+     failed:'Nie udało się wysłać wiadomości. Szkic jest zachowany — spróbuj ponownie przyciskiem poniżej, otwórz sekcję „Wiadomości” albo zgłoś do programisty.',
+     noRecipients:'W tym gabinecie nie znalazłem odbiorców wiadomości. Otwórz sekcję „Wiadomości” przyciskiem poniżej.',
+     edited:'Zaktualizowałem szkic.'},
+    uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',worker:'Працівник',
+     askTopic:'Про що написати? Скажіть своїми словами, наприклад: «треба нові штани» або «питання щодо графіка на наступний тиждень». Я складу текст і покажу перед надсиланням.',
+     draft:(draft,who)=>'Підготував повідомлення'+(who?' для отримувача — '+who:'')+':\n«'+draft+'»\n'+(who?'Надіслати? Якщо треба змінити текст, просто напишіть правку.':'Кому надіслати?'),
+     send:'Надіслати',sent:(who,draft,label)=>'Готово: надіслав повідомлення отримувачу — '+who+': «'+draft+'». Воно вже в розділі «'+label+'».',
+     failed:'Не вдалося надіслати повідомлення. Чернетку збережено — спробуйте ще раз кнопкою нижче, відкрийте розділ «Повідомлення» або повідомте розробника.',
+     noRecipients:'У цьому кабінеті не знайшов отримувачів для повідомлення. Відкрийте розділ «Повідомлення» кнопкою нижче.',
+     edited:'Оновив чернетку.'},
+   }[language];
+   const messagesLabel=sectionLabel(language,'messages',context.role,context.kind);
+   const pending=state?.kind==='message'?state:null;
+   const payload=actionPayload?.kind==='message'?actionPayload:null;
+   // Request items the assistant can phrase as a polite request by itself.
+   const ITEMS=[
+    [/штаны|штанов|spodni|штани/i,{ru:'мне нужны новые рабочие штаны',pl:'potrzebuję nowych spodni roboczych',uk:'мені потрібні нові робочі штани'}],
+    [/обув|buty|butów|взуття/i,{ru:'мне нужна новая рабочая обувь',pl:'potrzebuję nowych butów roboczych',uk:'мені потрібне нове робоче взуття'}],
+    [/перчатк|rękawic|рукавиц/i,{ru:'мне нужны новые рабочие перчатки',pl:'potrzebuję nowych rękawic roboczych',uk:'мені потрібні нові робочі рукавиці'}],
+    [/куртк|kurtk/i,{ru:'мне нужна новая рабочая куртка',pl:'potrzebuję nowej kurtki roboczej',uk:'мені потрібна нова робоча куртка'}],
+    [/каск|kask/i,{ru:'мне нужна новая защитная каска',pl:'potrzebuję nowego kasku ochronnego',uk:'мені потрібна нова захисна каска'}],
+    [/жилет|kamizelk/i,{ru:'мне нужен новый сигнальный жилет',pl:'potrzebuję nowej kamizelki odblaskowej',uk:'мені потрібний новий сигнальний жилет'}],
+    [/одежд|ubran|одяг/i,{ru:'мне нужна новая рабочая одежда',pl:'potrzebuję nowego ubrania roboczego',uk:'мені потрібний новий робочий одяг'}],
+    [/инструмент|narzędzi|інструмент/i,{ru:'мне нужны инструменты для работы',pl:'potrzebuję narzędzi do pracy',uk:'мені потрібні інструменти для роботи'}],
+   ];
+   const compose=text=>{
+    const item=ITEMS.find(([pattern])=>pattern.test(text));
+    if(item){
+     const need=item[1][language];
+     const draft=language==='pl'?'Dzień dobry! '+need[0].toUpperCase()+need.slice(1)+'. Proszę o informację, gdzie i kiedy mogę je odebrać. Dziękuję!'
+      :language==='uk'?'Доброго дня! '+need[0].toUpperCase()+need.slice(1)+'. Підкажіть, будь ласка, де і коли я можу їх отримати? Дякую!'
+      :'Здравствуйте! '+need[0].toUpperCase()+need.slice(1)+'. Подскажите, пожалуйста, где и когда я могу их получить? Спасибо!';
+     return {draft,subject:language==='pl'?'Odzież robocza':language==='uk'?'Робочий одяг':'Рабочая одежда'};
+    }
+    const topic=text.trim().replace(/[.!?]+$/,'');
+    const draft=language==='pl'?'Dzień dobry! Zwracam się z prośbą: '+topic+'. Proszę o informację, jak można to załatwić. Dziękuję!'
+     :language==='uk'?'Доброго дня! Звертаюся з проханням: '+topic+'. Підкажіть, будь ласка, як це можна вирішити? Дякую!'
+     :'Здравствуйте! Обращаюсь с просьбой: '+topic+'. Подскажите, пожалуйста, как это можно решить? Спасибо!';
+    return {draft,subject:topic.slice(0,80)};
+   };
+   const stripCommand=text=>text
+    .replace(/^(надо|нужно|хочу|треба|потрібно|chcę|muszę)\s+/i,'')
+    .replace(/(в|до|do)\s+(агенцию|агентство|агенції|agencji|руководителю|бригадиру|kierownika|керівнику|компанию|фирму|firmy)\s*/gi,' ')
+    .replace(/(написать|напиши|написати|napisać|napisz|отправить|отправь|wyślij|надішли|сообщение|сообщения|письмо|wiadomość|повідомлення|попросить|попроси|попросити|poprosić)\s*/gi,' ')
+    .replace(/^[,.\s]+|[,.\s]+$/g,'').trim();
+   const hintOf=text=>/агенц|agencj/i.test(text)?'agency_admin'
+    :/руководител|бригадир|kierownik|brygadzist|керівник/i.test(text)?'team_leader'
+    :/производств|завод|фабрик|zakład|виробництв/i.test(text)?'factory_admin'
+    :/работник|pracownik|працівник/i.test(text)?'worker':null;
+   // Recipient options from the real team context, same audiences as UI.
+   const team=await internal(request,'/api/team/'+organizationId+'/context');
+   const ctx=team?.value;
+   const options=[];
+   if(team?.status===200&&ctx){
+    const sites=Array.isArray(ctx.sites)?ctx.sites.filter(x=>UUID.test(x?.id??'')):[];
+    const recipients=(Array.isArray(ctx.recipients)?ctx.recipients:[])
+     .filter(r=>UUID.test(r?.id??'')&&typeof r.role==='string');
+    const audiences=ctx.role==='worker'?['agency','leader','factory']
+     :ctx.role==='team_leader'?['workers','agency']
+     :ctx.role==='agency_admin'?['workers','production','leader']
+     :ctx.role==='factory_admin'&&ctx.factoryChat?['workers']:[];
+    const needsSite=audience=>ctx.role==='team_leader'||ctx.role==='factory_admin'
+     ||['leader','factory','production'].includes(audience);
+    const eligible=(audience,site)=>{
+     const atSite=r=>site&&Array.isArray(r.worksiteIds)&&r.worksiteIds.includes(site);
+     if(ctx.role==='worker'){
+      if(audience==='agency')return recipients.filter(r=>r.role==='agency_admin'&&r.organizationId===organizationId);
+      if(audience==='leader')return recipients.filter(r=>r.role==='team_leader'&&atSite(r));
+      if(audience==='factory'&&ctx.factoryChat===true)return recipients.filter(r=>r.role==='factory_admin'&&atSite(r));
+     }
+     if(ctx.role==='factory_admin'&&ctx.factoryChat===true&&audience==='workers')
+      return recipients.filter(r=>r.role==='worker'&&r.organizationId===organizationId&&atSite(r));
+     if(ctx.role==='agency_admin'||ctx.role==='team_leader'){
+      if(audience==='workers')return recipients.filter(r=>r.role==='worker'
+       &&(ctx.role==='agency_admin'?r.organizationId===organizationId:atSite(r)));
+      if(audience==='production')return recipients.filter(r=>r.role==='worker'&&atSite(r)
+       &&(ctx.role==='team_leader'||r.organizationId===organizationId));
+      if(audience==='leader'&&ctx.role==='agency_admin')return recipients.filter(r=>r.role==='team_leader'&&atSite(r));
+      if(audience==='agency'&&ctx.role==='team_leader')return recipients.filter(r=>r.role==='agency_admin'&&atSite(r));
+     }
+     return [];
+    };
+    for(const audience of audiences){
+     const siteList=needsSite(audience)?sites.map(x=>x.id):[null];
+     for(const siteId of siteList)for(const r of eligible(audience,siteId)){
+      const kind=r.role==='team_leader'?M.leader:r.role==='factory_admin'?M.factory:r.role==='worker'?M.worker:M.agency;
+      const siteName=siteId?sites.find(x=>x.id===siteId)?.name:null;
+      const label=kind+(r.displayName?' · '+String(r.displayName).slice(0,60):'')
+       +(r.organizationName?' · '+String(r.organizationName).slice(0,60):'')
+       +(siteName?' · '+String(siteName).slice(0,60):'');
+      if(!options.some(o=>o.id===r.id&&o.siteId===siteId))options.push({id:r.id,siteId,role:r.role,label});
+     }
+    }
+   }
+   facts.message={recipients:options.length};
+   if(!options.length){
+    nav('messages');actions.push({type:'report',label:t.report});
+    return {text:M.noRecipients,actions,facts,exact:true};
+   }
+   // Draft: from pending state, an edit, the topic answer, or this request.
+   let draft=typeof pending?.draft==='string'&&pending.draft.trim()?pending.draft.slice(0,2000):null;
+   let subject=typeof pending?.subject==='string'?pending.subject.slice(0,120):null;
+   let hint=pending?.hint??hintOf(message);
+   let edited=false;
+   const typedSend=/^(отправь|отправить|send|wyślij|wysłać|надішли|надіслати)[.!]?$/i.test(message.trim());
+   if(!payload&&pending?.step==='draft'&&draft&&!typedSend){
+    // Free text while a draft is pending is an edit of that draft.
+    const add=message.match(/^(?:добавь|допиши|dodaj|додай)\s+(.+)$/i);
+    if(add){
+     const extra=add[1].trim().replace(/^[«"„]|["»”]$/g,'');
+     const sentence=extra[0].toUpperCase()+extra.slice(1)+(/[.!?]$/.test(extra)?'':'.');
+     draft=draft.replace(/\s*(Спасибо!|Dziękuję!|Дякую!)$/,' '+sentence+' $1');
+     if(!draft.includes(sentence))draft=draft+' '+sentence;
+    }else if(message.trim().length>=20)draft=message.trim().slice(0,2000);
+    else{
+     const extra=message.trim();
+     const sentence=extra[0].toUpperCase()+extra.slice(1)+(/[.!?]$/.test(extra)?'':'.');
+     draft=draft.replace(/\s*(Спасибо!|Dziękuję!|Дякую!)$/,' '+sentence+' $1');
+     if(!draft.includes(sentence))draft=draft+' '+sentence;
+    }
+    edited=true;
+   }
+   if(!draft){
+    const quoted=message.match(/[«"„]([^»"”]{3,})[»"”]/);
+    const topic=pending?.step==='topic'?message.trim():stripCommand(message);
+    if(quoted&&pending?.step!=='topic'){draft=quoted[1].trim().slice(0,2000);subject=draft.slice(0,80);}
+    else if(topic.length>=3){const made=compose(topic);draft=made.draft;subject=made.subject;}
+   }
+   if(!draft){
+    nav('messages');
+    facts.message.step='topic';
+    return {text:M.askTopic,actions,facts,exact:true,
+     state:{kind:'message',step:'topic',hint}};
+   }
+   // Recipient: explicit button, pending choice, unique hint match, or ask.
+   const pickId=(UUID.test(payload?.recipientId??'')?payload.recipientId:null)
+    ??(UUID.test(pending?.recipientId??'')?pending.recipientId:null);
+   const pickSite=payload?(UUID.test(payload.siteId??'')?payload.siteId:null)
+    :(UUID.test(pending?.siteId??'')?pending.siteId:null);
+   let chosen=pickId?options.find(o=>o.id===pickId&&o.siteId===pickSite):null;
+   if(!chosen&&hint){
+    const matches=options.filter(o=>o.role===hint);
+    if(matches.length===1)chosen=matches[0];
+   }
+   if(!chosen&&options.length===1)chosen=options[0];
+   const nextState={kind:'message',step:'draft',hint,draft,subject,
+    recipientId:chosen?.id??null,siteId:chosen?.siteId??null};
+   facts.message={...facts.message,step:chosen?'confirm':'recipient',draft,subject,
+    recipient:chosen?.label??null};
+   if(payload?.step==='send'||typedSend&&chosen){
+    if(!chosen){
+     // Send pressed without a recipient: fall through to recipient choice.
+    }else{
+     const result=await internal(request,'/api/team/'+organizationId+'/message',
+      {operationId:randomUUID(),siteId:chosen.siteId,recipients:[chosen.id],
+       payload:{text:draft,...(ctx?.messageThreads&&subject?{subject}:{})}});
+     facts.message.sent=result?.status===200;
+     nav('messages');
+     if(result?.status!==200){
+      actions.push({type:'confirm',label:M.send,confirmText:M.send,
+       payload:{kind:'message',step:'send',recipientId:chosen.id,siteId:chosen.siteId}});
+      actions.push({type:'report',label:t.report});
+      return {text:M.failed,actions,facts,exact:true,state:nextState};
+     }
+     return {text:M.sent(chosen.label,draft,messagesLabel),actions,facts,exact:true,state:null};
+    }
+   }
+   if(chosen){
+    actions.push({type:'confirm',label:M.send,confirmText:M.send,
+     payload:{kind:'message',step:'send',recipientId:chosen.id,siteId:chosen.siteId}});
+   }else{
+    const shown=hint?options.filter(o=>o.role===hint):options;
+    for(const option of (shown.length?shown:options).slice(0,8))
+     actions.push({type:'confirm',label:option.label,confirmText:option.label,
+      payload:{kind:'message',step:'recipient',recipientId:option.id,siteId:option.siteId}});
+   }
+   nav('messages');
+   return {text:(edited?M.edited+' ':'')+M.draft(draft,chosen?.label??null),
+    actions,facts,exact:true,state:nextState};
   }
   if(intent==='loading'||intent==='diagnostics'){
    const failed=diagnostics.filter(d=>d.kind==='error'),slow=diagnostics.filter(d=>d.kind==='slow');
@@ -695,7 +1145,21 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    h&&['user','assistant'].includes(h.role)&&typeof h.text==='string'&&h.text.trim()
     ?[{role:h.role,text:h.text.slice(0,2000)}]:[]):[];
   const diagnostics=sanitizeDiagnostics(body.diagnostics);
+  const actionPayload=body.action&&typeof body.action==='object'&&!Array.isArray(body.action)
+   &&typeof body.action.kind==='string'?body.action:null;
+  const state=body.state&&typeof body.state==='object'&&!Array.isArray(body.state)
+   &&['message','missed-clock'].includes(body.state.kind)?body.state:null;
   let intent=detectIntent(message),toolMessage=message;
+  if(actionPayload?.kind==='absence')intent='absence';
+  else if(actionPayload?.kind==='message')intent='message';
+  else if(actionPayload?.kind==='payslips')intent='payslips';
+  else if(actionPayload?.kind==='missed-clock')intent='missed-clock';
+  else if(state?.kind==='missed-clock'&&['help','missed-clock','message'].includes(intent))intent='missed-clock';
+  else if(state?.kind==='message'&&(intent==='help'||intent==='message'))intent='message';
+  if(intent==='message'&&!state&&/(ему|ей|jemu|jej|йому|їй)/i.test(message)){
+   const previous=[...history].reverse().find(h=>h.role==='user'&&detectIntent(h.text)==='missed-clock');
+   if(previous){intent='missed-clock';toolMessage=previous.text+' '+message;}
+  }
   if(intent==='help'&&(parseBasis(message)||parseRate(message))){
    const previous=[...history].reverse().find(h=>h.role==='user'&&['salary','hours'].includes(detectIntent(h.text)));
    if(previous){intent='salary';toolMessage=previous.text+' '+message;}
@@ -709,10 +1173,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     role:access?.value?.membership?.role??null,kind:access?.value?.organization?.kind??null,
     membershipId:access?.value?.membership?.id??null};
   }
-  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context});
+  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state});
   tool.facts.diagnosticsCount=diagnostics.length;
   let text=tool.text,aiUsed=false,notice=null;
-  if(model){
+  if(model&&!tool.exact){
    const system=[
     'You are the built-in assistant of Timeax, workforce timekeeping for agencies, factories and workers.',
     'Answer in the user language ('+language+'), briefly and warmly, like a helpful colleague. The user may speak with slips or voice-recognition errors; infer intent.',
@@ -723,6 +1187,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     'Plain text only: no markdown, no **, no headings, no bullet lists.',
     'If TOOL_RESULT says something is unavailable or denied, explain that honestly and give the next step.',
     'Important actions (sending, changing hours or money) always need human confirmation; you only prepare and guide.',
+    'Never say you cannot send messages or cannot act for the user when the action exists in your tools with confirmation: you draft it, show it, and send it yourself after the user confirms. Carry details from earlier messages (dates, times, reasons) into the draft instead of asking again.',
     capabilityMap(language),
     'Current context: section='+section+', intent='+intent+', role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+', currentMonth='+context.currentMonth+'.',
     'TOOL_RESULT: '+JSON.stringify(tool.facts),
@@ -735,8 +1200,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     console.warn('[timeax-assistant] provider failed code='+(error?.code??'unknown')+' status='+(error?.status??'-'));
     notice=error?.code==='rate-limited'?TEXT[language].rateLimited:TEXT[language].notConfigured;
    }
-  }else notice=TEXT[language].notConfigured;
+  }else if(!tool.exact)notice=TEXT[language].notConfigured;
   return reply(200,{text,actions:tool.actions,quickReplies:tool.quickReplies??[],aiUsed,
-   ...(notice?{notice}:{})});
+   state:tool.state??null,...(notice?{notice}:{})});
  };
 }

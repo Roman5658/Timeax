@@ -3,11 +3,16 @@ import {useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {Mic,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,installDiagnostics} from './assistant-diagnostics';
+import {assistantAnchorPath} from './assistant-anchor';
 import '../styles/ai-assistant.css';
 
-type Action={type:'navigate'|'report'|'reload'|'confirm';section?:string;organizationId?:string;month?:string;label:string;confirmText?:string};
+type Action={type:'navigate'|'report'|'reload'|'confirm';section?:string;organizationId?:string;month?:string;day?:string;label:string;confirmText?:string;payload?:Record<string,unknown>};
 // The panel renders plain text; never show raw model markdown marks.
-const plain=(text:string)=>text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+const visible=(text:string)=>text
+ .replace(/\b(?:site|recipient|date)=[0-9a-f-]{36}\b/g,'')
+ .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g,'')
+ .replace(/\s{2,}/g,' ').trim();
+const plain=(text:string)=>visible(text).replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
  .replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1')
  .replace(/\*([^*\n]+)\*/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/\*\*/g,'');
 type Message={role:'user'|'assistant';text:string;actions?:Action[];quickReplies?:string[];notice?:string};
@@ -48,6 +53,9 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  const recognitionRef=useRef<SpeechRecognitionLike|null>(null);
  const listRef=useRef<HTMLDivElement|null>(null);
  const inputRef=useRef<HTMLTextAreaElement|null>(null);
+ // Opaque pending scenario state (e.g. a message draft) round-trips to the
+ // server; it is never rendered in the chat.
+ const pendingRef=useRef<unknown>(null);
  useEffect(()=>{installDiagnostics()},[]);
  useEffect(()=>{listRef.current?.scrollTo({top:listRef.current.scrollHeight})},[messages,busy,open]);
  // Grow the composer like a messenger: reset first so shrinking works too,
@@ -81,19 +89,22 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
   try{recognition.start()}catch{setListening(false)}
  }
 
- async function send(text:string){
+ async function send(text:string,options?:{display?:string;payload?:Record<string,unknown>}){
   const message=text.trim();
   if(!message||busy)return;
   setDraft('');if(inputRef.current)inputRef.current.style.height='auto';
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
-  setMessages(prev=>[...prev,{role:'user',text:message}]);
+  // The bubble shows the human label, never a technical payload.
+  setMessages(prev=>[...prev,{role:'user',text:visible(options?.display??message)}]);
   setBusy(true);
   try{
    const response=await fetch('/api/timeax/assistant',{method:'POST',credentials:'same-origin',cache:'no-store',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({message,language:lang,organizationId,section,history,diagnostics:diagnosticSnapshot()})});
+    body:JSON.stringify({message,language:lang,organizationId,section,history,diagnostics:diagnosticSnapshot(),
+     ...(options?.payload?{action:options.payload}:{}),state:pendingRef.current})});
    if(!response.ok)throw Error('assistant');
-   const data=await response.json() as {text:string;actions?:Action[];quickReplies?:string[];notice?:string};
+   const data=await response.json() as {text:string;actions?:Action[];quickReplies?:string[];notice?:string;state?:unknown};
+   pendingRef.current=data.state??null;
    setMessages(prev=>[...prev,{role:'assistant',text:data.text,actions:data.actions,quickReplies:data.quickReplies,notice:data.notice}]);
   }catch{
    setMessages(prev=>[...prev,{role:'assistant',text:copy.failed}]);
@@ -114,14 +125,20 @@ export function AiAssistant({organizationId,section}:{organizationId:string;sect
  }
 
  function runAction(action:Action){
-  if(action.type==='confirm'&&action.confirmText){void send(action.confirmText);return}
+  if(action.type==='confirm'&&(action.confirmText||action.payload)){
+   void send(action.confirmText??action.label,{display:action.label,payload:action.payload});return}
   if(action.type==='report'){void report();return}
   if(action.type==='reload'){window.location.reload();return}
-  if(action.type==='navigate'&&action.section){
-   const root='/workspace/'+(action.organizationId??organizationId);
-   const query=action.month&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(action.month)?'?month='+action.month:'';
-   navigate((action.section==='home'?root:root+'/'+action.section)+query);
+  if(action.type==='navigate'){
+   const path=assistantAnchorPath(action,organizationId);
+   if(!path)return;
+   navigate(path);
    setOpen(false);
+   // Same-page anchors (already in «Мой кабинет» for that month) change
+   // nothing visually by themselves; scroll to the section top so the
+   // tap always has a visible result.
+   requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
+   window.setTimeout(()=>window.scrollTo({top:0,behavior:'smooth'}),350);
   }
  }
 
