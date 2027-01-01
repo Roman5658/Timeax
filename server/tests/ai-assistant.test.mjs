@@ -69,10 +69,9 @@ test('without a key the assistant still answers salary from tool hours',async()=
  assert.equal(response.status,200);
  const body=await response.json();
  assert.equal(body.aiUsed,false);
- assert.match(body.notice,/встроенным сценариям/);
- assert.doesNotMatch(body.notice,/ключ/);
+ assert.equal(body.notice,undefined);
  assert.match(body.text,/160 h 00 min/);
- assert.match(body.text,/4800,00 zł/);
+ assert.match(body.text,/4 800,00 zł/);
 });
 
 test('salary asks netto or brutto when basis is missing',async()=>{
@@ -234,7 +233,7 @@ test('netto quick reply continues the salary question with real month hours',asy
    history:[{role:'user',text:'сколько я заработал в прошлом месяце, ставка 30 в час'},
     {role:'assistant',text:'netto или brutto?'}]}))).json();
  assert.match(body.text,/160 h 00 min/);
- assert.match(body.text,/4800,00 zł/);
+ assert.match(body.text,/4 800,00 zł/);
 });
 
 test('worker hours combine internal and factory sources like the calendar (93:29, 19 shifts)',async()=>{
@@ -301,7 +300,7 @@ test('payslip scenario prepares drafts itself and issues only after explicit con
  assert.equal(calls.includes('issue'),false);
  assert.match(body.text,/Расчётные листки/);
  assert.match(body.text,/Jan Kowalski/);
- assert.match(body.text,/3840,00 zł/);
+ assert.match(body.text,/3 840,00 zł/);
  assert.doesNotMatch(body.text,/таймкарт/i);
  assert.doesNotMatch(body.text,/сначала проверьте и сохраните/i);
  const confirm=body.actions.find(a=>a.type==='confirm');
@@ -590,4 +589,44 @@ test('Roman scenario: dead phone 6:00-10:00 today, then «Напиши ему» 
  assert.deepEqual(sentBody.recipients,[leader]);
  assert.match(sentBody.payload.text,/с 06:00 до 10:00/);
  assert.match(done.text,/отправил сообщение/);
+});
+
+test('earnings use the same combined hours as the calendar; bare rate reply calculates exactly',async()=>{
+ const handler=make({now:()=>Date.parse('2027-01-01T10:00:00Z'),
+  provider:{complete:async()=>'За декабрь у вас 0 часов.'},
+  callInternal:async(_request,path)=>{
+   if(path==='/api/worker-enrollment/context')return jsonResponse({state:'verified',applications:[],
+    memberships:[{organizationId:org,membershipId:member,name:'BUD TECH',kind:'agency',role:'worker'}]});
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({membershipId:member,role:'worker',scopeMonth:'2026-12',
+    monthTotals:{recorded:0},shifts:[]});
+   if(path.startsWith('/api/factory-timecards/')){
+    const shifts=Array.from({length:19},(_,i)=>({membership_id:member,agency_id:org,sent:true,state:'ready',source:'attendance',
+     data:{localDate:'2026-12-'+String(i+1).padStart(2,'0'),startTime:'06:00',endTime:'11:00',paidMinutes:i===0?317:294}}));
+    return jsonResponse({membershipId:member,role:'worker',scopeMonth:'2026-12',
+     monthTotals:{recorded:5609},shifts});
+   }
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Сколько я заработал в прошлом месяце?',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/93 h 29 min/);
+ assert.match(ask.text,/19 смен/);
+ assert.doesNotMatch(ask.text,/0 часов/);
+ assert.deepEqual(ask.quickReplies,['30 zł netto','30 zł brutto']);
+ const history=[{role:'user',text:'Сколько я заработал в прошлом месяце?'},
+  {role:'assistant',text:ask.text}];
+ const body=await (await handler(request(ASSISTANT_PATH,
+  {message:'27',language:'ru',organizationId:org,section:'home',history}))).json();
+ assert.match(body.text,/93 h 29 min/);
+ assert.match(body.text,/2 524,05 zł/);
+ assert.doesNotMatch(body.text,/2524 и 83|0 часов/);
+ assert.deepEqual(body.quickReplies,['netto','brutto']);
+ // Clarification after the rate was named: no example buttons return.
+ const again=await (await handler(request(ASSISTANT_PATH,
+  {message:'Ну вот я и спрашиваю сколько я заработал за прошлый месяц, прошлый это декабрь',
+   language:'ru',organizationId:org,section:'home',
+   history:[...history,{role:'user',text:'27'},{role:'assistant',text:body.text}]}))).json();
+ assert.match(again.text,/2 524,05 zł/);
+ assert.ok(!again.quickReplies.some(x=>x.includes('30')));
 });

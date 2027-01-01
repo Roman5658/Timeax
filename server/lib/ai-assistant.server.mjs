@@ -83,7 +83,7 @@ export function calculatePay({minutes,rateCents,basis,deductionCents=0}){
  return {minutes,rateCents,basis,grossCents:total,netCents:deductionCents>0?net:null,deductionCents};
 }
 
-const money=cents=>cents===null||cents===undefined?null:(cents/100).toFixed(2).replace('.',',')+' zł';
+const money=cents=>cents===null||cents===undefined?null:(cents/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' zł';
 const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';
 
 // Intent routing is deterministic so core scenarios work even without a
@@ -188,7 +188,8 @@ const TEXT={
   askBasis:'Уточните: эта ставка netto (на руки) или brutto (до вычетов)? И за какой месяц считаем, если не текущий?',
   salaryNet:(month,minutes,rate,net)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Это предварительный расчёт по ставке, без премий и вычетов.',
   salaryGross:(month,minutes,rate,gross)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сколько будет на руки, зависит от договора и вычетов — точная сумма будет в расчётном листке.',
-  askRate:'Какая у вас ставка в час, и это netto или brutto? Часы я возьму сам из Timeax.',
+  askRate:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' смен). Какая у вас ставка в час, и это netto или brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Считаю по вашим часам из Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Это предварительный расчёт по ставке. Уточните: ставка netto (на руки) или brutto (до вычетов)?',
   payslips:(ready,drafts,missing,published)=>'По расчётным листкам: источников часов '+ready+', черновиков '+drafts+', опубликовано '+published+'. '+(missing>0?'Не хватает расчёта у '+missing+' черновиков — откройте раздел расчётных листков, проверьте ставки и вычеты, сохраните, затем выпустите листки. Отправка — только после вашего подтверждения там.':'Черновики выглядят готовыми: откройте раздел расчётных листков, проверьте суммы и выпустите листки. Они появятся в кабинетах работников.'),
   payslipsDenied:'Раздел расчётных листков доступен агентству. Если вы работник, свои выпущенные листки вы найдёте в разделе «Расчётные листки» вашего кабинета.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Проверил сам за '+month+' в разделе «'+label+'»: готово к выдаче '+ready+', уже выдано '+issued+(prepared?', только что подготовил и рассчитал черновиков: '+prepared:'')+'. Сумма к выдаче: '+money(total)+' netto.',
@@ -225,7 +226,8 @@ const TEXT={
   askBasis:'Doprecyzuj: stawka jest netto (na rękę) czy brutto? I za który miesiąc liczymy, jeśli nie bieżący?',
   salaryNet:(month,minutes,rate,net)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' na rękę. To wstępne wyliczenie według stawki.',
   salaryGross:(month,minutes,rate,gross)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Kwota na rękę zależy od umowy i potrąceń.',
-  askRate:'Jaka jest Twoja stawka godzinowa i czy to netto czy brutto? Godziny pobiorę sam z Timeax.',
+  askRate:(month,minutes,shifts)=>'Za '+month+' masz zapisane '+hoursLabel(minutes)+' ('+shifts+' zmian). Jaka jest Twoja stawka godzinowa i czy to netto czy brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Liczę według Twoich godzin z Timeax za '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. To wstępne wyliczenie według stawki. Doprecyzuj: stawka netto (na rękę) czy brutto?',
   payslips:(ready,drafts,missing,published)=>'Paski wypłat: źródeł godzin '+ready+', szkiców '+drafts+', opublikowanych '+published+'. '+(missing>0?'Brakuje wyliczenia w '+missing+' szkicach — otwórz sekcję pasków, sprawdź stawki i potrącenia, zapisz i wydaj paski.':'Szkice wyglądają na gotowe: otwórz sekcję pasków, sprawdź kwoty i wydaj je pracownikom do ich gabinetów.'),
   payslipsDenied:'Sekcja pasków jest dla agencji. Pracownik znajdzie swoje paski w sekcji pasków swojego gabinetu.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Sam sprawdziłem za '+month+' w sekcji „'+label+'”: gotowych do wydania '+ready+', już wydanych '+issued+(prepared?', właśnie przygotowałem i wyliczyłem szkiców: '+prepared:'')+'. Suma do wydania: '+money(total)+' netto.',
@@ -262,7 +264,8 @@ const TEXT={
   askBasis:'Уточніть: ставка netto (на руки) чи brutto (до вирахувань)? І за який місяць рахуємо?',
   salaryNet:(month,minutes,rate,net)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' netto = '+money(net)+' на руки. Це попередній розрахунок за ставкою.',
   salaryGross:(month,minutes,rate,gross)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' brutto = '+money(gross)+' brutto. Сума на руки залежить від договору і вирахувань.',
-  askRate:'Яка у вас ставка за годину, netto чи brutto? Години я візьму сам із Timeax.',
+  askRate:(month,minutes,shifts)=>'За '+month+' у вас записано '+hoursLabel(minutes)+' ('+shifts+' змін). Яка у вас ставка за годину, netto чи brutto?',
+  salaryUnknownBasis:(month,minutes,rate,total)=>'Рахую за вашими годинами з Timeax за '+month+': '+hoursLabel(minutes)+' × '+money(rate)+' = '+money(total)+'. Це попередній розрахунок за ставкою. Уточніть: ставка netto (на руки) чи brutto (до вирахувань)?',
   payslips:(ready,drafts,missing,published)=>'Розрахункові листки: джерел годин '+ready+', чернеток '+drafts+', опубліковано '+published+'. '+(missing>0?'Не вистачає розрахунку у '+missing+' чернетках — відкрийте розділ листків, перевірте ставки і вирахування, збережіть і випустіть листки.':'Чернетки виглядають готовими: відкрийте розділ листків, перевірте суми і випустіть їх працівникам.'),
   payslipsDenied:'Розділ розрахункових листків доступний агентству. Працівник знайде свої листки у своєму кабінеті.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Перевірив сам за '+month+' у розділі «'+label+'»: готово до видачі '+ready+', уже видано '+issued+(prepared?', щойно підготував і розрахував чернеток: '+prepared:'')+'. Сума до видачі: '+money(total)+' netto.',
@@ -427,17 +430,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      :t.hoursTeam(month,minutes,own.length,workers))+partialNote,actions,facts};
    }
    const rate=parseRate(message),basis=parseBasis(message);
-   if(!rate)return {text:t.askRate,actions,facts,quickReplies:['30 zł netto','30 zł brutto']};
-   if(!basis)return {text:t.askBasis,actions,facts,quickReplies:['netto','brutto']};
    if(own.length===0&&otherWorker){
     nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
-    return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
+    return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts,exact:true};
+   }
+   nav(section,null,month);
+   if(!rate)return {text:t.askRate(month,minutes,own.length)+partialNote,actions,facts,exact:true,
+    quickReplies:['30 zł netto','30 zł brutto']};
+   if(!basis){
+    const total=Math.round(minutes*rate/60);
+    facts.calculation={minutes,rateCents:rate,basis:null,totalCents:total};
+    return {text:t.salaryUnknownBasis(month,minutes,rate,total)+partialNote,actions,facts,exact:true,
+     quickReplies:['netto','brutto']};
    }
    const calc=calculatePay({minutes,rateCents:rate,basis});
    facts.calculation=calc;
-   nav(section,null,month);
    return {text:(basis==='net'?t.salaryNet(month,minutes,rate,calc.netCents)
-    :t.salaryGross(month,minutes,rate,calc.grossCents))+partialNote,actions,facts};
+    :t.salaryGross(month,minutes,rate,calc.grossCents))+partialNote,actions,facts,exact:true};
   }
   if(intent==='payslips'){
    const L=SECTION_LABELS[language];
@@ -1160,9 +1169,24 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const previous=[...history].reverse().find(h=>h.role==='user'&&detectIntent(h.text)==='missed-clock');
    if(previous){intent='missed-clock';toolMessage=previous.text+' '+message;}
   }
-  if(intent==='help'&&(parseBasis(message)||parseRate(message))){
+  const bareRate=message.match(/^(\d{1,4})(?:[.,](\d{1,2}))?\s*(zł|zl)?$/i);
+  if(intent==='help'&&(parseBasis(message)||parseRate(message)||bareRate)){
    const previous=[...history].reverse().find(h=>h.role==='user'&&['salary','hours'].includes(detectIntent(h.text)));
-   if(previous){intent='salary';toolMessage=previous.text+' '+message;}
+   if(previous){intent='salary';
+    toolMessage=previous.text+' '+(bareRate&&!parseRate(message)?'ставка '+message.replace(/\s*(zł|zl)$/i,'')+' в час':message);}
+  }
+  if(intent==='salary'){
+   // Rate and basis named in earlier turns stay in force: a follow-up
+   // clarification must not reset to example buttons or a zero.
+   if(!parseRate(toolMessage)){
+    const earlier=[...history].reverse().find(h=>h.role==='user'
+     &&(parseRate(h.text)||/^(\d{1,4})(?:[.,]\d{1,2})?\s*(zł|zl)?$/i.test(h.text.trim())));
+    if(earlier)toolMessage+=' ставка '+((parseRate(earlier.text)??Math.round(parseFloat(earlier.text.replace(',','.'))*100))/100)+' в час';
+   }
+   if(!parseBasis(toolMessage)){
+    const earlier=[...history].reverse().find(h=>h.role==='user'&&parseBasis(h.text));
+    if(earlier)toolMessage+=' '+(parseBasis(earlier.text)==='net'?'netto':'brutto');
+   }
   }
   // Who is asking is known from the session's workspace access; the model
   // must never ask the user for a role the system already knows.
