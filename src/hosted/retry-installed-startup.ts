@@ -4,6 +4,10 @@ const startupBackoff=[450,1_200] as const;
 // A sleeping host can return an error immediately until it starts serving requests.
 // Keep the installed app on its loader across that window, without blocking ordinary web visits.
 const installedStartupTiming={windows:startupWindows,backoff:startupBackoff,retryForMs:90_000};
+// Ordinary browser entry keeps the fast first check, then retries across a
+// sleeping host's wake-up instead of dropping the visitor on the landing page.
+// Bounded well below the installed app: sign-in stays reachable after ~40 s.
+export const browserStartupTiming={windows:[3_500,8_000,12_000],backoff:startupBackoff,retryForMs:40_000};
 const recoveryWindow=12_000,recoveryBackoff=7_000;
 
 function waitForRetry(ms:number,signal:AbortSignal){
