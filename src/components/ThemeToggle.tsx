@@ -15,7 +15,23 @@ function PinkThemeIcon({ size, className }: { size: number; className: string })
   );
 }
 
-const icons = { light: Sun, dark: Moon, mint: Leaf, turquoise: Droplets, pink: PinkThemeIcon, neon: Zap, aurora: Sparkles };
+function MouseThemeIcon({ size, className }: { size: number; className: string }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"
+      className={className} aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
+      strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+      <ellipse cx="7" cy="6.5" rx="2.6" ry="4.6" transform="rotate(-18 7 6.5)" />
+      <ellipse cx="17.5" cy="5.5" rx="4.4" ry="2.2" transform="rotate(26 17.5 5.5)" />
+      <path d="M5.5 13.5c1-3.4 3.6-5.2 6.5-5.2s5.5 1.8 6.5 5.2c.8 3.4-2.2 6.5-6.5 6.5s-7.3-3.1-6.5-6.5Z" />
+      <path d="M5 11.5c2.4-1 4.7-1.5 7-1.5s4.6.5 7 1.5" />
+      <circle cx="9.6" cy="14.6" r=".4" fill="currentColor" />
+      <circle cx="14.4" cy="14.6" r=".4" fill="currentColor" />
+      <path d="M10.8 17.4q1.2 1 2.4 0" />
+    </svg>
+  );
+}
+
+const icons = { light: Sun, dark: Moon, mint: Leaf, turquoise: Droplets, pink: PinkThemeIcon, neon: Zap, aurora: Sparkles, mouse: MouseThemeIcon };
 
 export function ThemeToggle({ expanded = false }: { expanded?: boolean }) {
   const { theme, setTheme } = useTheme();

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 48">
+  <!-- Ears-and-cap accent for round buttons: one oval ear up, one flopped. -->
+  <g stroke="#2b2118" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="26" cy="24" rx="11" ry="21" transform="rotate(-18 26 24)" fill="#93a5b8"/>
+    <ellipse cx="26" cy="26" rx="5.5" ry="13" transform="rotate(-18 26 26)" fill="#f6c6d4" stroke="none"/>
+    <ellipse cx="70" cy="20" rx="19" ry="9" transform="rotate(26 70 20)" fill="#93a5b8"/>
+    <ellipse cx="70" cy="21" rx="12" ry="4.5" transform="rotate(26 70 21)" fill="#f6c6d4" stroke="none"/>
+    <path d="M24 44c8-8 40-8 48 0-8 3-40 3-48 0Z" fill="#f7c948"/>
+  </g>
+</svg>

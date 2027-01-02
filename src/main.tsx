@@ -11,6 +11,7 @@ import "./styles/theme-turquoise.css";
 import "./styles/theme-pink.css";
 import "./styles/theme-neon.css";
 import "./styles/theme-aurora.css";
+import "./styles/theme-mouse.css";
 import "./styles/page-turn.css";
 
 createRoot(document.getElementById("root")!).render(

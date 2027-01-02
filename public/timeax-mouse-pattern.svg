@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
+  <!-- Subtle repeating tile: paw prints, tail curls, polka dots and one
+       tiny original mouse head per tile. Low alpha keeps text readable. -->
+  <g fill="none" stroke-linecap="round">
+    <g fill="#e63946" opacity=".14" stroke="none">
+      <ellipse cx="42" cy="52" rx="11" ry="9"/>
+      <circle cx="28" cy="38" r="4.5"/><circle cx="40" cy="33" r="4.5"/>
+      <circle cx="52" cy="36" r="4.5"/><circle cx="60" cy="45" r="4"/>
+    </g>
+    <g fill="#2b2118" opacity=".10" stroke="none">
+      <ellipse cx="168" cy="150" rx="11" ry="9" transform="rotate(24 168 150)"/>
+      <circle cx="152" cy="138" r="4.5"/><circle cx="164" cy="132" r="4.5"/>
+      <circle cx="177" cy="135" r="4.5"/><circle cx="186" cy="144" r="4"/>
+    </g>
+    <path d="M150 44c16-8 30 2 26 14-3 10-16 11-20 3" stroke="#e58aa5" stroke-width="4" opacity=".35"/>
+    <path d="M36 168c16-8 30 2 26 14-3 10-16 11-20 3" stroke="#e58aa5" stroke-width="4" opacity=".3"/>
+    <g opacity=".5">
+      <ellipse cx="112" cy="96" rx="7" ry="13" transform="rotate(-18 112 96)" fill="#93a5b8"/>
+      <ellipse cx="140" cy="94" rx="12" ry="6" transform="rotate(26 140 94)" fill="#93a5b8"/>
+      <ellipse cx="126" cy="114" rx="22" ry="19" fill="#aebccb"/>
+      <path d="M108 104c3-9 10-14 18-14s15 5 18 14c-6-3-12-4-18-4s-12 1-18 4Z" fill="#f7c948"/>
+      <circle cx="118" cy="113" r="2.4" fill="#2b2118"/>
+      <circle cx="134" cy="113" r="2.4" fill="#2b2118"/>
+      <ellipse cx="126" cy="120" rx="3" ry="2.2" fill="#e63946"/>
+    </g>
+    <circle cx="96" cy="34" r="5" fill="#f7c948" opacity=".45" stroke="none"/>
+    <circle cx="198" cy="92" r="4" fill="#e63946" opacity=".3" stroke="none"/>
+    <circle cx="74" cy="196" r="5" fill="#2a9d8f" opacity=".3" stroke="none"/>
+    <circle cx="196" cy="198" r="3.4" fill="#f7c948" opacity=".5" stroke="none"/>
+    <circle cx="18" cy="112" r="3.4" fill="#2b2118" opacity=".14" stroke="none"/>
+  </g>
+</svg>

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { isThemeName, readThemePreference, saveThemePreference, themes, themeStorageKey } from '../src/app/theme-preference.ts';
 
 test('Color themes are optional; legacy themes and the system default are preserved', () => {
-  assert.deepEqual(themes, ['light','dark','mint','turquoise','pink','neon','aurora']);
+  assert.deepEqual(themes, ['light','dark','mint','turquoise','pink','neon','aurora','mouse']);
   assert.equal(readThemePreference(undefined, false), 'light');
   assert.equal(readThemePreference(undefined, true), 'dark');
   assert.equal(readThemePreference({getItem: () => 'unknown'}, false), 'light');

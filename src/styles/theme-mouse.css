@@ -1,0 +1,244 @@
+/* Mouse: original Timeax cartoon mice over cream, red, yellow and ink.
+   The mascot is drawn for Timeax (oval tilted ears, cap, scarf).
+   Everything decorative is static paint: a low-alpha repeating pattern,
+   polka dots and sticker slots, so phone scrolling stays cheap. */
+:root[data-theme="mouse"] {
+  color-scheme: light;
+  background-color: #fff8ec;
+  color: #2b2118;
+  --page: #fff8ec;
+  --page-warm: #ffefd2;
+  --surface: #fffdf7;
+  --surface-soft: #fff3d9;
+  --surface-muted: #f7e8c8;
+  --ink: #2b2118;
+  --text: var(--ink);
+  --ink-soft: #4d3b2a;
+  --muted: #6b543e;
+  --muted-strong: #59432e;
+  --line: #ecd9ae;
+  --line-strong: #8a6d3b;
+  --navy: #3a2c1e;
+  --navy-deep: #241a10;
+  --lime: #f7c948;
+  --lime-dark: #a86e12;
+  --mint: #ffe9a8;
+  --blue: #dcebf7;
+  --peach: #ffe3d3;
+  --violet: #eadff5;
+  --accent: #f7c948;
+  --danger: #a4133c;
+  --theme-focus: #b3001b;
+  --mouse-red: #d62839;
+  --mouse-accent-ink: #2b2118;
+  --mouse-accent-hover: #ffd968;
+  --mouse-active-ink: #8f1d2c;
+  --mouse-field: #fffef9;
+  --mouse-info-ink: #274b73;
+  --mouse-peach-ink: #7a3b1e;
+  --mouse-warning-ink: #6b4a08;
+  --mouse-warning-surface: #fff0cd;
+  --mouse-error-ink: #8e1f38;
+  --mouse-error-surface: #fde8ec;
+  --mouse-absence-ink: #54307e;
+  --mouse-success-ink: #256b45;
+  --mouse-success-surface: #e3f2e4;
+  --mouse-pattern: url("/timeax-mouse-pattern.svg");
+  --shadow: 0 20px 52px rgba(122, 79, 20, .16);
+  --shadow-soft: 0 8px 24px rgba(122, 79, 20, .10);
+}
+:root[data-theme="mouse"] :is(.landing-page, .public-page, .auth-page, .portal-layout) {
+  background-color: var(--page);
+  background-image: var(--mouse-pattern),
+    radial-gradient(ellipse at 95% 0%, #ffe9a8, transparent 52%),
+    linear-gradient(149deg, var(--page), #fffdf7 80%);
+  background-size: 220px 220px, auto, auto;
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+:root[data-theme="mouse"] :is(.portal-sidebar, .portal-topline, .mobile-nav) {
+  background-color: var(--surface);
+  background-image: var(--mouse-pattern);
+  background-size: 176px 176px;
+  border-color: var(--line);
+}
+:root[data-theme="mouse"] :is(.workspace-card, .stat-card, .action-panel, .payroll-slip) {
+  background-color: var(--surface);
+  background-image: radial-gradient(circle at calc(100% - 14px) 14px, rgba(214, 40, 57, .16) 3px, transparent 3.6px),
+    radial-gradient(circle at calc(100% - 30px) 26px, rgba(247, 201, 72, .5) 2.4px, transparent 3px),
+    linear-gradient(141deg, var(--surface), var(--surface-soft));
+  color: var(--ink);
+  border-color: var(--line);
+}
+:root[data-theme="mouse"] .feature-card--dark { border-color: var(--navy-deep); }
+:root[data-theme="mouse"] .feature-card--dark p { opacity: .92; }
+:root[data-theme="mouse"] .feature-card--dark .feature-icon { color: var(--mouse-accent-hover); }
+:root[data-theme="mouse"] :is(.feature-card--lime, .workspace-stat--lime, .portal-nav-link.is-active, .factory-section-nav > button.is-active) {
+  background: var(--mint);
+  color: var(--mouse-active-ink);
+  border-color: var(--line-strong);
+}
+:root[data-theme="mouse"] :is(.workspace-stat--blue, .monthly-lifecycle--sent, .monthly-version-readonly, .settings-icon--blue) {
+  background: var(--blue);
+  color: var(--mouse-info-ink);
+  border-color: var(--line);
+}
+:root[data-theme="mouse"] :is(.workspace-stat--peach, .registration-icon--peach, .stat-icon--peach, .settings-icon--peach) {
+  background: var(--peach);
+  color: var(--mouse-peach-ink);
+  border-color: var(--line);
+}
+/* Keep attention states distinct from the theme accent. */
+:root[data-theme="mouse"] :is(.status-pill--confirmed, .status-pill--reviewed, .mode-badge--a,
+  .monthly-status-filter--ready strong, .monthly-record-tag--ready, .monthly-lifecycle--success, .monthly-signature) {
+  background: var(--mouse-success-surface);
+  color: var(--mouse-success-ink);
+  border-color: #6f9d7d;
+}
+:root[data-theme="mouse"] :is(.status-pill--pending, .status-pill--reported, .notice-box--warm, .mode-badge--b,
+  .monthly-status-filter--check strong, .monthly-record-tag--check, .monthly-warning, .monthly-attention-details) {
+  background: var(--mouse-warning-surface);
+  color: var(--mouse-warning-ink);
+  border-color: #ab8b4b;
+}
+:root[data-theme="mouse"] :is(.status-pill--disputed, .status-pill--unreported, .monthly-status-filter--problem strong,
+  .monthly-record-tag--problem, .monthly-lifecycle--problem) {
+  background: var(--mouse-error-surface);
+  color: var(--mouse-error-ink);
+  border-color: #c07a8a;
+}
+:root[data-theme="mouse"] :is(.mode-badge--c, .monthly-status-filter--absence strong, .monthly-record-tag--absence) {
+  background: var(--violet);
+  color: var(--mouse-absence-ink);
+  border-color: #9c76b8;
+}
+:root[data-theme="mouse"] :is(.public-guide-marker, .note-check, .workspace-mark, .floating-chip--bottom, .auth-card-icon,
+  .registration-icon--mint, .support-card-icon--mint, .settings-icon--mint, .not-found-icon, .stat-icon--mint,
+  .action-panel-icon, .permission-note svg, .break-summary-paid strong, .break-policy-note svg, .designer-prototype, .side-panel-icon,
+  .preview-badge, .notification-mark, .template-icon, .inline-notice svg, .workflow-message, .workflow-message svg, .policy-note svg,
+  .text-button, .assignment-summary-icon, .theme-picker-icon) { color: var(--mouse-active-ink); }
+:root[data-theme="mouse"] :is(.member-state--active, .monthly-checked-status, .toast--success > svg) { color: var(--mouse-success-ink); }
+/* Main actions: sunny yellow with white polka dots and a red edge. */
+:root[data-theme="mouse"] :is(.button--primary, .notification-count, .switcher-pill[aria-pressed="true"],
+  .column-check input:checked + .checkbox-visual) {
+  background-color: var(--accent);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, .6) 2.2px, transparent 2.7px);
+  background-size: 14px 14px;
+  border-color: var(--mouse-red);
+  color: var(--mouse-accent-ink);
+}
+:root[data-theme="mouse"] .button--primary:hover:not(:disabled) { background-color: var(--mouse-accent-hover); }
+:root[data-theme="mouse"] :is(.eyebrow-line, .breadcrumb-dot, .week-cell--active, .chip-pulse) { background: var(--mouse-red); }
+:root[data-theme="mouse"] :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 3px;
+}
+:root[data-theme="mouse"] .feature-card--dark :focus-visible { outline-color: var(--mouse-accent-hover); }
+:root[data-theme="mouse"] ::selection { color: var(--mouse-accent-ink); background: var(--accent); }
+:root[data-theme="mouse"] :is(.field-label input, .field-label select, .field-label textarea, .theme-picker--expanded select):not([type="radio"]):not([type="checkbox"]) {
+  background: var(--mouse-field);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+:root[data-theme="mouse"] :is(.field-label input, .field-label select, .field-label textarea):disabled {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+:root[data-theme="mouse"] :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--mouse-red); }
+:root[data-theme="mouse"] .toggle-row input:checked + .toggle-track { background: var(--mouse-red); }
+:root[data-theme="mouse"] :is(.right-drawer, .compact-modal, .worker-profile-dialog, .notification-popover) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+:root[data-theme="mouse"] .notification-item:not(.is-read) > svg { fill: var(--mouse-red); }
+:root[data-theme="mouse"] .payroll-totals .payroll-total:last-child { background: var(--mint); border-color: var(--line-strong); }
+:root[data-theme="mouse"] .payroll-totals .payroll-total:last-child strong { color: var(--mouse-active-ink); }
+/* Assistant dock: yellow polka button with the mascot's ears and cap. */
+:root[data-theme="mouse"] .ai-assistant-fab {
+  position: relative;
+  overflow: visible;
+  background-color: var(--accent);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, .6) 2.2px, transparent 2.7px),
+    linear-gradient(145deg, #ffe9a8, var(--accent) 60%, #f0b429);
+  background-size: 13px 13px, auto;
+  border-color: var(--mouse-red);
+  color: var(--mouse-accent-ink);
+}
+:root[data-theme="mouse"] .ai-assistant-fab::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -17px;
+  width: 46px;
+  height: 23px;
+  transform: translateX(-50%);
+  background: url("/timeax-mouse-ears.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+:root[data-theme="mouse"] .ai-tour-button {
+  background-color: var(--accent);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, .55) 2px, transparent 2.5px),
+    linear-gradient(145deg, #ffe9a8, var(--accent) 60%, #f0b429);
+  background-size: 13px 13px, auto;
+  border-color: var(--mouse-red);
+  color: var(--mouse-accent-ink);
+}
+/* Mascot stickers fill existing decorative slots; no layout space taken. */
+:root[data-theme="mouse"] .preview-scene::before,
+:root[data-theme="mouse"] .preview-scene::after { border-color: rgba(214, 40, 57, .3); }
+:root[data-theme="mouse"] .preview-orbit {
+  border-radius: 0;
+  filter: none;
+  pointer-events: none;
+}
+:root[data-theme="mouse"] .preview-orbit--one {
+  top: 1%;
+  right: 2%;
+  background: url("/timeax-mouse-mascot.svg") center / contain no-repeat;
+  rotate: 7deg;
+}
+:root[data-theme="mouse"] .preview-orbit--two {
+  bottom: 2%;
+  left: 5%;
+  background: url("/timeax-mouse-wink.svg") center / contain no-repeat;
+  rotate: -10deg;
+}
+:root[data-theme="mouse"] .settings-card--appearance {
+  background-color: var(--surface);
+  background-image: url("/timeax-mouse-mascot.svg");
+  background-repeat: no-repeat;
+  background-size: 104px auto;
+  background-position: right 12px top 8px;
+}
+:root[data-theme="mouse"] .workflow-stat-grid .workflow-stat-card > .stat-icon {
+  background-image: var(--mouse-stat-sticker, url("/timeax-mouse-mascot.svg"));
+  background-repeat: no-repeat;
+  background-size: 96%;
+  background-position: center;
+}
+:root[data-theme="mouse"] .workflow-stat-grid .workflow-stat-card:nth-child(2n) > .stat-icon {
+  --mouse-stat-sticker: url("/timeax-mouse-wink.svg");
+}
+:root[data-theme="mouse"] .workflow-stat-grid .workflow-stat-card > .stat-icon > svg { visibility: hidden; }
+:root[data-theme="mouse"] .factory-daily-overview > .panel-heading {
+  background: url("/timeax-mouse-wink.svg") right 5px top / 46px auto no-repeat;
+}
+:root[data-theme="mouse"] .empty-state-icon {
+  background: url("/timeax-mouse-mascot.svg") center / contain no-repeat;
+  color: transparent;
+}
+:root[data-theme="mouse"] .empty-state-icon > svg { visibility: hidden; }
+@media (max-width: 560px) {
+  :root[data-theme="mouse"] .preview-orbit--one { top: 0; right: 0; width: 73px; height: 73px; }
+  :root[data-theme="mouse"] .preview-orbit--two { bottom: 0; left: 4%; width: 56px; height: 56px; }
+  :root[data-theme="mouse"] .settings-card--appearance { background-size: 88px auto; background-position: right 8px top 8px; }
+  :root[data-theme="mouse"] .factory-daily-overview > .panel-heading { background-size: 36px auto; }
+  :root[data-theme="mouse"] .ai-assistant-fab::before { width: 42px; height: 21px; top: -15px; }
+}
+@media (forced-colors: active) {
+  :root[data-theme="mouse"] .workflow-stat-grid .workflow-stat-card > .stat-icon,
+  :root[data-theme="mouse"] .empty-state-icon,
+  :root[data-theme="mouse"] .ai-assistant-fab::before { background-image: none; }
+  :root[data-theme="mouse"] .workflow-stat-grid .workflow-stat-card > .stat-icon > svg,
+  :root[data-theme="mouse"] .empty-state-icon > svg { visibility: visible; }
+}
