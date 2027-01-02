@@ -196,3 +196,54 @@ export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPl
   return step;
  });
 }
+
+// Tour card placement: the card must never cover the highlighted
+// element it explains (live defect 2027-01-02: card over the shown
+// area). Pure geometry so it is testable: try the side opposite the
+// element's centre first, then the other sides, clamped into the
+// viewport; the first placement that does not overlap the highlight
+// wins. On phones the card is a compact bottom sheet and the caller
+// scrolls the element above it.
+export type TourRect={top:number;left:number;width:number;height:number};
+export function tourCardPlacement(
+ rect:TourRect|null,
+ viewport:{width:number;height:number},
+ card:{width:number;height:number},
+):{top:number;left:number;side:'bottom'|'top'|'right'|'left'|'center'}{
+ const margin=12,gap=14;
+ const width=Math.min(card.width,viewport.width-margin*2);
+ const height=Math.min(card.height,viewport.height-margin*2);
+ const clampX=(x:number)=>Math.min(Math.max(x,margin),Math.max(margin,viewport.width-width-margin));
+ const clampY=(y:number)=>Math.min(Math.max(y,margin),Math.max(margin,viewport.height-height-margin));
+ if(!rect)return {top:clampY(viewport.height-height-margin),left:clampX((viewport.width-width)/2),side:'center'};
+ const overlaps=(top:number,left:number)=>
+  left<rect.left+rect.width+6&&left+width>rect.left-6
+  &&top<rect.top+rect.height+6&&top+height>rect.top-6;
+ const centerX=rect.left+rect.width/2,centerY=rect.top+rect.height/2;
+ const candidates:{top:number;left:number;side:'bottom'|'top'|'right'|'left'}[]=[
+  {side:'bottom',top:rect.top+rect.height+gap,left:clampX(centerX-width/2)},
+  {side:'top',top:rect.top-height-gap,left:clampX(centerX-width/2)},
+  {side:'right',top:clampY(centerY-height/2),left:rect.left+rect.width+gap},
+  {side:'left',top:clampY(centerY-height/2),left:rect.left-width-gap},
+ ];
+ // Opposite side first: element in the top half -> card below it, etc.
+ candidates.sort((a,b)=>{
+  const score=(side:string)=>side===(centerY<viewport.height/2?'bottom':'top')?0
+   :side===(centerX<viewport.width/2?'right':'left')?1:2;
+  return score(a.side)-score(b.side);
+ });
+ for(const candidate of candidates){
+  const top=clampY(candidate.top),left=clampX(candidate.left);
+  // A candidate that had to be clamped back over the element is not
+  // a real placement on that side.
+  if(Math.abs(top-candidate.top)>1&&candidate.side!=='right'&&candidate.side!=='left')continue;
+  if(Math.abs(left-candidate.left)>1&&(candidate.side==='right'||candidate.side==='left'))continue;
+  if(!overlaps(top,left))return {top,left,side:candidate.side};
+ }
+ // Element fills most of the screen (wide heading + tall card): put
+ // the compact card at the edge farthest from the element centre and
+ // let the caller scroll the element into the remaining space.
+ const side=centerY<viewport.height/2?'bottom':'top';
+ return {top:side==='bottom'?clampY(viewport.height-height-margin):margin,
+  left:clampX((viewport.width-width)/2),side};
+}

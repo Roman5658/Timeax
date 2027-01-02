@@ -1124,3 +1124,46 @@ test('invalid model choice logs fallback reason and deterministic layer still an
   lines.join('\n'));
  assert.ok(lines.every(line=>!line.includes('ассчетный')),'log must not carry message text');
 });
+test('language switcher: assistant knows the header and switches itself',async()=>{
+ assert.equal(detectIntent('Jak zmienić język?'),'language');
+ assert.equal(detectIntent('как поменять язык'),'language');
+ assert.equal(detectIntent('змінити мову'),'language');
+ assert.equal(detectIntent('change language'),'language');
+ const handler=make();
+ // Live phrase, no language named: honest buttons, no invented path
+ // through account/browser settings, no claim the switcher is absent.
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Jak zmienić język?',language:'pl',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/nagłówku gabinetu/);
+ assert.doesNotMatch(ask.text,/nie ma|ustawieniach Twojego konta|przeglądarki/);
+ assert.deepEqual(ask.actions.filter(a=>a.type==='language').map(a=>a.language),
+  ['pl','uk','ru','en']);
+ // Named language switches at once through one language action.
+ for(const [message,language,target] of [
+  ['Jak zmienić język na rosyjski?','pl','ru'],
+  ['поменяй язык на польский','ru','pl'],
+  ['змінити мову на українську','uk','uk'],
+  ['change language to English','en','en'],
+  ['przełącz język na ukraiński','pl','uk'],
+ ]){
+  const body=await (await handler(request(ASSISTANT_PATH,
+   {message,language,organizationId:org,section:'home'}))).json();
+  const actions=body.actions.filter(a=>a.type==='language');
+  assert.equal(actions.length,1,message);
+  assert.equal(actions[0].language,target,message);
+ }
+ // Model routing picks language_change with a validated language param.
+ let routerSystem='';
+ const provider={complete:async({system})=>{
+  if(system.includes('understanding layer')){
+   routerSystem=system;
+   return JSON.stringify({tool:'language_change',params:{language:'ru'}});
+  }
+  return 'ok';
+ }};
+ const routed=await (await make({provider})(request(ASSISTANT_PATH,
+  {message:'Jak zmienić język?',language:'pl',organizationId:org,section:'home'}))).json();
+ assert.match(routerSystem,/language switcher shows the current language name/);
+ assert.match(routerSystem,/never claim a button, switcher or section does not exist/);
+ assert.deepEqual(routed.actions.filter(a=>a.type==='language').map(a=>a.language),['ru']);
+});
