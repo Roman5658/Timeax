@@ -439,6 +439,30 @@ export function assessSectionLoad(
  if(!probe.hasHeading&&!probe.hasContent)return {state:'loading',empty:false,reason:'no-heading'};
  return {state:'loading',empty:false,reason:'no-content'};
 }
+// Once a step has really loaded it stays loaded for that step. The
+// rate step is the sharp case: the guide opens the salary window,
+// shows the field, then closes the window itself — the named
+// elements leaving the screen must not flip the finished step back
+// to «Загружаю раздел…» and then to a timeout (live defect
+// 2027-01-02: closed drawer, then loading, then «не загрузился за
+// 99 с»). Same for any section whose content unmounts mid-step.
+export function latchTourLoadState<T extends {state:SectionLoadState;empty:boolean}>(
+ assessed:T,wasReady:boolean,wasEmpty=false,
+):T{
+ return wasReady&&assessed.state!=='ready'
+  ?{...assessed,state:'ready' as SectionLoadState,empty:wasEmpty}
+  :assessed;
+}
+// Seconds shown on the loading/timeout card never run past the
+// promised limit: the wait is at most TOUR_LOAD_TIMEOUT_MS, so the
+// card says at most that many seconds, however late a re-measure
+// happens (scroll/resize long after the step timed out).
+export function tourLoadDisplaySeconds(
+ elapsedMs:number,timeoutMs:number=TOUR_LOAD_TIMEOUT_MS,
+):number{
+ return Math.min(Math.floor(timeoutMs/1000),
+  Math.max(0,Math.floor(elapsedMs/1000)));
+}
 // No auto-advance: the guide waits on each step until the person
 // presses «Дальше»/«Назад» or closes it (live request 2027-01-02).
 
