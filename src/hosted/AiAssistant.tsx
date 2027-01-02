@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourElementIndex,tourNavigationPhases,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourElementIndex,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
 // A programmatic smooth scroll must yield to the person's own touch:
@@ -101,6 +101,10 @@ function rectOf(el:HTMLElement|null):TourRect|null{
 }
 const TOUR_OWN='.ai-tour,.ai-assistant-panel,.ai-people-plaque,.ai-assistant-dock';
 function tourHeading(step:TourStep):HTMLElement|null{
+ // Steps naming concrete elements/buttons never frame the heading:
+ // the rate step framed «Мой кабинет» while talking about the rate
+ // (live defect 2027-01-02). No heading target for them at all.
+ if(!tourStepUsesHeading(step))return null;
  const marked=document.querySelector<HTMLElement>(`[data-tour-section="${step.target}"]`);
  if(marked&&!marked.closest(TOUR_OWN))return marked;
  if(step.path&&window.location.pathname!==step.path)return null;
@@ -127,9 +131,16 @@ function tourAbsenceButton():HTMLElement|null{
 }
 function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
  if(step.menuTarget){
+  // The named menu item is the only target: never fall through to
+  // the section link for step.path. The rate item sits low in the
+  // menu and is often below the fold while the home link above it
+  // is visible — falling through pressed «Мой кабинет» instead of
+  // «Рассчитать зарплату» and the rate window never opened (live
+  // defect 2027-01-02). Not visible yet means wait/scroll, not a
+  // different item.
   const item=document.querySelector<HTMLElement>(`[data-tour="${step.menuTarget}"]`);
   if(item&&!item.closest(TOUR_OWN)&&(any||elementVisible(item)))return item;
-  if(any&&item&&!item.closest(TOUR_OWN))return item;
+  return null;
  }
  const marked=document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
  if(marked&&!marked.closest(TOUR_OWN)&&(any||elementVisible(marked)))return marked;
@@ -148,7 +159,14 @@ function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
 // means honestly no frame for that element, never a foreign button.
 function tourStepElement(key:string):HTMLElement|null{
  const el=document.querySelector<HTMLElement>(`[data-tour-element="${key}"]`);
- return el&&!el.closest(TOUR_OWN)&&renderedRect(el)?el:null;
+ if(!el||el.closest(TOUR_OWN))return null;
+ // Own rendered check, not the people-row threshold: the templates
+ // «+» button is 38px wide and must still be highlightable.
+ const rect=el.getBoundingClientRect();
+ if(rect.width<=0||rect.height<=0)return null;
+ const style=window.getComputedStyle(el);
+ return style.display==='none'||style.visibility==='hidden'
+  ||style.opacity==='0'?null:el;
 }
 // The «Рассчитать зарплату» drawer the guide opened for the rate
 // step: its own × button, so the guide can close it visibly instead
@@ -206,13 +224,28 @@ function probeTourStep(step:TourStep):{probe:SectionLoadProbe;heading:HTMLElemen
    hasLoadingIndicator:indicator||statusLoading,
    hasEmptyState:emptyBlock||(EMPTY_TEXT.test(mainText)&&mainText.length<1200),
   };
+ if(step.elements?.length){
+  // A step naming concrete elements is ready when those elements
+  // are really on screen — for the rate step that means the
+  // «Рассчитать зарплату» window is open with its field and
+  // netto/brutto choice, not that the home behind it loaded. The
+  // heading is never the target here. Home keeps its empty-state
+  // note and loading indicator; the drawer/panel steps do not wait
+  // on a spinner in the section behind them.
+  const named=step.elements.filter(name=>tourStepElement(name)).length;
+  const isHome=step.id==='home';
+  return {probe:{hasHeading:named>0,hasContent:named>0,
+    hasLoadingIndicator:isHome?probe.hasLoadingIndicator:false,
+    hasEmptyState:isHome?probe.hasEmptyState:false},
+   heading:null,key:null};
+ }
  if(step.target==='absence'){
-  // Highlight the real absence button; if it is not rendered, the
-  // visible section itself is still explainable — never wait forever
-  // for a marker that does not exist.
+  // Highlight the real absence button only; if it is not rendered
+  // yet, explain with honestly no frame and keep re-measuring —
+  // never frame the section heading instead.
   const button=tourAbsenceButton();
   return {probe:{...probe,hasHeading:probe.hasHeading||Boolean(button)},
-   heading:button??heading,key:null};
+   heading:button,key:null};
  }
  return {probe,heading,key:null};
 }
@@ -681,30 +714,57 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
      // the menu without it and keep showing the path.
      if(!ran&&!document.querySelector('.portal-sidebar.is-open'))
       menuButton.click();
-     for(let tries=0;tries<24&&alive()&&!tourMenuLink(step);tries++)
+     // Wait for the item to exist; it may sit below the menu fold
+     // (the rate item does) and only becomes visible after the
+     // menu-item phase scrolls it into view.
+     for(let tries=0;tries<24&&alive()&&!tourMenuLink(step,true);tries++)
       await wait(100);
     }else if(phase==='menu-item'){
      let link=tourMenuLink(step)??tourMenuLink(step,true);
+     for(let tries=0;tries<24&&alive()&&!link;tries++){
+      await wait(100);
+      link=tourMenuLink(step)??tourMenuLink(step,true);
+     }
+     if(!alive())return;
      if(!link){
       // No visible menu item for this path (e.g. a replaced leader
       // link): open the section directly rather than stall the tour.
-      if(step.path&&window.location.pathname!==step.path)navigate(step.path);
+      // A menuTarget step (rate window) has no section to navigate
+      // to — the probe then honestly times out instead of framing
+      // the home heading.
+      if(!step.menuTarget&&step.path&&window.location.pathname!==step.path)
+       navigate(step.path);
       break;
      }
      if(!reduced)guardSmoothScroll();
      link.scrollIntoView({block:'center',inline:'center',behavior:reduced?'auto':'smooth'});
      await wait(reduced?60:380);
+     // The item may start below the menu fold (rate item) or the
+     // drawer may still be sliding in: scroll it into the menu's
+     // own scroll area until it is really visible before pressing.
+     for(let tries=0;tries<16&&alive()&&!rectOf(link);tries++){
+      link=tourMenuLink(step,true)??link;
+      link.scrollIntoView({block:'center',inline:'center',behavior:'auto'});
+      await wait(120);
+     }
      if(!alive())return;
      link=tourMenuLink(step)??link;
      if(!rectOf(link)){
-      if(step.path&&window.location.pathname!==step.path)navigate(step.path);
+      if(step.menuTarget){
+       // Still not measurable (menu animation/scroll): press the
+       // real item itself rather than abandoning the step on the
+       // home screen — the window it opens is what gets shown.
+       link.click();
+      }else if(step.path&&window.location.pathname!==step.path)
+       navigate(step.path);
       break;
      }
      setPhase(phase);setTourCursorRect(null);
      setTourRect(rectOf(link));
      const target=link;
-     const ran=await runWithCursor(step.title,rectOf(target),
-      ()=>target.click());
+     const ran=await runWithCursor(
+      step.menuLabel||(target.textContent??'').trim()||step.title,
+      rectOf(target),()=>target.click());
      if(!alive())return;
      if(!ran&&(step.menuTarget||step.path&&window.location.pathname!==step.path))
       target.click();
@@ -805,9 +865,15 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
       rectOf(closeButton),()=>closeButton.click());
     }
    }
-   if(!primaryEl&&!(step.id==='personal-rate'&&tourElementRef.current.closing
-    &&!tourStepElement('personal-rate-amount')))
-    primaryEl=heading;
+   // Heading fallback only for steps about the section itself.
+   // Element/button steps with nothing rendered get honestly no
+   // frame — never the heading, never a foreign button. This also
+   // covers the rate step after the guide closed the drawer: the
+   // frame disappears instead of jumping to «Мой кабинет».
+   // Absence/assistant steps: the probe's target is their real
+   // button (or null), never the heading.
+   if(!primaryEl&&(tourStepUsesHeading(step)
+    ||step.id==='absence'||step.id==='assistant'))primaryEl=heading;
    const primary=assessed.state==='ready'?rectOf(primaryEl):null;
    setTourRect(current=>sameRect(current,primary)?current:primary);
    setTourCursorRect(current=>sameRect(current,primary)?current:primary);
@@ -1149,7 +1215,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     {!ready&&load.state!=='timeout'&&<p className="ai-tour-loading" role="status">
      <span className="ai-tour-spinner" aria-hidden="true"/> {navigating
       ?(tourNav.phase==='menu-button'?tourCopy.openingMenu
-       :tourCopy.openingSection(step.title))
+       :tourCopy.openingSection(step.menuLabel??step.title))
       :tourCopy.loading(step.title,load.seconds)}</p>}
     {!collapsed&&<>
      {ready?<>

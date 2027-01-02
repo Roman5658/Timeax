@@ -4,6 +4,11 @@
 export type TourLang='pl'|'ru'|'uk'|'en';
 export type TourMenuItem={section:string;label:string;path:string};
 export type TourStep={id:string;title:string;text:string;target:string;path?:string;menuTarget?:string;
+ // Real label of the menu item the visible path presses, when it
+ // differs from the step title (rate step presses «Рассчитать
+ // зарплату»; templates/absence live on the home screen, so the
+ // path presses the home item and must say so).
+ menuLabel?:string;
  // Explicit data-tour-element keys the step text actually talks
  // about, shown in order inside the step. No key = the section
  // heading only; a foreign button is never substituted.
@@ -199,6 +204,21 @@ export const TOUR_STEP_ELEMENTS:Record<string,string[]>={
  templates:['templates-panel','templates-add'],
 };
 export const TOUR_ELEMENT_DWELL_MS=2400;
+// Real menu label of the personal-rate item in each language (the
+// personalPay.action copy the cabinet menu renders).
+export const TOUR_RATE_MENU_LABEL:Record<TourLang,string>={
+ ru:'Рассчитать зарплату',pl:'Oblicz wynagrodzenie',
+ uk:'Розрахувати зарплату',en:'Calculate pay'};
+// The section heading is a highlight target only when the step is
+// about the section itself. Steps that name concrete elements
+// (worker home cards, rate field, template panel) or a concrete
+// button (absence, assistant) must frame those, never the heading
+// (live defect 2027-01-02: rate step framed «Мой кабинет»).
+export function tourStepUsesHeading(
+ step:{id:string;elements?:string[]}):boolean{
+ return !step.elements?.length
+  &&step.id!=='absence'&&step.id!=='assistant';
+}
 // Which element of the sequence is shown readyForMs after the section
 // loaded: one at a time, then it stays on the last — the person moves
 // to the next step with «Дальше», there is no step auto-advance.
@@ -239,17 +259,20 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
    // not in the menu list — show them explicitly right after home.
    steps.push({id:'personal-rate',title:TOUR_COPY[lang].rateTitle,
     text:RATE_TEXT[lang](options.personalRate),target:'personal-rate',
-    menuTarget:'personal-rate-menu',path:item.path,
+    menuTarget:'personal-rate-menu',menuLabel:TOUR_RATE_MENU_LABEL[lang],
+    path:item.path,
     elements:TOUR_STEP_ELEMENTS['personal-rate']});
    steps.push({id:'templates',title:TOUR_COPY[lang].templatesTitle,
     text:TEMPLATES_TEXT[lang],target:'templates',path:item.path,
+    menuLabel:item.label,
     elements:TOUR_STEP_ELEMENTS.templates});
   }
   if(id==='schedule'&&role==='worker'){
    // Workers report absence from the calendar button / absence section;
    // only show the step where that action exists.
    steps.push({id:'absence',title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]??TEXT_EN.absence,
-    target:'absence',path:menu.find(m=>m.section==='home')?.path});
+    target:'absence',path:menu.find(m=>m.section==='home')?.path,
+    menuLabel:menu.find(m=>m.section==='home')?.label});
   }
  }
  steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]??TEXT_EN.assistant,target:'assistant'});
