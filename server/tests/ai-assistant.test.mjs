@@ -1538,6 +1538,20 @@ test('template modes: self-record creates after confirmation, NFC explains and c
   {message:'как переместить кнопки шаблонов по экрану',language:'ru',organizationId:org}))).json();
  assert.match(help.text,/Расставить шаблоны/);
  assert.match(help.text,/самозапись разрешена/);
+ assert.ok(help.actions.some(a=>a.type==='navigate'&&a.section==='templates'));
+});
+
+test('personal rate question explains netto/brutto and opens the rate field',async()=>{
+ assert.equal(detectIntent('как ввести свою ставку чтобы видеть сумму заработка'),'personal-rate');
+ const handler=make();
+ const answer=await (await handler(request(ASSISTANT_PATH,
+  {message:'как ввести свою ставку чтобы видеть сумму заработка',language:'ru',organizationId:org,
+   personalRate:{basis:'net',cents:2400}}))).json();
+ assert.match(answer.text,/Рассчитать зарплату/);
+ assert.match(answer.text,/netto или brutto/);
+ assert.match(answer.text,/предварительная сумма заработка/);
+ assert.match(answer.text,/netto 24,00 zł/);
+ assert.ok(answer.actions.some(a=>a.type==='navigate'&&a.section==='personal-rate'));
 });
 
 test('tour templates step text follows the site mode; capability map covers header and registration',()=>{

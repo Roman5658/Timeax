@@ -208,3 +208,22 @@ test('collapsed hint plaque stays small and never covers the highlight',()=>{
  assert.match(css,/\.ai-tour-actions button\{[^}]*flex:1 1 64px[^}]*min-width:0/);
  assert.match(css,/\.ai-tour-card\{[^}]*rgb\(32 54 74\/\.55\)/); // transparent card
 });
+
+test('server plan carries worker rate and templates steps with site mode',()=>{
+ const plan=tourPlan({language:'ru',role:'worker',kind:'agency',mode:'nfc',
+  menu:workerMenu.map(section=>({section,label:'Меню '+section}))});
+ const ids=plan.steps.map(s=>s.id);
+ assert.ok(ids.indexOf('personal-rate')>ids.indexOf('home'));
+ assert.match(plan.steps.find(s=>s.id==='personal-rate').chain,/Рассчитать зарплату/);
+ assert.match(plan.steps.find(s=>s.id==='templates').chain,/NFC/);
+ assert.match(plan.steps.find(s=>s.id==='templates').chain,/не запишет/);
+ const self=tourPlan({language:'ru',role:'worker',kind:'agency',mode:'self',
+  menu:workerMenu.map(section=>({section,label:'Меню '+section}))});
+ assert.match(self.steps.find(s=>s.id==='templates').chain,/самозапись разрешена/);
+ // Client list without the steps still gains them from the plan.
+ const bare=buildTourSteps('worker','factory',menu(workerMenu),'ru');
+ const merged=applyTourPlan(bare,plan);
+ assert.ok(merged.some(s=>s.id==='personal-rate'&&s.menuTarget==='personal-rate-menu'));
+ assert.ok(merged.some(s=>s.id==='templates'));
+ assert.equal(merged.at(-1).id,'assistant');
+});

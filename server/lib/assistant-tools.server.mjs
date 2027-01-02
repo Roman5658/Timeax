@@ -50,6 +50,8 @@ export const ASSISTANT_TOOLS=[
   about:'Create own shift template / quick-record button (name, startTime, endTime) after confirmation; the site recording mode (self-record vs NFC) is checked first.'},
  {id:'templates_help',intent:'templates-help',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Explain shift templates and arranging/moving the quick-record buttons on the worker screen, taking the site mode into account: self-record sites use the button, NFC sites record by card and the template does not record a shift by itself.'},
+ {id:'personal_rate_help',intent:'personal-rate',roles:['worker'],
+  about:'Explain and open the worker own hourly rate (menu «Calculate pay»): net or gross per hour, saved on the device, after which the preliminary earnings amount shows in the workspace; state the current rate when set.'},
  {id:'loading_help',intent:'loading',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Explain loading problems from tab diagnostics, distinguishing server waking/503, access denied/403, expired session/401, offline, empty state and stale cache; offer a soft section refresh and a developer report.'},
  {id:'cabinet_help',intent:'cabinet',roles:['worker','agency_admin','factory_admin','team_leader'],

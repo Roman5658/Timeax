@@ -17,9 +17,11 @@ test('worker tour follows the real worker menu and ends with the assistant',()=>
  const steps=buildTourSteps('worker','agency',
   menu(['home','timecards','schedule','messages','notifications','payslips']),'ru');
  assert.deepEqual(steps.map(s=>s.id),
-  ['home','timecards','schedule','absence','messages','notifications','payslips','assistant']);
+  ['home','personal-rate','templates','timecards','schedule','absence','messages','notifications','payslips','assistant']);
  assert.equal(steps[0].title,'Label home'); // real menu label, not a code name
- assert.match(steps[3].text,/отсутств|не выйдете/);
+ assert.match(steps[1].text,/netto.*brutto|ставку/);
+ assert.match(steps[2].text,/шаблон|Расставить шаблоны/);
+ assert.match(steps[5].text,/отсутств|не выйдете/);
  assert.ok(steps.every(s=>s.text.length>30&&!s.text.includes('timecards')));
 });
 
@@ -230,4 +232,33 @@ test('tour shows the visible path: menu, menu item, opened section',()=>{
  assert.match(assistant,/\.portal-mobile-close'\)\?\.click\(\)/);
  // Direct navigation stays only as a fallback without a menu item.
  assert.match(assistant,/No visible menu item for this path/);
+});
+
+test('worker tour shows own rate and template buttons, agency does not',()=>{
+ const worker=buildTourSteps('worker','agency',
+  menu(['home','timecards','schedule','messages','notifications','payslips']),'ru',
+  {personalRate:{basis:'net',cents:2400}});
+ const rate=worker.find(s=>s.id==='personal-rate');
+ assert.equal(rate.menuTarget,'personal-rate-menu');
+ assert.match(rate.text,/netto 24,00 zł/);
+ assert.match(rate.text,/предварительная сумма заработка/);
+ const templates=worker.find(s=>s.id==='templates');
+ assert.match(templates.text,/создай шаблон с 7 до 15/);
+ assert.match(templates.text,/Расставить шаблоны/);
+ assert.match(templates.text,/режима площадки/);
+ const noRate=buildTourSteps('worker','agency',menu(['home']),'ru');
+ assert.match(noRate.find(s=>s.id==='personal-rate').text,/вводите свою ставку/);
+ const agency=buildTourSteps('agency_admin','agency',menu(['home','workers']),'ru');
+ assert.ok(!agency.some(s=>s.id==='personal-rate'||s.id==='templates'));
+ // Rate step walks menu -> rate field; templates step opens home panel.
+ assert.deepEqual(tourNavigationPhases(rate,true),['menu-button','menu-item','section']);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/personal-rate-menu/);
+ assert.match(assistant,/data-tour-section="personal-rate"/);
+ const cabinet=readFileSync(new URL('../src/hosted/HostedCabinet.tsx',import.meta.url),'utf8');
+ assert.match(cabinet,/data-tour="personal-rate-menu"/);
+ assert.match(cabinet,/role=\{access\.membership\.role\}/);
+ const shortcuts=readFileSync(new URL('../src/hosted/WorkerTemplateShortcuts.tsx',import.meta.url),'utf8');
+ assert.match(shortcuts,/data-tour-section="templates"/);
+ assert.match(shortcuts,/data-tour-action="templates"/);
 });

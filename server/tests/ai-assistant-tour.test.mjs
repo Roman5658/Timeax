@@ -36,9 +36,10 @@ test('tour plan comes from role and visible menu, works without Gemini',async()=
  assert.equal(body.aiUsed,false);
  assert.match(body.tour.intro,/работника/);
  assert.deepEqual(body.tour.steps.map(s=>s.id),
-  ['home','timecards','schedule','absence','templates','messages','notifications','payslips','assistant']);
- assert.equal(body.tour.steps[2].title,'График');
- assert.match(body.tour.steps[2].chain,/Смены/);
+  ['home','personal-rate','timecards','schedule','absence','templates','messages','notifications','payslips','assistant']);
+ assert.equal(body.tour.steps[3].title,'График');
+ assert.match(body.tour.steps[3].chain,/Смены/);
+ assert.match(body.tour.steps[1].chain,/Рассчитать зарплату/);
 });
 
 test('Gemini personalises tour wording; digit-bearing text is rejected',async()=>{
