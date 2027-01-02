@@ -78,9 +78,9 @@ test('tour hint is a compact card or plaque, not half the phone screen',()=>{
  assert.match(css,/\.ai-tour-card\.is-collapsed\{width:min\(420px,calc\(100vw - 16px\)\)/);
  assert.match(tsx,/ai-tour-collapse/);
  assert.match(tsx,/aria-expanded=\{!collapsed\}/);
- // Compact plaque caps at 28dvh on phones; collapsed is one head row
+ // Card caps at 42dvh on phones (full text, manual next); collapsed is one head row
  // plus one compact button row (~88px placement height).
  const phone=css.slice(css.indexOf('@media (max-width:640px){.ai-tour-card'));
- assert.match(phone,/max-height:min\(160px,28dvh\)/);
+ assert.match(phone,/max-height:min\(250px,42dvh\)/);
  assert.match(tsx,/height:88/);
 });

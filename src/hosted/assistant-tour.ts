@@ -12,29 +12,29 @@ export function isHideTourRequest(text:string){return HIDE_TOUR.test(text.trim()
 
 export const TOUR_COPY={
  pl:{tour:'Tur',start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
-  skipStep:'Pomiń krok',close:'Zamknij',done:'Gotowe',open:'Otwórz dział',back:'Wstecz',pause:'Pauza',resume:'Wznów',ask:'Zapytaj o ten dział',askPlaceholder:'Pytanie o ten dział…',resumeTour:'Wznów tur',tourPaused:'Tur wstrzymany',hideTour:'Ukryj przycisk turu',showTour:'Pokaż przycisk turu',hideTourShort:'Ukryj tur',showTourShort:'Pokaż tur',tourHidden:'Przycisk turu ukryty. Napisz help albo tur, aby go przywrócić.',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
+  close:'Zamknij',done:'Gotowe',open:'Otwórz dział',back:'Wstecz',ask:'Zapytaj o ten dział',askPlaceholder:'Pytanie o ten dział…',resumeTour:'Wróć do turu',tourPaused:'Tur czeka',hideTour:'Ukryj przycisk turu',showTour:'Pokaż przycisk turu',hideTourShort:'Ukryj tur',showTourShort:'Pokaż tur',tourHidden:'Przycisk turu ukryty. Napisz help albo tur, aby go przywrócić.',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',
   loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje, i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',
-  loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, pominąć krok albo zamknąć tur.`,
+  loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, przejść dalej albo zamknąć tur.`,
   waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…'},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
-  skipStep:'Пропустить шаг',close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',pause:'Пауза',resume:'Продолжить',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Продолжить тур',tourPaused:'Тур на паузе',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
+  close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Вернуться к туру',tourPaused:'Тур ждёт',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',
   loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится, и только потом покажу его. Не рассказываю о том, чего ещё не видно.',
-  loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, пропустить шаг или закрыть тур.`,
-  waitMore:'Подождать ещё',stop:'Стоп',next:'Далее',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…'},
+  loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, нажать «Дальше» или закрыть тур.`,
+  waitMore:'Подождать ещё',stop:'Стоп',next:'Дальше',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…'},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
-  skipStep:'Пропустити крок',close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',pause:'Пауза',resume:'Продовжити',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Продовжити тур',tourPaused:'Тур на паузі',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
+  close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Повернутися до туру',tourPaused:'Тур чекає',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',
   loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться, і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',
-  loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, пропустити крок або закрити тур.`,
+  loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, натиснути «Далі» або закрити тур.`,
   waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…'},
  en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
-  skipStep:'Skip step',close:'Close',done:'Done',open:'Open section',back:'Back',pause:'Pause',resume:'Resume',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Resume the tour',tourPaused:'Tour paused',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
+  close:'Close',done:'Done',open:'Open section',back:'Back',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Back to the tour',tourPaused:'Tour is waiting',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
   step:(a:number,b:number)=>`Step ${a} of ${b}`,
   assistantTitle:'Timeax assistant',absenceTitle:'Report absence',
   loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads before showing it. I will not describe what is not visible yet.',
-  loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, skip this step, or close the tour.`,
+  loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, press Next, or close the tour.`,
   waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…'},
 } as const;
 
@@ -302,14 +302,8 @@ export function assessSectionLoad(
  if(!probe.hasHeading&&!probe.hasContent)return {state:'loading',reason:'no-heading'};
  return {state:'loading',reason:'no-content'};
 }
-// Auto-advance is allowed only for a loaded section, after the reading
-// pause, and never while paused or while the load timed out.
-export function tourAutoAdvanceMs(
- loadState:SectionLoadState,paused:boolean,textLength:number,
-):number|null{
- if(paused||loadState!=='ready')return null;
- return Math.min(6500,Math.max(4200,2600+textLength*16));
-}
+// No auto-advance: the guide waits on each step until the person
+// presses «Дальше»/«Назад» or closes it (live request 2027-01-02).
 
 // --- Visible assistant cursor -------------------------------------------
 // The cursor is a visual pointer only: it never clicks the DOM. It

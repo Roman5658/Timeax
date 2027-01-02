@@ -94,15 +94,16 @@
 .ai-tour{position:fixed;inset:0;z-index:110;pointer-events:none}
 .ai-tour-dim{position:absolute;inset:0;background:rgb(6 18 28/.62);pointer-events:auto}
 .ai-tour-highlight{position:fixed;border:2px solid #b8eb70;border-radius:14px;pointer-events:none;
- box-shadow:0 0 0 9999px rgb(6 18 28/.62),0 0 24px rgb(184 235 112/.55);
+ box-shadow:0 0 0 9999px rgb(6 18 28/.42),0 0 24px rgb(184 235 112/.55);
  transition:top .35s ease,left .35s ease,width .35s ease,height .35s ease}
 /* Compact plaque, not a panel: title row, two-three lines of text,
    one compact button row. The section stays the main thing. */
 .ai-tour-card{position:fixed;
- width:min(420px,calc(100vw - 16px));max-height:min(180px,40dvh);overflow-y:auto;
+ width:min(420px,calc(100vw - 16px));max-height:min(260px,46dvh);overflow-y:auto;
  box-sizing:border-box;pointer-events:auto;
  display:flex;flex-direction:column;gap:3px;padding:8px 11px;border-radius:14px;color:#f2f7f4;
- background:linear-gradient(160deg,rgb(32 54 74/.92),rgb(16 32 47/.94));
+ text-shadow:0 1px 8px rgb(5 18 30/.65);
+ background:linear-gradient(160deg,rgb(32 54 74/.55),rgb(16 32 47/.62));
  border:1px solid rgb(255 255 255/.3);box-shadow:0 24px 60px rgb(5 18 30/.5),inset 0 1px 0 rgb(255 255 255/.35);
  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 .ai-tour-card small{opacity:.75;font-weight:600;font-size:11.5px;white-space:nowrap;flex:none}
@@ -119,26 +120,19 @@
 .ai-tour-ask-toggle{align-self:flex-start;min-height:30px;padding:4px 10px;border-radius:999px;
  cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:#dff5c2;
  background:transparent;border:1px solid rgb(184 235 112/.55)}
-.ai-tour-card p{margin:0;line-height:1.38;font-size:13.5px;
- display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ai-tour-card p[role="status"]{-webkit-line-clamp:unset}
-.ai-tour-progress{height:3px;border-radius:999px;background:rgb(255 255 255/.18);overflow:hidden;margin-top:2px}
-.ai-tour-progress span{display:block;height:100%;width:0;background:#b8eb70;border-radius:999px;
- animation-name:ai-tour-fill;animation-timing-function:linear;animation-fill-mode:forwards}
-@keyframes ai-tour-fill{from{width:0}to{width:100%}}
-.ai-tour-actions{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;margin-top:auto;padding-top:5px;border-top:1px solid rgb(255 255 255/.14);
- scrollbar-width:none;padding-bottom:1px}
-.ai-tour-actions::-webkit-scrollbar{display:none}
-.ai-tour-actions button{flex:none;white-space:nowrap;border:1px solid rgb(184 235 112/.75);color:#dff5c2;background:rgb(184 235 112/.14);
- border-radius:999px;padding:3px 9px;cursor:pointer;font-weight:600;box-sizing:border-box;min-height:30px;font-size:12px}
+.ai-tour-card p{margin:0;line-height:1.38;font-size:13.5px}
+.ai-tour-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:5px;border-top:1px solid rgb(255 255 255/.14);
+ padding-bottom:1px;box-sizing:border-box;max-width:100%}
+.ai-tour-actions button{flex:1 1 64px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ justify-content:center;border:1px solid rgb(184 235 112/.75);color:#dff5c2;background:rgb(184 235 112/.10);
+ border-radius:999px;padding:3px 7px;cursor:pointer;font-weight:600;box-sizing:border-box;min-height:32px;font-size:12.5px}
 .ai-tour-actions button.is-primary{color:#17301f;background:linear-gradient(145deg,rgb(205 247 150/.95),rgb(149 207 71/.9))}
-@media (max-width:640px){.ai-tour-card{width:calc(100vw - 16px);max-height:min(160px,28dvh);
+@media (max-width:640px){.ai-tour-card{width:calc(100vw - 16px);max-height:min(250px,42dvh);
  padding:8px 11px;gap:3px;border-radius:14px}
  .ai-tour-card-head strong{font-size:14px}.ai-tour-card p{font-size:13px;line-height:1.35}
  .ai-tour-card.is-collapsed{width:calc(100vw - 16px)}
- .ai-tour-actions button{min-height:30px;padding:3px 9px}}
+ .ai-tour-actions button{min-height:34px;padding:3px 6px;font-size:12.5px}}
 @media (prefers-reduced-motion:reduce){.ai-tour-highlight{transition:none}}
-.ai-tour-progress.is-paused span{animation-play-state:paused}
 .ai-tour-actions button:disabled{opacity:.45;cursor:default}
 .ai-tour-actions button{display:inline-flex;align-items:center;gap:5px}
 .ai-tour-ask{display:flex;gap:6px;margin-top:4px}
@@ -190,7 +184,6 @@
  .ai-cursor,.ai-cursor.is-guide{transition:none}
  .ai-cursor-ring{animation:none;opacity:.8}
  .ai-tour-spinner{animation:none}
- .ai-tour-progress span{animation:none;width:100%}
 }
 /* People highlight: frames around the named people's rows/cards and a
    small plaque. Visual only (frames never intercept touches, the

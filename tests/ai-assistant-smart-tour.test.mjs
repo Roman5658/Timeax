@@ -50,7 +50,7 @@ test('english tour and labels, no Polish fallback',()=>{
  assert.match(steps.at(-1).text,/That is me, the assistant/);
  assert.equal(TOUR_COPY.en.tour,'Tour');
  assert.equal(TOUR_COPY.en.back,'Back');
- assert.equal(TOUR_COPY.en.pause,'Pause');
+ assert.equal(TOUR_COPY.en.next,'Next');
  assert.equal(isHelpRequest('show me around'),true);
  assert.equal(sectionLabel('en','payslips','worker','agency'),'Payslips');
  assert.equal(sectionLabel('en','home','worker','agency'),'My office');
@@ -126,17 +126,17 @@ test('tour button can be hidden and returns via help/tour command',()=>{
  assert.equal(TOUR_COPY.en.hideTour,'Hide the Tour button');
 });
 
-test('tour card has pause, back, ask and a resume path from chat',()=>{
+test('tour card has back, next, ask and a resume path from chat, no timer',()=>{
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
- assert.match(assistant,/paused:boolean/);
- assert.match(assistant,/if\(!tour\|\|tour\.paused\)return;/);
+ assert.doesNotMatch(assistant,/paused:boolean/);
+ assert.doesNotMatch(assistant,/tourAutoAdvanceMs|ai-tour-progress/);
  assert.match(assistant,/goTo\(Math\.max\(0,tour\.index-1\)\)/); // back, load state resets
  assert.match(assistant,/className="ai-tour-ask"/);
  assert.match(assistant,/tourCopy\.resumeTour/);
  assert.match(assistant,/en:\{title:'Timeax assistant'/);
  assert.match(assistant,/\['pl','ru','uk','en'\]/);
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
- assert.match(css,/\.ai-tour-progress\.is-paused span\{animation-play-state:paused\}/);
+ assert.doesNotMatch(css,/ai-tour-progress/);
  assert.match(css,/\.ai-tour-ask textarea/);
 });
 
@@ -190,18 +190,21 @@ test('collapsed hint plaque stays small and never covers the highlight',()=>{
  assert.match(assistant,/tourCardCollapsed/);
  assert.match(assistant,/tourCopy\.collapseHint/);
  assert.match(assistant,/tourCopy\.expandHint/);
- assert.match(assistant,/collapsed\?tourCopy\.next:tourCopy\.skipStep/); // Далее in plaque
+ assert.match(assistant,/goTo\(tour\.index\+1\)[^>]*>\{tourCopy\.next\}/); // Дальше always
  assert.match(assistant,/tourAskOpen/); // question folded by default
  assert.match(assistant,/tourCopy\.askShort/); // question button lives in the small control row
  assert.equal(TOUR_COPY.ru.collapseHint,'Свернуть подсказку');
  assert.equal(TOUR_COPY.ru.expandHint,'Развернуть подсказку');
- assert.equal(TOUR_COPY.ru.next,'Далее');
+ assert.equal(TOUR_COPY.ru.next,'Дальше');
  assert.equal(TOUR_COPY.pl.collapseHint,'Zwiń podpowiedź');
  assert.equal(TOUR_COPY.uk.expandHint,'Розгорнути підказку');
  assert.equal(TOUR_COPY.en.collapseHint,'Collapse hint');
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
  assert.match(css,/\.ai-tour-card\{[^}]*width:min\(420px/);
  assert.match(css,/\.ai-tour-card\.is-collapsed\{[^}]*max-height:none/);
- assert.match(css,/@media \(max-width:640px\)\{\.ai-tour-card\{[^}]*max-height:min\(160px,28dvh\)/);
- assert.match(css,/\.ai-tour-actions button\{[^}]*min-height:30px/);
+ assert.match(css,/@media \(max-width:640px\)\{\.ai-tour-card\{[^}]*max-height:min\(250px,42dvh\)/);
+ assert.match(css,/\.ai-tour-actions\{[^}]*flex-wrap:wrap/); // buttons never cut off
+ assert.doesNotMatch(css,/\.ai-tour-actions\{[^}]*overflow-x:auto/);
+ assert.match(css,/\.ai-tour-actions button\{[^}]*flex:1 1 64px[^}]*min-width:0/);
+ assert.match(css,/\.ai-tour-card\{[^}]*rgb\(32 54 74\/\.55\)/); // transparent card
 });

@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
-import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Pause,Play,Send,Sparkles,X} from 'lucide-react';
+import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourAutoAdvanceMs,tourCardPlacement,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
 // autoOpen+highlight: the assistant itself opens the section, waits for
@@ -257,7 +257,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  // Opaque pending scenario state (e.g. a message draft) round-trips to the
  // server; it is never rendered in the chat.
  const pendingRef=useRef<unknown>(null);
- const [tour,setTour]=useState<{steps:TourStep[];index:number;paused:boolean}|null>(null);
+ const [tour,setTour]=useState<{steps:TourStep[];index:number}|null>(null);
  const [tourAsk,setTourAsk]=useState('');
  // The hint card can collapse to a small plaque so the highlighted
  // section and the guide cursor stay the main thing on screen; the
@@ -549,7 +549,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   if(!steps.length)return;
   closePeople();
   setOpen(false);setCollapsed(false);tourStepStartRef.current={key:'',at:0,readyAt:null};
-  setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0,paused:false});
+  setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});
   // The server reads the capability map, this role/cabinet and the visible
   // menu, and personalises the wording (Gemini when available). Any
   // failure keeps the built-in explanations — the tour never waits on it.
@@ -570,31 +570,23 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const question=tourAsk.trim();
   if(!question)return;
   setTourAsk('');
-  setTour({...tour,paused:true});
+  // No auto-advance: the tour simply waits on this step while the
+  // person asks; the resume banner in the panel brings them back.
   setOpen(true);
   void send(question,{payload:{kind:'tour-question',section:step.id,
    menu:menu.map(item=>({section:item.section,label:item.label}))}});
  }
  // The assistant itself opens the section for this step (navigation
- // only, never data-changing actions). Auto-advance happens only after
- // the section really loaded (tourLoad) plus the reading pause; while
- // it loads, or after a load timeout, the tour waits for the person.
+ // only, never data-changing actions). There is no auto-advance timer:
+ // the person reads at their own pace and moves with «Дальше»/«Назад»
+ // or closes the guide (live request 2027-01-02 — the running timer
+ // moved on before the text could be read).
  useEffect(()=>{
-  if(!tour||tour.paused)return;
+  if(!tour)return;
   const step=tour.steps[tour.index];
   if(step.path&&window.location.pathname!==step.path)navigate(step.path);
-  const pause=tourLoad.index===tour.index
-   ?tourAutoAdvanceMs(tourLoad.state,tour.paused,step.text.length):null;
-  // Deps use load state/index only: the seconds counter ticking must
-  // not restart the reading-pause timer every second.
-  if(pause===null)return;
-  const timer=window.setTimeout(()=>{
-   setTour(current=>!current||current.index!==tour.index?current
-    :tour.index>=tour.steps.length-1?null:{...tour,index:tour.index+1});
-  },pause);
-  return()=>window.clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
- },[tour,tourLoad.state,tourLoad.index,navigate]);
+ },[tour,navigate]);
  // Probe the opened section: heading + real content and no loading
  // indicator/skeleton means ready. Highlight the heading and, where
  // one exists, the section's key button; the guide cursor glides to
@@ -645,7 +637,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     // Scroll the highlighted element into the space the card will not
     // occupy: on phones the card is a compact bottom sheet, so the
     // element must end above it, never underneath it.
-    const reserve=window.innerWidth<=640?(tourCardCollapsed?110:Math.min(210,window.innerHeight*0.3)):90;
+    const reserve=window.innerWidth<=640?(tourCardCollapsed?110:Math.min(260,window.innerHeight*0.42)):90;
     const visibleBottom=window.innerHeight-reserve;
     if(primary.top+primary.height>visibleBottom)
      window.scrollBy({top:primary.top+primary.height-visibleBottom+12,behavior:'smooth'});
@@ -746,7 +738,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     const item=menu.find(m=>m.section===sec);
     return {id:sec,title:item?.label??sec,text:walkCopy[i],target:sec,path:item?.path};
    }).filter(step=>step.path);
-   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0,paused:false});}
+   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});}
   }
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
   // The bubble shows the human label, never a technical payload.
@@ -858,7 +850,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const placement=tourCardPlacement(tourRect,
    {width:window.innerWidth,height:window.innerHeight},
    tourCardSize??(collapsed?{width:Math.min(420,window.innerWidth-16),height:88}
-    :window.innerWidth<=640?{width:window.innerWidth-16,height:160}:{width:420,height:180}));
+    :window.innerWidth<=640?{width:window.innerWidth-16,height:220}:{width:420,height:220}));
   const cardStyle={top:placement.top,left:placement.left};
   // Frame and cursor belong to the section element only: if the card
   // would sit over that element, hide frame/cursor for this tick
@@ -881,16 +873,14 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     onClick={()=>setTourAskOpen(true)}>{tourCopy.askShort}</button>}
    <button type="button" disabled={tour.index===0}
     onClick={()=>goTo(Math.max(0,tour.index-1))}>{tourCopy.back}</button>
-   {ready&&<button type="button" aria-pressed={tour.paused}
-    onClick={()=>setTour({...tour,paused:!tour.paused})}>
-    {tour.paused?<Play size={13}/>:<Pause size={13}/>} {tour.paused?tourCopy.resume:tourCopy.pause}</button>}
    {load.state==='timeout'&&<button type="button" className="is-primary" autoFocus
     onClick={()=>{tourStepStartRef.current={key:'',at:0,readyAt:null};
      setTourLoad(current=>({index:tour.index,state:'loading',seconds:0,epoch:current.epoch+1}))}}>
     {tourCopy.waitMore}</button>}
-   {!last&&<button type="button" onClick={()=>goTo(tour.index+1)}>
-    {collapsed?tourCopy.next:tourCopy.skipStep}</button>}
-   <button type="button" className={ready&&!collapsed?'is-primary':''} autoFocus={ready&&!collapsed}
+   {!last&&<button type="button" className="is-primary" autoFocus={ready&&!collapsed}
+    onClick={()=>goTo(tour.index+1)}>{tourCopy.next}</button>}
+   <button type="button" className={last&&ready&&!collapsed?'is-primary':''}
+    autoFocus={last&&ready&&!collapsed}
     onClick={()=>setTour(null)}>{tourCopy.close}</button>
   </div>;
   return <div className="ai-tour" role="dialog" aria-modal="true" aria-label={step.title}>
@@ -915,7 +905,6 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     {!collapsed&&<>
      {ready?<>
       <p>{step.text}</p>
-      <div className={'ai-tour-progress'+(tour.paused?' is-paused':'')}><span key={tour.index+'-'+String(tour.paused)} style={{animationDuration:(tourAutoAdvanceMs('ready',false,step.text.length)??4200)+'ms'}}/></div>
       {tourAskOpen
        ?<form className="ai-tour-ask" onSubmit={event=>{event.preventDefault();askAboutTourStep()}}>
          <textarea value={tourAsk} rows={1} autoFocus onChange={event=>setTourAsk(event.target.value)}
@@ -1017,7 +1006,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   {!collapsed&&<>
   {tour&&<div className="ai-tour-resume">
    <span>{tourCopy.tourPaused}: {tour.steps[tour.index].title}</span>
-   <button type="button" onClick={()=>{setOpen(false);setTour({...tour,paused:false})}}>{tourCopy.resumeTour}</button>
+   <button type="button" onClick={()=>setOpen(false)}>{tourCopy.resumeTour}</button>
    <button type="button" onClick={()=>setTour(null)}>{tourCopy.close}</button>
   </div>}
   <div className="ai-assistant-messages" ref={listRef}>

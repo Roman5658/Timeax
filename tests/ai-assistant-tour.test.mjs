@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourAutoAdvanceMs,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
 import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
@@ -43,17 +43,17 @@ test('leader and factory menus only show their own sections',()=>{
  assert.ok(factory.every(s=>s.text.length>20));
 });
 
-test('tour auto-plays with pause, back and ask; assistant opens sections itself',()=>{
+test('tour is manual: next/back/close/ask, no timer; assistant opens sections itself',()=>{
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/isHelpRequest\(message\)/);
  assert.match(assistant,/navigate\(step\.path\)/); // opens the section itself
- assert.match(assistant,/setTimeout/); // reading pause, then next step alone
- assert.match(assistant,/tourCopy\.skipStep/);
+ // No running timer: the person moves with «Дальше» or closes the guide.
+ assert.doesNotMatch(assistant,/tourAutoAdvanceMs/);
+ assert.doesNotMatch(assistant,/ai-tour-progress/);
+ assert.doesNotMatch(assistant,/tour\.paused/);
+ assert.match(assistant,/goTo\(tour\.index\+1\)[^>]*>\{tourCopy\.next\}/);
  assert.match(assistant,/tourCopy\.close/);
  assert.match(assistant,/tourCopy\.back/); // step back
- assert.match(assistant,/tour\.paused/); // pause stops auto-advance
- assert.match(assistant,/tourCopy\.pause/);
- assert.match(assistant,/tourCopy\.resume/);
  assert.match(assistant,/askAboutTourStep/); // question from the tour card
  assert.match(assistant,/kind:'tour-question'/);
  assert.match(assistant,/kind:'tour',menu:/); // server plan from visible menu
@@ -63,7 +63,7 @@ test('tour auto-plays with pause, back and ask; assistant opens sections itself'
  // data-tour may be absent: heading/menu-link fallbacks are used.
  assert.match(assistant,/\.portal-content \.page-heading/);
  assert.match(assistant,/a\.portal-nav-link/);
- assert.equal(TOUR_COPY.ru.skipStep,'Пропустить шаг');
+ assert.equal(TOUR_COPY.ru.next,'Дальше');
 });
 
 test('visible Tour button next to the assistant starts the tour directly',()=>{
@@ -122,11 +122,9 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.match(TOUR_COPY.ru.loading('График',7),/Загружаю раздел «График»… 7 с/);
  assert.match(TOUR_COPY.ru.loadTimeout('График',25),/не загрузился/);
  assert.equal(TOUR_COPY.ru.waitMore,'Подождать ещё');
- // Auto-advance only after load + reading pause, never while paused.
- assert.equal(tourAutoAdvanceMs('loading',false,100),null);
- assert.equal(tourAutoAdvanceMs('timeout',false,100),null);
- assert.equal(tourAutoAdvanceMs('ready',true,100),null);
- assert.ok(tourAutoAdvanceMs('ready',false,100)>=4200);
+ // Manual advance only: no auto-advance helper, no progress bar.
+ const tourSource=readFileSync(new URL('../src/hosted/assistant-tour.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(tourSource,/tourAutoAdvanceMs/);
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/assessSectionLoad\(probe,elapsed\)/);
  assert.match(assistant,/tourCopy\.loading\(step\.title,load\.seconds\)/);
@@ -145,12 +143,12 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.match(assistant,/underCard\(tourRect\)/);
  assert.doesNotMatch(assistant,/ai-tour-dim/);
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
- // Compact plaque: clamped text, one button row, loading text wraps
- // normally across the full card width (no narrow word column).
- assert.match(css,/-webkit-line-clamp:2/);
+ // Transparent card, full text, buttons wrap inside the card (never
+ // cut off at the screen edge); loading text wraps normally.
+ assert.doesNotMatch(css,/-webkit-line-clamp/); // full text, manual next
  assert.match(css,/\.ai-tour-loading\{[^}]*overflow-wrap:normal/);
- assert.match(css,/\.ai-tour-actions\{[^}]*flex-wrap:nowrap/);
- assert.match(css,/max-height:min\(160px,28dvh\)/);
+ assert.match(css,/\.ai-tour-actions\{[^}]*flex-wrap:wrap/);
+ assert.match(css,/max-height:min\(250px,42dvh\)/);
 });
 
 test('visible cursor: plan, press, stop and reduced motion',()=>{
