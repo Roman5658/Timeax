@@ -103,7 +103,7 @@ export function capabilityMap(language,context=null){
   'Header in detail: menu button (sections), bell with a counter (the same counter the assistant reports for notifications — messages, absences, joins, backdated shifts, receipts, payslip notices), language switcher with the current language name, theme toggle, and quick actions next to the bell (push settings, shift reminders where enabled).',
   'Registration and sign-in: the assistant helps explain registration and joining an agency/factory and what to do when sign-in fails, but it never asks for, sees or enters a password or one-time code — the person enters those themselves on the sign-in screen. A forgotten password is recovered through the sign-in screen recovery, not through the assistant.',
   'Rights: everyone acts only inside the current cabinet and role; personal hours/money of a worker live in their worker cabinet and are never summed across cabinets; a denied read is reported honestly, never as zero.',
-  'What the assistant itself can do: read hours/schedule/messages/notifications/workers/productions/settings in the current cabinet — including hours of a named person or worksite and who comes on a named day, within the asker role rights, asking to choose when several people match — calculate pay, prepare and (after confirmation) issue payslips, report/cancel absence for a day or a range with a reason, draft and (after confirmation) send messages, record/correct an own shift stated in words and fix missed clock-outs, delete own shifts where rights allow, create own shift templates (quick-record buttons) and explain arranging them, open sections, explain loading problems by their real cause, report to the developer, and guide a tour. It automates instead of instructing which button to press.',
+  'What the assistant itself can do: read hours/schedule/messages/notifications/workers/productions/settings in the current cabinet — including hours of a named person or worksite and who comes on a named day, within the asker role rights, asking to choose when several people match — scan every worker for missed planned days, absences, who did not clock in today, who actually worked and who has most missed days in a month, showing the people highlighted on screen with solution buttons (write to the worker, record hours where the site allows, ignore) — calculate pay, prepare payslips step by step with the agency (add or keep each rate, enter deductions, stop or intervene at any step) and issue only after confirmation, report/cancel absence for a day or a range with a reason, draft and (after confirmation) send messages, record/correct an own shift stated in words and fix missed clock-outs, delete own shifts where rights allow, create own shift templates (quick-record buttons) and explain arranging them, open sections, explain loading problems by their real cause, report to the developer, and guide a tour. It automates instead of instructing which button to press.',
   'Interface honesty: never claim a button, switcher or section does not exist, and never invent a path through browser or account settings. If an element is not in this map, say honestly you did not find it in the app and offer the closest section or a developer report.',
   'Not in Timeax: booking transport, loans/advances requests, document OCR, chat with people outside the workspace, e-mail sending of payslips.',
  ];
@@ -314,6 +314,11 @@ const INTENTS=[
  ['language',/zmienić język|zmienić jezyk|zmiana języka|przełącz\S*\s+język|ustaw\S*\s+język|język\s+na\s+(polski|ukraiński|rosyjski|angielski)|поменять язык|сменить язык|изменить язык|переключить язык|поставь язык|включи язык|язык на (русский|украинский|польский|английский)|змінити мову|поміняти мову|переключити мову|мова на (українську|російську|польську|англійську)|change (the )?language|switch (the )?language|set (the )?language/i],
  ['loading',/offline|no internet|empty screen|stale data|old cache|not loading|won't load|stuck on loading|dashes instead|офлайн|нет интернета|без интернета|пустой экран|всё пусто|все пусто|старые данные|старый кэш|кэш|brak internetu|pusty ekran|stare dane|офлайн|немає інтернету|порожній екран|старі дані|кеш|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/(?:сделай|подготовь|подготовить|сделать|посчитай|рассчитай)[^.!?]{0,40}(?:листки|зарплату\s+всем|зарплату\s+работникам)|(?:przygotuj|zrób|policz)[^.!?]{0,40}(?:paski|wynagrodzenia\s+wszystkim|wypłaty\s+wszystkim)|(?:зроби|підготуй|порахуй)[^.!?]{0,40}(?:листки|зарплату\s+всім|зарплату\s+працівникам)|(?:prepare|make|calculate)[^.!?]{0,40}(?:payslips|payroll)|рас+ч[её]т|рас+ветн\S*\s+лист|лист\S*\s+рас+ветн|(?:скинь|покажи|дай|пришли|отправь|хочу|нужен|где|скиньте|покажите)[^.!?]{0,30}лист|зарплатн\S*\s+лист|лист\S*\s+зарплат|pay\s?slip|pay\s?stub|pasek|paski|odcinek|odcinki|rozliczeni\w*\s+wynagrodzeni|wynagrodzeni\w*\s+rozliczeni|wypłat|розрахунков|розрахун\S*\s+лист|(?:скинь|покажи|дай|надішли|хочу|потрібен|де)[^.!?]{0,30}лист|квитанц/i],
+ // People scan (staff): missed days, absences, who did not clock in.
+ // Before missed-clock/absence/salary so «кто сегодня не отметился»,
+ // «кто отсутствовал» and «посчитай пропуски Романа» are staff scans,
+ // not the asker's own absence or pay.
+ ['people-scan',/пропуск\w*|кто-то\s+не\s+отметил|у\s+меня\s+(?:кто-то|кто-нибудь|работник\w*|один\s+работник)[^.!?]{0,30}не\s+отметил\w*|кто\s+(?:сегодня\s+|вчера\s+)?(?:был|была|приш[её]л|пришла|отсутствовал\w*|не\s+выш[её]л|не\s+вышла|не\s+приш[её]л|не\s+пришла|не\s+отметил\w*)|у\s+кого\s+(?:больше\s+всего|больше)\s+пропуск|kto\s+(?:dziś\s+|dzisiaj\s+|wczoraj\s+)?(?:był|była|przyszedł|przyszła|nie\s+przyszedł|nie\s+przyszła|(?:się\s+)?nie\s+odbił\w*|jest\s+nieobecn\w*|był\s+nieobecn\w*)|ktoś\s+się\s+nie\s+odbił|nie\s+odbił\w*\s+się|najwięcej\s+nieobecnoś|ile\s+nieobecnoś|nieobecności\s+(?:pracownika|u\s+\p{L}+)|хто\s+(?:сьогодні\s+|учора\s+)?(?:був|була|прийшов|прийшла|відсутн\w*|не\s+вийшов|не\s+вийшла|не\s+прийшов|не\s+прийшла|не\s+відмітив\w*)|хтось\s+не\s+відмітив\w*|найбільше\s+пропуск|скільки\s+пропуск|who\s+(?:was\s+at\s+work|was\s+absent|is\s+absent|did\s+not\s+show|didn't\s+show|did\s+not\s+clock|didn't\s+clock|missed\s+(?:today|work))|someone\s+(?:did\s+not|didn't)\s+clock|most\s+absences|absences\s+of|how\s+many\s+absences|missed\s+days\s+of/i],
  ['delete-shift',/(delete|cancel|remove)[^.!?]{0,40}shift|shift[^.!?]{0,30}(delete|cancel|remove)|(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/forgot to clock|missed clock|phone died|battery died|разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['templates-help',/(?:как|jak|як|how)[^.!?]{0,40}(?:шаблон|кнопк\w*\s+(?:записи|смены)|szablon|template|button)|(?:перемест|перетащ|расстав|передвин|przenieś|przeciągn|rozmieść|переміст|перетяг|розстав|move|arrange|drag)[^.!?]{0,40}(?:шаблон|кнопк|szablon|przycisk|template|button)|(?:шаблон|кнопка|szablon|template)[^.!?]{0,40}(?:не работает|не записывает|не запишет|nie działa|nie zapisuje|не працює|не записує|does not work|doesn't record)/i],
@@ -511,7 +516,7 @@ const TEXT={
   diagnostics:n=>n>0?'Вижу последние события загрузки: '+n+'. Могу приложить их к отчёту разработчику — нажмите «Сообщить разработчику», и Роман получит детали из логов сервера.':'Ошибок загрузки в этой вкладке я не вижу. Если приложение тормозило раньше, опишите, на каком экране, и нажмите «Сообщить разработчику».',
   loading:(detail)=>'Похоже, часть данных не догрузилась. '+detail+' Приложение само повторяет загрузку в фоне — подождите немного на этом экране, часы должны появиться без перезагрузки страницы. Если прочерки останутся, нажмите «Обновить раздел», а если и это не поможет — «Сообщить разработчику», я приложу диагностику.',
   reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
-  help:'Я помощник Timeax. Могу: показать часы за месяц, день, по человеку или площадке (в правах вашей роли), посчитать зарплату по ставке, проверить расчётные листки, записать или исправить вашу смену, сообщить об отсутствии на день или диапазон с причиной, создать шаблон смены и объяснить расстановку кнопок, показать уведомления колокольчика, подготовить и по вашему подтверждению отправить сообщение, объяснить загрузку и регистрацию без пароля и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
+  help:'Я помощник Timeax. Могу: показать часы за месяц, день, по человеку или площадке (в правах вашей роли), отсканировать работников: пропуски по имени, кто не отметился сегодня, кто был и кто отсутствовал, у кого больше всего пропусков, с подсветкой людей на экране и кнопками решений, посчитать зарплату по ставке, провести агентство по расчётным листкам по шагам (ставка, вычеты, список, отправка после подтверждения), записать или исправить вашу смену, сообщить об отсутствии на день или диапазон с причиной, создать шаблон смены и объяснить расстановку кнопок, показать уведомления колокольчика, подготовить и по вашему подтверждению отправить сообщение, объяснить загрузку и регистрацию без пароля и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   clarify:'Не совсем понял запрос. Вы имели в виду что-то из разделов ниже? Нажмите кнопку, чтобы открыть раздел, или напишите другими словами — например, про часы, расчётный листок, график или сообщение агентству.',
   open:'Открыть',report:'Сообщить разработчику',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
@@ -563,7 +568,7 @@ const TEXT={
   diagnostics:n=>n>0?'Widzę ostatnie zdarzenia ładowania: '+n+'. Mogę dołączyć je do zgłoszenia do programisty.':'Nie widzę błędów ładowania w tej karcie. Opisz ekran i użyj „Zgłoś do programisty”.',
   loading:(detail)=>'Wygląda na to, że część danych się nie doczytała. '+detail+' Aplikacja sama ponawia ładowanie w tle — poczekaj chwilę na tym ekranie, godziny powinny pojawić się bez odświeżania strony. Jeśli kreski zostaną, użyj „Odśwież sekcję”, a jeśli to nie pomoże — „Zgłoś do programisty”.',
   reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
-  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, dzień, dla osoby albo zakładu (w prawach Twojej roli), policzyć wynagrodzenie według stawki, sprawdzić rozliczenia, zapisać albo poprawić Twoją zmianę, zgłosić nieobecność na dzień albo zakres z powodem, utworzyć szablon zmiany i wyjaśnić rozmieszczanie przycisków, pokazać powiadomienia dzwonka, przygotować i po Twoim potwierdzeniu wysłać wiadomość, wyjaśnić ładowanie i rejestrację bez hasła oraz wysłać zgłoszenie błędów do programisty.',
+  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, dzień, dla osoby albo zakładu (w prawach Twojej roli), przeskanować pracowników: nieobecności po nazwisku, kto dziś się nie odbił, kto był i kto był nieobecny, kto ma najwięcej nieobecności, z podświetleniem ludzi na ekranie i przyciskami rozwiązań, policzyć wynagrodzenie według stawki, poprowadzić agencję przez rozliczenia krok po kroku (stawka, potrącenia, lista, wysyłka po potwierdzeniu), zapisać albo poprawić Twoją zmianę, zgłosić nieobecność na dzień albo zakres z powodem, utworzyć szablon zmiany i wyjaśnić rozmieszczanie przycisków, pokazać powiadomienia dzwonka, przygotować i po Twoim potwierdzeniu wysłać wiadomość, wyjaśnić ładowanie i rejestrację bez hasła oraz wysłać zgłoszenie błędów do programisty.',
   clarify:'Nie do końca zrozumiałem prośbę. Czy chodzi o któryś z działów poniżej? Naciśnij przycisk, aby otworzyć dział, albo napisz innymi słowami — na przykład o godziny, pasek wypłaty, grafik lub wiadomość do agencji.',
   open:'Otwórz',report:'Zgłoś do programisty',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
@@ -615,7 +620,7 @@ const TEXT={
   diagnostics:n=>n>0?'Бачу останні події завантаження: '+n+'. Можу додати їх до звіту розробнику.':'Помилок завантаження в цій вкладці не бачу. Опишіть екран і натисніть «Повідомити розробника».',
   loading:(detail)=>'Схоже, частина даних не довантажилася. '+detail+' Застосунок сам повторює завантаження у фоні — зачекайте трохи на цьому екрані, години мають з’явитися без перезавантаження сторінки. Якщо прочерки залишаться, натисніть «Оновити розділ», а якщо не допоможе — «Повідомити розробника».',
   reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
-  help:'Я помічник Timeax. Можу показати години за місяць, день, по людині або майданчику (у правах вашої ролі), порахувати зарплату за ставкою, перевірити розрахункові листки, записати або виправити вашу зміну, повідомити про відсутність на день або діапазон із причиною, створити шаблон зміни й пояснити розстановку кнопок, показати сповіщення дзвіночка, підготувати і після вашого підтвердження надіслати повідомлення, пояснити завантаження і реєстрацію без пароля та надіслати звіт про помилки розробнику.',
+  help:'Я помічник Timeax. Можу показати години за місяць, день, по людині або майданчику (у правах вашої ролі), відсканувати працівників: пропуски за ім’ям, хто не відмітився сьогодні, хто був і хто відсутній, у кого найбільше пропусків, з підсвіткою людей на екрані й кнопками рішень, порахувати зарплату за ставкою, провести агенцію розрахунковими листками по кроках (ставка, вирахування, список, надсилання після підтвердження), записати або виправити вашу зміну, повідомити про відсутність на день або діапазон із причиною, створити шаблон зміни й пояснити розстановку кнопок, показати сповіщення дзвіночка, підготувати і після вашого підтвердження надіслати повідомлення, пояснити завантаження і реєстрацію без пароля та надіслати звіт про помилки розробнику.',
   clarify:'Не зовсім зрозумів запит. Ви мали на увазі щось із розділів нижче? Натисніть кнопку, щоб відкрити розділ, або напишіть іншими словами — наприклад, про години, розрахунковий листок, графік чи повідомлення агенції.',
   open:'Відкрити',report:'Повідомити розробника',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
@@ -667,7 +672,7 @@ const TEXT={
   diagnostics:n=>n>0?'I can see recent loading events: '+n+'. I can attach them to a developer report — use “Report to the developer” and Roman will get the details from the server logs.':'I see no loading errors in this tab. If the app was slow earlier, describe the screen and use “Report to the developer”.',
   loading:(detail)=>'It looks like some data did not finish loading. '+detail+' The app retries loading in the background — wait a little on this screen, the hours should appear without reloading the page. If the dashes remain, use “Refresh section”, and if that does not help, “Report to the developer” and I will attach diagnostics.',
   reload:'Refresh section',loadingDetail:(n,e,slow)=>'In this tab I see loading events: '+n+' (errors '+e+', slow '+slow+').',loadingNone:'I see no loading errors in this tab — the data may already have loaded, or the failure happened before the assistant was opened.',
-  help:'I am the Timeax assistant. I can show hours for a month, a day, a person or a worksite (within your role rights), calculate pay from a rate, check payslips, record or correct your shift, report an absence for a day or a range with a reason, create a shift template and explain arranging its buttons, show the bell notifications, prepare and after your confirmation send a message, explain loading and registration without a password, and send the developer an error report. Ask in your own words or by voice.',
+  help:'I am the Timeax assistant. I can show hours for a month, a day, a person or a worksite (within your role rights), scan workers: missed days by name, who did not clock in today, who was present and who was absent, who has most missed days, highlighting people on screen with solution buttons, calculate pay from a rate, walk the agency through payslips step by step (rate, deductions, list, sending after confirmation), record or correct your shift, report an absence for a day or a range with a reason, create a shift template and explain arranging its buttons, show the bell notifications, prepare and after your confirmation send a message, explain loading and registration without a password, and send the developer an error report. Ask in your own words or by voice.',
   clarify:'I did not quite understand that. Did you mean one of the sections below? Tap a button to open it, or rephrase — for example about hours, a payslip, the schedule, or a message to the agency.',
   open:'Open',report:'Report to the developer',
   hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
@@ -725,7 +730,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   ?createHmac('sha256',Buffer.from(session.sessionKey,'hex'))
    .update('timeax:assistant-state:key:v1').digest()
   :processStateKey;
- const STATE_KINDS=['message','missed-clock','absence-cancel','delete-shift','template-create'];
+ const STATE_KINDS=['message','missed-clock','absence-cancel','delete-shift','template-create','payslips-walk'];
  const signState=(session,organizationId,state)=>{
   if(!state||typeof state!=='object')return null;
   const body=Buffer.from(JSON.stringify(
@@ -796,7 +801,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const shiftDayStr=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
   const validDayStr=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)
    &&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
+  // Cyrillic names match Latin cabinet names (Романа -> romana ~ Roman).
+  const translit={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ж:'zh',з:'z',и:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'shch',ы:'y',э:'e',ю:'yu',я:'ya',і:'i',ї:'yi',є:'ye',ґ:'g'};
   const normName=v=>String(v??'').toLowerCase().replace(/ё/g,'е')
+   .replace(/[а-яіїєґ]/g,ch=>translit[ch]??ch)
    .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l')
    .replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
   const nameTokenMatch=(candidate,token)=>{
@@ -910,7 +918,31 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      plans.push({day:e.payload.localDate,start:e.payload.startTime,end:e.payload.endTime,
       siteId:e.siteId??null,
       recipients:Array.isArray(e.recipients)?e.recipients.filter(id=>UUID.test(id??'')):[]});
-   return {team,teamCtx,people:[...people.values()],sites:[...sites.values()],shifts,plans,
+   // The same plan can arrive via agencySchedule and as a schedule
+   // entry; scan each planned person-day once.
+   const planKeys=new Set(),uniquePlans=[];
+   for(const plan of plans){
+    const key=[plan.day,plan.start,plan.end,plan.siteId??'',[...plan.recipients].sort().join(',')].join('|');
+    if(planKeys.has(key))continue;
+    planKeys.add(key);uniquePlans.push(plan);
+    for(const id of plan.recipients)addPerson(id,null,'worker');
+   }
+   // Reported absences visible in this cabinet: staff see workers'
+   // incoming absences, a worker sees their own outgoing ones.
+   const absences=[];
+   for(const e of teamCtx?.entries??[])
+    if(e?.kind==='absence'&&e.state==='active'&&UUID.test(e.sender??'')
+     &&validDayStr(e.payload?.dateFrom)&&validDayStr(e.payload?.dateTo)
+     &&e.payload.dateFrom<=e.payload.dateTo
+     &&(context.role==='worker'?e.sender===context.membershipId:e.outgoing!==true)){
+     absences.push({memberId:e.sender,from:e.payload.dateFrom,to:e.payload.dateTo,
+      siteId:UUID.test(e.siteId??'')?e.siteId:null,
+      comment:typeof e.payload.comment==='string'?e.payload.comment.slice(0,200):null});
+     addPerson(e.sender,null,'worker');
+    }
+   for(const shift of shifts)addPerson(shift.memberId,null,'worker');
+   return {team,teamCtx,people:[...people.values()],sites:[...sites.values()],shifts,
+    plans:uniquePlans,absences,
     reads:{team:team?.status??null,names:names?.status??null,
      internal:internalRead?.status??null,factory:factoryRead?.status??null,own:ownRead?.status??null}};
   }
@@ -953,6 +985,424 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   }
   if(!organizationId||!UUID.test(organizationId)){
    return explicitHelp?{text:t.help,actions,facts}:clarify();
+  }
+  if(intent==='people-scan'){
+   // Scan every worker of this cabinet: plan (schedule) against fact
+   // (recorded shifts) and reported absences, all from the same
+   // internal contexts the UI reads, in the asker's rights. A missed
+   // day = a planned day already started/past with no recorded shift;
+   // split into warned absence vs no clock-in and no warning. Nothing
+   // is invented: unavailable sources are named, never shown as zero.
+   const S={
+    ru:{denied:'Сканировать работников я могу в кабинете бригадира, агентства или завода. В кабинете работника я покажу только ваши собственные пропуски — спросите «мои пропуски».',
+     unavailable:'Не удалось прочитать данные кабинета сейчас, поэтому список не выдумываю. Откройте раздел по кнопке ниже или сообщите разработчику.',
+     partial:'Один из источников сейчас недоступен, поэтому список может быть неполным — проверьте раздел по кнопке ниже.',
+     askPerson:'Нашёл несколько человек с таким именем в этом кабинете. Чьи пропуски посчитать?',
+     noPerson:name=>'Человека «'+name+'» в этом кабинете я не нашёл, поэтому пропуски не выдумываю. Проверьте имя или список работников по кнопке ниже.',
+     noPlan:month=>'За '+month+' запланированных смен в графике этого кабинета я не вижу, поэтому пропуски по графику посчитать не могу.',
+     absences:(name,month,total,warned,unwarned,rows)=>'Пропуски '+name+' за '+month+': запланированных дней без записанной смены — '+total+'. С предупреждением об отсутствии: '+warned+', без отметки и без предупреждения: '+unwarned+'.'+(rows.length?'\n'+rows.join('\n'):''),
+     absenceRow:(day,start,end,site,warned,comment)=>'• '+day+' '+start+'–'+end+(site?' · '+site:'')+' — '+(warned?'предупредил об отсутствии'+(comment?' ('+comment+')':''):'нет отметки и нет предупреждения'),
+     ranking:(month,rows)=>rows.length?'Больше всего пропусков за '+month+' (запланированные дни без записанной смены):\n'+rows.join('\n')+'\nНажмите на работника, чтобы увидеть его даты.':'За '+month+' пропусков по графику я не нашёл: у всех запланированных есть записанные смены или график пуст.',
+     rankingRow:(name,total,warned,unwarned)=>'• '+name+': '+total+' (с предупреждением '+warned+', без отметки '+unwarned+')',
+     present:(day,rows)=>rows.length?'На работе '+day+' были (записанные смены):\n'+rows.join('\n'):'За '+day+' записанных смен в этом кабинете я не нашёл — никто не отметился или данные ещё не догрузились.',
+     presentRow:(name,start,end,minutes,site)=>'• '+name+': '+(start&&end?start+'–'+end+' · ':'')+hoursLabel(minutes)+(site?' · '+site:''),
+     absent:(day,rows)=>rows.length?'Отсутствовали '+day+' (предупредили об отсутствии):\n'+rows.join('\n'):'За '+day+' предупреждений об отсутствии в этом кабинете я не вижу.',
+     absentRow:(name,from,to,comment)=>'• '+name+': '+from+(to!==from?' – '+to:'')+(comment?' ('+comment+')':''),
+     missed:(day,rows,upcoming)=>rows.length?'Не отметились '+day+' (смена по графику уже началась, записанных часов и предупреждения нет):\n'+rows.join('\n')+'\nМогу написать работнику, записать часы, если он был и площадка позволяет, или проигнорировать — кнопки ниже, действия только после подтверждения.':'Не отметившихся за '+day+' я не нашёл: у всех, чья смена уже началась, есть часы или предупреждение.'+(upcoming?' Ещё '+upcoming+' смен сегодня начнутся позже — их пока не считаю пропусками.':''),
+     missedRow:(name,start,end,site)=>'• '+name+': по графику '+start+'–'+end+(site?' · '+site:''),
+     noShow:(day,rows)=>rows.length?'Не вышли по графику '+day+' (нет записанной смены):\n'+rows.join('\n'):'За '+day+' все запланированные отметились записанными сменами, или график на этот день пуст.',
+     write:name=>'Написать: '+name,record:name=>'Записать часы: '+name,
+     absenceBtn:name=>'Отсутствие: '+name,ignore:name=>'Игнорировать: '+name,
+     draft:(name,day,start,end)=>'Здравствуйте, '+name+'! По графику у вас сегодня смена '+start+'–'+end+', а отметки и часов в Timeax пока нет. Подскажите, пожалуйста: вы на работе? Если вас не будет, отметьте отсутствие в Timeax или напишите сюда причину. Спасибо!',
+     draftAsk:(name,draft)=>'Подготовил сообщение работнику '+name+':\n«'+draft+'»\nОтправить?',
+     send:'Отправить',sent:name=>'Готово: отправил сообщение работнику '+name+'.',
+     sendFailed:name=>'Не удалось отправить сообщение работнику '+name+'. Ничего не отправлено — попробуйте ещё раз или откройте «Сообщения».',
+     absenceHow:name=>'Отсутствие за работника поставить нельзя: его отмечает сам '+name+' в своём кабинете. Могу написать ему, чтобы отметил отсутствие или назвал причину, — кнопка ниже. Если он был на работе, запишите часы кнопкой «Записать часы», где площадка позволяет.',
+     recordAsk:(name,day,start,end,site)=>'Записать часы работнику '+name+' за '+day+': '+start+'–'+end+(site?', '+site:'')+'? Это записанная смена по графику; если фактическое время другое, сначала напишите работнику.',
+     recordBtn:'Записать часы',recorded:(name,day,start,end)=>'Готово: записал часы работнику '+name+' за '+day+', '+start+'–'+end+'.',
+     recordFailed:name=>'Не удалось записать часы работнику '+name+': сервер отказал. Ничего не записано — проверьте раздел учёта времени или напишите работнику.',
+     recordNoWay:name=>'Записать часы за работника '+name+' на этой площадке я не могу: ручная запись за другого здесь недоступна. Напишите работнику, чтобы записал сам, или откройте учёт времени по кнопке ниже.',
+     ignored:name=>'Хорошо, игнорирую '+name+' на сегодня в этом разговоре. Ничего не отправлял и не записывал.',
+     show:'Показать на экране'},
+    pl:{denied:'Skanować pracowników mogę w gabinecie brygadzisty, agencji albo zakładu. W gabinecie pracownika pokażę tylko Twoje nieobecności — zapytaj „moje nieobecności”.',
+     unavailable:'Nie udało się teraz odczytać danych gabinetu, więc listy nie wymyślam. Otwórz dział przyciskiem poniżej albo zgłoś do programisty.',
+     partial:'Jedno ze źródeł jest teraz niedostępne, więc lista może być niepełna — sprawdź dział przyciskiem poniżej.',
+     askPerson:'Znalazłem kilka osób o takim imieniu w tym gabinecie. Czyje nieobecności policzyć?',
+     noPerson:name=>'Osoby „'+name+'” w tym gabinecie nie znalazłem, więc nieobecności nie wymyślam. Sprawdź imię albo listę pracowników przyciskiem poniżej.',
+     noPlan:month=>'Za '+month+' zaplanowanych zmian w grafiku tego gabinetu nie widzę, więc nieobecności z grafiku policzyć nie mogę.',
+     absences:(name,month,total,warned,unwarned,rows)=>'Nieobecności '+name+' za '+month+': zaplanowanych dni bez zapisanej zmiany — '+total+'. Ze zgłoszeniem nieobecności: '+warned+', bez odbicia i bez zgłoszenia: '+unwarned+'.'+(rows.length?'\n'+rows.join('\n'):''),
+     absenceRow:(day,start,end,site,warned,comment)=>'• '+day+' '+start+'–'+end+(site?' · '+site:'')+' — '+(warned?'zgłosił nieobecność'+(comment?' ('+comment+')':''):'brak odbicia i brak zgłoszenia'),
+     ranking:(month,rows)=>rows.length?'Najwięcej nieobecności za '+month+' (zaplanowane dni bez zapisanej zmiany):\n'+rows.join('\n')+'\nKliknij pracownika, aby zobaczyć jego daty.':'Za '+month+' nieobecności z grafiku nie znalazłem: wszyscy zaplanowani mają zapisane zmiany albo grafik jest pusty.',
+     rankingRow:(name,total,warned,unwarned)=>'• '+name+': '+total+' (ze zgłoszeniem '+warned+', bez odbicia '+unwarned+')',
+     present:(day,rows)=>rows.length?'W pracy '+day+' byli (zapisane zmiany):\n'+rows.join('\n'):'Za '+day+' zapisanych zmian w tym gabinecie nie znalazłem — nikt się nie odbił albo dane jeszcze się nie doczytały.',
+     presentRow:(name,start,end,minutes,site)=>'• '+name+': '+(start&&end?start+'–'+end+' · ':'')+hoursLabel(minutes)+(site?' · '+site:''),
+     absent:(day,rows)=>rows.length?'Nieobecni '+day+' (zgłosili nieobecność):\n'+rows.join('\n'):'Za '+day+' zgłoszeń nieobecności w tym gabinecie nie widzę.',
+     absentRow:(name,from,to,comment)=>'• '+name+': '+from+(to!==from?' – '+to:'')+(comment?' ('+comment+')':''),
+     missed:(day,rows,upcoming)=>rows.length?'Nie odbili się '+day+' (zmiana z grafiku już się zaczęła, brak godzin i zgłoszenia):\n'+rows.join('\n')+'\nMogę napisać do pracownika, zapisać godziny, jeśli był i zakład pozwala, albo zignorować — przyciski poniżej, działania tylko po potwierdzeniu.':'Nieodbitych za '+day+' nie znalazłem: wszyscy, których zmiana już się zaczęła, mają godziny albo zgłoszenie.'+(upcoming?' Jeszcze '+upcoming+' zmian dziś zacznie się później — ich jeszcze nie liczę jako nieobecności.':''),
+     missedRow:(name,start,end,site)=>'• '+name+': według grafiku '+start+'–'+end+(site?' · '+site:''),
+     noShow:(day,rows)=>rows.length?'Nie przyszli według grafiku '+day+' (brak zapisanej zmiany):\n'+rows.join('\n'):'Za '+day+' wszyscy zaplanowani mają zapisane zmiany albo grafik na ten dzień jest pusty.',
+     write:name=>'Napisz: '+name,record:name=>'Zapisz godziny: '+name,
+     absenceBtn:name=>'Nieobecność: '+name,ignore:name=>'Ignoruj: '+name,
+     draft:(name,day,start,end)=>'Dzień dobry, '+name+'! Według grafiku ma Pan/Pani dziś zmianę '+start+'–'+end+', a odbicia i godzin w Timeax jeszcze nie ma. Proszę dać znać: czy jest Pan/Pani w pracy? Jeśli nie, proszę zgłosić nieobecność w Timeax albo napisać powód. Dziękuję!',
+     draftAsk:(name,draft)=>'Przygotowałem wiadomość do pracownika '+name+':\n„'+draft+'”\nWysłać?',
+     send:'Wyślij',sent:name=>'Gotowe: wysłałem wiadomość do pracownika '+name+'.',
+     sendFailed:name=>'Nie udało się wysłać wiadomości do pracownika '+name+'. Nic nie wysłano — spróbuj ponownie albo otwórz „Wiadomości”.',
+     absenceHow:name=>'Nieobecności za pracownika ustawić nie można: zgłasza ją sam '+name+' w swoim gabinecie. Mogę napisać do niego, aby zgłosił nieobecność albo podał powód — przycisk poniżej. Jeśli był w pracy, zapisz godziny przyciskiem „Zapisz godziny”, gdzie zakład pozwala.',
+     recordAsk:(name,day,start,end,site)=>'Zapisać godziny pracownikowi '+name+' za '+day+': '+start+'–'+end+(site?', '+site:'')+'? To zmiana według grafiku; jeśli faktyczny czas był inny, najpierw napisz do pracownika.',
+     recordBtn:'Zapisz godziny',recorded:(name,day,start,end)=>'Gotowe: zapisałem godziny pracownikowi '+name+' za '+day+', '+start+'–'+end+'.',
+     recordFailed:name=>'Nie udało się zapisać godzin pracownikowi '+name+': serwer odmówił. Nic nie zapisano — sprawdź ewidencję czasu albo napisz do pracownika.',
+     recordNoWay:name=>'Zapisać godzin za pracownika '+name+' w tym zakładzie nie mogę: ręczny zapis za innego jest tu niedostępny. Napisz do pracownika, aby zapisał sam, albo otwórz ewidencję czasu przyciskiem poniżej.',
+     ignored:name=>'Dobrze, ignoruję '+name+' na dziś w tej rozmowie. Nic nie wysłałem ani nie zapisałem.',
+     show:'Pokaż na ekranie'},
+    uk:{denied:'Сканувати працівників я можу в кабінеті бригадира, агенції або заводу. У кабінеті працівника покажу лише ваші власні пропуски — запитайте «мої пропуски».',
+     unavailable:'Не вдалося прочитати дані кабінету зараз, тож список не вигадую. Відкрийте розділ кнопкою нижче або повідомте розробника.',
+     partial:'Одне з джерел зараз недоступне, тож список може бути неповним — перевірте розділ кнопкою нижче.',
+     askPerson:'Знайшов кількох людей з таким ім’ям у цьому кабінеті. Чиї пропуски порахувати?',
+     noPerson:name=>'Людину «'+name+'» у цьому кабінеті я не знайшов, тож пропуски не вигадую. Перевірте ім’я або список працівників кнопкою нижче.',
+     noPlan:month=>'За '+month+' запланованих змін у графіку цього кабінету я не бачу, тож пропуски за графіком порахувати не можу.',
+     absences:(name,month,total,warned,unwarned,rows)=>'Пропуски '+name+' за '+month+': запланованих днів без записаної зміни — '+total+'. З попередженням про відсутність: '+warned+', без відмітки і без попередження: '+unwarned+'.'+(rows.length?'\n'+rows.join('\n'):''),
+     absenceRow:(day,start,end,site,warned,comment)=>'• '+day+' '+start+'–'+end+(site?' · '+site:'')+' — '+(warned?'попередив про відсутність'+(comment?' ('+comment+')':''):'немає відмітки і немає попередження'),
+     ranking:(month,rows)=>rows.length?'Найбільше пропусків за '+month+' (заплановані дні без записаної зміни):\n'+rows.join('\n')+'\nНатисніть на працівника, щоб побачити його дати.':'За '+month+' пропусків за графіком я не знайшов: у всіх запланованих є записані зміни або графік порожній.',
+     rankingRow:(name,total,warned,unwarned)=>'• '+name+': '+total+' (з попередженням '+warned+', без відмітки '+unwarned+')',
+     present:(day,rows)=>rows.length?'На роботі '+day+' були (записані зміни):\n'+rows.join('\n'):'За '+day+' записаних змін у цьому кабінеті я не знайшов — ніхто не відмітився або дані ще не довантажилися.',
+     presentRow:(name,start,end,minutes,site)=>'• '+name+': '+(start&&end?start+'–'+end+' · ':'')+hoursLabel(minutes)+(site?' · '+site:''),
+     absent:(day,rows)=>rows.length?'Відсутні '+day+' (попередили про відсутність):\n'+rows.join('\n'):'За '+day+' попереджень про відсутність у цьому кабінеті я не бачу.',
+     absentRow:(name,from,to,comment)=>'• '+name+': '+from+(to!==from?' – '+to:'')+(comment?' ('+comment+')':''),
+     missed:(day,rows,upcoming)=>rows.length?'Не відмітилися '+day+' (зміна за графіком уже почалася, записаних годин і попередження немає):\n'+rows.join('\n')+'\nМожу написати працівнику, записати години, якщо він був і майданчик дозволяє, або проігнорувати — кнопки нижче, дії лише після підтвердження.':'Не відмічених за '+day+' я не знайшов: у всіх, чия зміна вже почалася, є години або попередження.'+(upcoming?' Ще '+upcoming+' змін сьогодні почнуться пізніше — їх поки не рахую пропусками.':''),
+     missedRow:(name,start,end,site)=>'• '+name+': за графіком '+start+'–'+end+(site?' · '+site:''),
+     noShow:(day,rows)=>rows.length?'Не вийшли за графіком '+day+' (немає записаної зміни):\n'+rows.join('\n'):'За '+day+' всі заплановані відмітилися записаними змінами, або графік на цей день порожній.',
+     write:name=>'Написати: '+name,record:name=>'Записати години: '+name,
+     absenceBtn:name=>'Відсутність: '+name,ignore:name=>'Ігнорувати: '+name,
+     draft:(name,day,start,end)=>'Доброго дня, '+name+'! За графіком у вас сьогодні зміна '+start+'–'+end+', а відмітки й годин у Timeax поки немає. Підкажіть, будь ласка: ви на роботі? Якщо вас не буде, відмітьте відсутність у Timeax або напишіть сюди причину. Дякую!',
+     draftAsk:(name,draft)=>'Підготував повідомлення працівнику '+name+':\n«'+draft+'»\nНадіслати?',
+     send:'Надіслати',sent:name=>'Готово: надіслав повідомлення працівнику '+name+'.',
+     sendFailed:name=>'Не вдалося надіслати повідомлення працівнику '+name+'. Нічого не надіслано — спробуйте ще раз або відкрийте «Повідомлення».',
+     absenceHow:name=>'Відсутність за працівника поставити не можна: її відмічає сам '+name+' у своєму кабінеті. Можу написати йому, щоб відмітив відсутність або назвав причину, — кнопка нижче. Якщо він був на роботі, запишіть години кнопкою «Записати години», де майданчик дозволяє.',
+     recordAsk:(name,day,start,end,site)=>'Записати години працівнику '+name+' за '+day+': '+start+'–'+end+(site?', '+site:'')+'? Це записана зміна за графіком; якщо фактичний час інший, спочатку напишіть працівнику.',
+     recordBtn:'Записати години',recorded:(name,day,start,end)=>'Готово: записав години працівнику '+name+' за '+day+', '+start+'–'+end+'.',
+     recordFailed:name=>'Не вдалося записати години працівнику '+name+': сервер відмовив. Нічого не записано — перевірте розділ обліку часу або напишіть працівнику.',
+     recordNoWay:name=>'Записати години за працівника '+name+' на цьому майданчику я не можу: ручний запис за іншого тут недоступний. Напишіть працівнику, щоб записав сам, або відкрийте облік часу кнопкою нижче.',
+     ignored:name=>'Добре, ігнорую '+name+' на сьогодні в цій розмові. Нічого не надсилав і не записував.',
+     show:'Показати на екрані'},
+    en:{denied:'I can scan workers in a foreman, agency or factory workspace. In a worker workspace I will show only your own missed days — ask “my absences”.',
+     unavailable:'I could not read the workspace data right now, so I will not invent a list. Open the section with the button below or report it to the developer.',
+     partial:'One source is unavailable right now, so the list may be incomplete — check the section with the button below.',
+     askPerson:'I found several people with that name in this workspace. Whose missed days should I count?',
+     noPerson:name=>'I did not find “'+name+'” in this workspace, so I will not invent missed days. Check the name or the workers list with the button below.',
+     noPlan:month=>'I see no planned shifts in this workspace schedule for '+month+', so I cannot count missed days from the schedule.',
+     absences:(name,month,total,warned,unwarned,rows)=>'Missed days of '+name+' in '+month+': planned days with no recorded shift — '+total+'. With an absence warning: '+warned+', with no clock-in and no warning: '+unwarned+'.'+(rows.length?'\n'+rows.join('\n'):''),
+     absenceRow:(day,start,end,site,warned,comment)=>'• '+day+' '+start+'–'+end+(site?' · '+site:'')+' — '+(warned?'warned about absence'+(comment?' ('+comment+')':''):'no clock-in and no warning'),
+     ranking:(month,rows)=>rows.length?'Most missed days in '+month+' (planned days with no recorded shift):\n'+rows.join('\n')+'\nTap a worker to see their dates.':'I found no missed days in '+month+': everyone planned has recorded shifts, or the schedule is empty.',
+     rankingRow:(name,total,warned,unwarned)=>'• '+name+': '+total+' (warned '+warned+', no clock-in '+unwarned+')',
+     present:(day,rows)=>rows.length?'At work on '+day+' (recorded shifts):\n'+rows.join('\n'):'I found no recorded shifts for '+day+' in this workspace — nobody clocked in, or the data has not loaded yet.',
+     presentRow:(name,start,end,minutes,site)=>'• '+name+': '+(start&&end?start+'–'+end+' · ':'')+hoursLabel(minutes)+(site?' · '+site:''),
+     absent:(day,rows)=>rows.length?'Absent on '+day+' (warned about absence):\n'+rows.join('\n'):'I see no absence warnings for '+day+' in this workspace.',
+     absentRow:(name,from,to,comment)=>'• '+name+': '+from+(to!==from?' – '+to:'')+(comment?' ('+comment+')':''),
+     missed:(day,rows,upcoming)=>rows.length?'Did not clock in on '+day+' (scheduled shift already started, no recorded hours and no warning):\n'+rows.join('\n')+'\nI can write to the worker, record hours if they were there and the site allows it, or ignore — buttons below, actions only after confirmation.':'I found nobody missing a clock-in on '+day+': everyone whose shift already started has hours or a warning.'+(upcoming?' Another '+upcoming+' shifts start later today — I do not count those as missed yet.':''),
+     missedRow:(name,start,end,site)=>'• '+name+': scheduled '+start+'–'+end+(site?' · '+site:''),
+     noShow:(day,rows)=>rows.length?'Did not show as scheduled on '+day+' (no recorded shift):\n'+rows.join('\n'):'Everyone scheduled on '+day+' has a recorded shift, or the schedule for that day is empty.',
+     write:name=>'Write: '+name,record:name=>'Record hours: '+name,
+     absenceBtn:name=>'Absence: '+name,ignore:name=>'Ignore: '+name,
+     draft:(name,day,start,end)=>'Hello, '+name+'! You are scheduled today '+start+'–'+end+', but there is no clock-in or hours in Timeax yet. Please let me know: are you at work? If not, please mark your absence in Timeax or write the reason here. Thank you!',
+     draftAsk:(name,draft)=>'I prepared a message to '+name+':\n“'+draft+'”\nSend?',
+     send:'Send',sent:name=>'Done: sent the message to '+name+'.',
+     sendFailed:name=>'Could not send the message to '+name+'. Nothing was sent — try again or open Messages.',
+     absenceHow:name=>'An absence cannot be marked for a worker: '+name+' marks it themselves in their workspace. I can write to them to mark the absence or give a reason — button below. If they were at work, record the hours with the “Record hours” button where the site allows.',
+     recordAsk:(name,day,start,end,site)=>'Record hours for '+name+' on '+day+': '+start+'–'+end+(site?', '+site:'')+'? That is the scheduled shift; if the actual time differed, write to the worker first.',
+     recordBtn:'Record hours',recorded:(name,day,start,end)=>'Done: recorded hours for '+name+' on '+day+', '+start+'–'+end+'.',
+     recordFailed:name=>'Could not record hours for '+name+': the server refused. Nothing was recorded — check time tracking or write to the worker.',
+     recordNoWay:name=>'I cannot record hours for '+name+' at this worksite: manual entry for another person is not available here. Write to the worker to record it themselves, or open time tracking with the button below.',
+     ignored:name=>'OK, ignoring '+name+' for today in this conversation. I sent and recorded nothing.',
+     show:'Show on screen'},
+   }[language];
+   const staff=['agency_admin','factory_admin','team_leader'].includes(context.role);
+   const payload=actionPayload?.kind==='people-scan'?actionPayload:null;
+   const pick=actionPayload?.kind==='person-pick'?actionPayload:null;
+   const today=todayStr();
+   const nowTime=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(now()));
+   const day=validDayStr(payload?.date)?payload.date:parseDayParam()??today;
+   const month=payload?.month&&/^\d{4}-\d{2}$/.test(payload.month)?payload.month
+    :params.month??parseMonth(message,new Date(now()));
+   const scanKind=params.scan??payload?.scan
+    ??(/больше всего|najwięcej|найбільше|most absences|рейтинг|ranking/i.test(message)?'ranking'
+     :/не отмети|не отсканировал|nie odbił|не відмітив|didn't clock|did not clock|not clocked|кто-то/i.test(message)?'missed'
+     :/был на работе|была на работе|пришёл|пришел|пришла|był w pracy|była w pracy|przyszedł|przyszła|був на роботі|була на роботі|прийшов|прийшла|was at work|came to work/i.test(message)?'present'
+     :/не вышел|не вышла|не пришёл|не пришел|nie przyszedł|nie przyszła|не вийшов|не вийшла|не прийшов|did not show|didn't show|no-show/i.test(message)?'no-show'
+     :/отсутствовал|отсутствовала|nieobecn|відсутн|absent/i.test(message)&&!/пропуск|nieobecności|absences of/i.test(message)?'absent'
+     :'absences');
+   const directory=await loadDirectory(scanKind==='absences'||scanKind==='ranking'?month:day.slice(0,7));
+   const nameOf=id=>directory.people.find(x=>x.id===id)?.name??null;
+   const siteName=id=>id?directory.sites.find(x=>x.id===id)?.name??null:null;
+   const reads=directory.reads;
+   const unavailable=[reads.team,reads.internal,reads.factory,reads.own]
+    .some(status=>status!==null&&status!==200);
+   const showPeople=(section,names,monthArg,dayArg)=>{
+    const clean=[...new Set(names.filter(Boolean))].slice(0,20);
+    actions.push({type:'navigate',section,organizationId,
+     ...(monthArg?{month:monthArg}:{}),...(dayArg?{day:dayArg}:{}),
+     label:S.show+' · '+sectionLabel(language,section,context.role,context.kind),
+     autoOpen:true,highlight:clean});
+   };
+   if(reads.team!==200&&!directory.shifts.length&&!directory.plans.length){
+    nav('schedule',null,null,undefined,day);actions.push({type:'report',label:t.report});
+    facts.peopleScan={scan:scanKind,available:false,reads};
+    return {text:S.unavailable,actions,facts,exact:true};
+   }
+   const partialNote=unavailable?' '+S.partial:'';
+   // Solution actions for one missed person, after confirmation only.
+   if(payload?.step&&UUID.test(payload.personId??'')){
+    const person=directory.people.find(x=>x.id===payload.personId)
+     ??{id:payload.personId,name:payload.personName??null};
+    const name=person.name??'—';
+    const pDay=validDayStr(payload.date)?payload.date:day;
+    const start=/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.start??'')?payload.start:'06:00';
+    const end=/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.end??'')?payload.end:'14:00';
+    const siteId=UUID.test(payload.siteId??'')?payload.siteId:null;
+    const base={kind:'people-scan',personId:person.id,personName:name,date:pDay,start,end,siteId,scan:'missed'};
+    if(payload.step==='ignore'){
+     facts.peopleScan={scan:'missed',ignored:name};
+     return {text:S.ignored(name),actions,facts,exact:true};
+    }
+    if(payload.step==='absence'){
+     actions.push({type:'confirm',label:S.write(name),confirmText:S.write(name),
+      payload:{...base,step:'message'}});
+     nav('absence');
+     facts.peopleScan={scan:'missed',absenceHow:name};
+     return {text:S.absenceHow(name),actions,facts,exact:true};
+    }
+    if(payload.step==='message'){
+     const draft=S.draft(name,pDay,start,end);
+     actions.push({type:'confirm',label:S.send,confirmText:S.send,
+      payload:{...base,step:'message-send'}});
+     nav('messages');
+     facts.peopleScan={scan:'missed',draftFor:name};
+     return {text:S.draftAsk(name,draft),actions,facts,exact:true};
+    }
+    if(payload.step==='message-send'){
+     const result=await internal(request,'/api/team/'+organizationId+'/message',
+      {operationId:randomUUID(),siteId:context.role==='agency_admin'?null:siteId,
+       recipients:[person.id],payload:{text:S.draft(name,pDay,start,end)}});
+     nav('messages');
+     facts.peopleScan={scan:'missed',sent:result?.status===200,to:name};
+     if(result?.status!==200){
+      actions.push({type:'confirm',label:S.send,confirmText:S.send,
+       payload:{...base,step:'message-send'}});
+      return {text:S.sendFailed(name),actions,facts,exact:true};
+     }
+     return {text:S.sent(name),actions,facts,exact:true};
+    }
+    if(payload.step==='record'){
+     const site=directory.sites.find(x=>x.id===siteId);
+     if(!site||!['factory','own-staff'].includes(site.source)){
+      actions.push({type:'confirm',label:S.write(name),confirmText:S.write(name),
+       payload:{...base,step:'message'}});
+      nav('timecards',null,pDay.slice(0,7),undefined,pDay);
+      facts.peopleScan={scan:'missed',recordNoWay:name,site:site?.name??null};
+      return {text:S.recordNoWay(name),actions,facts,exact:true};
+     }
+     actions.push({type:'confirm',label:S.recordBtn,confirmText:S.recordBtn,
+      payload:{...base,step:'record-send'}});
+     showPeople('timecards',[name],pDay.slice(0,7),pDay);
+     facts.peopleScan={scan:'missed',recordAsk:name,day:pDay,start,end};
+     return {text:S.recordAsk(name,pDay,start,end,site.name),actions,facts,exact:true};
+    }
+    if(payload.step==='record-send'){
+     const site=directory.sites.find(x=>x.id===siteId);
+     let result=null;
+     if(site?.source==='own-staff')
+      result=await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-record',
+       {operationId:randomUUID(),worksiteId:siteId,workerId:person.id,localDate:pDay,
+        startTime:start,endTime:end,breakStatus:'not-taken',breakMinutes:0,
+        breakTreatment:'unpaid',comment:''});
+     else if(site?.source==='factory')
+      result=await internal(request,'/api/factory-timecards/'+organizationId+'/create',
+       {operationId:randomUUID(),worksiteId:siteId,membershipId:person.id,localDate:pDay,
+        startTime:start,endTime:end,breakStatus:'not-taken',breakMinutes:0,
+        breakTreatment:'unpaid',comment:''});
+     showPeople('timecards',[name],pDay.slice(0,7),pDay);
+     facts.peopleScan={scan:'missed',recorded:result?.status===200,person:name,day:pDay};
+     if(result?.status!==200){
+      actions.push({type:'confirm',label:S.write(name),confirmText:S.write(name),
+       payload:{...base,step:'message'}});
+      return {text:S.recordFailed(name),actions,facts,exact:true};
+     }
+     return {text:S.recorded(name,pDay,start,end),actions,facts,exact:true};
+    }
+   }
+   if(!staff&&scanKind!=='absences'){
+    nav('home');
+    facts.peopleScan={scan:scanKind,denied:true,role:context.role};
+    return {text:S.denied,actions,facts,exact:true};
+   }
+   const recordedOn=(memberId,dayArg)=>directory.shifts
+    .filter(x=>x.memberId===memberId&&x.day===dayArg&&x.minutes>0);
+   const absenceOn=(memberId,dayArg)=>directory.absences
+    .find(x=>x.memberId===memberId&&x.from<=dayArg&&dayArg<=x.to)??null;
+   const plannedPeople=(from,to)=>directory.plans
+    .filter(plan=>plan.day>=from&&plan.day<=to)
+    .flatMap(plan=>plan.recipients.map(id=>({id,plan})));
+   const missedOf=(memberId,from,to)=>{
+    const rows=[];
+    for(const {plan} of plannedPeople(from,to).filter(x=>x.id===memberId)){
+     if(plan.day>today||plan.day===today&&plan.start>nowTime)continue;
+     if(recordedOn(memberId,plan.day).length)continue;
+     const absence=absenceOn(memberId,plan.day);
+     rows.push({day:plan.day,start:plan.start,end:plan.end,siteId:plan.siteId,
+      warned:Boolean(absence),comment:absence?.comment??null});
+    }
+    return rows.sort((a,b)=>a.day.localeCompare(b.day));
+   };
+   if(scanKind==='ranking'){
+    const from=month+'-01',to=month+'-31';
+    const ids=[...new Set(plannedPeople(from,to).map(x=>x.id))];
+    const ranked=ids.map(id=>{
+     const rows=missedOf(id,from,to);
+     return {id,name:nameOf(id),total:rows.length,
+      warned:rows.filter(r=>r.warned).length,
+      unwarned:rows.filter(r=>!r.warned).length};
+    }).filter(x=>x.total>0&&x.name)
+     .sort((a,b)=>b.total-a.total||b.unwarned-a.unwarned||a.name.localeCompare(b.name));
+    for(const row of ranked.slice(0,10))
+     actions.push({type:'confirm',label:row.name+' · '+row.total,confirmText:row.name,
+      payload:{kind:'person-pick',intent:'people-scan',scan:'absences',
+       personId:row.id,personName:row.name,month}});
+    showPeople('schedule',ranked.map(x=>x.name),month);
+    facts.peopleScan={scan:'ranking',month,ranked:ranked.map(({name,total,warned,unwarned})=>({name,total,warned,unwarned})),reads};
+    return {text:S.ranking(month,ranked.slice(0,20)
+     .map(r=>S.rankingRow(r.name,r.total,r.warned,r.unwarned)))+partialNote,
+     actions,facts,exact:true};
+   }
+   if(scanKind==='absences'){
+    let person=null;
+    const pickedId=UUID.test(pick?.personId??'')?pick.personId:null;
+    if(pickedId)person=directory.people.find(x=>x.id===pickedId)
+     ??{id:pickedId,name:pick.personName??null};
+    else{
+     const candidate=extractPerson()
+      ??message.match(/(?:пропуски|пропусков|пропусків|nieobecności|absences of|missed days of)\s+([\p{L}'-]{3,}(?:\s+[\p{L}'-]{3,})?)/iu)?.[1]?.trim()
+      ??null;
+     const words=normName(message).split(' ').filter(w=>w.length>=3);
+     const byWord=directory.people.filter(x=>x.name&&words.some(w=>
+      normName(x.name).split(' ').some(token=>nameTokenMatch(w,token))));
+     const matches=candidate
+      ?directory.people.filter(x=>x.name&&personMatches(candidate,x.name)):byWord;
+     if(!staff){
+      person=directory.people.find(x=>x.id===context.membershipId)??null;
+      if(matches.length&&!matches.some(x=>x.id===context.membershipId)){
+       nav('home');
+       facts.peopleScan={scan:'absences',denied:true};
+       return {text:S.denied,actions,facts,exact:true};
+      }
+     }else if(matches.length>1){
+      for(const m of matches.slice(0,8))actions.push({type:'confirm',label:m.name,
+       confirmText:m.name,payload:{kind:'person-pick',intent:'people-scan',
+        scan:'absences',personId:m.id,personName:m.name,month}});
+      facts.peopleScan={scan:'absences',month,matches:matches.map(m=>m.name)};
+      return {text:S.askPerson,actions,facts,exact:true};
+     }else if(matches.length===1)person=matches[0];
+     else if(candidate){
+      nav('workers');
+      facts.peopleScan={scan:'absences',month,person:candidate,found:false};
+      return {text:S.noPerson(candidate),actions,facts,exact:true};
+     }
+    }
+    if(!person){
+     // No name stated: rank the whole cabinet instead of guessing.
+     const from=month+'-01',to=month+'-31';
+     const ids=[...new Set(plannedPeople(from,to).map(x=>x.id))];
+     const ranked=ids.map(id=>{const rows=missedOf(id,from,to);
+      return {id,name:nameOf(id),total:rows.length,
+       warned:rows.filter(r=>r.warned).length,unwarned:rows.filter(r=>!r.warned).length};})
+      .filter(x=>x.total>0&&x.name)
+      .sort((a,b)=>b.total-a.total||b.unwarned-a.unwarned);
+     for(const row of ranked.slice(0,10))
+      actions.push({type:'confirm',label:row.name+' · '+row.total,confirmText:row.name,
+       payload:{kind:'person-pick',intent:'people-scan',scan:'absences',
+        personId:row.id,personName:row.name,month}});
+     showPeople('schedule',ranked.map(x=>x.name),month);
+     facts.peopleScan={scan:'ranking',month,ranked:ranked.map(({name,total,warned,unwarned})=>({name,total,warned,unwarned})),reads};
+     return {text:S.ranking(month,ranked.slice(0,20)
+      .map(r=>S.rankingRow(r.name,r.total,r.warned,r.unwarned)))+partialNote,
+      actions,facts,exact:true};
+    }
+    const from=month+'-01',to=month+'-31';
+    const planned=plannedPeople(from,to).filter(x=>x.id===person.id).length;
+    const rows=missedOf(person.id,from,to);
+    showPeople('schedule',[person.name],month);
+    facts.peopleScan={scan:'absences',month,person:person.name,planned,
+     total:rows.length,warned:rows.filter(r=>r.warned).length,
+     unwarned:rows.filter(r=>!r.warned).length,
+     days:rows.map(r=>({day:r.day,warned:r.warned})),reads};
+    if(!planned)return {text:S.noPlan(month)+partialNote,actions,facts,exact:true};
+    return {text:S.absences(person.name??'—',month,rows.length,
+     rows.filter(r=>r.warned).length,rows.filter(r=>!r.warned).length,
+     rows.slice(0,31).map(r=>S.absenceRow(r.day,r.start,r.end,siteName(r.siteId),r.warned,r.comment)))
+     +partialNote,actions,facts,exact:true};
+   }
+   // Day fact: present / absent / missed / no-show.
+   const plansDay=directory.plans.filter(plan=>plan.day===day);
+   if(scanKind==='present'){
+    const byPerson=new Map();
+    for(const shift of directory.shifts.filter(x=>x.day===day&&x.minutes>0)){
+     const prev=byPerson.get(shift.memberId);
+     byPerson.set(shift.memberId,{id:shift.memberId,name:nameOf(shift.memberId),
+      minutes:(prev?.minutes??0)+shift.minutes,
+      start:prev?.start&&prev.start<shift.start?prev.start:shift.start,
+      end:prev?.end&&prev.end>shift.end?prev.end:shift.end,
+      siteId:shift.siteId??prev?.siteId??null});
+    }
+    const rows=[...byPerson.values()].filter(x=>x.name)
+     .sort((a,b)=>a.name.localeCompare(b.name));
+    showPeople('timecards',rows.map(x=>x.name),day.slice(0,7),day);
+    facts.peopleScan={scan:'present',day,people:rows.map(x=>x.name),reads};
+    return {text:S.present(day,rows.slice(0,20)
+     .map(r=>S.presentRow(r.name,r.start,r.end,r.minutes,siteName(r.siteId))))+partialNote,
+     actions,facts,exact:true};
+   }
+   if(scanKind==='absent'){
+    const rows=directory.absences.filter(x=>x.from<=day&&day<=x.to)
+     .map(x=>({...x,name:nameOf(x.memberId)})).filter(x=>x.name)
+     .sort((a,b)=>a.name.localeCompare(b.name));
+    showPeople('schedule',rows.map(x=>x.name),day.slice(0,7),day);
+    facts.peopleScan={scan:'absent',day,people:rows.map(x=>x.name),reads};
+    return {text:S.absent(day,rows.slice(0,20)
+     .map(r=>S.absentRow(r.name,r.from,r.to,r.comment)))+partialNote,
+     actions,facts,exact:true};
+   }
+   const started=plansDay.filter(plan=>day<today||day===today&&plan.start<=nowTime);
+   const upcoming=plansDay.length-started.length;
+   const missedRows=[];
+   for(const plan of started)for(const id of plan.recipients){
+    if(recordedOn(id,day).length)continue;
+    const absence=absenceOn(id,day);
+    if(scanKind==='missed'&&absence)continue;
+    missedRows.push({id,name:nameOf(id),start:plan.start,end:plan.end,
+     siteId:plan.siteId,warned:Boolean(absence),comment:absence?.comment??null});
+   }
+   const uniqueMissed=[...new Map(missedRows.filter(x=>x.name)
+    .map(x=>[x.id+'|'+x.start+'|'+(x.siteId??''),x])).values()]
+    .sort((a,b)=>a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
+   showPeople('schedule',uniqueMissed.map(x=>x.name),day.slice(0,7),day);
+   if(scanKind==='missed'){
+    for(const row of uniqueMissed.slice(0,5)){
+     const base={kind:'people-scan',personId:row.id,personName:row.name,
+      date:day,start:row.start,end:row.end,siteId:row.siteId,scan:'missed'};
+     actions.push({type:'confirm',label:S.write(row.name),confirmText:S.write(row.name),
+      payload:{...base,step:'message'}});
+     actions.push({type:'confirm',label:S.record(row.name),confirmText:S.record(row.name),
+      payload:{...base,step:'record'}});
+     actions.push({type:'confirm',label:S.absenceBtn(row.name),confirmText:S.absenceBtn(row.name),
+      payload:{...base,step:'absence'}});
+     actions.push({type:'confirm',label:S.ignore(row.name),confirmText:S.ignore(row.name),
+      payload:{...base,step:'ignore'}});
+    }
+   }
+   facts.peopleScan={scan:scanKind,day,upcoming,
+    people:uniqueMissed.map(x=>({name:x.name,start:x.start,end:x.end,warned:x.warned})),reads};
+   const rows=uniqueMissed.slice(0,20).map(r=>S.missedRow(r.name,r.start,r.end,siteName(r.siteId))
+    +(scanKind==='no-show'&&r.warned?' — '+(language==='pl'?'zgłosił nieobecność':language==='uk'?'попередив про відсутність':language==='en'?'warned about absence':'предупредил об отсутствии'):''));
+   return {text:(scanKind==='missed'?S.missed(day,rows,upcoming):S.noShow(day,rows))
+    +partialNote,actions,facts,exact:true};
   }
   if(intent==='hours'||intent==='salary'){
    // Named person / worksite / single day: answer from real cabinet data
@@ -1284,8 +1734,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const ctx=read.value;
    const allSources=Array.isArray(ctx.sources)?ctx.sources:[];
    const explicitMonth=/прошл|poprzedn|минул|\b20\d{2}-(0[1-9]|1[0-2])\b|январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр|stycz|lut|marz|kwiec|czerw|lip|sierp|wrześ|paździer|listopad|grud|січен|лют|берез|квіт|трав|черв|липн|серп|верес|жовт|груд|last month|january|february|march|april|june|july|august|september|october|november|december/i.test(message);
-   let month=/^\d{4}-(0[1-9]|1[0-2])$/.test(actionPayload?.month??'')?actionPayload.month:parseMonth(message,new Date(now()));
-   if(!explicitMonth&&allSources.length){
+   let month=/^\d{4}-(0[1-9]|1[0-2])$/.test(actionPayload?.month??'')?actionPayload.month
+    :state?.kind==='payslips-walk'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(state.month??'')?state.month
+    :parseMonth(message,new Date(now()));
+   if(!explicitMonth&&!actionPayload?.month&&state?.kind!=='payslips-walk'&&allSources.length){
     const latest=allSources.map(x=>String(x.dateTo??'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort().at(-1);
     if(latest&&latest<=month)month=latest;
    }
@@ -1329,7 +1781,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(payslipStep==='worker'){
     const target=targets.find(x=>x.source.workerKey===actionPayload.workerKey
      &&x.source.sourceId===actionPayload.sourceId&&x.source.kind===actionPayload.sourceKind);
-    nav('payslips');
+    actions.push({type:'navigate',section:'payslips',organizationId,label:L.payslips,
+     autoOpen:true,highlight:target?.name?[target.name]:[]});
     if(!target||!readyCalc(target))return {text:t.payslipsNothing(month,L.payslips),actions,facts,exact:true};
     const calc=readyCalc(target);
     const rows=(target.source.rows??[]).slice(0,31).map(r=>'• '+(r.data?.localDate??'')+' '
@@ -1337,8 +1790,210 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     const deductions=(calc.deductions??[]).map(d=>d.name+' −'+money(d.cents)).join(', ');
     facts.payslips={month,worker:target.name,minutes:target.source.paidMinutes,
      grossCents:calc.grossCents??null,netCents:calc.netCents,deductions:calc.deductions??[]};
+    actions.push({type:'confirm',label:t.payslipsRecheck,confirmText:t.payslipsRecheck,
+     payload:{kind:'payslips',step:'prepare',month}});
     return {text:t.payslipsWorkerDetail(target.name??'—',month,target.source.paidMinutes,
-     calc.grossCents??calc.netCents,deductions,calc.netCents)+(rows.length?'\n'+rows.join('\n'):''),actions,facts,exact:true};
+     calc.grossCents??calc.netCents,deductions,calc.netCents)+(rows.length?'\n'+rows.join('\n'):''),
+     actions,facts,exact:true,
+     state:state?.kind==='payslips-walk'?state:{kind:'payslips-walk',month,reviewed:[]}};
+   }
+   // --- Payslips walk, step by step with the agency -------------------
+   // The assistant collapses its block and leads on screen; here it
+   // walks worker by worker: add a missing rate, keep or edit an
+   // existing one, enter deductions or leave them empty, then the
+   // final list. The agency can stop, edit manually in the section
+   // and press «Проверить снова» — every step recomputes from fresh
+   // context, and issue still needs explicit confirmation.
+   const W={
+    ru:{rateAsk:(name,current)=>current
+      ?'Шаг: '+name+'. Сейчас ставка '+current+'. Напишите новую ставку, например «32,50 brutto» или «30 netto», — сохраню и пересчитаю. Или нажмите «Оставить ставку».'
+      :'Шаг: '+name+'. Ставки нет. Напишите ставку, например «32,50 brutto» или «30 netto», — добавлю и пересчитаю листок.',
+     rateBad:'Не понял ставку. Напишите число и basis, например «32,50 brutto» или «30 netto». Ничего не сохранял.',
+     rateSaved:(name,rate,basis)=>'Сохранил ставку '+name+': '+rate+' '+basis+'. Пересчитываю список.',
+     rateFailed:name=>'Не удалось сохранить ставку '+name+': сервер отказал. Ничего не менял — проверьте раздел листков или попробуйте ещё раз.',
+     keepRate:name=>'Оставить ставку: '+name,editRate:name=>'Изменить ставку: '+name,
+     addRate:name=>'Добавить ставку: '+name,
+     nextRate:(name,current)=>'Следующий шаг: '+name+' — ставка уже есть: '+current+'. Оставить её или изменить?',
+     nextNoRate:name=>'Следующий шаг: '+name+' — ставки нет, надо добавить.',
+     dedAsk:name=>'Шаг: вычеты '+name+'. Ставка brutto, а вычеты пустые. Напишите вычеты, например «ZUS 500, PIT 100», или нажмите «Оставить без вычетов».',
+     dedBad:'Не понял вычеты. Напишите, например, «ZUS 500, PIT 100» или нажмите «Оставить без вычетов». Ничего не сохранял.',
+     dedSaved:(name,list)=>'Сохранил вычеты '+name+': '+list+'. Пересчитываю список.',
+     dedFailed:name=>'Не удалось сохранить вычеты '+name+': сервер отказал. Ничего не менял.',
+     dedBtn:name=>'Ввести вычеты: '+name,dedSkip:'Оставить без вычетов',
+     nextDed:name=>'Следующий шаг: '+name+' — проверьте вычеты при ставке brutto.',
+     stopNote:'Вы можете остановить проход, изменить ставку или вычеты вручную в разделе и нажать «Проверить снова» — я пересчитаю с того места.'},
+    pl:{rateAsk:(name,current)=>current
+      ?'Krok: '+name+'. Obecna stawka '+current+'. Napisz nową stawkę, np. „32,50 brutto” albo „30 netto” — zapiszę i przeliczę. Albo naciśnij „Zostaw stawkę”.'
+      :'Krok: '+name+'. Brak stawki. Napisz stawkę, np. „32,50 brutto” albo „30 netto” — dodam i przeliczę rozliczenie.',
+     rateBad:'Nie zrozumiałem stawki. Napisz liczbę i podstawę, np. „32,50 brutto” albo „30 netto”. Nic nie zapisałem.',
+     rateSaved:(name,rate,basis)=>'Zapisałem stawkę '+name+': '+rate+' '+basis+'. Przeliczam listę.',
+     rateFailed:name=>'Nie udało się zapisać stawki '+name+': serwer odmówił. Nic nie zmieniłem — sprawdź dział rozliczeń albo spróbuj ponownie.',
+     keepRate:name=>'Zostaw stawkę: '+name,editRate:name=>'Zmień stawkę: '+name,
+     addRate:name=>'Dodaj stawkę: '+name,
+     nextRate:(name,current)=>'Następny krok: '+name+' — stawka już jest: '+current+'. Zostawić ją czy zmienić?',
+     nextNoRate:name=>'Następny krok: '+name+' — brak stawki, trzeba dodać.',
+     dedAsk:name=>'Krok: potrącenia '+name+'. Stawka brutto, a potrącenia są puste. Napisz potrącenia, np. „ZUS 500, PIT 100”, albo naciśnij „Zostaw bez potrąceń”.',
+     dedBad:'Nie zrozumiałem potrąceń. Napisz np. „ZUS 500, PIT 100” albo naciśnij „Zostaw bez potrąceń”. Nic nie zapisałem.',
+     dedSaved:(name,list)=>'Zapisałem potrącenia '+name+': '+list+'. Przeliczam listę.',
+     dedFailed:name=>'Nie udało się zapisać potrąceń '+name+': serwer odmówił. Nic nie zmieniłem.',
+     dedBtn:name=>'Wpisz potrącenia: '+name,dedSkip:'Zostaw bez potrąceń',
+     nextDed:name=>'Następny krok: '+name+' — sprawdź potrącenia przy stawce brutto.',
+     stopNote:'Możesz zatrzymać przejście, zmienić stawkę albo potrącenia ręcznie w dziale i nacisnąć „Sprawdź ponownie” — przeliczę od tego miejsca.'},
+    uk:{rateAsk:(name,current)=>current
+      ?'Крок: '+name+'. Зараз ставка '+current+'. Напишіть нову ставку, наприклад «32,50 brutto» або «30 netto», — збережу і перерахую. Або натисніть «Залишити ставку».'
+      :'Крок: '+name+'. Ставки немає. Напишіть ставку, наприклад «32,50 brutto» або «30 netto», — додам і перерахую листок.',
+     rateBad:'Не зрозумів ставку. Напишіть число і basis, наприклад «32,50 brutto» або «30 netto». Нічого не зберігав.',
+     rateSaved:(name,rate,basis)=>'Зберіг ставку '+name+': '+rate+' '+basis+'. Перераховую список.',
+     rateFailed:name=>'Не вдалося зберегти ставку '+name+': сервер відмовив. Нічого не змінював — перевірте розділ листків або спробуйте ще раз.',
+     keepRate:name=>'Залишити ставку: '+name,editRate:name=>'Змінити ставку: '+name,
+     addRate:name=>'Додати ставку: '+name,
+     nextRate:(name,current)=>'Наступний крок: '+name+' — ставка вже є: '+current+'. Залишити її чи змінити?',
+     nextNoRate:name=>'Наступний крок: '+name+' — ставки немає, треба додати.',
+     dedAsk:name=>'Крок: вирахування '+name+'. Ставка brutto, а вирахування порожні. Напишіть вирахування, наприклад «ZUS 500, PIT 100», або натисніть «Залишити без вирахувань».',
+     dedBad:'Не зрозумів вирахування. Напишіть, наприклад, «ZUS 500, PIT 100» або натисніть «Залишити без вирахувань». Нічого не зберігав.',
+     dedSaved:(name,list)=>'Зберіг вирахування '+name+': '+list+'. Перераховую список.',
+     dedFailed:name=>'Не вдалося зберегти вирахування '+name+': сервер відмовив. Нічого не змінював.',
+     dedBtn:name=>'Ввести вирахування: '+name,dedSkip:'Залишити без вирахувань',
+     nextDed:name=>'Наступний крок: '+name+' — перевірте вирахування при ставці brutto.',
+     stopNote:'Ви можете зупинити прохід, змінити ставку або вирахування вручну в розділі й натиснути «Перевірити знову» — я перерахую з того місця.'},
+    en:{rateAsk:(name,current)=>current
+      ?'Step: '+name+'. Current rate '+current+'. Write a new rate, e.g. “32.50 brutto” or “30 netto” — I will save and recalculate. Or tap “Keep rate”.'
+      :'Step: '+name+'. No rate yet. Write a rate, e.g. “32.50 brutto” or “30 netto” — I will add it and recalculate the payslip.',
+     rateBad:'I did not understand the rate. Write a number and basis, e.g. “32.50 brutto” or “30 netto”. I saved nothing.',
+     rateSaved:(name,rate,basis)=>'Saved the rate for '+name+': '+rate+' '+basis+'. Recalculating the list.',
+     rateFailed:name=>'Could not save the rate for '+name+': the server refused. I changed nothing — check the payslips section or try again.',
+     keepRate:name=>'Keep rate: '+name,editRate:name=>'Edit rate: '+name,
+     addRate:name=>'Add rate: '+name,
+     nextRate:(name,current)=>'Next step: '+name+' — a rate already exists: '+current+'. Keep it or edit it?',
+     nextNoRate:name=>'Next step: '+name+' — no rate, one must be added.',
+     dedAsk:name=>'Step: deductions for '+name+'. The rate is brutto and deductions are empty. Write deductions, e.g. “ZUS 500, PIT 100”, or tap “Leave without deductions”.',
+     dedBad:'I did not understand the deductions. Write e.g. “ZUS 500, PIT 100” or tap “Leave without deductions”. I saved nothing.',
+     dedSaved:(name,list)=>'Saved deductions for '+name+': '+list+'. Recalculating the list.',
+     dedFailed:name=>'Could not save deductions for '+name+': the server refused. I changed nothing.',
+     dedBtn:name=>'Enter deductions: '+name,dedSkip:'Leave without deductions',
+     nextDed:name=>'Next step: '+name+' — check the deductions on the brutto rate.',
+     stopNote:'You can stop the walk, edit a rate or deductions manually in the section and tap “Check again” — I will recalculate from there.'},
+   }[language];
+   const walkState=state?.kind==='payslips-walk'?state:null;
+   const reviewed=new Set(Array.isArray(walkState?.reviewed)?walkState.reviewed.filter(x=>typeof x==='string'):[]
+    );
+   if(payslipStep==='keep-rate'&&actionPayload.workerKey)reviewed.add('rate:'+actionPayload.workerKey);
+   if(payslipStep==='skip-deductions'&&actionPayload.workerKey)reviewed.add('ded:'+actionPayload.workerKey);
+   const targetOf=ref=>targets.find(x=>x.source.workerKey===ref?.workerKey
+    &&x.source.sourceId===ref?.sourceId&&x.source.kind===ref?.sourceKind)??null;
+   const rateLabelOf=target=>{
+    const calc=readyCalc(target);
+    if(calc?.mode==='gross-rate'&&Number.isSafeInteger(calc.amountCents))
+     return money(calc.amountCents)+' brutto';
+    const lines=ratePreview(target.source);
+    if(lines?.length){
+     const cents=[...new Set(lines.map(x=>x.cents))];
+     return cents.map(c=>money(c)).join(' / ')+' '
+      +(lines[0].basis==='gross'?'brutto':'netto');
+    }
+    return null;
+   };
+   const walkNav=name=>actions.push({type:'navigate',section:'payslips',organizationId,
+    label:L.payslips,autoOpen:true,highlight:name?[name]:[]});
+   const ensureDraft=async target=>{
+    if(target.draft)return target.draft;
+    const created=await internal(request,'/api/payslips/'+organizationId+'/create',
+     {operationId:randomUUID(),kind:target.source.kind,sourceId:target.source.sourceId,
+      memberId:target.source.workerKey});
+    if(created?.status===200&&UUID.test(created.value?.id??'')){
+     target.draft=created.value;return target.draft;
+    }
+    return null;
+   };
+   const saveDraftValues=async(target,values)=>{
+    const draft=await ensureDraft(target);
+    if(!draft||draft.assignee_id)return false;
+    const saved=await internal(request,'/api/payslips/'+organizationId+'/save',
+     {operationId:randomUUID(),id:draft.id,revision:draft.revision,values});
+    if(saved?.status===200&&saved.value?.calculation){
+     target.draft=saved.value;return true;
+    }
+    return false;
+   };
+   let walkNote='';
+   const stepTarget=targetOf(actionPayload)
+    ??(walkState?.step?targetOf(walkState):null);
+   if(payslipStep==='rate-ask'&&stepTarget){
+    walkNav(stepTarget.name);
+    facts.payslips={month,walkStep:'rate',worker:stepTarget.name,currentRate:rateLabelOf(stepTarget)};
+    return {text:W.rateAsk(stepTarget.name??'—',rateLabelOf(stepTarget))+' '+W.stopNote,
+     actions,facts,exact:true,
+     state:{kind:'payslips-walk',month,step:'rate',reviewed:[...reviewed],
+      workerKey:stepTarget.source.workerKey,sourceId:stepTarget.source.sourceId,
+      sourceKind:stepTarget.source.kind}};
+   }
+   if(payslipStep==='deductions-ask'&&stepTarget){
+    walkNav(stepTarget.name);
+    facts.payslips={month,walkStep:'deductions',worker:stepTarget.name};
+    actions.push({type:'confirm',label:W.dedSkip,confirmText:W.dedSkip,
+     payload:{kind:'payslips',step:'skip-deductions',month,
+      workerKey:stepTarget.source.workerKey,sourceId:stepTarget.source.sourceId,
+      sourceKind:stepTarget.source.kind}});
+    return {text:W.dedAsk(stepTarget.name??'—')+' '+W.stopNote,actions,facts,exact:true,
+     state:{kind:'payslips-walk',month,step:'deductions',reviewed:[...reviewed],
+      workerKey:stepTarget.source.workerKey,sourceId:stepTarget.source.sourceId,
+      sourceKind:stepTarget.source.kind}};
+   }
+   if(!payslipStep&&walkState?.step==='rate'&&stepTarget){
+    const bare=message.trim().match(/^(\d{1,4})(?:[.,](\d{1,2}))?\s*(zł|zl)?\s*(netto|brutto|net|gross)?$/i);
+    const cents=parseRate(message)??(bare?Number(bare[1])*100+Number((bare[2]??'').padEnd(2,'0')):null);
+    const basis=parseBasis(message)??'gross';
+    if(!cents||cents<1||cents>1000000){
+     walkNav(stepTarget.name);
+     return {text:W.rateBad,actions,facts,exact:true,state:walkState};
+    }
+    // Add/edit the saved rate through the same handler as the UI,
+    // then recalculate the draft from saved rates.
+    const rateResult=await internal(request,'/api/payslips/'+organizationId+'/rate',
+     {operationId:randomUUID(),memberId:stepTarget.source.workerKey,groupId:null,
+      effectiveOn:month+'-01',basis,cents});
+    if(rateResult?.status!==200){
+     walkNav(stepTarget.name);
+     facts.payslips={month,walkStep:'rate',worker:stepTarget.name,saved:false};
+     return {text:W.rateFailed(stepTarget.name??'—'),actions,facts,exact:true,state:walkState};
+    }
+    // Refresh the preview source of truth for this target.
+    ctx.rates=[...(ctx.rates??[]).filter(r=>!(r.member_id===stepTarget.source.workerKey
+     &&r.group_id===null&&r.effective_on===month+'-01')),
+     {id:rateResult.value?.id??randomUUID(),member_id:stepTarget.source.workerKey,
+      group_id:null,effective_on:month+'-01',basis,cents}];
+    reviewed.add('rate:'+stepTarget.source.workerKey);
+    walkNote=W.rateSaved(stepTarget.name??'—',money(cents),basis==='net'?'netto':'brutto')+'\n';
+    facts.payslipsWalk={step:'rate',worker:stepTarget.name,cents,basis,saved:true};
+   }
+   if(!payslipStep&&walkState?.step==='deductions'&&stepTarget){
+    const parts=message.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+    const deductions=[];
+    let valid=parts.length>0&&parts.length<=20;
+    for(const part of parts){
+     const m=part.match(/^(.{2,80}?)\s+(\d{1,7})(?:[.,](\d{1,2}))?\s*(zł|zl)?$/i);
+     if(!m){valid=false;break}
+     const cents=Number(m[2])*100+Number((m[3]??'').padEnd(2,'0'));
+     if(cents<1){valid=false;break}
+     deductions.push({name:m[1].trim().slice(0,80),cents});
+    }
+    if(!valid){
+     walkNav(stepTarget.name);
+     return {text:W.dedBad,actions,facts,exact:true,state:walkState};
+    }
+    const calc=stepTarget.draft?.calculation;
+    const values={mode:calc?.mode==='gross-rate'?'gross-rate':'saved-rates',
+     amountCents:calc?.mode==='gross-rate'?calc.amountCents:null,knownNetCents:null,
+     deductions,note:'Rozliczenie według zapisanego czasu i stawek.'};
+    if(!await saveDraftValues(stepTarget,values)){
+     walkNav(stepTarget.name);
+     facts.payslips={month,walkStep:'deductions',worker:stepTarget.name,saved:false};
+     return {text:W.dedFailed(stepTarget.name??'—'),actions,facts,exact:true,state:walkState};
+    }
+    reviewed.add('ded:'+stepTarget.source.workerKey);
+    walkNote=W.dedSaved(stepTarget.name??'—',
+     deductions.map(d=>d.name+' −'+money(d.cents)).join(', '))+'\n';
+    facts.payslipsWalk={step:'deductions',worker:stepTarget.name,deductions,saved:true};
    }
    let prepared=0;
    if(!confirm&&ctx.settings?.enabled){
@@ -1369,14 +2024,16 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }
    const ready=targets.filter(x=>!x.issued&&readyCalc(x));
    const notReady=targets.filter(x=>!x.issued&&!readyCalc(x)).map(x=>({
-    name:x.name,reason:!x.source.paidMinutes?'no-hours':x.draft?.assignee_id?'accountant':x.draft?.calculation?'hours-changed':ratePreview(x.source)?'prepare-failed':'no-rate'}));
+    name:x.name,workerKey:x.source.workerKey,sourceId:x.source.sourceId,sourceKind:x.source.kind,
+    reason:!x.source.paidMinutes?'no-hours':x.draft?.assignee_id?'accountant':x.draft?.calculation?'hours-changed':ratePreview(x.source)?'prepare-failed':'no-rate'}));
    // Warnings never invent data: gross rate with empty deductions and
    // workers with no hour source at all are named for a human check.
    const warnings=ready.filter(x=>{
      const calc=readyCalc(x);
      const grossBasis=(calc.rateSnapshot??[]).some(r=>r.basis==='gross')
       ||(ratePreview(x.source)??[]).some(r=>r.basis==='gross');
-     return grossBasis&&!(calc.deductions??[]).length;
+     return grossBasis&&!(calc.deductions??[]).length
+      &&!reviewed.has('ded:'+x.source.workerKey);
     }).map(x=>t.payslipsDeductionsWarn(x.name??'—'));
    const sourceWorkerKeys=new Set(sources.map(x=>x.workerKey));
    const noSourceWorkers=(ctx.workers??[]).filter(w=>w?.id&&!sourceWorkerKeys.has(w.id)).length;
@@ -1387,8 +2044,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     ready:ready.length,prepared,alreadyIssued,totalNetCents:totalNet,
     readyWorkers:ready.map(x=>({name:x.name,netCents:readyCalc(x).netCents,grossCents:readyCalc(x).grossCents??null,minutes:x.source.paidMinutes})),
     notReady,warnings,noSourceWorkers,confirm,
-    walkthrough:[{section:'timecards',month},{section:'payslips'}]};
-   nav('timecards',null,month);nav('payslips');
+    walkthrough:[{section:'timecards',month},{section:'payslips'}],
+    reviewed:[...reviewed]};
+   nav('timecards',null,month);
+   actions.push({type:'navigate',section:'payslips',organizationId,label:L.payslips,
+    autoOpen:true,highlight:[...ready,...notReady].map(x=>x.name).filter(Boolean).slice(0,20)});
    if(confirm){
     if(!ready.length)return {text:t.payslipsNothing(month,L.payslips),actions,facts};
     const issuedNames=[];const failed=[];
@@ -1408,26 +2068,68 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     +' → brutto '+money(readyCalc(x).grossCents??readyCalc(x).netCents)
     +', netto '+money(readyCalc(x).netCents));
    const missingLines=notReady.map(x=>'• '+(x.name??'—')+': '+t.payslipsReason(x.reason));
-   let text=t.payslipsWalk(L.timekeeping,L.payslips)+'\n'
+   let text=walkNote+t.payslipsWalk(L.timekeeping,L.payslips)+'\n'
     +t.payslipsState(month,ready.length,alreadyIssued,prepared,totalNet,L.payslips);
    if(lines.length)text+='\n'+lines.join('\n');
    if(missingLines.length)text+='\n'+t.payslipsMissing+'\n'+missingLines.join('\n');
    if(warnings.length)text+='\n'+t.payslipsWarn+'\n'+warnings.map(w=>'• '+w).join('\n');
+   // Guided next step: missing rate first, then empty deductions on a
+   // brutto rate, then keep/edit each existing rate. Issue stays
+   // available for the ready list; the agency may stop or edit
+   // manually and recheck at any point.
+   const stepPayload=x=>({kind:'payslips',month,
+    workerKey:x.source?.workerKey??x.workerKey,
+    sourceId:x.source?.sourceId??x.sourceId,
+    sourceKind:x.source?.kind??x.sourceKind});
+   const noRate=notReady.find(x=>x.reason==='no-rate');
+   const dedTarget=ready.find(x=>{
+    const calc=readyCalc(x);
+    const grossBasis=(calc.rateSnapshot??[]).some(r=>r.basis==='gross')
+     ||(ratePreview(x.source)??[]).some(r=>r.basis==='gross');
+    return grossBasis&&!(calc.deductions??[]).length
+     &&!reviewed.has('ded:'+x.source.workerKey);});
+   const rateTarget=ready.find(x=>!reviewed.has('rate:'+x.source.workerKey));
+   if(noRate){
+    text+='\n'+W.nextNoRate(noRate.name??'—')+' '+W.stopNote;
+    actions.push({type:'confirm',label:W.addRate(noRate.name??'—'),
+     confirmText:W.addRate(noRate.name??'—'),
+     payload:{...stepPayload(noRate),step:'rate-ask'}});
+    facts.payslips.nextStep={step:'rate',worker:noRate.name};
+   }else if(dedTarget){
+    text+='\n'+W.nextDed(dedTarget.name??'—')+' '+W.stopNote;
+    actions.push({type:'confirm',label:W.dedBtn(dedTarget.name??'—'),
+     confirmText:W.dedBtn(dedTarget.name??'—'),
+     payload:{...stepPayload(dedTarget),step:'deductions-ask'}});
+    actions.push({type:'confirm',label:W.dedSkip,confirmText:W.dedSkip,
+     payload:{...stepPayload(dedTarget),step:'skip-deductions'}});
+    facts.payslips.nextStep={step:'deductions',worker:dedTarget.name};
+   }else if(rateTarget){
+    text+='\n'+W.nextRate(rateTarget.name??'—',rateLabelOf(rateTarget)??'—')+' '+W.stopNote;
+    actions.push({type:'confirm',label:W.keepRate(rateTarget.name??'—'),
+     confirmText:W.keepRate(rateTarget.name??'—'),
+     payload:{...stepPayload(rateTarget),step:'keep-rate'}});
+    actions.push({type:'confirm',label:W.editRate(rateTarget.name??'—'),
+     confirmText:W.editRate(rateTarget.name??'—'),
+     payload:{...stepPayload(rateTarget),step:'rate-ask'}});
+    facts.payslips.nextStep={step:'rate-review',worker:rateTarget.name,
+     currentRate:rateLabelOf(rateTarget)};
+   }
    // Each ready worker is a button: tap shows that worker's timesheet
    // and calculation before any sending.
    for(const x of ready.slice(0,20))
     actions.push({type:'confirm',label:(x.name??'—')+' · '+money(readyCalc(x).netCents),
      confirmText:(x.name??'—'),payload:{kind:'payslips',step:'worker',month,
       workerKey:x.source.workerKey,sourceId:x.source.sourceId,sourceKind:x.source.kind}});
-   if(notReady.length||warnings.length)
-    actions.push({type:'confirm',label:t.payslipsRecheck,confirmText:t.payslipsRecheck,
-     payload:{kind:'payslips',step:'prepare',month}});
+   // Manual intervention: edit in the section, then recheck from here.
+   actions.push({type:'confirm',label:t.payslipsRecheck,confirmText:t.payslipsRecheck,
+    payload:{kind:'payslips',step:'prepare',month}});
    if(ready.length){
     text+='\n'+t.payslipsFinalAsk(ready.map(x=>x.name??'—').join(', '),totalNet);
     actions.push({type:'confirm',label:t.payslipsConfirmButton(ready.length),
      confirmText:t.payslipsConfirmText(month),payload:{kind:'payslips',step:'issue',month}});
    }
-   return {text,actions,facts,exact:true};
+   return {text,actions,facts,exact:true,
+    state:{kind:'payslips-walk',month,reviewed:[...reviewed]}};
   }
   if(intent==='template-create'){
    // Create the worker's own shift template (quick-record button) through
@@ -3130,10 +3832,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   }
   let modelParams={};
   if(actionPayload?.kind==='person-pick'||actionPayload?.kind==='site-pick'){
-   intent=['hours','schedule'].includes(actionPayload.intent)?actionPayload.intent:'hours';
+   intent=['hours','schedule','people-scan'].includes(actionPayload.intent)?actionPayload.intent:'hours';
    modelParams={...(typeof actionPayload.date==='string'?{date:actionPayload.date}:{}),
+    ...(typeof actionPayload.month==='string'?{month:actionPayload.month}:{}),
+    ...(typeof actionPayload.scan==='string'?{scan:actionPayload.scan}:{}),
     ...(typeof actionPayload.site==='string'?{site:actionPayload.site}:{})};
   }
+  else if(actionPayload?.kind==='people-scan')intent='people-scan';
   else if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
   else if(actionPayload?.kind==='absence')intent='absence';
   else if(actionPayload?.kind==='message')intent='message';
@@ -3159,8 +3864,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      ...(/ему|ей|jemu|jej|йому|їй/i.test(message)?['message']:[])],
     'message':['help','message'],
     'template-create':['help','template-create'],
+    // Payslips walk: a typed rate/deduction (help/salary words) or a
+    // payslips request continues the step; anything else is new work.
+    'payslips-walk':['help','payslips','salary'],
    }[state.kind]??[];
-   if(continues.includes(intent))intent=state.kind;
+   if(continues.includes(intent))intent=state.kind==='payslips-walk'?'payslips':state.kind;
    else state=null;
   }
   if(intent==='message'&&!state&&/(ему|ей|jemu|jej|йому|їй)/i.test(message)){
@@ -3343,7 +4051,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      routerLog('ok','tool='+choice.tool.id);
      routedByModel=true;
      const params=choice.params;modelParams=params;
-     if(state&&choice.tool.intent!==state.kind)state=null;
+     if(state&&choice.tool.intent!==state.kind
+      &&!(state.kind==='payslips-walk'&&choice.tool.intent==='payslips'))state=null;
      intent=choice.tool.intent;
      if(params.month&&!toolMessage.includes(params.month))toolMessage+=' '+params.month;
      if(params.date&&!toolMessage.includes(params.date))toolMessage+=' '+params.date;

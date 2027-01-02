@@ -192,7 +192,7 @@ test('collapsed hint plaque stays small and never covers the highlight',()=>{
  assert.match(assistant,/tourCopy\.expandHint/);
  assert.match(assistant,/collapsed\?tourCopy\.next:tourCopy\.skipStep/); // Далее in plaque
  assert.match(assistant,/tourAskOpen/); // question folded by default
- assert.match(assistant,/ai-tour-ask-toggle/);
+ assert.match(assistant,/tourCopy\.askShort/); // question button lives in the small control row
  assert.equal(TOUR_COPY.ru.collapseHint,'Свернуть подсказку');
  assert.equal(TOUR_COPY.ru.expandHint,'Развернуть подсказку');
  assert.equal(TOUR_COPY.ru.next,'Далее');
@@ -200,8 +200,8 @@ test('collapsed hint plaque stays small and never covers the highlight',()=>{
  assert.equal(TOUR_COPY.uk.expandHint,'Розгорнути підказку');
  assert.equal(TOUR_COPY.en.collapseHint,'Collapse hint');
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
- assert.match(css,/\.ai-tour-card\{[^}]*width:min\(320px/);
+ assert.match(css,/\.ai-tour-card\{[^}]*width:min\(420px/);
  assert.match(css,/\.ai-tour-card\.is-collapsed\{[^}]*max-height:none/);
- assert.match(css,/@media \(max-width:640px\)\{\.ai-tour-card\{[^}]*max-height:min\(270px,38dvh\)/);
- assert.match(css,/\.ai-tour-actions button\{[^}]*min-height:36px/);
+ assert.match(css,/@media \(max-width:640px\)\{\.ai-tour-card\{[^}]*max-height:min\(160px,28dvh\)/);
+ assert.match(css,/\.ai-tour-actions button\{[^}]*min-height:30px/);
 });

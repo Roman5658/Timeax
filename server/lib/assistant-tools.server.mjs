@@ -22,6 +22,8 @@ export const ASSISTANT_TOOLS=[
   about:'Worker: own issued payslip sum for a month (factory worker: own factory payslip from the direct-staff source, not the agency section). Agency: check readiness, prepare drafts, issue only after confirmation.'},
  {id:'schedule_read',intent:'schedule',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Planned shifts (schedule): who should come on a day (params.date, e.g. tomorrow), optionally a named person (params.person) or worksite (params.site). Plan, not recorded fact.'},
+ {id:'people_scan',intent:'people-scan',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Scan every worker of this cabinet (staff; a worker only themselves): params.scan=absences counts a named person missed planned days in a month with dates, ranking finds who has most missed days, missed lists who was scheduled today and has not clocked in/recorded hours, present lists who actually worked on a day, absent lists reported absences, no-show lists planned people with no recorded shift. params.person, params.date, params.month as stated.'},
  {id:'messages_read',intent:'messages',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'How many workspace messages need attention; opens the messages section.'},
  {id:'notifications_read',intent:'notifications',roles:['worker','agency_admin','factory_admin','team_leader'],
@@ -119,6 +121,7 @@ export function validateModelChoice(raw,{role}={}){
  if(typeof input.endTime==='string'&&TIME.test(input.endTime))params.endTime=input.endTime;
  if(['net','gross'].includes(input.basis))params.basis=input.basis;
  if(['pl','uk','ru','en'].includes(input.language))params.language=input.language;
+ if(['absences','ranking','missed','present','absent','no-show'].includes(input.scan))params.scan=input.scan;
  if(Number.isSafeInteger(input.rateCents)&&input.rateCents>=1&&input.rateCents<=1000000)
   params.rateCents=input.rateCents;
  if(typeof input.topic==='string'&&input.topic.trim())
