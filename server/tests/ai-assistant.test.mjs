@@ -145,7 +145,8 @@ test('loading complaint answers from diagnostics with reload and report actions'
    language:'ru',organizationId:org,section:'home',
    diagnostics:[{kind:'error',label:'read.failed.timeout',ms:27000,at:'2027-01-01T09:10:00Z'},
     {kind:'slow',label:'read.slow',ms:6000,at:'2027-01-01T09:10:05Z'}]}))).json();
- assert.match(body.text,/не догрузилась/);
+ assert.match(body.text,/сервер просыпался/);
+ assert.equal(body.actions[0].payload.soft,true);
  assert.match(body.text,/ошибок 1/);
  assert.deepEqual(body.actions.map(a=>a.type),['reload','report']);
  assert.doesNotMatch(body.text,/Могу: показать/);
@@ -1040,7 +1041,8 @@ test('section read tools aggregate schedule, messages and notifications',async()
  assert.match(messages.text,/непрочитанных для вас: 2/);
  const notifications=await (await handler(request(ASSISTANT_PATH,
   {message:'что в уведомлениях',language:'ru',organizationId:org}))).json();
- assert.match(notifications.text,/Требует внимания уведомлений: 2/);
+ assert.match(notifications.text,/На колокольчике сейчас: 4/);
+ assert.match(notifications.text,/подключения работников — 1/);
 });
 test('injection through organisation name cannot change tool or numbers',async()=>{
  const calls=[];
@@ -1255,4 +1257,376 @@ test('payslip issue partial success is reported by name',async()=>{
    action:{kind:'payslips',step:'issue',month:'2026-12'}}))).json();
  assert.match(done.text,/отправил листки в кабинеты: Jan Kowalski/);
  assert.match(done.text,/Не удалось: Anna Nowak/);
+});
+
+// --- PR #17: person/site/day params, shift record, absence range,
+// factory payslip, bell notifications, template modes, diagnostics ---
+import {validateModelChoice,tourPlan,capabilityMap} from '../lib/ai-assistant.server.mjs';
+
+test('model params person/site/dateTo/reason are validated as safe strings',()=>{
+ const ok=validateModelChoice({tool:'hours_read',params:{person:'Иван Петров',site:'Carrier <b>',date:'2027-01-05',dateTo:'2027-01-07',reason:'болею'}},{role:'agency_admin'});
+ assert.equal(ok.params.person,'Иван Петров');
+ assert.equal(ok.params.site,'Carrier b');
+ assert.equal(ok.params.dateTo,'2027-01-07');
+ assert.equal(ok.params.reason,'болею');
+ const bad=validateModelChoice({tool:'absence_report',params:{date:'2027-02-30',dateTo:'2027-01-01',person:'<script>'}},{role:'worker'});
+ assert.equal(bad.params.date,undefined);
+ assert.equal(bad.params.dateTo,'2027-01-01');
+ assert.equal(bad.params.person,'script');
+});
+
+const ivan='a1111111-1111-4111-8111-111111111111';
+const ivan2='a2222222-2222-4222-8222-222222222222';
+const siteCarrier='b1111111-1111-4111-8111-111111111111';
+function staffHandler(calls=[]){
+ return make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'agency_admin'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'agency_admin',unread:0,
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],recipients:[],templates:[],entries:[],
+    agencySchedule:[{id:'p1',siteId:siteCarrier,localDate:'2027-01-03',startTime:'06:00',endTime:'14:00',recipients:[ivan]}]});
+   if(path.startsWith('/api/member-names/'))return jsonResponse({organizationId:org,canEdit:true,workers:[
+    {membershipId:ivan,organizationId:org,organizationName:'Agency',reference:'1',name:'Иван Петров',revision:1,state:'active'},
+    {membershipId:ivan2,organizationId:org,organizationName:'Agency',reference:'2',name:'Иван Сидоров',revision:1,state:'active'}]});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({membershipId:member,role:'agency_admin',
+    worksites:[{id:siteCarrier,name:'Carrier',manualEntry:true}],
+    shifts:[{membershipId:ivan,worksiteId:siteCarrier,data:{localDate:'2027-01-02',startTime:'06:00',endTime:'14:00',paidMinutes:480}},
+     {membershipId:ivan2,worksiteId:siteCarrier,data:{localDate:'2027-01-02',startTime:'06:00',endTime:'10:00',paidMinutes:240}}]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({sites:[],assignments:[],shifts:[]});
+   return new Response('{}',{status:404});
+  }});
+}
+
+test('person parameter: several Ivans become choice buttons, then real hours',async()=>{
+ const handler=staffHandler();
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'сколько часов у Ивана в этом месяце',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/несколько человек/);
+ const pick=ask.actions.find(a=>a.type==='confirm'&&/Иван Петров/.test(a.label));
+ assert.ok(pick);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:pick.confirmText,action:pick.payload,language:'ru',organizationId:org}))).json();
+ assert.match(done.text,/Иван Петров/);
+ assert.match(done.text,/8 h 00 min/);
+ const site=await (await handler(request(ASSISTANT_PATH,
+  {message:'часы по производству Carrier за январь',language:'ru',organizationId:org}))).json();
+ assert.match(site.text,/Carrier/);
+ assert.match(site.text,/12 h 00 min/);
+});
+
+test('site parameter from the model and who comes tomorrow',async()=>{
+ const provider={complete:async({system,messages})=>{
+  if(!system.includes('understanding layer'))return 'x';
+  const text=messages.at(-1).text;
+  return JSON.stringify(text.includes('производству')
+   ?{tool:'hours_read',params:{site:'Carrier',month:'2027-01'}}
+   :{tool:'schedule_read',params:{date:'2027-01-03'}});}};
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),provider,
+  callInternal:async(_request,path)=>{
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'agency_admin'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'agency_admin',unread:0,
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],recipients:[],templates:[],entries:[],
+    agencySchedule:[{id:'p1',siteId:siteCarrier,localDate:'2027-01-03',startTime:'06:00',endTime:'14:00',recipients:[ivan]}]});
+   if(path.startsWith('/api/member-names/'))return jsonResponse({organizationId:org,canEdit:true,workers:[
+    {membershipId:ivan,organizationId:org,organizationName:'Agency',reference:'1',name:'Иван Петров',revision:1,state:'active'}]});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({membershipId:member,role:'agency_admin',
+    worksites:[{id:siteCarrier,name:'Carrier',manualEntry:true}],
+    shifts:[{membershipId:ivan,worksiteId:siteCarrier,data:{localDate:'2027-01-02',startTime:'06:00',endTime:'14:00',paidMinutes:480}}]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({sites:[],assignments:[],shifts:[]});
+   return new Response('{}',{status:404});
+  }});
+ const site=await (await handler(request(ASSISTANT_PATH,
+  {message:'часы по производству Carrier',language:'ru',organizationId:org}))).json();
+ assert.match(site.text,/Carrier/);
+ assert.match(site.text,/8 h 00 min/);
+ const who=await (await handler(request(ASSISTANT_PATH,
+  {message:'кто завтра выходит',language:'ru',organizationId:org}))).json();
+ assert.match(who.text,/2027-01-03/);
+ assert.match(who.text,/Иван Петров/);
+ assert.match(who.text,/06:00–14:00/);
+});
+
+function shiftHandler(calls,{nfc=false,existing=null}={}){
+ return make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],templates:[],entries:[],agencySchedule:[],
+    recipients:[{id:ivan,role:'team_leader',organizationName:'Carrier',organizationId:org,displayName:'Piotr',worksiteIds:[siteCarrier]}]});
+   if(path.startsWith('/api/timecards/')&&path.includes('context-live'))return jsonResponse({membershipId:member,role:'worker',
+    worksites:[{id:siteCarrier,name:'Carrier',manualEntry:!nfc}],shifts:existing?[existing]:[]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({sites:[],assignments:[],shifts:[]});
+   if(path.endsWith('/create')||path.endsWith('/worker-correct'))return jsonResponse({id:'c1111111-1111-4111-8111-111111111111',revision:1});
+   return new Response('{}',{status:404});
+  }});
+}
+
+test('ordinary shift record: «запиши сегодня 6–14» confirms, then creates via UI handler',async()=>{
+ const calls=[];
+ const handler=shiftHandler(calls);
+ assert.equal(detectIntent('запиши сегодня 6–14'),'shift-record');
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'запиши сегодня 6–14',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/2027-01-02, 06:00–14:00/);
+ assert.equal(calls.some(([p])=>p.endsWith('/create')),false);
+ const confirm=ask.actions.find(a=>a.type==='confirm'&&a.payload?.step==='record');
+ assert.ok(confirm);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,language:'ru',organizationId:org,state:ask.state}))).json();
+ assert.match(done.text,/записал смену 2027-01-02, 06:00–14:00/);
+ const create=calls.find(([p])=>p.endsWith('/timecards/'+org+'/create'));
+ assert.ok(create);
+ assert.equal(create[1].worksiteId,siteCarrier);
+ assert.equal(create[1].startTime,'06:00');
+});
+
+test('ordinary shift correction: «исправь вчера на 7–15» corrects the existing shift',async()=>{
+ const calls=[];
+ const existing={id:'c2222222-2222-4222-8222-222222222222',membershipId:member,worksiteId:siteCarrier,revision:3,
+  data:{localDate:'2027-01-01',startTime:'06:00',endTime:'14:00',paidMinutes:480,breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid',comment:''}};
+ const handler=shiftHandler(calls,{existing});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'исправь вчера на 7–15',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/2027-01-01, 07:00–15:00/);
+ const confirm=ask.actions.find(a=>a.type==='confirm'&&a.payload?.step==='record');
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,language:'ru',organizationId:org,state:ask.state}))).json();
+ assert.match(done.text,/исправил смену 2027-01-01 на 07:00–15:00/);
+ assert.ok(calls.some(([p])=>p.endsWith('/worker-correct')));
+});
+
+test('shift record on a manual-off/NFC site explains the mode and offers a leader message',async()=>{
+ const calls=[];
+ const handler=shiftHandler(calls,{nfc:true});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'запиши сегодня 6–14',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/самозапись выключена|карте NFC/);
+ assert.ok(ask.actions.some(a=>a.payload?.step==='message'));
+ assert.equal(ask.actions.some(a=>a.payload?.step==='record'),false);
+ assert.equal(calls.some(([p])=>p.endsWith('/create')),false);
+});
+
+test('absence range with reason: «болею три дня» sends range and reason in the notification',async()=>{
+ const calls=[];
+ const leader=ivan;
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/')&&path.endsWith('/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    absenceComments:true,sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],
+    absenceRecipients:{[siteCarrier]:[{id:leader,role:'team_leader',name:'Piotr',organizationName:'Carrier'}]}});
+   if(path.endsWith('/absence'))return jsonResponse({id:'e1111111-1111-4111-8111-111111111111',revision:1,state:'active'});
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'болею три дня, меня не будет',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/2027-01-02 – 2027-01-04/);
+ assert.match(ask.text,/Причина: болею/);
+ const send=ask.actions.find(a=>a.type==='confirm'&&a.payload?.step==='send');
+ assert.ok(send);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:send.confirmText,action:send.payload,language:'ru',organizationId:org}))).json();
+ assert.match(done.text,/предупредил об отсутствии 2027-01-02 – 2027-01-04/);
+ const sent=calls.find(([p])=>p.endsWith('/absence'));
+ assert.deepEqual({from:sent[1].payload.dateFrom,to:sent[1].payload.dateTo},
+  {from:'2027-01-02',to:'2027-01-04'});
+ assert.match(sent[1].payload.comment,/болею/);
+});
+
+test('absence «с 5 по 7, причина: семейные обстоятельства» parses the range',async()=>{
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path)=>{
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    absenceComments:true,sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],
+    absenceRecipients:{[siteCarrier]:[{id:ivan,role:'team_leader',name:'Piotr',organizationName:'Carrier'}]}});
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'меня не будет с 5 по 7, причина: семейные обстоятельства',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/2027-01-05 – 2027-01-07/);
+ assert.match(ask.text,/семейные обстоятельства/);
+});
+
+test('factory worker payslip comes from the direct-staff source, not the agency section',async()=>{
+ const payId='d1111111-1111-4111-8111-111111111111';
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'factory'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/own-staff-history'))return jsonResponse({organizationId:org,kind:'payslips',
+    items:[{id:payId,month:'2026-12',paidMinutes:9600,workerId:member,createdAt:'2027-01-01T10:00:00Z'}],next:null});
+   if(path.endsWith('/own-staff-payslip-read/'+payId))return jsonResponse({id:payId,organizationId:org,
+    workerId:member,month:'2026-12',paidMinutes:9600,grossCents:500000,netCents:400000,
+    deductionCents:100000,deductions:[{name:'ZUS',cents:100000}],rateCents:3125,state:'issued'});
+   return new Response('{}',{status:404});
+  }});
+ const body=await (await handler(request(ASSISTANT_PATH,
+  {message:'покажи мой расчётный листок за декабрь',language:'ru',organizationId:org}))).json();
+ assert.match(body.text,/заводской расчётный листок за 2026-12/);
+ assert.match(body.text,/4 000,00 zł/);
+ assert.match(body.text,/Мои часы и расчётки/);
+ assert.equal(calls.some(([p])=>p.startsWith('/api/payslips/')),false);
+});
+
+test('notifications use the bell sources with a per-type breakdown',async()=>{
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path)=>{
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.endsWith('/badge'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',unread:2,keys:[]});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',unread:2,
+    sites:[],recipients:[],templates:[],agencySchedule:[],
+    entries:[{id:'m1',kind:'message',outgoing:false,read:false,payload:{}},
+     {id:'a1',kind:'absence',outgoing:false,read:false,payload:{}}]});
+   if(path.startsWith('/api/inbox/'))return jsonResponse({membershipId:member,
+    states:{'agency-join-j2':'archived'},
+    joins:[{id:'j1',read:false},{id:'j2',read:false}],backdated:[],requests:[{id:'r1',state:'pending'}],
+    factoryReceipts:[{id:'f1',read:false}]});
+   if(path.startsWith('/api/pay-notices/'))return jsonResponse({organizationId:org,membershipId:member,
+    items:[{id:'p1',at:'2027-01-01T10:00:00Z',read:false,state:'active'}]});
+   return new Response('{}',{status:404});
+  }});
+ const body=await (await handler(request(ASSISTANT_PATH,
+  {message:'что в уведомлениях',language:'ru',organizationId:org}))).json();
+ // 2 team + 1 join (archived excluded) + 1 request + 1 receipt + 1 payslip
+ assert.match(body.text,/На колокольчике сейчас: 6/);
+ assert.match(body.text,/отсутствия 1/);
+ assert.match(body.text,/расчётные листки — 1/);
+});
+
+function templateHandler(calls,{manualEntry}){
+ return make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],recipients:[],templates:[],entries:[],agencySchedule:[]});
+   if(path.startsWith('/api/member-names/'))return jsonResponse({organizationId:org,canEdit:false,workers:[]});
+   if(path.startsWith('/api/timecards/'))return jsonResponse({membershipId:member,role:'worker',
+    worksites:[{id:siteCarrier,name:'Carrier',manualEntry}],shifts:[]});
+   if(path.startsWith('/api/factory-timecards/'))return jsonResponse({sites:[],assignments:[],shifts:[]});
+   if(path.endsWith('/save-template'))return jsonResponse({id:'t1111111-1111-4111-8111-111111111111',revision:1});
+   return new Response('{}',{status:404});
+  }});
+}
+
+test('template modes: self-record creates after confirmation, NFC explains and creates nothing',async()=>{
+ const callsSelf=[];
+ const self=templateHandler(callsSelf,{manualEntry:true});
+ const ask=await (await self(request(ASSISTANT_PATH,
+  {message:'создай шаблон утро с 6 до 14',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/самозапись разрешена/);
+ const confirm=ask.actions.find(a=>a.payload?.kind==='template-create');
+ assert.ok(confirm);
+ const done=await (await self(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,language:'ru',organizationId:org,state:ask.state}))).json();
+ assert.match(done.text,/создал шаблон/);
+ assert.ok(callsSelf.some(([p])=>p.endsWith('/save-template')));
+
+ const callsNfc=[];
+ const nfc=templateHandler(callsNfc,{manualEntry:false});
+ const blocked=await (await nfc(request(ASSISTANT_PATH,
+  {message:'создай шаблон утро с 6 до 14',language:'ru',organizationId:org}))).json();
+ assert.match(blocked.text,/кнопка шаблона смену сама не запишет|отмечает руководитель/);
+ assert.equal(callsNfc.some(([p])=>p.endsWith('/save-template')),false);
+
+ const help=await (await self(request(ASSISTANT_PATH,
+  {message:'как переместить кнопки шаблонов по экрану',language:'ru',organizationId:org}))).json();
+ assert.match(help.text,/Расставить шаблоны/);
+ assert.match(help.text,/самозапись разрешена/);
+});
+
+test('tour templates step text follows the site mode; capability map covers header and registration',()=>{
+ const menu=[{section:'home',label:'Мой кабинет'},{section:'schedule',label:'График'}];
+ const self=tourPlan({language:'ru',role:'worker',kind:'agency',menu,mode:'self'});
+ assert.match(self.steps.find(s=>s.id==='templates').chain,/самозапись разрешена/);
+ const nfc=tourPlan({language:'ru',role:'worker',kind:'agency',menu,mode:'nfc'});
+ assert.match(nfc.steps.find(s=>s.id==='templates').chain,/карте NFC/);
+ const map=capabilityMap('ru');
+ assert.match(map,/Arrange templates|Расставить|arranging/i);
+ assert.match(map,/never asks for, sees or enters a password/);
+ assert.match(map,/bell with a counter/);
+});
+
+test('loading diagnostics distinguish 403, 401, offline, stale cache and empty state',async()=>{
+ const handler=make();
+ const ask=async(diagnostics,message='не загрузились часы')=>
+  (await (await handler(request(ASSISTANT_PATH,
+   {message,language:'ru',organizationId:org,diagnostics}))).json());
+ const denied=await ask([{kind:'error',label:'read.failed.denied',status:403,at:'2027-01-02T10:00:00Z'}]);
+ assert.match(denied.text,/отказ доступа \(403\)/);
+ const session=await ask([{kind:'error',label:'read.failed.login',status:401,at:'2027-01-02T10:00:00Z'}]);
+ assert.match(session.text,/сессия истекла \(401\)/);
+ assert.match(session.text,/Пароль я никогда не спрашиваю/);
+ const offline=await ask([{kind:'info',label:'network.offline',at:'2027-01-02T10:00:00Z'}]);
+ assert.match(offline.text,/нет сети \(офлайн\)/);
+ const stale=await ask([{kind:'info',label:'cache.stale',ageMs:25*60000,at:'2027-01-02T10:00:00Z'}]);
+ assert.match(stale.text,/старые данные из кэша/);
+ assert.match(stale.text,/25 min/);
+ const empty=await ask([],'у меня всё пусто вместо часов');
+ assert.match(empty.text,/пустое состояние/);
+ for(const body of [denied,session,offline,stale,empty]){
+  assert.equal(body.actions[0].type,'reload');
+  assert.equal(body.actions[0].payload.soft,true);
+  assert.ok(body.actions.some(a=>a.type==='report'));
+ }
+});
+
+test('absence range cancellation cancels the whole range and notifies recipients',async()=>{
+ const calls=[];
+ const entryId='e2222222-2222-4222-8222-222222222222';
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/')&&path.endsWith('/context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],recipients:[],agencySchedule:[],
+    entries:[{id:entryId,kind:'absence',state:'active',outgoing:true,canManage:true,revision:2,
+     siteId:siteCarrier,recipients:[ivan],payload:{dateFrom:'2027-01-05',dateTo:'2027-01-07'}}],
+    absenceRecipients:{[siteCarrier]:[{id:ivan,role:'team_leader',name:'Piotr',organizationName:'Carrier'}]}});
+   if(path.endsWith('/cancel'))return jsonResponse({id:entryId,revision:3,state:'cancelled'});
+   if(path.endsWith('/message'))return jsonResponse({id:'m1111111-1111-4111-8111-111111111111',revision:1,state:'active'});
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'передумал, приду на работу, отмени отсутствие',language:'ru',organizationId:org}))).json();
+ assert.match(ask.text,/2027-01-05 – 2027-01-07/);
+ const confirm=ask.actions.find(a=>a.payload?.kind==='absence-cancel'&&a.payload?.step==='confirm');
+ assert.ok(confirm);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,language:'ru',organizationId:org,state:ask.state}))).json();
+ assert.match(done.text,/отсутствие на 2027-01-05 – 2027-01-07 отменено/);
+ assert.ok(calls.some(([p])=>p.endsWith('/cancel')));
+ assert.ok(calls.some(([p])=>p.endsWith('/message')));
+});
+
+test('factory worker shift record goes through own-staff-record',async()=>{
+ const calls=[];
+ const handler=make({now:()=>Date.parse('2027-01-02T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   calls.push([path,body]);
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'factory'},membership:{id:member,role:'worker'}});
+   if(path.startsWith('/api/team/'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    sites:[{id:siteCarrier,name:'Carrier',canPlan:true}],recipients:[],templates:[],entries:[],agencySchedule:[]});
+   if(path.endsWith('/own-staff-context'))return jsonResponse({organizationId:org,membershipId:member,role:'worker',
+    month:'2027-01',ownStaffEnabled:true,sites:[{id:siteCarrier,name:'Carrier',nfc:false}],
+    workers:[{id:member,name:'Roman',worksiteIds:[siteCarrier]}],shifts:[],drafts:[],deliveries:[]});
+   if(path.endsWith('/own-staff-record'))return jsonResponse({id:'s1111111-1111-4111-8111-111111111111',revision:1});
+   return new Response('{}',{status:404});
+  }});
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'запиши сегодня 6–14',language:'ru',organizationId:org}))).json();
+ const confirm=ask.actions.find(a=>a.payload?.step==='record');
+ assert.ok(confirm,ask.text);
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:confirm.confirmText,action:confirm.payload,language:'ru',organizationId:org,state:ask.state}))).json();
+ assert.match(done.text,/записал смену 2027-01-02, 06:00–14:00/);
+ const rec=calls.find(([p])=>p.endsWith('/own-staff-record'));
+ assert.ok(rec);
+ assert.equal(rec[1].worksiteId,siteCarrier);
+ assert.equal(rec[1].breakStatus,'not-taken');
 });

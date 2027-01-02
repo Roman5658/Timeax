@@ -36,7 +36,7 @@ test('tour plan comes from role and visible menu, works without Gemini',async()=
  assert.equal(body.aiUsed,false);
  assert.match(body.tour.intro,/работника/);
  assert.deepEqual(body.tour.steps.map(s=>s.id),
-  ['home','timecards','schedule','absence','messages','notifications','payslips','assistant']);
+  ['home','timecards','schedule','absence','templates','messages','notifications','payslips','assistant']);
  assert.equal(body.tour.steps[2].title,'График');
  assert.match(body.tour.steps[2].chain,/Смены/);
 });

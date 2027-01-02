@@ -22,21 +22,26 @@
 .ai-assistant-fab:active{transform:scale(.97)}
 .ai-assistant-fab:focus-visible{outline:2px solid var(--lime-dark,#95cf47);outline-offset:2px}
 .ai-assistant-panel{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
- z-index:61;width:min(400px,calc(100vw - 24px));max-width:calc(100vw - 24px);
- max-height:min(620px,calc(100dvh - 24px));box-sizing:border-box;
+ z-index:61;width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px);
+ max-height:min(540px,72dvh);box-sizing:border-box;
  display:flex;flex-direction:column;border-radius:24px;overflow:hidden;color:#f2f7f4;
  background:linear-gradient(160deg,rgb(32 54 74/.72),rgb(16 32 47/.78));
  border:1px solid rgb(255 255 255/.28);
  box-shadow:0 24px 60px rgb(5 18 30/.45),inset 0 1px 0 rgb(255 255 255/.35);
  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
-.ai-assistant-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;
+.ai-assistant-panel header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 8px;padding:10px 12px;
  box-sizing:border-box;min-width:0;
  background:linear-gradient(120deg,rgb(184 235 112/.32),rgb(255 255 255/.10));
  border-bottom:1px solid rgb(255 255 255/.18);color:#fff}
 .ai-assistant-panel header strong{display:flex;gap:8px;align-items:center;font-size:15px;min-width:0}
-.ai-assistant-panel header button{flex:none;width:32px;height:32px;padding:0;border-radius:50%;display:grid;place-items:center;
- box-sizing:border-box;
- background:rgb(255 255 255/.14);border:1px solid rgb(255 255 255/.3);color:inherit;cursor:pointer}
+.ai-assistant-panel header button{flex:none;box-sizing:border-box;cursor:pointer;color:inherit;
+ background:rgb(255 255 255/.14);border:1px solid rgb(255 255 255/.3)}
+.ai-assistant-panel header .ai-header-button{display:inline-flex;align-items:center;gap:5px;
+ min-height:34px;padding:6px 11px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
+.ai-assistant-panel header .ai-header-button:hover{background:rgb(255 255 255/.24)}
+.ai-assistant-panel header .ai-header-button:focus-visible{outline:2px solid #b8eb70;outline-offset:2px}
+.ai-assistant-panel.is-collapsed{width:min(360px,calc(100vw - 24px));max-height:none;border-radius:20px}
+.ai-assistant-panel.is-collapsed header{border-bottom:none}
 .ai-assistant-messages{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain;
  box-sizing:border-box;min-width:0;min-height:0}
 .ai-assistant-msg{max-width:88%;padding:10px 13px;border-radius:18px;line-height:1.45;font-size:15px;
@@ -74,14 +79,17 @@
  .ai-tour-button{height:44px;padding:0 14px;font-size:15px}
  /* Pin both edges so the panel can never be wider than the phone screen. */
  .ai-assistant-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));
-  bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-width:none;border-radius:22px}
+  bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-width:none;border-radius:22px;
+  max-height:min(500px,58dvh)}
+ .ai-assistant-panel.is-collapsed{max-height:none}
+ .ai-assistant-panel header .ai-header-button{min-height:36px;padding:6px 10px;font-size:13px}
  .ai-assistant-msg{max-width:92%}
  /* Voice becomes a compact round icon button; the label stays for screen readers via aria-label. */
  .ai-assistant-form .ai-assistant-voice{width:44px;height:44px;padding:0;border-radius:50%}
  .ai-assistant-form .ai-assistant-voice span{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ai-assistant-fab,.ai-tour-button{transition:none}}
-.ai-assistant-header-actions{display:flex;gap:6px;flex:none}
+.ai-assistant-header-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 /* Guided tour: dim everything, cut a highlight around the real element. */
 .ai-tour{position:fixed;inset:0;z-index:110;pointer-events:none}
 .ai-tour-dim{position:absolute;inset:0;background:rgb(6 18 28/.62);pointer-events:auto}
@@ -89,41 +97,94 @@
  box-shadow:0 0 0 9999px rgb(6 18 28/.62),0 0 24px rgb(184 235 112/.55);
  transition:top .35s ease,left .35s ease,width .35s ease,height .35s ease}
 .ai-tour-card{position:fixed;
- width:min(356px,calc(100vw - 24px));max-height:min(340px,calc(100dvh - 24px));overflow-y:auto;
+ width:min(320px,calc(100vw - 24px));max-height:min(300px,62dvh);overflow-y:auto;
  box-sizing:border-box;pointer-events:auto;
- display:flex;flex-direction:column;gap:6px;padding:16px 18px;border-radius:20px;color:#f2f7f4;
+ display:flex;flex-direction:column;gap:5px;padding:11px 13px;border-radius:18px;color:#f2f7f4;
  background:linear-gradient(160deg,rgb(32 54 74/.92),rgb(16 32 47/.94));
  border:1px solid rgb(255 255 255/.3);box-shadow:0 24px 60px rgb(5 18 30/.5),inset 0 1px 0 rgb(255 255 255/.35);
  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
-.ai-tour-card small{opacity:.75;font-weight:600}
-.ai-tour-card strong{font-size:17px}
-.ai-tour-card p{margin:0;line-height:1.5;font-size:15px}
-.ai-tour-progress{height:4px;border-radius:999px;background:rgb(255 255 255/.18);overflow:hidden;margin-top:6px}
+.ai-tour-card small{opacity:.75;font-weight:600;font-size:12px;white-space:nowrap}
+.ai-tour-card-head{display:flex;align-items:center;gap:8px;min-width:0}
+.ai-tour-card-head strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.ai-tour-collapse{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:32px;
+ padding:5px 10px;border-radius:999px;cursor:pointer;font:inherit;font-size:12px;font-weight:600;
+ color:#dff5c2;background:rgb(184 235 112/.14);border:1px solid rgb(184 235 112/.6);white-space:nowrap}
+.ai-tour-collapse:focus-visible{outline:2px solid #b8eb70;outline-offset:2px}
+/* Collapsed plaque: step, section name and one compact button row —
+   the highlighted section and guide cursor stay fully visible. */
+.ai-tour-card.is-collapsed{width:min(320px,calc(100vw - 16px));max-height:none;padding:8px 11px;border-radius:16px}
+.ai-tour-card.is-collapsed strong{font-size:14px}
+.ai-tour-ask-toggle{align-self:flex-start;min-height:32px;padding:5px 11px;border-radius:999px;
+ cursor:pointer;font:inherit;font-size:13px;font-weight:600;color:#dff5c2;
+ background:transparent;border:1px solid rgb(184 235 112/.55)}
+.ai-tour-card strong{font-size:15px}
+.ai-tour-card p{margin:0;line-height:1.42;font-size:14px}
+.ai-tour-progress{height:4px;border-radius:999px;background:rgb(255 255 255/.18);overflow:hidden;margin-top:3px}
 .ai-tour-progress span{display:block;height:100%;width:0;background:#b8eb70;border-radius:999px;
  animation-name:ai-tour-fill;animation-timing-function:linear;animation-fill-mode:forwards}
 @keyframes ai-tour-fill{from{width:0}to{width:100%}}
-.ai-tour-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ai-tour-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .ai-tour-actions button{border:1px solid rgb(184 235 112/.75);color:#dff5c2;background:rgb(184 235 112/.14);
- border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:600;box-sizing:border-box;min-height:42px}
+ border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600;box-sizing:border-box;min-height:36px;font-size:13px}
 .ai-tour-actions button.is-primary{color:#17301f;background:linear-gradient(145deg,rgb(205 247 150/.95),rgb(149 207 71/.9))}
 /* Phones: compact card, highlighted element scrolls above it. */
-@media (max-width:640px){.ai-tour-card{width:calc(100vw - 16px);max-height:min(330px,46dvh);
- padding:12px 14px;gap:4px;border-radius:18px}
- .ai-tour-card strong{font-size:16px}.ai-tour-card p{font-size:14px;line-height:1.4}
- .ai-tour-actions button{min-height:40px;padding:7px 13px}}
+@media (max-width:640px){.ai-tour-card{width:calc(100vw - 16px);max-height:min(270px,38dvh);
+ padding:10px 12px;gap:4px;border-radius:16px}
+ .ai-tour-card strong{font-size:15px}.ai-tour-card p{font-size:13.5px;line-height:1.38}
+ .ai-tour-card.is-collapsed{width:min(320px,calc(100vw - 16px));max-height:none}
+ .ai-tour-actions button{min-height:38px;padding:6px 11px}}
 @media (prefers-reduced-motion:reduce){.ai-tour-highlight{transition:none}}
 .ai-tour-progress.is-paused span{animation-play-state:paused}
 .ai-tour-actions button:disabled{opacity:.45;cursor:default}
 .ai-tour-actions button{display:inline-flex;align-items:center;gap:5px}
-.ai-tour-ask{display:flex;gap:8px;margin-top:8px}
+.ai-tour-ask{display:flex;gap:6px;margin-top:4px}
 .ai-tour-ask textarea{resize:none;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;flex:1;min-width:0;border:1px solid rgb(255 255 255/.35);border-radius:999px;
- padding:9px 14px;background:rgb(255 255 255/.1);color:#f2f7f4;font:inherit;font-size:14px;box-sizing:border-box;min-height:42px}
+ padding:8px 12px;background:rgb(255 255 255/.1);color:#f2f7f4;font:inherit;font-size:14px;box-sizing:border-box;min-height:38px}
 .ai-tour-ask textarea::placeholder{color:rgb(242 247 244/.6)}
 .ai-tour-ask button{border:1px solid rgb(184 235 112/.75);color:#dff5c2;background:rgb(184 235 112/.14);
- border-radius:999px;padding:9px 14px;cursor:pointer;font-weight:600;min-height:42px;white-space:nowrap}
+ border-radius:999px;padding:7px 12px;cursor:pointer;font-weight:600;min-height:38px;white-space:nowrap;font-size:13px}
 .ai-tour-ask button:disabled{opacity:.45;cursor:default}
 .ai-tour-resume{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;
  border-bottom:1px solid rgb(127 127 127/.25);font-size:14px}
 .ai-tour-resume span{flex:1;min-width:120px}
 .ai-tour-resume button{border:1px solid rgb(149 207 71/.8);border-radius:999px;padding:7px 13px;
  cursor:pointer;font-weight:600;background:transparent;color:inherit;min-height:38px}
+/* Key-button highlight inside the tour (heading keeps the dim cutout). */
+.ai-tour-highlight.is-key{box-shadow:0 0 0 3px rgb(184 235 112/.35),0 0 18px rgb(184 235 112/.6);
+ border-style:dashed;z-index:1}
+.ai-tour-spinner{display:inline-block;width:14px;height:14px;vertical-align:-2px;
+ border:2px solid rgb(184 235 112/.35);border-top-color:#b8eb70;border-radius:50%;
+ animation:ai-tour-spin .8s linear infinite}
+@keyframes ai-tour-spin{to{transform:rotate(360deg)}}
+/* Visible assistant cursor: visual only, never intercepts touches. */
+.ai-cursor{position:fixed;left:0;top:0;z-index:130;pointer-events:none;
+ margin:-3px 0 0 -3px;color:#17301f;
+ transition-property:transform;transition-timing-function:cubic-bezier(.35,.1,.25,1);
+ filter:drop-shadow(0 4px 10px rgb(5 18 30/.45))}
+.ai-cursor svg{display:block;fill:#b8eb70;stroke:#17301f;stroke-width:1.4}
+.ai-cursor.is-guide{transition-duration:.65s}
+.ai-cursor.is-press svg{transform:scale(.82)}
+.ai-cursor-ring{position:absolute;left:8px;top:8px;width:14px;height:14px;border-radius:50%;
+ border:3px solid #b8eb70;transform:translate(-50%,-50%);
+ animation:ai-cursor-press .34s ease-out forwards}
+@keyframes ai-cursor-press{from{opacity:.95;scale:.5}to{opacity:0;scale:2.6}}
+.ai-cursor-stop{position:fixed;left:50%;transform:translateX(-50%);
+ top:max(12px,env(safe-area-inset-top));z-index:131;
+ display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;
+ padding:8px 8px 8px 14px;border-radius:999px;color:#f2f7f4;font-size:14px;
+ background:linear-gradient(160deg,rgb(32 54 74/.92),rgb(16 32 47/.94));
+ border:1px solid rgb(255 255 255/.3);box-shadow:0 16px 40px rgb(5 18 30/.5)}
+.ai-cursor-stop span{min-width:0;overflow-wrap:anywhere}
+.ai-cursor-stop button{flex:none;border:1px solid rgb(184 235 112/.8);border-radius:999px;
+ padding:8px 16px;min-height:40px;cursor:pointer;font-weight:700;color:#17301f;
+ background:linear-gradient(145deg,rgb(205 247 150/.95),rgb(149 207 71/.9))}
+.ai-cursor-live{position:absolute;width:1px;height:1px;overflow:hidden;
+ clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+@media (max-width:640px){.ai-cursor-stop{top:max(8px,env(safe-area-inset-top));
+ font-size:13px;padding-left:12px}}
+@media (prefers-reduced-motion:reduce){
+ .ai-cursor,.ai-cursor.is-guide{transition:none}
+ .ai-cursor-ring{animation:none;opacity:.8}
+ .ai-tour-spinner{animation:none}
+ .ai-tour-progress span{animation:none;width:100%}
+}

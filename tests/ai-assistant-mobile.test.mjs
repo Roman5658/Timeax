@@ -21,7 +21,8 @@ test('composer is a real auto-growing textarea, not a one-line input',()=>{
 
 test('panel and composer row fit phone widths 320-430px',()=>{
  // Desktop/tablet: capped width with screen margins.
- assert.match(css,/\.ai-assistant-panel\{[^}]*width:min\(400px,calc\(100vw - 24px\)\)/);
+ assert.match(css,/\.ai-assistant-panel\{[^}]*width:min\(360px,calc\(100vw - 24px\)\)/);
+ assert.match(css,/\.ai-assistant-panel\{[^}]*max-height:min\(540px,72dvh\)/); // never full height
  assert.match(css,/\.ai-assistant-panel\{[^}]*max-width:calc\(100vw - 24px\)/);
  assert.match(css,/\.ai-assistant-panel\{[^}]*box-sizing:border-box/);
  // Phone: both edges pinned, width derives from the viewport.
@@ -47,4 +48,39 @@ test('floating button stays fully on screen with safe-area insets',()=>{
  assert.match(css,/\.ai-assistant-dock\{[^}]*right:max\(14px,env\(safe-area-inset-right\)\)/);
  assert.match(css,/\.ai-assistant-dock\{[^}]*bottom:max\(14px,env\(safe-area-inset-bottom\)\)/);
  assert.match(css,/\.ai-assistant-dock\{[^}]*box-sizing:border-box;max-width:calc\(100vw - 28px\)/);
+});
+
+test('header buttons are labeled in words, panel collapses, phone keeps calendar visible',()=>{
+ // Words, not bare icons: Tour, Hide/Show tour, Collapse/Expand, Close.
+ assert.match(tsx,/className="ai-header-button" onClick=\{startTour\}>[\s\S]*?\{tourCopy\.tour\}/);
+ assert.match(tsx,/tourHidden\?tourCopy\.showTourShort:tourCopy\.hideTourShort/);
+ assert.match(tsx,/aria-label=\{tourHidden\?tourCopy\.showTour:tourCopy\.hideTour\}/);
+ assert.match(tsx,/collapsed\?copy\.expand:copy\.collapse/);
+ assert.match(tsx,/\{copy\.close\}/);
+ assert.match(tsx,/collapse:'Свернуть',expand:'Развернуть'/);
+ assert.match(tsx,/collapse:'Zwiń',expand:'Rozwiń'/);
+ assert.match(tsx,/is-collapsed/);
+ assert.match(css,/\.ai-assistant-panel header \.ai-header-button\{[^}]*border-radius:999px/);
+ assert.match(css,/\.ai-assistant-panel\.is-collapsed\{[^}]*max-height:none/);
+ // Phone: panel takes at most 58% of the height, so the section and
+ // calendar above it stay visible; collapsed it is just the header bar.
+ const phone=css.slice(css.indexOf('@media (max-width:480px)'));
+ assert.match(phone,/max-height:min\(500px,58dvh\)/);
+ for(const vh of [640,740,844]){
+  assert.ok(Math.min(500,vh*0.58)<vh*0.62,`panel height at ${vh}px viewport`);
+ }
+ // Cursor stop pill sits above the dock and fits phone widths.
+ assert.match(css,/\.ai-cursor-stop\{[^}]*max-width:calc\(100vw - 24px\)/);
+ assert.match(css,/\.ai-cursor\{[^}]*pointer-events:none/);
+});
+
+test('tour hint is a compact card or plaque, not half the phone screen',()=>{
+ assert.match(css,/\.ai-tour-card\.is-collapsed\{width:min\(320px,calc\(100vw - 16px\)\)/);
+ assert.match(tsx,/ai-tour-collapse/);
+ assert.match(tsx,/aria-expanded=\{!collapsed\}/);
+ // Expanded card caps at 38dvh on phones; plaque is one head row plus
+ // one compact button row (~104px placement height).
+ const phone=css.slice(css.indexOf('@media (max-width:640px){.ai-tour-card'));
+ assert.match(phone,/max-height:min\(270px,38dvh\)/);
+ assert.match(tsx,/height:104/);
 });

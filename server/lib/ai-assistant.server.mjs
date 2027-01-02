@@ -32,17 +32,17 @@ export const SECTION_LABELS={
   setup:'Производства',workers:'Работники',timekeeping:'Учёт времени',shifts:'Смены',schedule:'График',messages:'Сообщения',
   notifications:'Уведомления',factoryHours:'Заводские часы и полученные табели',payslips:'Расчётные листки',accountants:'Бухгалтеры',
   subscription:'Подписка',settings:'Настройки компании',factorySettings:'Настройки',agencies:'Агентства',teams:'Руководители',
-  timesheets:'Месячные табели',absence:'Сообщить об отсутствии',templates:'Мои шаблоны смен'},
+  timesheets:'Месячные табели',absence:'Сообщить об отсутствии',templates:'Мои шаблоны смен',ownStaff:'Мои часы и расчётки',ownStaffTitle:'Внутренние работники'},
  pl:{agencyHome:'Panel firmy',workerHome:'Mój panel',factoryHome:'Przegląd produkcji',leaderHome:'Panel brygadzisty',
   setup:'Zakłady',workers:'Pracownicy',timekeeping:'Ewidencja czasu',shifts:'Zmiany',schedule:'Grafik',messages:'Wiadomości',
   notifications:'Powiadomienia',factoryHours:'Godziny zakładu i otrzymane karty czasu',payslips:'Rozliczenia wynagrodzeń',accountants:'Księgowi',
   subscription:'Subskrypcja',settings:'Ustawienia firmy',factorySettings:'Ustawienia',agencies:'Agencje',teams:'Kierownicy',
-  timesheets:'Miesięczne karty czasu pracy',absence:'Zgłoś nieobecność',templates:'Moje szablony zmian'},
+  timesheets:'Miesięczne karty czasu pracy',absence:'Zgłoś nieobecność',templates:'Moje szablony zmian',ownStaff:'Moje godziny i rozliczenia',ownStaffTitle:'Własni pracownicy'},
  uk:{agencyHome:'Кабінет компанії',workerHome:'Мій кабінет',factoryHome:'Огляд виробництва',leaderHome:'Кабінет керівника',
   setup:'Виробництва',workers:'Працівники',timekeeping:'Облік часу',shifts:'Зміни',schedule:'Графік',messages:'Повідомлення',
   notifications:'Сповіщення',factoryHours:'Заводські години й отримані табелі',payslips:'Розрахункові листки',accountants:'Бухгалтери',
   subscription:'Підписка',settings:'Налаштування компанії',factorySettings:'Налаштування',agencies:'Агенції',teams:'Керівники',
-  timesheets:'Місячні табелі',absence:'Повідомити про відсутність',templates:'Мої шаблони змін'},
+  timesheets:'Місячні табелі',absence:'Повідомити про відсутність',templates:'Мої шаблони змін',ownStaff:'Мої години й розрахунки',ownStaffTitle:'Внутрішні працівники'},
  // English labels mirror src/i18n/locales/en.json (nav.*, team.*,
  // canonicalPayslips.title, factoryHours.title, agencySettings.title,
  // workflow.factory.*) so the assistant names sections exactly as the
@@ -51,14 +51,14 @@ export const SECTION_LABELS={
   setup:'Productions',workers:'Workers',timekeeping:'Time tracking',shifts:'Shifts',schedule:'Schedule',messages:'Messages',
   notifications:'Notifications',factoryHours:'Factory hours and received timecards',payslips:'Payslips',accountants:'Accountant invitations',
   subscription:'Subscription',settings:'Company settings',factorySettings:'Settings',agencies:'Agencies',teams:'Managers',
-  timesheets:'Monthly timesheets',absence:'Report absence',templates:'My shift templates'},
+  timesheets:'Monthly timesheets',absence:'Report absence',templates:'My shift templates',ownStaff:'My hours and payslips',ownStaffTitle:'Direct factory staff'},
 };
 export function sectionLabel(language,section,role,kind){
  const L=SECTION_LABELS[language]??SECTION_LABELS.pl;
  if(section==='home')return role==='worker'?L.workerHome:role==='team_leader'?L.leaderHome:kind==='factory'?L.factoryHome:L.agencyHome;
  if(section==='timecards')return role==='worker'?L.shifts:L.timekeeping;
  if(section==='factory-timecards')return role==='team_leader'?L.timekeeping:L.factoryHours;
- if(section==='own-workers')return role==='worker'?L.shifts:L.workers;
+ if(section==='own-workers')return role==='worker'&&kind==='factory'?L.ownStaff:role==='worker'?L.shifts:kind==='factory'?L.ownStaffTitle:L.workers;
  if(section==='setup')return kind==='factory'?L.agencies:L.setup;
  if(section==='settings')return kind==='factory'?L.factorySettings:L.settings;
  return L[section]??section;
@@ -74,10 +74,10 @@ export function capabilityMap(language,context=null){
  const lines=[
   'Timeax cabinet sections by role. Use ONLY these exact menu labels when naming a section to the user; never invent or transliterate section names:',
   '- agency_admin: «'+L.agencyHome+'», «'+L.setup+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.factoryHours+'», «'+L.payslips+'», «'+L.accountants+'», «'+L.subscription+'», «'+L.settings+'».',
-  '- worker in agency cabinet: «'+L.workerHome+'» (own calendar and hours), «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.payslips+'» (own issued payslips), «'+L.absence+'».',
+  '- worker in agency cabinet: «'+L.workerHome+'» (own calendar and hours), «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.payslips+'» (own issued payslips), «'+L.absence+'», «'+L.templates+'».',
   '- factory_admin: «'+L.factoryHome+'», «'+L.agencies+'», «'+L.workers+'», «'+L.teams+'», «'+L.notifications+'», «'+L.subscription+'», «'+L.factorySettings+'».',
   '- team_leader: «'+L.leaderHome+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.timesheets+'».',
-  '- worker in factory cabinet: «'+L.workerHome+'», «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.absence+'».',
+  '- worker in factory cabinet: «'+L.workerHome+'», «'+L.ownStaff+'» (own factory hours and own factory payslips — this is where a factory worker\'s payslip lives, not the agency «'+L.payslips+'»), «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.absence+'», «'+L.templates+'».',
   'How the logic connects (explain these chains, do not invent others):',
   '- «'+L.schedule+'» is the plan (who should come); recorded shifts in «'+L.shifts+'»/«'+L.timekeeping+'» are the fact. A planned shift with no recorded hours means a missed clock-in/out or an absence.',
   '- Clocking in/out (NFC card or the cabinet) creates recorded hours; the foreman/agency reviews and corrects them in «'+L.timekeeping+'»; reviewed hours collect into «'+L.timesheets+'» and become the source for «'+L.payslips+'». First hours, then money.',
@@ -98,8 +98,12 @@ export function capabilityMap(language,context=null){
   '- «'+L.accountants+'»: accountant invitations with payroll-only access; «'+L.subscription+'»: seats and plan; «'+L.settings+'»/«'+L.factorySettings+'»: cabinet switches (payslips, NIP visibility, absence routing). Only cabinet admins change these.',
   '- «'+L.absence+'»: worker warns agency/foreman; creates entry, message and notification; cancelling notifies the same people.',
   'Cabinet header (always visible at the top of every cabinet, for every role): the menu button opens the section menu; the bell opens notifications and what needs attention; the language switcher shows the current language name (Polski / Українська / Русский / English) and changes the whole interface language — the assistant can switch it itself with the language tool; the theme toggle switches light/dark; quick actions sit next to the bell (push settings, shift reminders where enabled).',
+  'Recording modes per worksite (read the mode from cabinet data, never guess): self-record site — the worker records/corrects own shifts in the cabinet and a template button fills the shift in one tap; NFC site — hours come from the card tap, manual entry and the template button do not record a shift by themselves, fixes go through the leader/agency by message; attendance site — the leader records the team. If the mode is unknown, say so honestly and explain both variants or ask which site.',
+  'Templates and arranging buttons: «'+L.templates+'» holds the worker own shift templates (name, start/end, break). The assistant creates one after confirmation when the worker states the times. On the worker home/calendar the template buttons can be arranged on screen: the arrange control (lock icon, «Arrange templates») unlocks dragging a template by its handle, Enter pins it, arrow keys move it, the return arrow puts it back into the list, and finishing arrangement locks them again. Arranging only moves the button; whether tapping it records hours depends on the site recording mode above.',
+  'Header in detail: menu button (sections), bell with a counter (the same counter the assistant reports for notifications — messages, absences, joins, backdated shifts, receipts, payslip notices), language switcher with the current language name, theme toggle, and quick actions next to the bell (push settings, shift reminders where enabled).',
+  'Registration and sign-in: the assistant helps explain registration and joining an agency/factory and what to do when sign-in fails, but it never asks for, sees or enters a password or one-time code — the person enters those themselves on the sign-in screen. A forgotten password is recovered through the sign-in screen recovery, not through the assistant.',
   'Rights: everyone acts only inside the current cabinet and role; personal hours/money of a worker live in their worker cabinet and are never summed across cabinets; a denied read is reported honestly, never as zero.',
-  'What the assistant itself can do: read hours/schedule/messages/notifications/workers/productions/settings in the current cabinet, calculate pay, prepare and (after confirmation) issue payslips, report/cancel absence, draft and (after confirmation) send messages, fix missed clock-outs, delete own shifts where rights allow, create own shift templates (quick-record buttons), open sections, explain loading problems, report to the developer, and guide a tour. It automates instead of instructing which button to press.',
+  'What the assistant itself can do: read hours/schedule/messages/notifications/workers/productions/settings in the current cabinet — including hours of a named person or worksite and who comes on a named day, within the asker role rights, asking to choose when several people match — calculate pay, prepare and (after confirmation) issue payslips, report/cancel absence for a day or a range with a reason, draft and (after confirmation) send messages, record/correct an own shift stated in words and fix missed clock-outs, delete own shifts where rights allow, create own shift templates (quick-record buttons) and explain arranging them, open sections, explain loading problems by their real cause, report to the developer, and guide a tour. It automates instead of instructing which button to press.',
   'Interface honesty: never claim a button, switcher or section does not exist, and never invent a path through browser or account settings. If an element is not in this map, say honestly you did not find it in the app and offer the closest section or a developer report.',
   'Not in Timeax: booking transport, loans/advances requests, document OCR, chat with people outside the workspace, e-mail sending of payslips.',
  ];
@@ -156,6 +160,29 @@ const TOUR_CHAIN={
  notifications:{ru:'Отсутствия, табели и листки собираются здесь, чтобы ничего не потерялось.',pl:'Nieobecności, karty czasu i rozliczenia zbierają się tutaj, żeby nic nie zginęło.',uk:'Відсутності, табелі й листки збираються тут, щоб нічого не загубилося.',en:'Absences, timesheets and payslips collect here so nothing is lost.'},
  home:{ru:'Сюда сводятся график, записанные часы и то, что требует внимания.',pl:'Tu zbierają się grafik, zapisane godziny i to, co wymaga uwagi.',uk:'Сюди зводяться графік, записані години і те, що потребує уваги.',en:'Schedule, recorded hours and things needing attention come together here.'},
 };
+// Template explanation by the site recording mode, read from cabinet
+// data (sites mode/nfc, manualEntry). Unknown mode is said honestly and
+// both variants are explained instead of guessing.
+export const TEMPLATE_MODE_TEXT={
+ ru:{self:'На вашей площадке самозапись разрешена: шаблон — кнопка быстрой записи смены одним нажатием, а расставить кнопки по экрану можно через «Расставить шаблоны»: перетащите шаблон за ручку, Enter закрепляет, стрелки перемещают, стрелка возврата убирает обратно в список.',
+  nfc:'На вашей площадке учёт по карте NFC: часы записывает отметка картой, поэтому кнопка шаблона смену сама не запишет и для записи не нужна. Шаблон можно держать как памятку времени, а исправления часов идут сообщением руководителю. Расстановка кнопок по экрану — через «Расставить шаблоны», но запись это не меняет.',
+  attendance:'На вашей площадке смены отмечает руководитель: кнопка шаблона смену сама не запишет. Шаблон — памятка времени, а исправления идут сообщением руководителю. Расстановка кнопок по экрану — через «Расставить шаблоны», но запись это не меняет.',
+  unknown:'Режим учёта вашей площадки я сейчас не вижу, поэтому честно оба варианта: если самозапись разрешена, шаблон записывает смену одним нажатием; если учёт по карте NFC, часы записывает карта и кнопка смену сама не запишет. Расставить кнопки по экрану можно через «Расставить шаблоны»: перетащите за ручку, Enter закрепляет, стрелки перемещают. Скажите, какая у вас площадка, — проверю точнее.'},
+ pl:{self:'Na Twoim zakładzie zapis własny jest dozwolony: szablon to przycisk szybkiego zapisu zmiany jednym kliknięciem, a przyciski rozmieścisz przez „Rozmieść szablony”: przeciągnij szablon za uchwyt, Enter przypina, strzałki przesuwają, strzałka powrotu chowa go z powrotem na listę.',
+  nfc:'Na Twoim zakładzie czas liczy karta NFC: godziny zapisuje odbicie kartą, więc przycisk szablonu sam zmiany nie zapisze i nie jest potrzebny do zapisu. Szablon może zostać jako przypomnienie godzin, a poprawki idą wiadomością do kierownika. Rozmieszczanie przycisków — przez „Rozmieść szablony”, ale zapisu to nie zmienia.',
+  attendance:'Na Twoim zakładzie zmiany odnotowuje kierownik: przycisk szablonu sam zmiany nie zapisze. Szablon to przypomnienie godzin, a poprawki idą wiadomością do kierownika. Rozmieszczanie przycisków — przez „Rozmieść szablony”, ale zapisu to nie zmienia.',
+  unknown:'Trybu ewidencji Twojego zakładu teraz nie widzę, więc uczciwie oba warianty: jeśli zapis własny jest dozwolony, szablon zapisuje zmianę jednym kliknięciem; jeśli czas liczy karta NFC, godziny zapisuje karta i przycisk sam zmiany nie zapisze. Przyciski rozmieścisz przez „Rozmieść szablony”: przeciągnij za uchwyt, Enter przypina, strzałki przesuwają. Powiedz, który to zakład — sprawdzę dokładniej.'},
+ uk:{self:'На вашому майданчику самозапис дозволено: шаблон — кнопка швидкого запису зміни одним натисканням, а розставити кнопки по екрану можна через «Розмістити шаблони»: перетягніть шаблон за ручку, Enter закріплює, стрілки пересувають, стрілка повернення ховає назад у список.',
+  nfc:'На вашому майданчику облік за карткою NFC: години записує відмітка карткою, тому кнопка шаблону зміну сама не запише і для запису не потрібна. Шаблон можна тримати як пам’ятку часу, а виправлення годин ідуть повідомленням керівнику. Розстановка кнопок по екрану — через «Розмістити шаблони», але запис це не змінює.',
+  attendance:'На вашому майданчику зміни відмічає керівник: кнопка шаблону зміну сама не запише. Шаблон — пам’ятка часу, а виправлення йдуть повідомленням керівнику. Розстановка кнопок по екрану — через «Розмістити шаблони», але запис це не змінює.',
+  unknown:'Режим обліку вашого майданчика я зараз не бачу, тому чесно обидва варіанти: якщо самозапис дозволено, шаблон записує зміну одним натисканням; якщо облік за карткою NFC, години записує картка і кнопка зміну сама не запише. Розставити кнопки по екрану можна через «Розмістити шаблони»: перетягніть за ручку, Enter закріплює, стрілки пересувають. Скажіть, який у вас майданчик, — перевірю точніше.'},
+ en:{self:'Self-recording is allowed at your worksite: a template is a one-tap quick-record button for the shift, and you arrange the buttons on screen with “Arrange templates”: drag a template by its handle, Enter pins it, arrow keys move it, the return arrow puts it back into the list.',
+  nfc:'Your worksite records time by NFC card: the card tap records the hours, so a template button will not record a shift by itself and is not needed for recording. A template can stay as a time reminder, and hour fixes go to the leader by message. Arranging buttons on screen is under “Arrange templates”, but it does not change recording.',
+  attendance:'At your worksite the leader records the team shifts: a template button will not record a shift by itself. A template is a time reminder, and fixes go to the leader by message. Arranging buttons on screen is under “Arrange templates”, but it does not change recording.',
+  unknown:'I cannot see your worksite recording mode right now, so honestly both variants: if self-recording is allowed, a template records the shift in one tap; if time is recorded by NFC card, the card records the hours and the button will not record a shift by itself. Arrange buttons on screen with “Arrange templates”: drag by the handle, Enter pins, arrow keys move. Tell me which worksite is yours and I will check precisely.'},
+};
+export const templateModeText=(language,mode)=>
+ (TEMPLATE_MODE_TEXT[language]??TEMPLATE_MODE_TEXT.pl)[mode]??(TEMPLATE_MODE_TEXT[language]??TEMPLATE_MODE_TEXT.pl).unknown;
 const cleanLabel=value=>typeof value==='string'
  ?value.replace(/[<>{}[\]\\]/g,'').replace(/\s+/g,' ').trim().slice(0,80):'';
 export function sanitizeTourMenu(menu,language,role,kind){
@@ -173,7 +200,7 @@ export function sanitizeTourMenu(menu,language,role,kind){
  }
  return items;
 }
-export function tourPlan({language,role,kind,menu}={}){
+export function tourPlan({language,role,kind,menu,mode=null}={}){
  const lang=SECTION_LABELS[language]?language:'pl';
  const items=sanitizeTourMenu(menu,lang,role,kind);
  const bySection=new Map(items.map(item=>[item.section,item.label]));
@@ -192,6 +219,18 @@ export function tourPlan({language,role,kind,menu}={}){
  if(role==='worker'&&bySection.has('schedule')&&!bySection.has('absence'))
   steps.splice(steps.findIndex(s=>s.id==='schedule')+1,0,
    {id:'absence',title:sectionLabel(lang,'absence',role,kind),chain:chainFor('absence')});
+ if(role==='worker'){
+  // Templates step with the text for this worker's site recording mode
+  // (self-record vs NFC), even when the menu does not list templates.
+  const chain=templateModeText(lang,mode);
+  const existing=steps.find(s=>s.id==='templates');
+  if(existing)existing.chain=chain;
+  else{
+   const at=steps.findIndex(s=>s.id==='absence');
+   steps.splice(at>=0?at+1:steps.length,0,
+    {id:'templates',title:sectionLabel(lang,'templates',role,kind),chain});
+  }
+ }
  steps.push({id:'assistant',title:lang==='en'?'Timeax assistant':lang==='ru'?'Помощник Timeax':lang==='uk'?'Помічник Timeax':'Asystent Timeax',chain:null});
  return {language:lang,role:role??null,kind:kind??null,
   intro:(TOUR_INTRO[lang][role]??TOUR_INTRO[lang].fallback),steps};
@@ -199,8 +238,8 @@ export function tourPlan({language,role,kind,menu}={}){
 // Deterministic answer about one tour section, from the same map. Used
 // when the user asks during the tour; Gemini may rephrase it, numbers are
 // validated the same way as every other answer.
-export function tourSectionAnswer({language,role,kind,menu,section}={}){
- const plan=tourPlan({language,role,kind,menu});
+export function tourSectionAnswer({language,role,kind,menu,section,mode=null}={}){
+ const plan=tourPlan({language,role,kind,menu,mode});
  const step=plan.steps.find(s=>s.id===section)??plan.steps[0];
  const about={
   ru:'Раздел «'+step.title+'». '+(step.chain??'Он связан с остальными разделами вашего кабинета: данные отсюда помощник учитывает, когда отвечает и действует по вашим просьбам.'),
@@ -273,16 +312,20 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // and common mishearings from voice input.
 const INTENTS=[
  ['language',/zmienić język|zmienić jezyk|zmiana języka|przełącz\S*\s+język|ustaw\S*\s+język|język\s+na\s+(polski|ukraiński|rosyjski|angielski)|поменять язык|сменить язык|изменить язык|переключить язык|поставь язык|включи язык|язык на (русский|украинский|польский|английский)|змінити мову|поміняти мову|переключити мову|мова на (українську|російську|польську|англійську)|change (the )?language|switch (the )?language|set (the )?language/i],
- ['loading',/not loading|won't load|stuck on loading|dashes instead|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
+ ['loading',/offline|no internet|empty screen|stale data|old cache|not loading|won't load|stuck on loading|dashes instead|офлайн|нет интернета|без интернета|пустой экран|всё пусто|все пусто|старые данные|старый кэш|кэш|brak internetu|pusty ekran|stare dane|офлайн|немає інтернету|порожній екран|старі дані|кеш|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/(?:сделай|подготовь|подготовить|сделать|посчитай|рассчитай)[^.!?]{0,40}(?:листки|зарплату\s+всем|зарплату\s+работникам)|(?:przygotuj|zrób|policz)[^.!?]{0,40}(?:paski|wynagrodzenia\s+wszystkim|wypłaty\s+wszystkim)|(?:зроби|підготуй|порахуй)[^.!?]{0,40}(?:листки|зарплату\s+всім|зарплату\s+працівникам)|(?:prepare|make|calculate)[^.!?]{0,40}(?:payslips|payroll)|рас+ч[её]т|рас+ветн\S*\s+лист|лист\S*\s+рас+ветн|(?:скинь|покажи|дай|пришли|отправь|хочу|нужен|где|скиньте|покажите)[^.!?]{0,30}лист|зарплатн\S*\s+лист|лист\S*\s+зарплат|pay\s?slip|pay\s?stub|pasek|paski|odcinek|odcinki|rozliczeni\w*\s+wynagrodzeni|wynagrodzeni\w*\s+rozliczeni|wypłat|розрахунков|розрахун\S*\s+лист|(?:скинь|покажи|дай|надішли|хочу|потрібен|де)[^.!?]{0,30}лист|квитанц/i],
  ['delete-shift',/(delete|cancel|remove)[^.!?]{0,40}shift|shift[^.!?]{0,30}(delete|cancel|remove)|(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/forgot to clock|missed clock|phone died|battery died|разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
+ ['templates-help',/(?:как|jak|як|how)[^.!?]{0,40}(?:шаблон|кнопк\w*\s+(?:записи|смены)|szablon|template|button)|(?:перемест|перетащ|расстав|передвин|przenieś|przeciągn|rozmieść|переміст|перетяг|розстав|move|arrange|drag)[^.!?]{0,40}(?:шаблон|кнопк|szablon|przycisk|template|button)|(?:шаблон|кнопка|szablon|template)[^.!?]{0,40}(?:не работает|не записывает|не запишет|nie działa|nie zapisuje|не працює|не записує|does not work|doesn't record)/i],
  ['template-create',/(?:создай|сделай|добавь|utwórz|utworz|zrób|zrob|dodaj|створи|зроби|додай|create|make|add)[^.!?]{0,40}(?:кнопк|шаблон|szablon|template|button)|(?:шаблон|szablon|template)[^.!?]{0,30}(?:\d{1,2}(?::\d{2})?\s*(?:[-–—]|до|do)\s*\d{1,2})/i],
+ ['shift-record',/(?:запиши|записать|запишите|исправь|исправить|поправь|поправить|измени\s+(?:смену|часы)|wpisz|zapisz\s+(?:zmianę|godziny)|popraw\s+(?:zmianę|godziny)|запиши|записати|виправ|поправ|record\s+(?:my\s+)?shift|fix\s+(?:my\s+)?shift|correct\s+(?:my\s+)?shift)[^.!?]{0,60}/i],
+ ['schedule',/кто\s+(?:завтра|сегодня|послезавтра)?\s*(?:выходит|на смене|работает|придёт|придет)|kto\s+(?:jutro|dziś)?\s*(?:przychodzi|pracuje|ma zmianę)|хто\s+(?:завтра|сьогодні)?\s*(?:виходить|на зміні|працює)|who\s+(?:comes|works|is on shift)(?:\s+tomorrow|\s+today)?/i],
  ['salary',/calculate|salary|how much.*earn|pay.*per hour|money|рассчитай|посчитай|зарплат|сколько.*заработа|денег|деньги|заработал|заработала|ile pieniędzy|pieniędzy|грошей|скільки.*грош|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
+ ['registration',/регистрац|зарегистрир|подключить(?:ся)? к (?:агентству|заводу|фабрике)|не могу войти|забыл\S* пароль|восстановить пароль|rejestracj|zarejestrować|nie mogę się zalogować|zapomniał\S* hasł|реєстрац|зареєструвати|не можу увійти|забув пароль|registration|register|forgot (?:my )?password|cannot sign in|can't sign in|join (?:an? )?(?:agency|factory)/i],
  ['cabinet',/won't open|not opening|my office|workspace.*open|кабинет|gabinet|кабінет|не открыва|nie otwiera|не відкрива/i],
  ['absence-cancel',/changed my mind|coming to work after all|cancel my absence|передумал|передумала|приду на работу|всё-таки приду|все-таки приду|отмени\S*\s+(моё\s+|мое\s+)?отсутств|отменить отсутств|не нужно отсутств|zmienił\S* zdanie|przyjdę do pracy|odwołaj nieobecno|anuluj nieobecno|przeduma|передумав|передумала|прийду на роботу|скасуй відсутн|відміни відсутн|скасувати відсутн/i],
- ['absence',/won't come|will not come|report absence|day off|не выйду|не приду|отсутств|выходн|меня не будет|nie przyjdę|nieobecno|wolne|nie będzie mnie|відсутн|не вийду|вихідн|мене не буде/i],
+ ['absence',/won't come|will not come|report absence|day off|i am sick|i'm sick|не выйду|не приду|отсутств|выходн|меня не будет|не будет с\s*\d|болею|заболел|заболела|nie przyjdę|nieobecno|wolne|nie będzie mnie|choruję|jestem chor|відсутн|не вийду|вихідн|мене не буде|хворію|захворі/i],
  ['message',/write|send a message|message to|trousers|work clothes|gloves|jacket|helmet|напиш|написать|отправ\S*\s+(сообщени|письм)|сообщени|письмо|napisz|napisać|wyślij|wiadomoś|повідомлен|надішл|написати|штаны|штанов|одежд|обув|перчатк|куртк|каск|жилет|инструмент|spodni|ubran|buty|butów|rękawic|kurtk|kask|kamizelk|narzędzi|штани|одяг|взуття|рукавиц|інструмент|попросить|попроси|прошу|poprosić|proszę o|попросити/i],
  ['diagnostics',/тормоз|ошибк|медленно|лагает|błąd|wolno|помилк|гальму/i],
  // Section reads (fallback routing when the model is unavailable).
@@ -388,7 +431,9 @@ function sanitizeDiagnostics(value){
   const label=typeof item.label==='string'?item.label.replace(/[^\p{L}\p{N} .:_/-]/gu,'').slice(0,80):'';
   const ms=Number.isFinite(item.ms)?Math.min(600000,Math.max(0,Math.round(item.ms))):null;
   const at=typeof item.at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(item.at)?item.at.slice(0,30):null;
-  return label?[{kind,label,ms,at}]:[];
+  const status=Number.isSafeInteger(item.status)&&item.status>=100&&item.status<=599?item.status:null;
+  const ageMs=Number.isFinite(item.ageMs)?Math.min(86400000,Math.max(0,Math.round(item.ageMs))):null;
+  return label?[{kind,label,ms,at,...(status?{status}:{}),...(ageMs!==null?{ageMs}:{})}]:[];
  });
 }
 
@@ -466,7 +511,7 @@ const TEXT={
   diagnostics:n=>n>0?'Вижу последние события загрузки: '+n+'. Могу приложить их к отчёту разработчику — нажмите «Сообщить разработчику», и Роман получит детали из логов сервера.':'Ошибок загрузки в этой вкладке я не вижу. Если приложение тормозило раньше, опишите, на каком экране, и нажмите «Сообщить разработчику».',
   loading:(detail)=>'Похоже, часть данных не догрузилась. '+detail+' Приложение само повторяет загрузку в фоне — подождите немного на этом экране, часы должны появиться без перезагрузки страницы. Если прочерки останутся, нажмите «Обновить раздел», а если и это не поможет — «Сообщить разработчику», я приложу диагностику.',
   reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
-  help:'Я помощник Timeax. Могу: показать ваши часы за месяц, посчитать зарплату по ставке, проверить готовность расчётных листков, объяснить, почему не открылся кабинет, сообщить об отсутствии, подготовить и по вашему подтверждению отправить сообщение агентству или руководителю, и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
+  help:'Я помощник Timeax. Могу: показать часы за месяц, день, по человеку или площадке (в правах вашей роли), посчитать зарплату по ставке, проверить расчётные листки, записать или исправить вашу смену, сообщить об отсутствии на день или диапазон с причиной, создать шаблон смены и объяснить расстановку кнопок, показать уведомления колокольчика, подготовить и по вашему подтверждению отправить сообщение, объяснить загрузку и регистрацию без пароля и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   clarify:'Не совсем понял запрос. Вы имели в виду что-то из разделов ниже? Нажмите кнопку, чтобы открыть раздел, или напишите другими словами — например, про часы, расчётный листок, график или сообщение агентству.',
   open:'Открыть',report:'Сообщить разработчику',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
@@ -518,7 +563,7 @@ const TEXT={
   diagnostics:n=>n>0?'Widzę ostatnie zdarzenia ładowania: '+n+'. Mogę dołączyć je do zgłoszenia do programisty.':'Nie widzę błędów ładowania w tej karcie. Opisz ekran i użyj „Zgłoś do programisty”.',
   loading:(detail)=>'Wygląda na to, że część danych się nie doczytała. '+detail+' Aplikacja sama ponawia ładowanie w tle — poczekaj chwilę na tym ekranie, godziny powinny pojawić się bez odświeżania strony. Jeśli kreski zostaną, użyj „Odśwież sekcję”, a jeśli to nie pomoże — „Zgłoś do programisty”.',
   reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
-  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, policzyć wynagrodzenie według stawki, sprawdzić gotowość pasków, wyjaśnić problem z gabinetem, zgłosić nieobecność, przygotować i po Twoim potwierdzeniu wysłać wiadomość do agencji lub kierownika oraz wysłać zgłoszenie błędów do programisty.',
+  help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, dzień, dla osoby albo zakładu (w prawach Twojej roli), policzyć wynagrodzenie według stawki, sprawdzić rozliczenia, zapisać albo poprawić Twoją zmianę, zgłosić nieobecność na dzień albo zakres z powodem, utworzyć szablon zmiany i wyjaśnić rozmieszczanie przycisków, pokazać powiadomienia dzwonka, przygotować i po Twoim potwierdzeniu wysłać wiadomość, wyjaśnić ładowanie i rejestrację bez hasła oraz wysłać zgłoszenie błędów do programisty.',
   clarify:'Nie do końca zrozumiałem prośbę. Czy chodzi o któryś z działów poniżej? Naciśnij przycisk, aby otworzyć dział, albo napisz innymi słowami — na przykład o godziny, pasek wypłaty, grafik lub wiadomość do agencji.',
   open:'Otwórz',report:'Zgłoś do programisty',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
@@ -570,7 +615,7 @@ const TEXT={
   diagnostics:n=>n>0?'Бачу останні події завантаження: '+n+'. Можу додати їх до звіту розробнику.':'Помилок завантаження в цій вкладці не бачу. Опишіть екран і натисніть «Повідомити розробника».',
   loading:(detail)=>'Схоже, частина даних не довантажилася. '+detail+' Застосунок сам повторює завантаження у фоні — зачекайте трохи на цьому екрані, години мають з’явитися без перезавантаження сторінки. Якщо прочерки залишаться, натисніть «Оновити розділ», а якщо не допоможе — «Повідомити розробника».',
   reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
-  help:'Я помічник Timeax. Можу показати години за місяць, порахувати зарплату за ставкою, перевірити готовність розрахункових листків, пояснити проблему з кабінетом, повідомити про відсутність, підготувати і після вашого підтвердження надіслати повідомлення агенції або керівнику та надіслати звіт про помилки розробнику.',
+  help:'Я помічник Timeax. Можу показати години за місяць, день, по людині або майданчику (у правах вашої ролі), порахувати зарплату за ставкою, перевірити розрахункові листки, записати або виправити вашу зміну, повідомити про відсутність на день або діапазон із причиною, створити шаблон зміни й пояснити розстановку кнопок, показати сповіщення дзвіночка, підготувати і після вашого підтвердження надіслати повідомлення, пояснити завантаження і реєстрацію без пароля та надіслати звіт про помилки розробнику.',
   clarify:'Не зовсім зрозумів запит. Ви мали на увазі щось із розділів нижче? Натисніть кнопку, щоб відкрити розділ, або напишіть іншими словами — наприклад, про години, розрахунковий листок, графік чи повідомлення агенції.',
   open:'Відкрити',report:'Повідомити розробника',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
@@ -622,7 +667,7 @@ const TEXT={
   diagnostics:n=>n>0?'I can see recent loading events: '+n+'. I can attach them to a developer report — use “Report to the developer” and Roman will get the details from the server logs.':'I see no loading errors in this tab. If the app was slow earlier, describe the screen and use “Report to the developer”.',
   loading:(detail)=>'It looks like some data did not finish loading. '+detail+' The app retries loading in the background — wait a little on this screen, the hours should appear without reloading the page. If the dashes remain, use “Refresh section”, and if that does not help, “Report to the developer” and I will attach diagnostics.',
   reload:'Refresh section',loadingDetail:(n,e,slow)=>'In this tab I see loading events: '+n+' (errors '+e+', slow '+slow+').',loadingNone:'I see no loading errors in this tab — the data may already have loaded, or the failure happened before the assistant was opened.',
-  help:'I am the Timeax assistant. I can show your hours for a month, calculate pay from a rate, check payslip readiness, explain why a workspace did not open, report an absence, prepare and after your confirmation send a message to the agency or foreman, and send the developer an error report. Ask in your own words or by voice.',
+  help:'I am the Timeax assistant. I can show hours for a month, a day, a person or a worksite (within your role rights), calculate pay from a rate, check payslips, record or correct your shift, report an absence for a day or a range with a reason, create a shift template and explain arranging its buttons, show the bell notifications, prepare and after your confirmation send a message, explain loading and registration without a password, and send the developer an error report. Ask in your own words or by voice.',
   clarify:'I did not quite understand that. Did you mean one of the sections below? Tap a button to open it, or rephrase — for example about hours, a payslip, the schedule, or a message to the agency.',
   open:'Open',report:'Report to the developer',
   hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
@@ -712,7 +757,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {status:200,value:await response.json().catch(()=>null)};
   }catch{return {status:503,value:null}}
  }
- async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={},actionPayload=null,state=null,personalRate=null,explicitHelp=false}){
+ async function runTools(request,{intent,message,organizationId,language,diagnostics=[],context={},actionPayload=null,state=null,personalRate=null,explicitHelp=false,params={}}){
   const t=TEXT[language],actions=[],facts={context:{role:context.role??null,kind:context.kind??null,
    section:context.section??null,currentMonth:context.currentMonth??null,accessStatus:context.accessStatus??null}};
   const nav=(section,label,month,org,day)=>actions.push({type:'navigate',section,organizationId:org??organizationId,
@@ -739,6 +784,143 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(organizationId&&UUID.test(organizationId))for(const {section} of scored)nav(section);
    facts.clarify={sections:scored.map(x=>x.section),role:context.role??null};
    return {text:t.clarify,actions,facts,exact:true};
+  };
+
+  // --- Person / site / day parameters -----------------------------------
+  // The model or the deterministic parser names a person, a worksite or a
+  // day; code matches them against the real data of THIS cabinet in the
+  // asker's rights (the same internal contexts the UI reads). Several
+  // matches become choice buttons, no match is said honestly, and a
+  // worker never sees another person's hours.
+  const todayStr=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+  const shiftDayStr=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
+  const validDayStr=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)
+   &&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
+  const normName=v=>String(v??'').toLowerCase().replace(/ё/g,'е')
+   .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l')
+   .replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+  const nameTokenMatch=(candidate,token)=>{
+   if(!candidate||!token)return false;
+   if(candidate===token)return true;
+   const [short,long]=candidate.length<=token.length?[candidate,token]:[token,candidate];
+   if(short.length>=4&&long.startsWith(short))return true;
+   // Declined forms (Ивана/Иван, Piotra/Piotr): long common prefix.
+   let common=0;while(common<short.length&&short[common]===long[common])common++;
+   if(common>=4&&common>=short.length-1)return true;
+   return short.length>=5&&editDistance(candidate,token)<=1;
+  };
+  const personMatches=(candidate,name)=>{
+   const wanted=normName(candidate).split(' ').filter(Boolean);
+   const tokens=normName(name).split(' ').filter(Boolean);
+   return wanted.length>0&&wanted.every(w=>tokens.some(t=>nameTokenMatch(w,t)));
+  };
+  const parseDayParam=()=>{
+   if(validDayStr(params.date))return params.date;
+   if(validDayStr(actionPayload?.date))return actionPayload.date;
+   const today=todayStr();
+   if(/послезавтра|pojutrze|післязавтра|day after tomorrow/i.test(message))return shiftDayStr(today,2);
+   if(/завтра|jutro|tomorrow/i.test(message))return shiftDayStr(today,1);
+   if(/вчера|wczoraj|учора|yesterday/i.test(message))return shiftDayStr(today,-1);
+   if(/сегодня|dziś|dzisiaj|сьогодні|\btoday\b/i.test(message))return today;
+   const iso=message.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+   if(iso&&validDayStr(iso[1]))return iso[1];
+   const dotted=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
+   if(dotted){const day=(dotted[3]??today.slice(0,4))+'-'+dotted[2].padStart(2,'0')+'-'+dotted[1].padStart(2,'0');
+    if(validDayStr(day))return day;}
+   return null;
+  };
+  const extractPerson=()=>{
+   if(typeof params.person==='string'&&params.person.trim())return params.person.trim();
+   const m=message.match(/(?:^|\s)(?:у|для|godziny|години|hours of|for)\s+([\p{Lu}][\p{L}'-]{2,}(?:\s+[\p{Lu}][\p{L}'-]{2,})?)/u)
+    ??message.match(/^([\p{Lu}][\p{L}'-]{2,})\s+(?:часы|godziny|години|hours)/u);
+   if(!m)return null;
+   const name=m[1].trim();
+   return /^(меня|мне|нас|вас|тебя|сегодня|завтра|вчера)$/i.test(name)?null:name;
+  };
+  async function loadDirectory(month){
+   const factoryCabinet=context.kind==='factory';
+   const [team,names,internalRead,factoryRead,ownRead]=await Promise.all([
+    internal(request,'/api/team/'+organizationId+'/context'),
+    internal(request,'/api/member-names/'+organizationId+'/context'),
+    factoryCabinet?Promise.resolve(null)
+     :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
+    factoryCabinet?Promise.resolve(null)
+     :internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month),
+    factoryCabinet?internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
+     :Promise.resolve(null)]);
+   const people=new Map(),sites=new Map(),shifts=[],plans=[];
+   const addPerson=(id,name,role)=>{if(!UUID.test(id??''))return;
+    const prev=people.get(id);
+    people.set(id,{id,name:(typeof name==='string'&&name.trim()?name.trim().slice(0,80):null)??prev?.name??null,
+     role:role??prev?.role??null});};
+   const addSite=(id,name,enabled,reason,source)=>{if(!UUID.test(id??''))return;
+    const prev=sites.get(id);
+    sites.set(id,{id,name:(typeof name==='string'&&name.trim()?name.trim().slice(0,80):null)??prev?.name??null,
+     enabled:enabled===true||prev?.enabled===true,
+     reason:enabled===true?null:(reason??prev?.reason??null),source:source??prev?.source??null});};
+   const teamCtx=team?.status===200?team.value:null;
+   for(const r of teamCtx?.recipients??[])addPerson(r.id,r.displayName??r.name,r.role);
+   for(const site of teamCtx?.sites??[])addSite(site.id,site.name,undefined,undefined,'team');
+   for(const w of names?.status===200?names.value?.workers??[]:[])
+    addPerson(w.membershipId,w.name,'worker');
+   for(const w of internalRead?.status===200?internalRead.value?.worksites??[]:[])
+    addSite(w.id,w.name,w.manualEntry===true,w.manualEntry===true?null:'manual-off','internal');
+   for(const r of internalRead?.status===200?internalRead.value?.shifts??[]:[])
+    if(UUID.test(r.membershipId??'')&&validDayStr(r.data?.localDate)
+     &&Number.isSafeInteger(r.data?.paidMinutes))
+     shifts.push({memberId:r.membershipId,siteId:r.worksiteId??null,day:r.data.localDate,
+      minutes:r.data.paidMinutes,start:r.data.startTime??null,end:r.data.endTime??null,source:'internal'});
+   if(factoryRead?.status===200){
+    const fv=factoryRead.value;
+    for(const a of fv?.assignments??[]){
+     if(context.role==='worker'&&(a.membershipId!==context.membershipId||a.agencyId!==organizationId))continue;
+     const site=(fv.sites??[]).find(x=>x.id===a.worksiteId);
+     if(site)addSite(site.id,site.name,a.nfc!==true&&site.mode==='self',
+      a.nfc===true?'nfc':site.mode==='attendance'?'attendance':site.mode==='self'?null:'unset','factory');
+     addPerson(a.membershipId,null,'worker');
+    }
+    for(const site of fv?.sites??[])addSite(site.id,site.name,undefined,undefined,'factory');
+    for(const r of fv?.shifts??[])
+     if(UUID.test(r.membership_id??'')&&validDayStr(r.data?.localDate)
+      &&Number.isSafeInteger(r.data?.paidMinutes)
+      &&(context.role!=='worker'||r.membership_id===context.membershipId))
+      shifts.push({memberId:r.membership_id,siteId:r.worksite_id??null,day:r.data.localDate,
+       minutes:r.data.paidMinutes,start:r.data.startTime??null,end:r.data.endTime??null,source:'factory'});
+   }
+   if(ownRead?.status===200){
+    const ov=ownRead.value;
+    for(const w of ov?.workers??[])addPerson(w.id,w.name,'worker');
+    for(const site of ov?.sites??[])
+     addSite(site.id,site.name,site.nfc!==true,site.nfc===true?'nfc':null,'own-staff');
+    for(const r of ov?.shifts??[])
+     if(UUID.test(r.membershipId??'')&&validDayStr(r.data?.localDate)
+      &&Number.isSafeInteger(r.data?.paidMinutes)&&r.status!=='cancelled')
+      shifts.push({memberId:r.membershipId,siteId:r.worksiteId??null,day:r.data.localDate,
+       minutes:r.data.paidMinutes,start:r.data.startTime??null,end:r.data.endTime??null,
+       source:'own-staff',status:r.status??null});
+   }
+   const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+   for(const p of teamCtx?.agencySchedule??[])
+    if(p&&validDayStr(p.localDate)&&validTime(p.startTime)&&validTime(p.endTime))
+     plans.push({day:p.localDate,start:p.startTime,end:p.endTime,siteId:p.siteId??null,
+      recipients:Array.isArray(p.recipients)?p.recipients.filter(id=>UUID.test(id??'')):[]});
+   for(const e of teamCtx?.entries??[])
+    if(e?.kind==='schedule'&&e.state==='active'&&validDayStr(e.payload?.localDate)
+     &&validTime(e.payload.startTime)&&validTime(e.payload.endTime))
+     plans.push({day:e.payload.localDate,start:e.payload.startTime,end:e.payload.endTime,
+      siteId:e.siteId??null,
+      recipients:Array.isArray(e.recipients)?e.recipients.filter(id=>UUID.test(id??'')):[]});
+   return {team,teamCtx,people:[...people.values()],sites:[...sites.values()],shifts,plans,
+    reads:{team:team?.status??null,names:names?.status??null,
+     internal:internalRead?.status??null,factory:factoryRead?.status??null,own:ownRead?.status??null}};
+  }
+  const siteModeOf=directory=>{
+   const known=directory.sites.filter(s=>s.enabled||s.reason);
+   if(!known.length)return 'unknown';
+   if(known.some(s=>s.enabled))return known.some(s=>!s.enabled)?'mixed':'self';
+   if(known.some(s=>s.reason==='nfc'))return 'nfc';
+   if(known.some(s=>s.reason==='attendance'))return 'attendance';
+   return 'manual-off';
   };
   if(intent==='language'){
    // The language switcher lives in the cabinet header; the assistant
@@ -773,6 +955,125 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return explicitHelp?{text:t.help,actions,facts}:clarify();
   }
   if(intent==='hours'||intent==='salary'){
+   // Named person / worksite / single day: answer from real cabinet data
+   // in the asker's rights, with choice buttons on several matches.
+   const personCandidate=extractPerson();
+   const dayParam=parseDayParam();
+   const pick=actionPayload?.kind==='person-pick'||actionPayload?.kind==='site-pick'?actionPayload:null;
+   const siteWord=/производств|площадк|zakład|виробництв|майданчик|production|worksite/i.test(message);
+   if(intent==='hours'&&(personCandidate||params.site||dayParam||pick||siteWord)){
+    const P={
+     ru:{askPerson:'Нашёл несколько человек с таким именем в этом кабинете. Чьи часы показать?',
+      askSite:'Нашёл несколько площадок с таким названием. По какой показать часы?',
+      noPerson:name=>'Человека «'+name+'» в этом кабинете я не нашёл, поэтому часы не выдумываю. Проверьте имя или список работников по кнопке ниже.',
+      noSite:name=>'Площадку «'+name+'» в этом кабинете я не нашёл, поэтому часы не выдумываю. Проверьте название или раздел производств по кнопке ниже.',
+      denied:'Часы другого работника я показываю только тем, у кого есть на это права в кабинете. Ваши собственные часы — спросите «сколько у меня часов».',
+      result:(who,period,minutes,shifts,site)=>'За '+period+(who?' у '+who:'')+(site?' на площадке «'+site+'»':'')+' записано '+hoursLabel(minutes)+' ('+shifts+' смен). Это записанный факт из учёта времени этого кабинета.',
+      none:(who,period,site)=>'За '+period+(who?' у '+who:'')+(site?' на площадке «'+site+'»':'')+' записанных смен я не нашёл — в учёте этого кабинета за этот период пусто.',
+      pending:n=>' Ещё '+n+' смен ждут подтверждения и в сумму не вошли.'},
+     pl:{askPerson:'Znalazłem kilka osób o takim imieniu w tym gabinecie. Czyje godziny pokazać?',
+      askSite:'Znalazłem kilka zakładów o takiej nazwie. Dla którego pokazać godziny?',
+      noPerson:name=>'Osoby „'+name+'” w tym gabinecie nie znalazłem, więc godzin nie wymyślam. Sprawdź imię albo listę pracowników przyciskiem poniżej.',
+      noSite:name=>'Zakładu „'+name+'” w tym gabinecie nie znalazłem, więc godzin nie wymyślam. Sprawdź nazwę albo dział zakładów przyciskiem poniżej.',
+      denied:'Godziny innego pracownika pokazuję tylko osobom z uprawnieniami w gabinecie. O własne godziny zapytaj „ile mam godzin”.',
+      result:(who,period,minutes,shifts,site)=>'Za '+period+(who?' u '+who:'')+(site?' w zakładzie „'+site+'”':'')+' zapisano '+hoursLabel(minutes)+' ('+shifts+' zmian). To zapisany fakt z ewidencji tego gabinetu.',
+      none:(who,period,site)=>'Za '+period+(who?' u '+who:'')+(site?' w zakładzie „'+site+'”':'')+' zapisanych zmian nie znalazłem — w ewidencji tego gabinetu za ten okres jest pusto.',
+      pending:n=>' Jeszcze '+n+' zmian czeka na potwierdzenie i nie weszło do sumy.'},
+     uk:{askPerson:'Знайшов кількох людей з таким ім’ям у цьому кабінеті. Чиї години показати?',
+      askSite:'Знайшов кілька майданчиків з такою назвою. По якому показати години?',
+      noPerson:name=>'Людину «'+name+'» у цьому кабінеті я не знайшов, тому години не вигадую. Перевірте ім’я або список працівників кнопкою нижче.',
+      noSite:name=>'Майданчик «'+name+'» у цьому кабінеті я не знайшов, тому години не вигадую. Перевірте назву або розділ виробництв кнопкою нижче.',
+      denied:'Години іншого працівника я показую лише тим, хто має на це права в кабінеті. Ваші власні години — запитайте «скільки у мене годин».',
+      result:(who,period,minutes,shifts,site)=>'За '+period+(who?' у '+who:'')+(site?' на майданчику «'+site+'»':'')+' записано '+hoursLabel(minutes)+' ('+shifts+' змін). Це записаний факт з обліку часу цього кабінету.',
+      none:(who,period,site)=>'За '+period+(who?' у '+who:'')+(site?' на майданчику «'+site+'»':'')+' записаних змін я не знайшов — в обліку цього кабінету за цей період порожньо.',
+      pending:n=>' Ще '+n+' змін чекають підтвердження і в суму не увійшли.'},
+     en:{askPerson:'I found several people with that name in this workspace. Whose hours should I show?',
+      askSite:'I found several worksites with that name. Which one should I show hours for?',
+      noPerson:name=>'I did not find “'+name+'” in this workspace, so I will not invent hours. Check the name or the workers list with the button below.',
+      noSite:name=>'I did not find the worksite “'+name+'” in this workspace, so I will not invent hours. Check the name or the productions section with the button below.',
+      denied:'I show another worker’s hours only to people with that right in the workspace. For your own hours ask “how many hours do I have”.',
+      result:(who,period,minutes,shifts,site)=>'For '+period+(who?' '+who+' has':'')+(site?' at “'+site+'”':'')+' '+hoursLabel(minutes)+' recorded ('+shifts+' shifts). That is the recorded fact from this workspace time tracking.',
+      none:(who,period,site)=>'For '+period+(who?' '+who+' has':'')+(site?' at “'+site+'”':'')+' no recorded shifts found — this workspace time tracking is empty for that period.',
+      pending:n=>' Another '+n+' shifts await approval and are not in the total.'},
+    }[language];
+    const month=dayParam?dayParam.slice(0,7):parseMonth(message,new Date(now()));
+    const directory=await loadDirectory(month);
+    let person=null,site=null;
+    const pickedPersonId=UUID.test(pick?.personId??'')?pick.personId:null;
+    const pickedSiteId=UUID.test(pick?.siteId??'')?pick.siteId:null;
+    if(pickedPersonId)person=directory.people.find(x=>x.id===pickedPersonId)??{id:pickedPersonId,name:pick.personName??null};
+    else if(personCandidate){
+     const matches=directory.people.filter(x=>x.name&&personMatches(personCandidate,x.name));
+     if(context.role==='worker'){
+      const self=matches.find(x=>x.id===context.membershipId);
+      if(!self){nav('home',null,month);facts.hours={month,person:personCandidate,denied:true};
+       return {text:P.denied,actions,facts,exact:true};}
+      person=self;
+     }else if(matches.length>1){
+      for(const m of matches.slice(0,8))actions.push({type:'confirm',label:m.name,confirmText:m.name,
+       payload:{kind:'person-pick',intent:'hours',personId:m.id,personName:m.name,
+        ...(dayParam?{date:dayParam}:{}),...(params.site?{site:params.site}:{})}});
+      nav(context.kind==='factory'?'own-workers':'workers',null,month);
+      facts.hours={month,person:personCandidate,matches:matches.map(m=>m.name)};
+      return {text:P.askPerson,actions,facts,exact:true};
+     }else if(matches.length===1)person=matches[0];
+     else{nav(context.kind==='factory'?'own-workers':'workers',null,month);
+      facts.hours={month,person:personCandidate,found:false};
+      return {text:P.noPerson(personCandidate),actions,facts,exact:true};}
+    }
+    if(pickedSiteId)site=directory.sites.find(x=>x.id===pickedSiteId)??{id:pickedSiteId,name:pick.siteName??null};
+    else if(!params.site&&siteWord){
+     // Deterministic site by name stated in the message («по производству
+     // Carrier»): match real site names, never guess a production.
+     const text=normName(message);
+     const matches=directory.sites.filter(x=>x.name&&normName(x.name).length>=3
+      &&text.includes(normName(x.name)));
+     if(matches.length===1)site=matches[0];
+     else if(matches.length>1){
+      for(const m of matches.slice(0,8))actions.push({type:'confirm',label:m.name,confirmText:m.name,
+       payload:{kind:'site-pick',intent:'hours',siteId:m.id,siteName:m.name,
+        ...(person?{personId:person.id,personName:person.name}:{}),...(dayParam?{date:dayParam}:{})}});
+      nav('setup',null,month);
+      facts.hours={month,site:null,matches:matches.map(m=>m.name)};
+      return {text:P.askSite,actions,facts,exact:true};
+     }else if(!person&&!dayParam){
+      nav('setup',null,month);facts.hours={month,site:null,found:false};
+      return {text:P.noSite(message.slice(0,60)),actions,facts,exact:true};
+     }
+    }
+    else if(params.site){
+     const wanted=normName(params.site);
+     const matches=directory.sites.filter(x=>x.name&&(personMatches(params.site,x.name)
+      ||normName(x.name).includes(wanted)||wanted.includes(normName(x.name))));
+     if(matches.length>1){
+      for(const m of matches.slice(0,8))actions.push({type:'confirm',label:m.name,confirmText:m.name,
+       payload:{kind:'site-pick',intent:'hours',siteId:m.id,siteName:m.name,
+        ...(person?{personId:person.id,personName:person.name}:{}),...(dayParam?{date:dayParam}:{})}});
+      nav('setup',null,month);
+      facts.hours={month,site:params.site,matches:matches.map(m=>m.name)};
+      return {text:P.askSite,actions,facts,exact:true};
+     }else if(matches.length===1)site=matches[0];
+     else{nav('setup',null,month);facts.hours={month,site:params.site,found:false};
+      return {text:P.noSite(params.site),actions,facts,exact:true};}
+    }
+    const rows=directory.shifts.filter(r=>
+     (dayParam?r.day===dayParam:r.day.startsWith(month+'-'))
+     &&(!person||r.memberId===person.id)
+     &&(!site||r.siteId===site.id)
+     &&(context.role!=='worker'||r.memberId===context.membershipId));
+    const counted=rows.filter(r=>r.source!=='own-staff'||r.status==='approved');
+    const pending=rows.length-counted.length;
+    const minutes=counted.reduce((n,r)=>n+r.minutes,0);
+    const workersCount=new Set(counted.map(r=>r.memberId)).size;
+    facts.hours={month,date:dayParam,person:person?.name??null,site:site?.name??null,
+     minutes,shifts:counted.length,workers:workersCount,pending,reads:directory.reads};
+    nav(context.kind==='factory'?'own-workers':context.role==='worker'?'home':'timecards',
+     null,month,undefined,dayParam??undefined);
+    const period=dayParam??month;
+    const text=(counted.length?P.result(person?.name??null,period,minutes,counted.length,site?.name??null)
+     :P.none(person?.name??null,period,site?.name??null))+(pending?P.pending(pending):'');
+    return {text,actions,facts,exact:true};
+   }
    const month=parseMonth(message,new Date(now()));
    // The assistant works inside the current cabinet and role. Other
    // memberships are only used to point the user to the cabinet where
@@ -900,6 +1201,58 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const confirm=actionPayload?.kind==='payslips'&&actionPayload.step==='issue'
     ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу|confirm issuing|confirm.*payslips/i.test(message);
    const payslipStep=actionPayload?.kind==='payslips'?actionPayload.step:null;
+
+   if(context.role==='worker'&&context.kind==='factory'){
+    // Factory worker's own payslip lives in the direct-staff source
+    // («Мои часы и расчётки»), not in the agency payslips section.
+    const month=parseMonth(message,new Date(now()));
+    const ownLabel=sectionLabel(language,'own-workers',context.role,context.kind);
+    nav('own-workers');
+    const F={
+     ru:{none:'Расчётного листка за '+month+' у вас пока нет: завод его ещё не выпустил. Ваши часы и листки — в разделе «'+ownLabel+'» по кнопке ниже.',
+      unavailable:'Не удалось прочитать ваши заводские расчётные листки сейчас, поэтому сумму не выдумываю. Откройте раздел «'+ownLabel+'» по кнопке ниже.',
+      one:(minutes,gross,net,deductions)=>'Ваш заводской расчётный листок за '+month+': учтено '+hoursLabel(minutes)+', brutto '+money(gross)+', netto на руки '+money(net)+(deductions?'. Вычеты: '+deductions:'')+'. Сам листок — в разделе «'+ownLabel+'» по кнопке ниже.'},
+     pl:{none:'Rozliczenia za '+month+' jeszcze nie masz: zakład go jeszcze nie wydał. Twoje godziny i rozliczenia — dział „'+ownLabel+'” przyciskiem poniżej.',
+      unavailable:'Nie udało się teraz odczytać Twoich zakładowych rozliczeń, więc kwoty nie wymyślam. Otwórz dział „'+ownLabel+'” przyciskiem poniżej.',
+      one:(minutes,gross,net,deductions)=>'Twoje zakładowe rozliczenie za '+month+': zaliczono '+hoursLabel(minutes)+', brutto '+money(gross)+', netto na rękę '+money(net)+(deductions?'. Potrącenia: '+deductions:'')+'. Samo rozliczenie — dział „'+ownLabel+'” przyciskiem poniżej.'},
+     uk:{none:'Розрахункового листка за '+month+' у вас поки немає: завод його ще не випустив. Ваші години й листки — у розділі «'+ownLabel+'» кнопкою нижче.',
+      unavailable:'Не вдалося прочитати ваші заводські розрахункові листки зараз, тому суму не вигадую. Відкрийте розділ «'+ownLabel+'» кнопкою нижче.',
+      one:(minutes,gross,net,deductions)=>'Ваш заводський розрахунковий листок за '+month+': враховано '+hoursLabel(minutes)+', brutto '+money(gross)+', netto на руки '+money(net)+(deductions?'. Відрахування: '+deductions:'')+'. Сам листок — у розділі «'+ownLabel+'» кнопкою нижче.'},
+     en:{none:'You have no payslip for '+month+' yet: the factory has not issued it. Your hours and payslips are in “'+ownLabel+'” with the button below.',
+      unavailable:'I could not read your factory payslips right now, so I will not invent an amount. Open “'+ownLabel+'” with the button below.',
+      one:(minutes,gross,net,deductions)=>'Your factory payslip for '+month+': '+hoursLabel(minutes)+' counted, gross '+money(gross)+', net take-home '+money(net)+(deductions?'. Deductions: '+deductions:'')+'. The payslip itself is in “'+ownLabel+'” with the button below.'},
+    }[language];
+    const history=await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-history',
+     {kind:'payslips',month});
+    if(history?.status!==200||!Array.isArray(history.value?.items)){
+     facts.payslips={month,own:true,factory:true,available:false,status:history?.status??null};
+     return {text:F.unavailable,actions,facts,exact:true};
+    }
+    const items=history.value.items.filter(x=>UUID.test(x?.id??'')&&x.month===month);
+    if(!items.length){
+     facts.payslips={month,own:true,factory:true,available:true,count:0};
+     return {text:F.none,actions,facts,exact:true};
+    }
+    let minutes=0,gross=0,net=0;const deductionParts=[];let readCount=0;
+    for(const item of items.slice(0,5)){
+     const read=await internal(request,'/api/factory-timecards/'+organizationId
+      +'/own-staff-payslip-read/'+item.id);
+     const v=read?.status===200?read.value:null;
+     if(!v||v.month!==month||!Number.isSafeInteger(v.paidMinutes)
+      ||!Number.isSafeInteger(v.grossCents)||!Number.isSafeInteger(v.netCents))continue;
+     readCount++;minutes+=v.paidMinutes;gross+=v.grossCents;net+=v.netCents;
+     for(const d of Array.isArray(v.deductions)?v.deductions:[])
+      if(typeof d?.name==='string'&&Number.isSafeInteger(d.cents))
+       deductionParts.push(d.name.slice(0,60)+' −'+money(d.cents));
+    }
+    if(!readCount){
+     facts.payslips={month,own:true,factory:true,available:false,count:items.length};
+     return {text:F.unavailable,actions,facts,exact:true};
+    }
+    facts.payslips={month,own:true,factory:true,available:true,count:readCount,
+     minutes,grossCents:gross,netCents:net};
+    return {text:F.one(minutes,gross,net,deductionParts.join(', ')),actions,facts,exact:true};
+   }
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
    if(context.role==='worker'){
     // Worker's own payslip: read the published documents the worker
@@ -1154,6 +1507,18 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      state:pending??{kind:'template-create',name:parseName(message)}};}
    facts.templateCreate={name:draft.name,startTime:draft.startTime,endTime:draft.endTime,
     step:confirming?'create':'confirm'};
+   // Site recording mode decides whether the button can record at all:
+   // on NFC/attendance/manual-off sites do not create a useless button,
+   // explain the mode and offer a message to the leader instead.
+   const directory=await loadDirectory(todayStr().slice(0,7));
+   const mode=siteModeOf(directory);
+   facts.templateCreate.mode=mode;
+   facts.templateCreate.sites=directory.sites.map(x=>({name:x.name,enabled:x.enabled,reason:x.reason}));
+   if(['nfc','attendance','manual-off'].includes(mode)){
+    nav('templates');nav('messages');
+    return {text:templateModeText(language,mode==='manual-off'?'attendance':mode),
+     actions,facts,exact:true,state:null};
+   }
    // Duplicate guard from the same team context the templates UI reads.
    const team=await internal(request,'/api/team/'+organizationId+'/context');
    const existing=(Array.isArray(team?.value?.templates)?team.value.templates:[])
@@ -1166,7 +1531,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     actions.push({type:'confirm',label:T.create,confirmText:T.create,
      payload:{kind:'template-create',step:'create',name:draft.name,
       startTime:draft.startTime,endTime:draft.endTime}});
-    return {text:T.summary(draft.name,draft.startTime,draft.endTime,label),actions,facts,exact:true,
+    return {text:T.summary(draft.name,draft.startTime,draft.endTime,label)+' '+templateModeText(language,mode==='mixed'?'self':mode),actions,facts,exact:true,
      state:{kind:'template-create',...draft}};
    }
    const result=await internal(request,'/api/team/'+organizationId+'/save-template',
@@ -1343,29 +1708,37 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const A={
     ru:{askDate:'На какой день предупредить об отсутствии?',today:'Сегодня',tomorrow:'Завтра',choose:'Выбрать дату',
      askWho:date=>'Предупрежу об отсутствии '+date+'. Кому отправить?',agency:'Агентство',leader:'Руководитель',factory:'Производство',
-     summary:(date,who)=>'Проверьте: отсутствие '+date+', получатель — '+who+'. Сообщение: «Меня не будет '+date+'». Отправить?',
-     send:'Отправить',sent:(date,who)=>'Готово: предупредил об отсутствии '+date+', получатель — '+who+'. Запись уже в системе.',
+     summary:(date,who,dateTo,reason)=>'Проверьте: отсутствие '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', получатель — '+who+'. Сообщение: «Меня не будет '+(dateTo&&dateTo!==date?'с '+date+' по '+dateTo:date)+(reason?'. Причина: '+reason:'')+'». Отправить?',
+     send:'Отправить',sent:(date,who,dateTo,reason)=>'Готово: предупредил об отсутствии '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', получатель — '+who+(reason?'. Причина в уведомлении: '+reason:'')+'. Запись уже в системе.',
+     reasonFailed:' Отсутствие записано, но отдельное сообщение с причиной отправить не удалось — отправьте её сами из раздела «Сообщения».',
+     tooLong:'Такой длинный диапазон отсутствия система не принимает (максимум 90 дней). Укажите диапазон короче.',
      failed:'Не удалось отправить предупреждение об отсутствии. Откройте раздел по кнопке ниже и попробуйте там, либо сообщите разработчику.',
      noRecipients:'В этом кабинете не нашёл адресатов для предупреждения об отсутствии. Откройте раздел по кнопке ниже.',
      notWorker:'Предупреждение об отсутствии ставит сам работник в своём кабинете. Откройте раздел по кнопке ниже.'},
     pl:{askDate:'Na który dzień zgłosić nieobecność?',today:'Dziś',tomorrow:'Jutro',choose:'Wybierz datę',
      askWho:date=>'Zgłoszę nieobecność '+date+'. Do kogo wysłać?',agency:'Agencja',leader:'Kierownik',factory:'Zakład',
-     summary:(date,who)=>'Sprawdź: nieobecność '+date+', odbiorca — '+who+'. Wiadomość: „Nie będzie mnie '+date+'”. Wysłać?',
-     send:'Wyślij',sent:(date,who)=>'Gotowe: zgłosiłem nieobecność '+date+', odbiorca — '+who+'. Wpis jest już w systemie.',
+     summary:(date,who,dateTo,reason)=>'Sprawdź: nieobecność '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', odbiorca — '+who+'. Wiadomość: „Nie będzie mnie '+(dateTo&&dateTo!==date?'od '+date+' do '+dateTo:date)+(reason?'. Powód: '+reason:'')+'”. Wysłać?',
+     send:'Wyślij',sent:(date,who,dateTo,reason)=>'Gotowe: zgłosiłem nieobecność '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', odbiorca — '+who+(reason?'. Powód w powiadomieniu: '+reason:'')+'. Wpis jest już w systemie.',
+     reasonFailed:' Nieobecność zapisana, ale osobnej wiadomości z powodem nie udało się wysłać — wyślij ją sam z działu „Wiadomości”.',
+     tooLong:'Tak długiego zakresu nieobecności system nie przyjmuje (maksimum 90 dni). Podaj krótszy zakres.',
      failed:'Nie udało się wysłać zgłoszenia nieobecności. Otwórz sekcję przyciskiem poniżej albo zgłoś do programisty.',
      noRecipients:'W tym gabinecie nie znalazłem odbiorców zgłoszenia nieobecności. Otwórz sekcję przyciskiem poniżej.',
      notWorker:'Zgłoszenie nieobecności składa sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.'},
     uk:{askDate:'На який день попередити про відсутність?',today:'Сьогодні',tomorrow:'Завтра',choose:'Обрати дату',
      askWho:date=>'Попереджу про відсутність '+date+'. Кому надіслати?',agency:'Агенція',leader:'Керівник',factory:'Виробництво',
-     summary:(date,who)=>'Перевірте: відсутність '+date+', отримувач — '+who+'. Повідомлення: «Мене не буде '+date+'». Надіслати?',
-     send:'Надіслати',sent:(date,who)=>'Готово: попередив про відсутність '+date+', отримувач — '+who+'. Запис уже в системі.',
+     summary:(date,who,dateTo,reason)=>'Перевірте: відсутність '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', отримувач — '+who+'. Повідомлення: «Мене не буде '+(dateTo&&dateTo!==date?'з '+date+' по '+dateTo:date)+(reason?'. Причина: '+reason:'')+'». Надіслати?',
+     send:'Надіслати',sent:(date,who,dateTo,reason)=>'Готово: попередив про відсутність '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', отримувач — '+who+(reason?'. Причина у сповіщенні: '+reason:'')+'. Запис уже в системі.',
+     reasonFailed:' Відсутність записано, але окреме повідомлення з причиною надіслати не вдалося — надішліть її самі з розділу «Повідомлення».',
+     tooLong:'Такий довгий діапазон відсутності система не приймає (максимум 90 днів). Вкажіть коротший діапазон.',
      failed:'Не вдалося надіслати попередження про відсутність. Відкрийте розділ кнопкою нижче або повідомте розробника.',
      noRecipients:'У цьому кабінеті не знайшов адресатів для попередження про відсутність. Відкрийте розділ кнопкою нижче.',
      notWorker:'Попередження про відсутність ставить сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.'},
     en:{askDate:'For which day should I report the absence?',today:'Today',tomorrow:'Tomorrow',choose:'Choose a date',
      askWho:date=>'I will report the absence for '+date+'. Who should receive it?',agency:'Agency',leader:'Foreman',factory:'Production',
-     summary:(date,who)=>'Please check: absence '+date+', recipient — '+who+'. Message: “I will not be there on '+date+'”. Send?',
-     send:'Send',sent:(date,who)=>'Done: absence reported for '+date+', recipient — '+who+'. The entry is already in the system.',
+     summary:(date,who,dateTo,reason)=>'Please check: absence '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', recipient — '+who+'. Message: “I will not be there '+(dateTo&&dateTo!==date?'from '+date+' to '+dateTo:'on '+date)+(reason?'. Reason: '+reason:'')+'”. Send?',
+     send:'Send',sent:(date,who,dateTo,reason)=>'Done: absence reported for '+(dateTo&&dateTo!==date?date+' – '+dateTo:date)+', recipient — '+who+(reason?'. Reason in the notification: '+reason:'')+'. The entry is already in the system.',
+     reasonFailed:' The absence is recorded, but the separate message with the reason could not be sent — send it yourself from “Messages”.',
+     tooLong:'The system does not accept an absence range that long (maximum 90 days). Give a shorter range.',
      failed:'Could not send the absence warning. Open the section with the button below and try there, or report it to the developer.',
      noRecipients:'I found no recipients for an absence warning in this workspace. Open the section with the button below.',
      notWorker:'Only the worker reports their own absence, in their workspace. Open the section with the button below.'},
@@ -1401,6 +1774,67 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      }
     }
    }
+   // Range and reason: «болею три дня», «не будет с 5 по 7, причина…».
+   let dateTo=(validDayStr(payload?.dateTo)?payload.dateTo:null)
+    ??(validDayStr(params.dateTo)?params.dateTo:null);
+   if(validDayStr(params.date)&&!payload?.date)date=params.date;
+   const dayNumber=(num,base)=>{
+    let [year,month]=base.split('-').map(Number);
+    for(let i=0;i<3;i++){
+     const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate();
+     if(num<=daysInMonth){
+      const candidate=year+'-'+String(month).padStart(2,'0')+'-'+String(num).padStart(2,'0');
+      if(candidate>=base||i>0)return candidate;
+     }
+     month++;if(month>12){month=1;year++;}
+    }
+    return null;
+   };
+   if(!dateTo){
+    const isoRange=message.match(/(20\d{2}-\d{2}-\d{2})\s*(?:–|—|-|по|do|to)\s*(20\d{2}-\d{2}-\d{2})/);
+    const dottedRange=message.match(/\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\s*(?:–|—|-)\s*(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d{2}))?\b/);
+    const numberRange=message.match(/(?:с|od|з|from)\s*(\d{1,2})\s*(?:по|до|do|to|–|—|-)\s*(\d{1,2})(?!\d)/i);
+    if(isoRange&&validDayStr(isoRange[1])&&validDayStr(isoRange[2])){date=isoRange[1];dateTo=isoRange[2];}
+    else if(dottedRange){
+     const from=(dottedRange[3]??todayWarsaw.slice(0,4))+'-'+dottedRange[2].padStart(2,'0')+'-'+dottedRange[1].padStart(2,'0');
+     const to=(dottedRange[6]??dottedRange[3]??todayWarsaw.slice(0,4))+'-'+dottedRange[5].padStart(2,'0')+'-'+dottedRange[4].padStart(2,'0');
+     if(validDayStr(from)&&validDayStr(to)){date=from;dateTo=to;}
+    }else if(numberRange){
+     const from=dayNumber(Number(numberRange[1]),todayWarsaw);
+     const to=from?dayNumber(Number(numberRange[2]),from):null;
+     if(from&&to){date=from;dateTo=to;}
+    }
+   }
+   if(!dateTo){
+    const words={один:1,два:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,
+     jeden:1,dwa:2,trzy:3,cztery:4,pięć:5,sześć:6,siedem:7,osiem:8,dziewięć:9,dziesięć:10,
+     один_uk:1,два_uk:2,три_uk:3,чотири:4,пять_uk:5,шість:6,сім:7,вісім:8,девять_uk:9,десять_uk:10,
+     one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+    const countMatch=message.toLowerCase().match(/(\d{1,2}|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять|jeden|dwa|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć|чотири|шість|сім|вісім|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:дня|дней|день|dni|dzień|дні|днів|days?)/);
+    if(countMatch){
+     const count=/^\d+$/.test(countMatch[1])?Number(countMatch[1])
+      :words[countMatch[1]]??words[countMatch[1]+'_uk']??null;
+     if(count&&count>=1&&count<=90){
+      if(!date)date=/завтра|jutro|tomorrow/i.test(message)?shiftDay(todayWarsaw,1):todayWarsaw;
+      dateTo=shiftDay(date,count-1);
+     }
+    }
+   }
+   if(date&&!dateTo)dateTo=date;
+   if(date&&dateTo&&dateTo<date)[date,dateTo]=[dateTo,date];
+   const reasonText=(typeof payload?.reason==='string'&&payload.reason.trim()?payload.reason.trim():null)
+    ??(typeof params.reason==='string'&&params.reason.trim()?params.reason.trim():null)
+    ??message.match(/(?:причина|powód|reason)\s*[:\-]?\s*([^.!?]{2,160})/i)?.[1]?.trim()
+    ??message.match(/(?:потому что|бо|ponieważ|because)\s+([^.!?]{2,160})/i)?.[1]?.trim()
+    ??(/болею|заболел|заболела/i.test(message)?'болею'
+      :/choruję|jestem chor/i.test(message)?'choruję'
+      :/хворію|захворі/i.test(message)?'хворію'
+      :/i am sick|i'm sick/i.test(message)?'I am sick':null);
+   const reason=reasonText?reasonText.replace(/[<>{}[\]\\]/g,'').replace(/\s+/g,' ').trim().slice(0,200):null;
+   if(date&&dateTo&&(Date.parse(dateTo)-Date.parse(date))/86400000>90){
+    nav('absence');facts.absence={date,dateTo,tooLong:true};
+    return {text:A.tooLong,actions,facts,exact:true};
+   }
    if(context.role&&context.role!=='worker'){nav('absence');return {text:A.notWorker,actions,facts,exact:true};}
    if(!date){
     actions.push(
@@ -1427,7 +1861,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      if(!options.some(o=>o.id===r.id&&o.siteId===siteId))options.push({id:r.id,siteId,label});
     }
    }
-   facts.absence={date,recipients:options.length};
+   facts.absence={date,dateTo,reason,recipients:options.length};
    if(team?.status!==200||!options.length){nav('absence');actions.push({type:'report',label:t.report});
     return {text:team?.status===200?A.noRecipients:A.failed,actions,facts,exact:true};}
    const chosenId=(UUID.test(payload?.recipientId??'')?payload.recipientId:null)??encoded?.[3]??null;
@@ -1437,26 +1871,39 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     ||/подтверждаю отсутствие|potwierdzam nieobecność|підтверджую відсутність/i.test(message);
    if(!chosen){
     for(const option of options.slice(0,6))actions.push({type:'confirm',label:option.label,confirmText:option.label,
-     payload:{kind:'absence',step:'recipient',date,siteId:option.siteId,recipientId:option.id}});
+     payload:{kind:'absence',step:'recipient',date,dateTo,reason,siteId:option.siteId,recipientId:option.id}});
     nav('absence');
-    return {text:A.askWho(date),actions,facts,exact:true};
+    return {text:A.askWho(dateTo&&dateTo!==date?date+' – '+dateTo:date),actions,facts,exact:true};
    }
    if(!confirming){
     actions.push({type:'confirm',label:A.send,confirmText:A.send,
-     payload:{kind:'absence',step:'send',date,siteId:chosen.siteId,recipientId:chosen.id}});
+     payload:{kind:'absence',step:'send',date,dateTo,reason,siteId:chosen.siteId,recipientId:chosen.id}});
     nav('absence');
     facts.absence.step='confirm';
-    return {text:A.summary(date,chosen.label),actions,facts,exact:true};
+    return {text:A.summary(date,chosen.label,dateTo,reason),actions,facts,exact:true};
    }
+   const note=A.summary(date,chosen.label,dateTo,reason).match(/«([^»]+)»|„([^”]+)”|“([^”]+)”/)?.slice(1).find(Boolean)??date;
    const result=await internal(request,'/api/team/'+organizationId+'/absence',
     {operationId:randomUUID(),siteId:chosen.siteId,recipients:[chosen.id],
-     payload:{dateFrom:date,dateTo:date,
-      ...(value?.absenceComments?{comment:A.summary(date,chosen.label).match(/«([^»]+)»/)?.[1]??date}:{})}});
+     payload:{dateFrom:date,dateTo,
+      ...(value?.absenceComments?{comment:note.slice(0,500)}:{})}});
    facts.absence.sent=result?.status===200;
    nav('absence');
    if(result?.status!==200){actions.push({type:'report',label:t.report});
     return {text:A.failed,actions,facts,exact:true};}
-   return {text:A.sent(date,chosen.label),actions,facts,exact:true};
+   // Reason must reach the notification: in the absence comment when the
+   // cabinet allows comments, otherwise as a team message to the same
+   // recipient. A failed reason message is reported honestly.
+   let reasonSent=!reason||value?.absenceComments===true;
+   if(reason&&!reasonSent){
+    const msg=await internal(request,'/api/team/'+organizationId+'/message',
+     {operationId:randomUUID(),siteId:chosen.siteId,recipients:[chosen.id],
+      payload:{text:note,...(value?.messageThreads?{subject:'Отсутствие'}:{})}});
+    reasonSent=msg?.status===200;
+   }
+   facts.absence.reasonSent=reasonSent;
+   return {text:A.sent(date,chosen.label,dateTo,reason)+(reasonSent?'':A.reasonFailed),
+    actions,facts,exact:true};
   }
 
   if(intent==='delete-shift'){
@@ -1709,7 +2156,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text:D.cancelFailed,actions,facts,exact:true,state:baseState};}
    return {text:D.requested(selected,labelOf(recipient)),actions,facts,exact:true,state:null};
   }
-  if(intent==='missed-clock'){
+  if(intent==='missed-clock'||intent==='shift-record'){
+   const ordinary=intent==='shift-record';
    // Missed clock-in/out: check the worker's own shift and schedule first,
    // ask only for the missing time, then record/correct through the same
    // handlers as the calendar buttons or draft a message to the leader.
@@ -1732,7 +2180,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      draft:(day,start,end)=>'Здравствуйте! У меня разрядился телефон, и я не отметился на конец смены '+day+'. Фактически работал с '+start+' до '+end+'. Прошу учесть это время. Спасибо!',
      draftSubject:'Пропущенная отметка конца смены',
      draftReady:(draft,who)=>'Подготовил сообщение'+(who?' для получателя — '+who:'')+':\n«'+draft+'»\n'+(who?'Отправить?':'Кому отправить?'),
-     send:'Отправить'},
+     send:'Отправить',askSite:'На какой площадке записать смену?',
+     modeNote:reason=>reason==='nfc'?' На этой площадке учёт по карте NFC: часы записывает отметка картой, вручную смену записать нельзя. Могу отправить сообщение руководителю с фактическим временем.'
+      :reason==='attendance'?' На этой площадке смены отмечает руководитель, вручную записать нельзя. Могу отправить сообщение руководителю с фактическим временем.'
+      :' На этой площадке самозапись выключена, вручную смену записать нельзя. Могу отправить сообщение руководителю с фактическим временем.',
+     draftRecord:(day,start,end)=>'Здравствуйте! Прошу учесть мою смену '+day+': фактически работал с '+start+' до '+end+'. Сам записать её в Timeax не могу. Спасибо!'},
     pl:{agency:'Agencja',leader:'Kierownik',factory:'Zakład',
      notWorker:'Brakujące odbicie pomaga poprawić sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.',
      recorded:(day,start,end)=>'Sprawdziłem: za '+day+' masz już zapisaną zmianę '+start+'–'+end+'. Jeśli koniec był inny, napisz właściwą godzinę zakończenia, np. 14:00 — poprawię po Twoim potwierdzeniu. Albo wyślij wiadomość do kierownika przyciskiem poniżej.',
@@ -1749,7 +2201,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      draft:(day,start,end)=>'Dzień dobry! Rozładował mi się telefon i nie odbiłem się na koniec zmiany '+day+'. Faktycznie pracowałem od '+start+' do '+end+'. Proszę o uwzględnienie tego czasu. Dziękuję!',
      draftSubject:'Brak odbicia na koniec zmiany',
      draftReady:(draft,who)=>'Przygotowałem wiadomość'+(who?' do odbiorcy — '+who:'')+':\n„'+draft+'”\n'+(who?'Wysłać?':'Do kogo wysłać?'),
-     send:'Wyślij'},
+     send:'Wyślij',askSite:'W którym zakładzie zapisać zmianę?',
+     modeNote:reason=>reason==='nfc'?' W tym zakładzie czas liczy karta NFC: godziny zapisuje odbicie kartą, ręcznie zmiany zapisać nie można. Mogę wysłać wiadomość do kierownika z faktycznymi godzinami.'
+      :reason==='attendance'?' W tym zakładzie zmiany odnotowuje kierownik, ręcznie zapisać nie można. Mogę wysłać wiadomość do kierownika z faktycznymi godzinami.'
+      :' W tym zakładzie zapis własny jest wyłączony, ręcznie zmiany zapisać nie można. Mogę wysłać wiadomość do kierownika z faktycznymi godzinami.',
+     draftRecord:(day,start,end)=>'Dzień dobry! Proszę o uwzględnienie mojej zmiany '+day+': faktycznie pracowałem od '+start+' do '+end+'. Sam zapisać jej w Timeax nie mogę. Dziękuję!'},
     uk:{agency:'Агенція',leader:'Керівник',factory:'Виробництво',
      notWorker:'Пропущену відмітку допомагає виправити сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.',
      recorded:(day,start,end)=>'Перевірив: за '+day+' у вас уже записана зміна '+start+'–'+end+'. Якщо кінець насправді був інший, напишіть правильний час завершення, наприклад 14:00, — виправлю після вашого підтвердження. Або надішліть повідомлення керівнику кнопкою нижче.',
@@ -1766,7 +2222,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      draft:(day,start,end)=>'Доброго дня! У мене розрядився телефон, і я не відмітився на кінець зміни '+day+'. Фактично працював з '+start+' до '+end+'. Прошу врахувати цей час. Дякую!',
      draftSubject:'Пропущена відмітка кінця зміни',
      draftReady:(draft,who)=>'Підготував повідомлення'+(who?' для отримувача — '+who:'')+':\n«'+draft+'»\n'+(who?'Надіслати?':'Кому надіслати?'),
-     send:'Надіслати'},
+     send:'Надіслати',askSite:'На якому майданчику записати зміну?',
+     modeNote:reason=>reason==='nfc'?' На цьому майданчику облік за карткою NFC: години записує відмітка карткою, вручну зміну записати не можна. Можу надіслати повідомлення керівнику з фактичним часом.'
+      :reason==='attendance'?' На цьому майданчику зміни відмічає керівник, вручну записати не можна. Можу надіслати повідомлення керівнику з фактичним часом.'
+      :' На цьому майданчику самозапис вимкнено, вручну зміну записати не можна. Можу надіслати повідомлення керівнику з фактичним часом.',
+     draftRecord:(day,start,end)=>'Доброго дня! Прошу врахувати мою зміну '+day+': фактично працював з '+start+' до '+end+'. Сам записати її в Timeax не можу. Дякую!'},
     en:{agency:'Agency',leader:'Foreman',factory:'Production',
      notWorker:'Only the worker can fix a missed clock-out, in their workspace. Open the section with the button below.',
      recorded:(day,start,end)=>'I checked: for '+day+' you already have a recorded shift '+start+'–'+end+'. If the end was actually different, write the correct end time, e.g. 14:00 — I will fix it after your confirmation. Or send a message to the foreman with the button below.',
@@ -1783,7 +2243,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      draft:(day,start,end)=>'Hello! My phone battery died and I did not clock out at the end of the shift on '+day+'. I actually worked from '+start+' to '+end+'. Please take this time into account. Thank you!',
      draftSubject:'Missed clock-out',
      draftReady:(draft,who)=>'I prepared a message'+(who?' for — '+who:'')+':\n“'+draft+'”\n'+(who?'Send?':'Who should receive it?'),
-     send:'Send'},
+     send:'Send',askSite:'At which worksite should I record the shift?',
+     modeNote:reason=>reason==='nfc'?' This worksite records time by NFC card: the card tap records the hours and a shift cannot be entered manually. I can send the leader a message with the actual times.'
+      :reason==='attendance'?' At this worksite the leader records shifts, so manual entry is not possible. I can send the leader a message with the actual times.'
+      :' Self-recording is off at this worksite, so a shift cannot be entered manually. I can send the leader a message with the actual times.',
+     draftRecord:(day,start,end)=>'Hello! Please take into account my shift on '+day+': I actually worked from '+start+' to '+end+'. I cannot record it in Timeax myself. Thank you!'},
    }[language];
    const homeLabel=sectionLabel(language,'home',context.role,context.kind);
    if(context.role&&context.role!=='worker'){nav('home');return {text:K.notWorker,actions,facts,exact:true};}
@@ -1794,13 +2258,21 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const yesterday=shiftDay(today,-1);
    const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
    let day=typeof pending?.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(pending.day)?pending.day
-    :/вчера|wczoraj|учора|\byesterday\b/i.test(message)?yesterday:today;
+    :validDayStr(params.date)?params.date
+    :/вчера|wczoraj|учора|\byesterday\b/i.test(message)?yesterday
+    :/завтра|jutro|\btomorrow\b/i.test(message)?shiftDay(today,1)
+    :validDayStr(message.match(/\b(20\d{2}-\d{2}-\d{2})\b/)?.[1])?message.match(/\b(20\d{2}-\d{2}-\d{2})\b/)[1]
+    :today;
    const month=day.slice(0,7);
-   const [team,internalRead,factoryRead]=await Promise.all([
+   const [team,internalRead,factoryRead,ownRead]=await Promise.all([
     internal(request,'/api/team/'+organizationId+'/context'),
     context.kind==='factory'?Promise.resolve(null)
      :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
-    internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month)]);
+    context.kind==='factory'?Promise.resolve(null)
+     :internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month),
+    context.kind==='factory'
+     ?internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
+     :Promise.resolve(null)]);
    const teamCtx=team?.value;
    const plans=[];
    for(const p of teamCtx?.agencySchedule??[])
@@ -1835,40 +2307,58 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const recorded=ownShifts.filter(x=>x.day===day);
    const openShift=recorded.find(x=>x.open)??null;
    const closedShift=recorded.find(x=>!x.open&&validTime(x.end))??null;
+   for(const r of ownRead?.status===200?ownRead.value?.shifts??[]:[])
+    if(r.membershipId===context.membershipId&&typeof r.data?.localDate==='string'&&r.status!=='cancelled')
+     ownShifts.push({source:'own-staff',id:r.id,revision:r.revision,siteId:r.worksiteId,
+      siteName:(ownRead.value?.sites??[]).find(x=>x.id===r.worksiteId)?.name??null,
+      day:r.data.localDate,start:r.data.startTime,end:r.data.endTime,
+      breakStatus:r.data.breakStatus,breakMinutes:r.data.breakMinutes,breakTreatment:r.data.breakTreatment,
+      comment:r.data.comment??'',editable:r.source!=='nfc',open:false});
    // Writable sites mirror resolveWorkerShiftAssignment in the UI.
    const writable=new Map();
    for(const w of internalRead?.value?.worksites??[])
-    if(UUID.test(w?.id??''))writable.set(w.id,{id:w.id,name:w.name??null,source:'internal',enabled:w.manualEntry===true});
+    if(UUID.test(w?.id??''))writable.set(w.id,{id:w.id,name:w.name??null,source:'internal',
+     enabled:w.manualEntry===true,reason:w.manualEntry===true?null:'manual-off'});
+   for(const site of ownRead?.status===200?ownRead.value?.sites??[]:[])
+    if(UUID.test(site?.id??''))writable.set(site.id,{id:site.id,name:site.name??null,source:'own-staff',
+     enabled:site.nfc!==true,reason:site.nfc===true?'nfc':null});
    for(const a of factoryRead?.value?.assignments??[]){
     if(a.membershipId!==context.membershipId||a.agencyId!==organizationId)continue;
     const site=(factoryRead?.value?.sites??[]).find(x=>x.id===a.worksiteId);
     if(site&&!writable.has(site.id))writable.set(site.id,{id:site.id,name:site.name??null,source:'factory',
-     enabled:a.nfc!==true&&site.mode==='self'});
+     enabled:a.nfc!==true&&site.mode==='self',
+     reason:a.nfc===true?'nfc':site.mode==='attendance'?'attendance':site.mode==='self'?null:'unset'});
    }
    const siteName=id=>writable.get(id)?.name
     ??(teamCtx?.sites??[]).find(x=>x.id===id)?.name??null;
-   const statedRange=!pending?message.match(/(?:с|от|od|з)\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:до|-|–|—|do)\s*([01]?\d|2[0-3])[:.]([0-5]\d)/i):null;
-   let start=statedRange?statedRange[1].padStart(2,'0')+':'+statedRange[2]
+   const statedRange=!pending?message.match(/(?:с|от|od|з|from)?\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*(?:до|do|to|[-–—])\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?(?!\d)/i):null;
+   let start=validTime(params.startTime)?params.startTime
+    :statedRange?statedRange[1].padStart(2,'0')+':'+(statedRange[2]??'00')
     :validTime(pending?.start)?pending.start:openShift?.start??plan?.start??closedShift?.start??null;
-   let siteId=UUID.test(pending?.siteId??'')?pending.siteId
+   let siteId=payload?.step==='site'&&UUID.test(payload.siteId??'')?payload.siteId
+    :UUID.test(pending?.siteId??'')?pending.siteId
     :openShift?.siteId??plan?.siteId??closedShift?.siteId
     ??([...writable.values()].filter(x=>x.enabled).length===1
       ?[...writable.values()].find(x=>x.enabled).id:null);
    let mode=pending?.mode==='correct'?'correct':'create';
    if(!pending&&closedShift&&!openShift)mode='correct';
    const correctable=mode==='correct'&&closedShift
-    &&(closedShift.source==='internal'||closedShift.editable);
+    &&(closedShift.source==='internal'||closedShift.source==='own-staff'&&closedShift.editable
+     ||closedShift.editable);
    const canRecord=mode==='create'
     ?!!siteId&&writable.get(siteId)?.enabled===true:!!correctable;
-   facts.missedClock={day,plan:plan?{start:plan.start,end:plan.end}:null,
+   const siteReason=siteId?writable.get(siteId)?.reason??null
+    :[...writable.values()].find(x=>!x.enabled)?.reason??null;
+   facts.missedClock={day,ordinary,plan:plan?{start:plan.start,end:plan.end}:null,
     recorded:recorded.map(x=>({start:x.start,end:x.end,open:x.open,source:x.source})),
-    canRecord,mode};
-   const baseState={kind:'missed-clock',day,start,siteId,mode};
+    canRecord,mode,siteReason,
+    sites:[...writable.values()].map(x=>({name:x.name,enabled:x.enabled,reason:x.reason}))};
+   const baseState={kind:'missed-clock',day,start,siteId,mode,ordinary};
    const messageAction=()=>actions.push({type:'confirm',label:K.message,confirmText:K.message,
     payload:{kind:'missed-clock',step:'message'}});
    // Message to leader/agency: hand over to the message scenario draft.
    const toMessage=(end)=>{
-    const draft=K.draft(day,start,end);
+    const draft=ordinary||pending?.ordinary?K.draftRecord(day,start,end):K.draft(day,start,end);
     const recipients=(teamCtx?.recipients??[]).filter(r=>UUID.test(r?.id??'')
      &&['team_leader','agency_admin','factory_admin'].includes(r.role));
     const labelOf=r=>(r.role==='team_leader'?K.leader:r.role==='factory_admin'?K.factory:K.agency)
@@ -1889,20 +2379,31 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
       siteId:chosen?.role==='team_leader'?siteId:null}};
    };
    const summary=(end)=>{
+    const enabledSites=[...writable.values()].filter(x=>x.enabled);
+    if(mode==='create'&&!siteId&&enabledSites.length>1){
+     for(const site of enabledSites.slice(0,8))
+      actions.push({type:'confirm',label:site.name??K.askSite,confirmText:site.name??K.askSite,
+       payload:{kind:'missed-clock',step:'site',siteId:site.id,end}});
+     messageAction();
+     nav('home',null,month,undefined,day);
+     return {text:K.summary(day,start,end,null)+' '+K.askSite,
+      actions,facts,exact:true,state:{...baseState,step:'confirm',end}};
+    }
     if(canRecord)actions.push({type:'confirm',label:mode==='correct'?K.correct:K.record,
      confirmText:mode==='correct'?K.correct:K.record,
      payload:{kind:'missed-clock',step:'record',end}});
     messageAction();
     nav('home',null,month,undefined,day);
-    return {text:canRecord?K.summary(day,start,end,siteName(siteId)):K.summaryMessage(day,start,end),
+    return {text:canRecord?K.summary(day,start,end,siteName(siteId))
+      :K.summaryMessage(day,start,end)+K.modeNote(siteReason),
      actions,facts,exact:true,state:{...baseState,step:'confirm',end}};
    };
    // Chosen end: button payload or typed time while waiting for it.
-   let end=validTime(payload?.end)?payload.end:validTime(pending?.end)?pending.end:null;
+   let end=validTime(payload?.end)?payload.end:validTime(params.endTime)?params.endTime:validTime(pending?.end)?pending.end:null;
    if(!end&&!pending){
     const stated=message.match(/(?:закончил|закончила|skończył\S*|закінчив|закінчила)\s+(?:в|о)?\s*([01]?\d|2[0-3])[:.]([0-5]\d)/i);
     if(stated)end=stated[1].padStart(2,'0')+':'+stated[2];
-    else if(statedRange)end=statedRange[3].padStart(2,'0')+':'+statedRange[4];
+    else if(statedRange)end=statedRange[3].padStart(2,'0')+':'+(statedRange[4]??'00');
    }
    if(!payload&&pending?.step==='end'){
     const times=message.match(/([01]?\d|2[0-3])[:.]([0-5]\d)/g)??[];
@@ -1929,13 +2430,20 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      result=closedShift.source==='factory'
       ?await internal(request,'/api/factory-timecards/'+organizationId+'/correct',
         {...body,reason:'Фактическое время смены'})
-      :await internal(request,'/api/timecards/'+organizationId+'/worker-correct',body);
+      :closedShift.source==='own-staff'
+       ?await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-correct',
+         {...body,breakStatus:body.breakStatus==='not-reported'?'not-taken':body.breakStatus,
+          reason:'Фактическое время смены'})
+       :await internal(request,'/api/timecards/'+organizationId+'/worker-correct',body);
     }else if(site){
      const body={operationId:randomUUID(),worksiteId:siteId,localDate:day,
       startTime:start,endTime:end,comment:''};
      result=site.source==='factory'
       ?await internal(request,'/api/factory-timecards/'+organizationId+'/create',body)
-      :await internal(request,'/api/timecards/'+organizationId+'/create',body);
+      :site.source==='own-staff'
+       ?await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-record',
+         {...body,breakStatus:'not-taken',breakMinutes:0,breakTreatment:'unpaid'})
+       :await internal(request,'/api/timecards/'+organizationId+'/create',body);
     }
     facts.missedClock.recordedNow=result?.status===200;
     nav('home',null,month,undefined,day);
@@ -2176,7 +2684,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {text:(edited?M.edited+' ':'')+M.draft(draft,chosen?.label??null),
     actions,facts,exact:true,state:nextState};
   }
-  if(['schedule','messages','notifications','workers','productions','settings','navigate','tour'].includes(intent)){
+  if(['schedule','messages','notifications','workers','productions','settings','navigate','tour','templates-help','registration'].includes(intent)){
    // Section reads for the full-app assistant. Aggregates only: counts
    // and own upcoming plan, never other workers' personal data, so the
    // phrasing model never receives more than the answer needs. Reads go
@@ -2232,7 +2740,32 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      tour:'Starting the tour of your workspace: the assistant will walk the visible sections and explain what each is for in your role.'},
    }[language];
    const sectionOf={schedule:'schedule',messages:'messages',notifications:'notifications',
-    workers:context.kind==='factory'?'own-workers':'workers',productions:'setup',settings:'settings'}[intent];
+    workers:context.kind==='factory'?'own-workers':'workers',productions:'setup',settings:'settings',
+    'templates-help':'templates',registration:'home'}[intent];
+   if(intent==='registration'){
+    const G={
+     ru:'Помогу с регистрацией и входом, но пароль и код из сообщения я никогда не спрашиваю и не ввожу — их вводите только вы на экране входа. Если пароль забыт, на экране входа есть восстановление пароля. Подключение к агентству или заводу подтверждается в кабинете после регистрации; если доступ не подтвердился, напишите агентству/заводу или сообщите разработчику кнопкой ниже.',
+     pl:'Pomogę z rejestracją i logowaniem, ale hasła ani kodu z wiadomości nigdy nie pytam i nie wpisuję — wpisujesz je tylko Ty na ekranie logowania. Zapomniane hasło odzyskasz na ekranie logowania. Połączenie z agencją albo zakładem potwierdza się w gabinecie po rejestracji; jeśli dostęp się nie potwierdził, napisz do agencji/zakładu albo zgłoś do programisty przyciskiem poniżej.',
+     uk:'Допоможу з реєстрацією і входом, але пароль і код із повідомлення я ніколи не питаю і не вводжу — їх вводите лише ви на екрані входу. Якщо пароль забуто, на екрані входу є відновлення пароля. Підключення до агенції або заводу підтверджується в кабінеті після реєстрації; якщо доступ не підтвердився, напишіть агенції/заводу або повідомте розробника кнопкою нижче.',
+     en:'I can help with registration and sign-in, but I never ask for or enter your password or the code from a message — only you enter those on the sign-in screen. A forgotten password is recovered on the sign-in screen. Joining an agency or factory is confirmed in the workspace after registration; if access was not confirmed, write to the agency/factory or report it to the developer with the button below.'}[language];
+    nav('home');actions.push({type:'report',label:t.report});
+    facts.registration={passwordNeverAsked:true};
+    return {text:G,actions,facts,exact:true};
+   }
+   if(intent==='templates-help'){
+    const month=todayStr().slice(0,7);
+    const directory=context.role==='worker'?await loadDirectory(month):null;
+    const mode=directory?siteModeOf(directory):'unknown';
+    const label2=sectionLabel(language,'templates',context.role,context.kind);
+    const intro={
+     ru:'Шаблон смены — ваша кнопка быстрой записи (название, начало и конец, перерыв) в разделе «'+label2+'». Я могу создать его сам: напишите, например, «создай шаблон с 7 до 15» — покажу и создам после подтверждения. ',
+     pl:'Szablon zmiany to Twój przycisk szybkiego zapisu (nazwa, początek i koniec, przerwa) w dziale „'+label2+'”. Mogę utworzyć go sam: napisz np. „utwórz szablon od 7 do 15” — pokażę i utworzę po potwierdzeniu. ',
+     uk:'Шаблон зміни — ваша кнопка швидкого запису (назва, початок і кінець, перерва) у розділі «'+label2+'». Я можу створити його сам: напишіть, наприклад, «створи шаблон з 7 до 15» — покажу і створю після підтвердження. ',
+     en:'A shift template is your quick-record button (name, start and end, break) in “'+label2+'”. I can create it myself: say e.g. “create a template from 7 to 15” — I will show it and create it after confirmation. '}[language];
+    nav('templates');nav('home');
+    facts.templatesHelp={mode,sites:directory?.sites.map(x=>({name:x.name,enabled:x.enabled,reason:x.reason}))??[]};
+    return {text:intro+templateModeText(language,mode==='mixed'?'self':mode),actions,facts,exact:true};
+   }
    if(intent==='tour'){
     actions.push({type:'tour',label:({ru:'Начать тур',pl:'Rozpocznij wycieczkę',uk:'Почати тур',en:'Start the tour'})[language]});
     facts.tour={role:context.role,kind:context.kind};
@@ -2251,7 +2784,82 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const entries=Array.isArray(ctx?.entries)?ctx.entries:[];
    if(intent==='schedule'){
     if(!ctx)return {text:team?.status===403?R.denied(label):R.unavailable(label),actions,facts,exact:true};
-    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+    const today=todayStr();
+    const dayParam=parseDayParam();
+    const personCandidate=extractPerson();
+    const pick=actionPayload?.kind==='person-pick'||actionPayload?.kind==='site-pick'?actionPayload:null;
+    // A named day / person / site, or «who comes tomorrow»: list the plan
+    // for that day with real names from this cabinet.
+    if(dayParam||personCandidate||params.site||pick||/кто|kto|хто|who/i.test(message)){
+     const S={
+      ru:{askPerson:'Нашёл несколько человек с таким именем. Чей график показать?',
+       noPerson:name=>'Человека «'+name+'» в этом кабинете я не нашёл, поэтому график не выдумываю.',
+       denied:'График другого работника я показываю только тем, у кого есть на это права в кабинете.',
+       list:(day,rows)=>'По графику '+day+' выходят:\n'+rows.join('\n')+'\nЭто план; записанный факт потом виден в разделе смен.',
+       none:day=>'По графику на '+day+' запланированных смен я не вижу в этом кабинете.',
+       unnamed:'получатели не указаны',you:'вы'},
+      pl:{askPerson:'Znalazłem kilka osób o takim imieniu. Czyj grafik pokazać?',
+       noPerson:name=>'Osoby „'+name+'” w tym gabinecie nie znalazłem, więc grafiku nie wymyślam.',
+       denied:'Grafik innego pracownika pokazuję tylko osobom z uprawnieniami w gabinecie.',
+       list:(day,rows)=>'Według grafiku '+day+' przychodzą:\n'+rows.join('\n')+'\nTo plan; zapisany fakt widać potem w dziale zmian.',
+       none:day=>'W grafiku na '+day+' zaplanowanych zmian w tym gabinecie nie widzę.',
+       unnamed:'odbiorcy nie wskazani',you:'Ty'},
+      uk:{askPerson:'Знайшов кількох людей з таким ім’ям. Чий графік показати?',
+       noPerson:name=>'Людину «'+name+'» у цьому кабінеті я не знайшов, тому графік не вигадую.',
+       denied:'Графік іншого працівника я показую лише тим, хто має на це права в кабінеті.',
+       list:(day,rows)=>'За графіком '+day+' виходять:\n'+rows.join('\n')+'\nЦе план; записаний факт потім видно в розділі змін.',
+       none:day=>'За графіком на '+day+' запланованих змін у цьому кабінеті я не бачу.',
+       unnamed:'отримувачі не вказані',you:'ви'},
+      en:{askPerson:'I found several people with that name. Whose schedule should I show?',
+       noPerson:name=>'I did not find “'+name+'” in this workspace, so I will not invent a schedule.',
+       denied:'I show another worker’s schedule only to people with that right in the workspace.',
+       list:(day,rows)=>'Scheduled for '+day+':\n'+rows.join('\n')+'\nThat is the plan; the recorded fact shows later in the shifts section.',
+       none:day=>'I see no planned shifts for '+day+' in this workspace.',
+       unnamed:'recipients not named',you:'you'},
+     }[language];
+     const day=dayParam??shiftDayStr(today,1);
+     const directory=await loadDirectory(day.slice(0,7));
+     let person=null;
+     const pickedId=UUID.test(pick?.personId??'')?pick.personId:null;
+     if(pickedId)person=directory.people.find(x=>x.id===pickedId)??{id:pickedId,name:pick.personName??null};
+     else if(personCandidate){
+      const matches=directory.people.filter(x=>x.name&&personMatches(personCandidate,x.name));
+      if(context.role==='worker'&&!matches.some(x=>x.id===context.membershipId)){
+       facts.schedule={day,person:personCandidate,denied:true};
+       return {text:S.denied,actions,facts,exact:true};}
+      if(matches.length>1){
+       for(const m of matches.slice(0,8))actions.push({type:'confirm',label:m.name,confirmText:m.name,
+        payload:{kind:'person-pick',intent:'schedule',personId:m.id,personName:m.name,date:day}});
+       facts.schedule={day,person:personCandidate,matches:matches.map(m=>m.name)};
+       return {text:S.askPerson,actions,facts,exact:true};}
+      if(matches.length===1)person=matches[0];
+      else{facts.schedule={day,person:personCandidate,found:false};
+       return {text:S.noPerson(personCandidate),actions,facts,exact:true};}
+     }
+     let site=null;
+     if(params.site){
+      const wanted=normName(params.site);
+      site=directory.sites.find(x=>x.name&&(personMatches(params.site,x.name)
+       ||normName(x.name).includes(wanted)))??null;
+     }
+     const nameOf=id=>id===context.membershipId?S.you
+      :directory.people.find(x=>x.id===id)?.name??null;
+     const plans=directory.plans.filter(pl=>pl.day===day
+      &&(!person||pl.recipients.includes(person.id))
+      &&(!site||pl.siteId===site.id)
+      &&(context.role!=='worker'||!pl.recipients.length||pl.recipients.includes(context.membershipId)))
+      .sort((a,b)=>a.start.localeCompare(b.start));
+     const rows=plans.slice(0,20).map(pl=>{
+      const who=pl.recipients.length
+       ?[...new Set(pl.recipients.map(nameOf).filter(Boolean))].join(', ')||S.unnamed
+       :S.unnamed;
+      const siteName=pl.siteId?directory.sites.find(x=>x.id===pl.siteId)?.name:null;
+      return '• '+pl.start+'–'+pl.end+' — '+who+(siteName?' · '+siteName:'');
+     });
+     facts.schedule={day,planned:plans.length,person:person?.name??null,site:site?.name??null,
+      rows:plans.map(pl=>({start:pl.start,end:pl.end,recipients:pl.recipients.length}))};
+     return {text:rows.length?S.list(day,rows):S.none(day),actions,facts,exact:true};
+    }
     const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
     const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     const plans=[];
@@ -2277,23 +2885,93 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text:R.messages(unread,messages.length,label),actions,facts,exact:true};
    }
    if(intent==='notifications'){
-    const inbox=await internal(request,'/api/inbox/'+organizationId+'/context');
-    if(inbox?.status!==200||!inbox.value){
-     if(!ctx)return {text:inbox?.status===403||team?.status===403?R.denied(label):R.unavailable(label),actions,facts,exact:true};
-     const unread=entries.filter(e=>!e.outgoing&&!e.read).length;
-     facts.notifications={attention:unread,source:'team'};
-     return {text:R.notifications(unread,label),actions,facts,exact:true};
-    }
-    const states=inbox.value.states&&typeof inbox.value.states==='object'?inbox.value.states:{};
-    const active=list=>(Array.isArray(list)?list:[]).filter(e=>e&&!e.read);
-    const attention=active(inbox.value.joins).length+active(inbox.value.backdated).length
-     +(Array.isArray(inbox.value.requests)?inbox.value.requests.filter(e=>e?.state==='pending').length:0)
-     +active(inbox.value.factoryReceipts).length;
-    facts.notifications={attention,joins:active(inbox.value.joins).length,
-     backdated:active(inbox.value.backdated).length,
-     pendingRequests:Array.isArray(inbox.value.requests)?inbox.value.requests.filter(e=>e?.state==='pending').length:0,
-     receipts:active(inbox.value.factoryReceipts).length,archived:Object.keys(states).length};
-    return {text:R.notifications(attention,label),actions,facts,exact:true};
+    // Same sources as the header bell: team badge/context unread, inbox
+    // (joins, backdated, pending requests, factory receipts) respecting
+    // archived/deleted states, payslip notices for an agency worker and
+    // pending applications for an agency admin. A source that fails is
+    // named as unavailable instead of silently counting as zero, so the
+    // assistant never says «nothing» while the bell is lit.
+    const N={
+     ru:{head:n=>'На колокольчике сейчас: '+n+'. По видам: ',none:'На колокольчике сейчас пусто: уведомлений, требующих внимания, я не вижу ни в одном источнике.',
+      team:'сообщения и извещения кабинета',message:'сообщения',absence:'отсутствия',schedule:'график',
+      joins:'подключения работников',backdated:'смены задним числом',requests:'смены на подтверждение',
+      receipts:'табели от производств',payslips:'расчётные листки',applications:'заявки работников',
+      partial:' Часть источников сейчас не прочиталась, поэтому цифра может быть неполной — откройте раздел по кнопке ниже.',
+      tail:label=>' Детали и решения — в разделе «'+label+'» по кнопке ниже.'},
+     pl:{head:n=>'Na dzwonku jest teraz: '+n+'. Według rodzajów: ',none:'Na dzwonku jest teraz pusto: powiadomień wymagających uwagi nie widzę w żadnym źródle.',
+      team:'wiadomości i zawiadomienia gabinetu',message:'wiadomości',absence:'nieobecności',schedule:'grafik',
+      joins:'podłączenia pracowników',backdated:'zmiany wsteczne',requests:'zmiany do potwierdzenia',
+      receipts:'karty czasu z zakładów',payslips:'rozliczenia wynagrodzeń',applications:'zgłoszenia pracowników',
+      partial:' Część źródeł teraz się nie odczytała, więc liczba może być niepełna — otwórz dział przyciskiem poniżej.',
+      tail:label=>' Szczegóły i decyzje — dział „'+label+'” przyciskiem poniżej.'},
+     uk:{head:n=>'На дзвіночку зараз: '+n+'. За видами: ',none:'На дзвіночку зараз порожньо: сповіщень, що потребують уваги, я не бачу в жодному джерелі.',
+      team:'повідомлення й сповіщення кабінету',message:'повідомлення',absence:'відсутності',schedule:'графік',
+      joins:'підключення працівників',backdated:'зміни заднім числом',requests:'зміни на підтвердження',
+      receipts:'табелі від виробництв',payslips:'розрахункові листки',applications:'заявки працівників',
+      partial:' Частина джерел зараз не прочиталася, тому цифра може бути неповною — відкрийте розділ кнопкою нижче.',
+      tail:label=>' Деталі й рішення — розділ «'+label+'» кнопкою нижче.'},
+     en:{head:n=>'The bell currently shows: '+n+'. By type: ',none:'The bell is currently empty: I see no notifications needing attention in any source.',
+      team:'workspace messages and notices',message:'messages',absence:'absences',schedule:'schedule',
+      joins:'worker join requests',backdated:'backdated shifts',requests:'shifts awaiting approval',
+      receipts:'factory timesheets',payslips:'payslips',applications:'worker applications',
+      partial:' Some sources could not be read right now, so the number may be incomplete — open the section with the button below.',
+      tail:label=>' Details and decisions are in “'+label+'” with the button below.'},
+    }[language];
+    const [badge,inbox,pay,applications]=await Promise.all([
+     internal(request,'/api/team/'+organizationId+'/badge'),
+     internal(request,'/api/inbox/'+organizationId+'/context'),
+     context.role==='worker'&&context.kind!=='factory'
+      ?internal(request,'/api/pay-notices/'+organizationId+'/context'):Promise.resolve(null),
+     context.role==='agency_admin'
+      ?internal(request,'/api/worker-enrollment/agency/'+organizationId):Promise.resolve(null)]);
+    const unavailable=[];
+    const badgeUnread=badge?.status===200&&Number.isSafeInteger(badge.value?.unread)?badge.value.unread:null;
+    const ctxUnread=Number.isSafeInteger(ctx?.unread)?ctx.unread:null;
+    let teamUnread=badgeUnread??ctxUnread;
+    if(teamUnread===null){teamUnread=entries.filter(e=>!e.outgoing&&!e.read).length;
+     if(!ctx)unavailable.push('team');}
+    const byKind={};
+    for(const e of entries)if(!e.outgoing&&!e.read&&typeof e.kind==='string')
+     byKind[e.kind]=(byKind[e.kind]??0)+1;
+    let joins=0,backdated=0,requests=0,receipts=0;
+    if(inbox?.status===200&&inbox.value){
+     const states=inbox.value.states&&typeof inbox.value.states==='object'?inbox.value.states:{};
+     const active=(list,anchor)=>Array.isArray(list)
+      ?list.filter(e=>e&&!e.read&&states[anchor(e)]!=='archived'&&states[anchor(e)]!=='deleted').length:0;
+     joins=active(inbox.value.joins,e=>'agency-join-'+e.id);
+     backdated=active(inbox.value.backdated,e=>'backdated-'+e.source+'-'+e.id);
+     requests=Array.isArray(inbox.value.requests)
+      ?inbox.value.requests.filter(e=>e?.state==='pending'
+        &&states['earlier-shift-'+e.id]!=='archived'&&states['earlier-shift-'+e.id]!=='deleted').length:0;
+     receipts=active(inbox.value.factoryReceipts,e=>'factory-receipt-'+e.id);
+    }else unavailable.push('inbox');
+    let payslipNotices=0;
+    if(pay){if(pay.status===200&&Array.isArray(pay.value?.items))
+      payslipNotices=pay.value.items.filter(n=>n&&!n.read&&n.state==='active').length;
+     else if(pay.status!==403&&pay.status!==404)unavailable.push('pay-notices');}
+    let applicationCount=0;
+    if(applications){if(applications.status===200&&Array.isArray(applications.value?.applications))
+      applicationCount=applications.value.applications.length;
+     else if(applications.status!==403&&applications.status!==404)unavailable.push('applications');}
+    const attention=teamUnread+joins+backdated+requests+receipts+payslipNotices+applicationCount;
+    facts.notifications={attention,badge:badgeUnread,teamUnread,byKind,joins,backdated,
+     pendingRequests:requests,receipts,payslipNotices,applications:applicationCount,unavailable};
+    if(!attention&&unavailable.length)
+     return {text:(team?.status===403||inbox?.status===403?R.denied(label):R.unavailable(label))+N.partial,
+      actions,facts,exact:true};
+    if(!attention)return {text:N.none+N.tail(label),actions,facts,exact:true};
+    const parts=[];
+    if(teamUnread)parts.push(N.team+' — '+teamUnread
+     +(Object.keys(byKind).length?' ('+Object.entries(byKind)
+       .map(([kind,n])=>(N[kind]??kind)+' '+n).join(', ')+')':''));
+    if(joins)parts.push(N.joins+' — '+joins);
+    if(backdated)parts.push(N.backdated+' — '+backdated);
+    if(requests)parts.push(N.requests+' — '+requests);
+    if(receipts)parts.push(N.receipts+' — '+receipts);
+    if(payslipNotices)parts.push(N.payslips+' — '+payslipNotices);
+    if(applicationCount)parts.push(N.applications+' — '+applicationCount);
+    return {text:N.head(attention)+parts.join('; ')+'.'+(unavailable.length?N.partial:'')+N.tail(label),
+     actions,facts,exact:true};
    }
    if(intent==='workers'){
     if(context.role==='worker')return {text:R.denied(label),actions,facts,exact:true};
@@ -2325,12 +3003,73 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {text:R.settings(label,payslipsEnabled),actions,facts,exact:true};
   }
   if(intent==='loading'||intent==='diagnostics'){
+   // Honest cause from tab diagnostics + workspace access status:
+   // server waking (503/5xx/timeout), access denied (403), expired
+   // session (401), offline, stale cache with its age, or an empty
+   // state with no load errors at all. Soft refresh first, no full
+   // page reload; developer report always offered.
    const failed=diagnostics.filter(d=>d.kind==='error'),slow=diagnostics.filter(d=>d.kind==='slow');
-   facts.diagnostics={errors:failed.length,slow:slow.length,
-    labels:[...new Set(diagnostics.map(d=>d.label))].slice(0,5)};
+   const labels=diagnostics.map(d=>d.label.toLowerCase());
+   const statuses=diagnostics.map(d=>d.status).filter(Boolean);
+   const has=(...needles)=>labels.some(l=>needles.some(n=>l.includes(n)));
+   const cacheEvent=diagnostics.find(d=>/cache|stale/.test(d.label.toLowerCase()));
+   const cacheAgeMs=cacheEvent?(cacheEvent.ageMs??cacheEvent.ms
+    ??(cacheEvent.at?Math.max(0,now()-Date.parse(cacheEvent.at)):null)):null;
+   let cause='unknown';
+   if(has('offline')||/офлайн|нет интернета|без интернета|brak internetu|немає інтернету|offline|no internet/i.test(message))cause='offline';
+   else if(statuses.includes(401)||has('401','login','unauthorized')||context.accessStatus===401)cause='session';
+   else if(statuses.includes(403)||has('403','denied','forbidden')||context.accessStatus===403)cause='denied';
+   else if(statuses.some(x=>x>=500||x===429)||has('503','502','504','server','timeout','waking','cold')
+    ||context.accessStatus>=500)cause='waking';
+   else if(cacheEvent&&(cacheAgeMs===null||cacheAgeMs>120000
+    ||/старый|старые|stale|old cache|stare|старі/i.test(message)))cause='stale-cache';
+   else if(has('empty','no-data','nodata')||/пусто|пустой|прочерк|puste|kreski|порожн|прочерки|empty|dashes/i.test(message))cause='empty';
+   else if(slow.length||failed.length)cause='slow';
+   const ageLabel=ms=>ms===null||ms===undefined?null
+    :ms<60000?Math.max(1,Math.round(ms/1000))+' s'
+    :ms<3600000?Math.round(ms/60000)+' min':Math.round(ms/360000)/10+' h';
+   const L={
+    ru:{waking:'Похоже, сервер просыпался после паузы (ошибка 503/таймаут загрузки): данные не успели прийти, а не пропали. Приложение само повторяет загрузку — подождите немного на этом экране, затем нажмите «Обновить раздел» (мягкое обновление без перезагрузки страницы). Если прочерки останутся, нажмите «Сообщить разработчику», я приложу диагностику.',
+     denied:'Похоже на отказ доступа (403): у вашей роли в этом кабинете нет прав на эти данные, поэтому раздел пустой. Проверьте, что открыт нужный кабинет; если права должны быть, напишите агентству/руководителю или сообщите разработчику кнопкой ниже.',
+     session:'Похоже, сессия истекла (401): нужно войти заново на экране входа. Пароль я никогда не спрашиваю и не ввожу — введите его сами. После входа данные догрузятся; если нет — «Обновить раздел» или «Сообщить разработчику».',
+     offline:'Похоже, нет сети (офлайн): данные не могут догрузиться, пока соединение не вернётся. Проверьте интернет, затем нажмите «Обновить раздел» — приложение догрузит данные без перезагрузки страницы.',
+     stale:age=>'На экране старые данные из кэша'+(age?' (возраст примерно '+age+')':'')+': свежие ещё не догрузились. Нажмите «Обновить раздел» для мягкой догрузки; если возраст не уменьшится, сообщите разработчику кнопкой ниже.',
+     empty:'Ошибок загрузки я не вижу: похоже, за этот период данных просто нет (пустое состояние), а не сбой. Проверьте месяц/раздел; для проверки нажмите «Обновить раздел», а если данные точно должны быть — «Сообщить разработчику».',
+     slow:'Загрузка идёт медленно, но приложение само повторяет её в фоне. Подождите немного на этом экране, затем нажмите «Обновить раздел» (мягкое обновление без перезагрузки). Если не поможет — «Сообщить разработчику», я приложу диагностику.',
+     unknown:'Точную причину по диагностике этой вкладки не вижу. Нажмите «Обновить раздел» для мягкой догрузки без перезагрузки страницы; если пусто останется, нажмите «Сообщить разработчику» — я приложу диагностику, и причину будет видно по логам.'},
+    pl:{waking:'Wygląda na to, że serwer budził się po przerwie (błąd 503/timeout ładowania): dane nie zdążyły przyjść, a nie zniknęły. Aplikacja sama ponawia ładowanie — poczekaj chwilę na tym ekranie, potem użyj „Odśwież sekcję” (miękkie odświeżenie bez przeładowania strony). Jeśli kreski zostaną, użyj „Zgłoś do programisty”, dołączę diagnostykę.',
+     denied:'Wygląda na odmowę dostępu (403): Twoja rola w tym gabinecie nie ma praw do tych danych, dlatego dział jest pusty. Sprawdź, czy otwarty jest właściwy gabinet; jeśli prawa powinny być, napisz do agencji/kierownika albo zgłoś do programisty przyciskiem poniżej.',
+     session:'Wygląda na to, że sesja wygasła (401): trzeba zalogować się ponownie na ekranie logowania. Hasła nigdy nie pytam i nie wpisuję — wpisz je sam. Po zalogowaniu dane się doczytają; jeśli nie — „Odśwież sekcję” albo „Zgłoś do programisty”.',
+     offline:'Wygląda na brak sieci (offline): dane nie doczytają się, dopóki połączenie nie wróci. Sprawdź internet, potem użyj „Odśwież sekcję” — aplikacja doczyta dane bez przeładowania strony.',
+     stale:age=>'Na ekranie są stare dane z pamięci podręcznej'+(age?' (wiek około '+age+')':'')+': świeże jeszcze się nie doczytały. Użyj „Odśwież sekcję” do miękkiego doczytania; jeśli wiek się nie zmniejszy, zgłoś do programisty przyciskiem poniżej.',
+     empty:'Błędów ładowania nie widzę: wygląda na to, że za ten okres danych po prostu nie ma (pusty stan), a nie awaria. Sprawdź miesiąc/dział; dla pewności użyj „Odśwież sekcję”, a jeśli dane na pewno powinny być — „Zgłoś do programisty”.',
+     slow:'Ładowanie idzie wolno, ale aplikacja sama ponawia je w tle. Poczekaj chwilę na tym ekranie, potem użyj „Odśwież sekcję” (miękkie odświeżenie bez przeładowania). Jeśli nie pomoże — „Zgłoś do programisty”, dołączę diagnostykę.',
+     unknown:'Dokładnej przyczyny w diagnostyce tej karty nie widzę. Użyj „Odśwież sekcję” do miękkiego doczytania bez przeładowania strony; jeśli nadal będzie pusto, użyj „Zgłoś do programisty” — dołączę diagnostykę i przyczynę będzie widać w logach.'},
+    uk:{waking:'Схоже, сервер прокидався після паузи (помилка 503/таймаут завантаження): дані не встигли прийти, а не зникли. Застосунок сам повторює завантаження — зачекайте трохи на цьому екрані, потім натисніть «Оновити розділ» (м’яке оновлення без перезавантаження сторінки). Якщо прочерки залишаться, натисніть «Повідомити розробника», я додам діагностику.',
+     denied:'Схоже на відмову доступу (403): у вашої ролі в цьому кабінеті немає прав на ці дані, тому розділ порожній. Перевірте, що відкрито потрібний кабінет; якщо права мають бути, напишіть агенції/керівнику або повідомте розробника кнопкою нижче.',
+     session:'Схоже, сесія закінчилася (401): потрібно увійти знову на екрані входу. Пароль я ніколи не питаю і не вводжу — введіть його самі. Після входу дані довантажаться; якщо ні — «Оновити розділ» або «Повідомити розробника».',
+     offline:'Схоже, немає мережі (офлайн): дані не можуть довантажитися, поки з’єднання не повернеться. Перевірте інтернет, потім натисніть «Оновити розділ» — застосунок довантажить дані без перезавантаження сторінки.',
+     stale:age=>'На екрані старі дані з кешу'+(age?' (вік приблизно '+age+')':'')+': свіжі ще не довантажилися. Натисніть «Оновити розділ» для м’якого довантаження; якщо вік не зменшиться, повідомте розробника кнопкою нижче.',
+     empty:'Помилок завантаження я не бачу: схоже, за цей період даних просто немає (порожній стан), а не збій. Перевірте місяць/розділ; для перевірки натисніть «Оновити розділ», а якщо дані точно мають бути — «Повідомити розробника».',
+     slow:'Завантаження йде повільно, але застосунок сам повторює його у фоні. Зачекайте трохи на цьому екрані, потім натисніть «Оновити розділ» (м’яке оновлення без перезавантаження). Якщо не допоможе — «Повідомити розробника», я додам діагностику.',
+     unknown:'Точну причину за діагностикою цієї вкладки не бачу. Натисніть «Оновити розділ» для м’якого довантаження без перезавантаження сторінки; якщо порожньо залишиться, натисніть «Повідомити розробника» — я додам діагностику, і причину буде видно за логами.'},
+    en:{waking:'It looks like the server was waking up after a pause (503/load timeout): the data did not arrive in time, it did not disappear. The app retries loading by itself — wait a little on this screen, then use “Refresh section” (a soft refresh without reloading the page). If the dashes remain, use “Report to the developer” and I will attach diagnostics.',
+     denied:'This looks like access denied (403): your role in this workspace has no rights to this data, so the section is empty. Check that the right workspace is open; if you should have access, write to the agency/leader or report it to the developer with the button below.',
+     session:'It looks like the session expired (401): sign in again on the sign-in screen. I never ask for or enter your password — enter it yourself. After sign-in the data will load; if not, use “Refresh section” or “Report to the developer”.',
+     offline:'It looks like there is no network (offline): data cannot finish loading until the connection returns. Check your internet, then use “Refresh section” — the app will load the data without reloading the page.',
+     stale:age=>'The screen shows stale cached data'+(age?' (about '+age+' old)':'')+': fresh data has not loaded yet. Use “Refresh section” for a soft reload of the data; if the age does not drop, report it to the developer with the button below.',
+     empty:'I see no loading errors: it looks like there is simply no data for this period (an empty state), not a failure. Check the month/section; use “Refresh section” to verify, and if data should definitely exist, “Report to the developer”.',
+     slow:'Loading is slow, but the app retries it in the background by itself. Wait a little on this screen, then use “Refresh section” (a soft refresh without a page reload). If that does not help, “Report to the developer” and I will attach diagnostics.',
+     unknown:'I cannot see the exact cause in this tab diagnostics. Use “Refresh section” for a soft data reload without reloading the page; if it stays empty, use “Report to the developer” — I will attach diagnostics so the cause is visible in the logs.'},
+   }[language];
+   facts.diagnostics={cause,errors:failed.length,slow:slow.length,
+    labels:[...new Set(diagnostics.map(d=>d.label))].slice(0,5),
+    statuses,cacheAgeMs,accessStatus:context.accessStatus??null};
    const detail=diagnostics.length?t.loadingDetail(diagnostics.length,failed.length,slow.length):t.loadingNone;
-   actions.push({type:'reload',label:t.reload},{type:'report',label:t.report});
-   return {text:t.loading(detail),actions,facts};
+   actions.push({type:'reload',label:t.reload,payload:{soft:true,section:context.section??null}},
+    {type:'report',label:t.report});
+   const text=cause==='stale-cache'?L.stale(ageLabel(cacheAgeMs)):L[cause]??L.unknown;
+   return {text:text+' '+detail,actions,facts,exact:true};
   }
   if(intent==='diagnostics-unused'){
    actions.push({type:'report',label:t.report});
@@ -2389,7 +3128,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     en:'OK, I left the current scenario and sent or cancelled nothing. How can I help?'}[language];
    return reply(200,{text:resetText,actions:[],quickReplies:[],aiUsed:false,state:null});
   }
-  if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
+  let modelParams={};
+  if(actionPayload?.kind==='person-pick'||actionPayload?.kind==='site-pick'){
+   intent=['hours','schedule'].includes(actionPayload.intent)?actionPayload.intent:'hours';
+   modelParams={...(typeof actionPayload.date==='string'?{date:actionPayload.date}:{}),
+    ...(typeof actionPayload.site==='string'?{site:actionPayload.site}:{})};
+  }
+  else if(actionPayload?.kind==='absence-cancel')intent='absence-cancel';
   else if(actionPayload?.kind==='absence')intent='absence';
   else if(actionPayload?.kind==='message')intent='message';
   else if(actionPayload?.kind==='payslips')intent='payslips';
@@ -2456,12 +3201,39 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   // text is validated (known step, no digits, bounded length) and any
   // failure keeps the deterministic plan, so the tour never breaks.
   if(actionPayload?.kind==='tour'||actionPayload?.kind==='tour-question'){
+   // Worker tour templates step text follows the site recording mode.
+   let tourMode=null;
+   if(context.role==='worker'&&organizationId){
+    const month=context.currentMonth;
+    const [internalRead,factoryRead,ownRead]=await Promise.all([
+     context.kind==='factory'?Promise.resolve(null)
+      :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
+     context.kind==='factory'?Promise.resolve(null)
+      :internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month),
+     context.kind==='factory'
+      ?internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
+      :Promise.resolve(null)]);
+    const sites=[];
+    for(const w of internalRead?.status===200?internalRead.value?.worksites??[]:[])
+     sites.push({enabled:w.manualEntry===true,reason:w.manualEntry===true?null:'manual-off'});
+    if(factoryRead?.status===200)for(const a of factoryRead.value?.assignments??[]){
+     if(a.membershipId!==context.membershipId||a.agencyId!==organizationId)continue;
+     const site=(factoryRead.value?.sites??[]).find(x=>x.id===a.worksiteId);
+     if(site)sites.push({enabled:a.nfc!==true&&site.mode==='self',
+      reason:a.nfc===true?'nfc':site.mode==='attendance'?'attendance':site.mode==='self'?null:'unset'});
+    }
+    for(const site of ownRead?.status===200?ownRead.value?.sites??[]:[])
+     sites.push({enabled:site.nfc!==true,reason:site.nfc===true?'nfc':null});
+    const known=sites.filter(x=>x.enabled||x.reason);
+    tourMode=!known.length?'unknown':known.some(x=>x.enabled)?'self'
+     :known.some(x=>x.reason==='nfc')?'nfc':'attendance';
+   }
    const menu=sanitizeTourMenu(actionPayload.menu,language,context.role,context.kind);
    const map=capabilityMap(language,{role:context.role,kind:context.kind,menu});
    const cleanTourText=value=>typeof value==='string'&&!/\d/.test(value)
     ?stripMarkdown(value).slice(0,420):null;
    if(actionPayload.kind==='tour'){
-    const plan=tourPlan({language,role:context.role,kind:context.kind,menu});
+    const plan=tourPlan({language,role:context.role,kind:context.kind,menu,mode:tourMode});
     let intro=plan.intro,texts={},aiUsed=false;
     if(model){
      try{
@@ -2488,7 +3260,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      tour:{intro,steps:plan.steps.map(step=>({...step,...(texts[step.id]?{text:texts[step.id]}:{})}))}});
    }
    const section=SECTIONS.has(actionPayload.section)?actionPayload.section:'home';
-   const {step,text:fallback}=tourSectionAnswer({language,role:context.role,kind:context.kind,menu,section});
+   const {step,text:fallback}=tourSectionAnswer({language,role:context.role,kind:context.kind,menu,section,mode:tourMode});
    let text=fallback,aiUsed=false;
    if(model){
     try{
@@ -2542,7 +3314,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      'Who is asking: role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')
       +', language='+language+', screen='+section+', currentMonth='+context.currentMonth
       +', pendingScenario='+(state?.kind??'none')+'.',
-     'Return ONLY JSON: {"tool":"<tool id>","params":{"month":"YYYY-MM","date":"YYYY-MM-DD","section":"<section id>","rateCents":1234,"basis":"net|gross","startTime":"HH:MM","endTime":"HH:MM","language":"pl|uk|ru|en","topic":"..."}} with only the params that apply, or {"clarify":"<one short question in the user language>"}.',
+     'Extract a named person into params.person and a named worksite/production into params.site exactly as the user wrote them (never invent or complete a name); a stated day into params.date, an absence range end into params.dateTo and its reason into params.reason.',
+     'Return ONLY JSON: {"tool":"<tool id>","params":{"month":"YYYY-MM","date":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","person":"...","site":"...","reason":"...","section":"<section id>","rateCents":1234,"basis":"net|gross","startTime":"HH:MM","endTime":"HH:MM","language":"pl|uk|ru|en","topic":"..."}} with only the params that apply, or {"clarify":"<one short question in the user language>"}.',
     ].join('\n'),messages:[...history,{role:'user',text:message}]});
     const choice=validateModelChoice(raw,{role:context.role});
     if(choice?.invalid){
@@ -2569,7 +3342,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     if(choice?.tool){
      routerLog('ok','tool='+choice.tool.id);
      routedByModel=true;
-     const params=choice.params;
+     const params=choice.params;modelParams=params;
      if(state&&choice.tool.intent!==state.kind)state=null;
      intent=choice.tool.intent;
      if(params.month&&!toolMessage.includes(params.month))toolMessage+=' '+params.month;
@@ -2596,7 +3369,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    &&Number.isSafeInteger(body.personalRate.cents)
    &&body.personalRate.cents>=1&&body.personalRate.cents<=9999999
    ?{basis:body.personalRate.basis,cents:body.personalRate.cents}:null;
-  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state,personalRate,explicitHelp});
+  const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state,personalRate,explicitHelp,params:modelParams});
   tool.facts.diagnosticsCount=diagnostics.length;
   let text=tool.text,aiUsed=routedByModel,notice=routerNotice;
   if(model&&!tool.exact&&!routerNotice){
