@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourNavigationPhases,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourElementIndex,tourNavigationPhases,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,TOUR_LOAD_TIMEOUT_MS,TOUR_STEP_ELEMENTS} from '../src/hosted/assistant-tour.ts';
 import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
@@ -144,9 +144,12 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.match(assistant,/tourCopy\.loading\(step\.title,load\.seconds\)/);
  assert.match(assistant,/tourCopy\.waitMore/);
  assert.match(assistant,/probeTourStep/);
- // Heading and key button are both highlighted; guide cursor glides.
- assert.match(assistant,/ai-tour-highlight is-key/);
- assert.match(assistant,/tourKeyButton/);
+ // Only the elements the step text names are highlighted, in order;
+ // no primary-looking-button heuristic may substitute a foreign
+ // button (live defect: absence button framed on «Мой кабинет»).
+ assert.doesNotMatch(assistant,/tourKeyButton|is-key/);
+ assert.match(assistant,/data-tour-element="\$\{key\}"/);
+ assert.match(assistant,/tourElementIndex\(found\.length,readyFor\)/);
  assert.match(assistant,/ai-cursor is-guide/);
  // Frame/cursor only on real section elements, never on the card:
  // targets exclude the tour's own DOM, placement uses the measured
@@ -303,4 +306,57 @@ test('tour ends back in the main cabinet, empty sections explain fast',()=>{
  assert.match(assistant,/\.empty-state,\.template-empty,\.preview-empty-state/);
  assert.match(assistant,/load\.empty\?' '\+tourCopy\.emptyNote/);
  assert.match(assistant,/last\?tourCopy\.done:tourCopy\.close/);
+});
+
+test('step highlights only the elements its text names, in order',()=>{
+ const worker=buildTourSteps('worker','agency',
+  menu(['home','timecards','schedule','messages','notifications','payslips']),'ru');
+ // «Мой кабинет» talks about hours, shifts, preliminary net and the
+ // calendar — exactly those, in that order; the absence button is
+ // not among them and belongs only to the absence step's probe.
+ assert.deepEqual(worker.find(s=>s.id==='home').elements,
+  ['home-hours','home-shifts','home-earnings','home-calendar']);
+ assert.deepEqual(worker.find(s=>s.id==='personal-rate').elements,
+  TOUR_STEP_ELEMENTS['personal-rate']);
+ assert.deepEqual(worker.find(s=>s.id==='templates').elements,
+  ['templates-panel','templates-add']);
+ for(const step of worker){
+  if(['home','personal-rate','templates'].includes(step.id))continue;
+  assert.equal(step.elements,undefined,step.id); // heading only
+ }
+ const agency=buildTourSteps('agency_admin','agency',menu(['home','workers']),'ru');
+ assert.equal(agency.find(s=>s.id==='home').elements,undefined);
+ // Sequence: one element at a time, stays on the last, no wrap.
+ assert.equal(tourElementIndex(4,0),0);
+ assert.equal(tourElementIndex(4,TOUR_ELEMENT_DWELL_MS-1),0);
+ assert.equal(tourElementIndex(4,TOUR_ELEMENT_DWELL_MS),1);
+ assert.equal(tourElementIndex(4,TOUR_ELEMENT_DWELL_MS*3),3);
+ assert.equal(tourElementIndex(4,TOUR_ELEMENT_DWELL_MS*99),3);
+ assert.equal(tourElementIndex(0,5000),-1);
+ // Markers live on the real components the text names.
+ const summary=readFileSync(new URL('../src/hosted/WorkerMonthlySummary.tsx',import.meta.url),'utf8');
+ assert.match(summary,/data-tour-element=\{index===0\?'home-hours':index===1\?'home-shifts'/);
+ assert.match(summary,/data-tour-element="home-earnings"/);
+ const calendar=readFileSync(new URL('../src/hosted/WorkerCalendar.tsx',import.meta.url),'utf8');
+ assert.match(calendar,/data-tour-element="home-calendar"/);
+ const shortcuts=readFileSync(new URL('../src/hosted/WorkerTemplateShortcuts.tsx',import.meta.url),'utf8');
+ assert.match(shortcuts,/data-tour-element="templates-panel"/);
+ assert.match(shortcuts,/data-tour-element="templates-add"/);
+ const drawer=readFileSync(new URL('../src/hosted/PersonalPayDrawer.tsx',import.meta.url),'utf8');
+ assert.match(drawer,/data-tour-element="personal-rate-amount"/);
+ assert.match(drawer,/data-tour-element="personal-rate-basis"/);
+ // The guide scrolls to each shown element and a touch freezes it.
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/elementChanged/);
+ assert.match(assistant,/freezeSequence/);
+ assert.match(assistant,/tourElementRef\.current\.frozen/);
+ // Rate step: after showing the field and netto/brutto, the guide
+ // itself presses the drawer × visibly and closes the window it
+ // opened; early Next does the same before continuing. The person
+ // closes nothing by hand, and a touch inside the drawer (typing)
+ // freezes the auto-close.
+ assert.match(assistant,/rateDrawerCloseButton/);
+ assert.match(assistant,/step\.id==='personal-rate'[\s\S]*?runWithCursor\(closeButton\.getAttribute\('aria-label'\)/);
+ assert.match(assistant,/Moving on before the guide closed the drawer itself/);
+ assert.match(assistant,/closest\?\.\('\.ai-tour,\.ai-assistant-panel,\.ai-assistant-dock'\)/);
 });

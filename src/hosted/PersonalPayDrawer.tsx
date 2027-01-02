@@ -15,10 +15,10 @@ export function PersonalPayDrawer({rate,onSave,onClose}:{rate?:PersonalHourlyRat
    if(!rate){setError('invalid');return}
    if(onSave(rate))onClose();else setError('notSaved');
   }}>
-   <label className="field-label">{tx('type')}<select data-tour-action="personal-rate" value={basis} onChange={e=>{setBasis(e.target.value==='net'?'net':'gross');setError('')}}>
+   <label className="field-label">{tx('type')}<select data-tour-action="personal-rate" data-tour-element="personal-rate-basis" value={basis} onChange={e=>{setBasis(e.target.value==='net'?'net':'gross');setError('')}}>
     <option value="gross">{tx('grossHourly')}</option><option value="net">{tx('netHourly')}</option>
    </select></label>
-   <label className="field-label">{tx('amount')}<input data-tour-section="personal-rate" inputMode="decimal" autoComplete="off" maxLength={10} value={amount} onChange={e=>{setAmount(e.target.value);setError('')}} required aria-invalid={error==='invalid'}/></label>
+   <label className="field-label">{tx('amount')}<input data-tour-section="personal-rate" data-tour-element="personal-rate-amount" inputMode="decimal" autoComplete="off" maxLength={10} value={amount} onChange={e=>{setAmount(e.target.value);setError('')}} required aria-invalid={error==='invalid'}/></label>
    <label className="checkbox-field personal-pay-visibility"><input type="checkbox" checked={showInCabinet} onChange={e=>{setShowInCabinet(e.target.checked);setError('')}}/><span>{tx('showInCabinet')}</span></label>
    <p className="muted-copy">{tx('local')}</p>
    {error&&<p role="alert">{tx(error)}</p>}

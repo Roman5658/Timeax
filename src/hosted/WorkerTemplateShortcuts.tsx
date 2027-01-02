@@ -127,11 +127,11 @@ export function WorkerTemplateShortcuts({scope,organizationId,templates,canApply
  }
  const bounds=stage?.getBoundingClientRect();
  return <>
-  <section className="dashboard-panel quick-template-panel" data-tour-section="templates" ref={block}>
+  <section className="dashboard-panel quick-template-panel" data-tour-section="templates" data-tour-element="templates-panel" ref={block}>
    <div className="panel-heading"><div><span className="eyebrow">{t('workflow.templates.eyebrow')}</span><h2>{t('workflow.templates.title')}</h2></div>
     <div className="worker-shortcuts__actions">
      {activeTemplates.length>0&&<button className="button button--outline button--small worker-shortcuts__edit" type="button" aria-label={editing?copy.lock:copy.unlock} aria-pressed={editing} title={editing?copy.lock:copy.unlock} onClick={()=>{drag.current=undefined;setPreview(undefined);setEditing(!editing)}}>{editing?<LockOpen size={17} aria-hidden="true"/>:<Lock size={17} aria-hidden="true"/>}<span>{editing?copy.lock:copy.unlock}</span></button>}
-     <button className="icon-button" type="button" data-tour-action="templates" aria-label={t('workflow.templates.add')} onClick={onAdd}><Plus size={17} aria-hidden="true"/></button>
+     <button className="icon-button" type="button" data-tour-action="templates" data-tour-element="templates-add" aria-label={t('workflow.templates.add')} onClick={onAdd}><Plus size={17} aria-hidden="true"/></button>
     </div>
    </div>
    {editing&&<p className="muted-copy">{copy.hint}</p>}
