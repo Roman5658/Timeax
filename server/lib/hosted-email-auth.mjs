@@ -26,6 +26,7 @@ import {assembleStationaryRegistry} from '../../tools/nfc-stationary-web/registr
 import {createHmac} from 'node:crypto';
 import {createAbuseGate,publicRequestSource} from './public-abuse-gate.mjs';
 import {openIncidentFile} from './operational-error-storage.mjs';
+import {normalizeSupportSnapshot,emptySupportSnapshot} from './support-requests.mjs';
 import {createOwnerPromoTestHandler,ownerPromoTestConfig} from './owner-promo-test.server.mjs';
 
 // Keep the configured hard hourly ceiling. With verified source metadata,
@@ -254,7 +255,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
       usedPasswords:[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,password,support?.password,
        config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_NFC_CALENDAR_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)]})
     :null;
-   accountAdminFactory=(revoked,incidents,resolve)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,enterpriseQuotes,
+   accountAdminFactory=(revoked,incidents,resolve,supportRequests)=>createAccountAdminHandler({origin:config.origin,keySha,lane,supportLane,revoked,now,incidents,supportRequests,enterpriseQuotes,
     testCohortEnabled:env.TIMEAX_ENABLE_TEST_COHORT_RESET==='true',
     nfcCancellation:nfcCancellationFactory?.(resolve)??null});
   }
@@ -280,6 +281,8 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
  const ownerPromoTestFactory=promoTest?resolveSession=>createOwnerPromoTestHandler({origin:config.origin,config:promoTest,
   store:sharedWorkspaceStore,resolveSession,now}):null;
  const incidentStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR):null;
+ const supportStorage=accountAdminFactory?await openIncidentFile(env.TIMEAX_INCIDENT_JOURNAL_DIR,
+  {fileName:'timeax-support-requests.json',normalize:normalizeSupportSnapshot,emptySnapshot:emptySupportSnapshot,maxBytes:900_000}):null;
  const incidentScopeKey=accountAdminFactory?createHmac('sha256',Buffer.from(config.accountAdmin.keySha,'hex')).update('timeax:operational-incidents:scope-key:v2').digest():undefined;
- return createEmailIdentityRuntime({env,captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory,ownerPromoTestFactory});
+ return createEmailIdentityRuntime({env,captureNfcOtpProof:sharedNfcSelected&&typeof env.TIMEAX_NFC_CARD_KEY_RECOVERY==='string',incidentStorage,supportStorage,incidentScopeKey,origin:config.origin,provider,pendingStore,otpLength:config.otpLength,admitSend,signupHook,now,onboardingStore,locationStore,publicNip,publicNipManagementFactory,branchSignupStore,workspaceFactory,accountAdminFactory,agencyProductionsFactory,agencyOperationsFactory,sessionStore,pushService,stationaryCalendarFactory,stationaryAgencyFactory,leaderAccess,factoryProfileFactory,billingProfileFactory,enterpriseQuoteFactory,ownerPromoTestFactory});
 }

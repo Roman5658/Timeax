@@ -53,7 +53,7 @@ export function managedAccountAdmin(env){
   typeof supportSha==='string'&&/^[a-f0-9]{64}$/.test(supportSha)?{password:supportPassword,sha:supportSha}:null;
  return {keySha,password,functionSha,...(support?{support}:{})};
 }
-export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null,enterpriseQuotes=null,testCohortEnabled=false}){
+export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,nfcCancellation=null,revoked,now=Date.now,incidents=null,supportRequests=null,enterpriseQuotes=null,testCohortEnabled=false}){
  const hash=Buffer.from(keySha,'hex');
  if(hash.length!==32||typeof lane?.query!=='function'||typeof revoked!=='function')throw Error('Account admin configuration invalid');
  let failures=0,windowStart=now();
@@ -73,6 +73,14 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,n
     return reply(result.status,result.body);
    }
    if(v?.action==='incidents'&&exact(v,['action']))return incidents?reply(200,incidents.list()):reply(503,{error:'unavailable'});
+   if(v?.action==='support-requests'&&exact(v,['action']))return supportRequests?reply(200,supportRequests.list()):reply(503,{error:'unavailable'});
+   if(v?.action==='support-request-state'&&exact(v,['action','id','revision','state'])&&uuid(v.id)&&validCount(v.revision)&&v.revision>0&&['open','resolved'].includes(v.state)){
+    if(!supportRequests)return reply(503,{error:'unavailable'});
+    const result=supportRequests.changeState(v.id,v.revision,v.state);
+    if(result==='changed')return reply(409,{error:result});
+    if(result==='missing')return reply(404,{error:result});
+    return result==='ok'?reply(200,supportRequests.list()):reply(400,{error:'invalid'});
+   }
    if(v?.action==='incident-state'&&exact(v,['action','id','revision','state'])&&uuid(v.id)&&validCount(v.revision)&&v.revision>0&&['open','resolved'].includes(v.state)){
     if(!incidents)return reply(503,{error:'unavailable'});
     const result=incidents.changeState(v.id,v.revision,v.state);
@@ -148,7 +156,12 @@ export function createAccountAdminHandler({origin,keySha,lane,supportLane=null,n
    if(v?.action==='summary'&&exact(v,['action'])){
     const result=await sql('summary');
     if(!exact(result,summaryKeys)||!summaryKeys.every(k=>validCount(result[k])))throw Error('Invalid summary');
-    return reply(200,testCohortEnabled?{...result,testCohortEnabled:true}:result);
+    // Basic service health for the overview: open support requests and
+    // open server incidents, with where each journal is stored.
+    const health={};
+    if(supportRequests){const c=supportRequests.counts();health.supportOpen=c.open;health.supportResolved=c.resolved;health.supportStorage=c.storage}
+    if(incidents){const c=incidents.list();health.incidentsOpen=c.open;health.incidentsResolved=c.resolved;health.incidentsStorage=c.storage}
+    return reply(200,{...result,...health,...(testCohortEnabled?{testCohortEnabled:true}:{})});
    }
    if(v?.action==='organizations'&&exact(v,['action','after'])&&(v.after===null||uuid(v.after))){
     const result=await sql('organizations',v.after);

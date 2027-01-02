@@ -326,6 +326,11 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // model key and numbers always come from tools. Keywords cover pl/ru/uk
 // and common mishearings from voice input.
 const INTENTS=[
+ // Actions with no assistant tool (delete/unbind an NFC card, delete an
+ // account or workspace, change the sign-in email, merge accounts):
+ // the assistant says honestly it cannot do this itself and offers to
+ // send the request to support (the developer) instead of pretending.
+ ['unsupported',/(?:удали|удалить|отвяжи|отвязать|убери|стереть|usuń|usunąć|odepnij|odpiąć|wyrejestruj|видали|видалити|відв['’]яжи|відв['’]язати|delete|remove|unbind|deregister)[^.!?]{0,40}(?:nfc|карт\w*|kart\w*|card)|(?:nfc|карт\w*|kart\w*|card)[^.!?]{0,30}(?:удали|отвяжи|usuń|odepnij|видали|delete|remove|unbind)|(?:удали|удалить|usuń|usunąć|видали|видалити|delete|remove)[^.!?]{0,30}(?:аккаунт|уч[её]тн\w* запис|агентств\w*|агенц\w*|завод|фабрик\w*|компани\w*|кабинет|konto|agencj\w*|zakład|firm\w*|gabinet|акаунт|агентство|агенці\w*|завод|фабрик\w*|компані\w*|кабінет|account|agency|factory|company|workspace)|(?:смени|сменить|поменяй|поменять|измени|zmień|zmienić|зміни|змінити|change)[^.!?]{0,30}(?:e-?mail|почт\w*|адрес\w* почты|adres\w* e-?mail|пошт\w*)|(?:объедини|объединить|połącz|połączyć|об['’]єднай|об['’]єднати|merge)[^.!?]{0,30}(?:аккаунт\w*|konto|kont|акаунт\w*|accounts?)/i],
  ['language',/zmienić język|zmienić jezyk|zmiana języka|przełącz\S*\s+język|ustaw\S*\s+język|język\s+na\s+(polski|ukraiński|rosyjski|angielski)|поменять язык|сменить язык|изменить язык|переключить язык|поставь язык|включи язык|язык на (русский|украинский|польский|английский)|змінити мову|поміняти мову|переключити мову|мова на (українську|російську|польську|англійську)|change (the )?language|switch (the )?language|set (the )?language/i],
  ['loading',/offline|no internet|empty screen|stale data|old cache|not loading|won't load|stuck on loading|dashes instead|офлайн|нет интернета|без интернета|пустой экран|всё пусто|все пусто|старые данные|старый кэш|кэш|brak internetu|pusty ekran|stare dane|офлайн|немає інтернету|порожній екран|старі дані|кеш|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
  ['payslips',/(?:сделай|подготовь|подготовить|сделать|посчитай|рассчитай)[^.!?]{0,40}(?:листки|зарплату\s+всем|зарплату\s+работникам)|(?:przygotuj|zrób|policz)[^.!?]{0,40}(?:paski|wynagrodzenia\s+wszystkim|wypłaty\s+wszystkim)|(?:зроби|підготуй|порахуй)[^.!?]{0,40}(?:листки|зарплату\s+всім|зарплату\s+працівникам)|(?:prepare|make|calculate)[^.!?]{0,40}(?:payslips|payroll)|рас+ч[её]т|рас+ветн\S*\s+лист|лист\S*\s+рас+ветн|(?:скинь|покажи|дай|пришли|отправь|хочу|нужен|где|скиньте|покажите)[^.!?]{0,30}лист|зарплатн\S*\s+лист|лист\S*\s+зарплат|pay\s?slip|pay\s?stub|pasek|paski|odcinek|odcinki|rozliczeni\w*\s+wynagrodzeni|wynagrodzeni\w*\s+rozliczeni|wypłat|розрахунков|розрахун\S*\s+лист|(?:скинь|покажи|дай|надішли|хочу|потрібен|де)[^.!?]{0,30}лист|квитанц/i],
@@ -534,7 +539,9 @@ const TEXT={
   reload:'Обновить раздел',loadingDetail:(n,e,slow)=>'В этой вкладке вижу событий загрузки: '+n+' (ошибок '+e+', медленных '+slow+').',loadingNone:'Ошибок загрузки в этой вкладке не вижу — возможно, данные уже догрузились или сбой был до открытия помощника.',
   help:'Я помощник Timeax. Могу: показать часы за месяц, день, по человеку или площадке (в правах вашей роли), отсканировать работников: пропуски по имени, кто не отметился сегодня, кто был и кто отсутствовал, у кого больше всего пропусков, с подсветкой людей на экране и кнопками решений, посчитать зарплату по ставке, провести агентство по расчётным листкам по шагам (ставка, вычеты, список, отправка после подтверждения), записать или исправить вашу смену, сообщить об отсутствии на день или диапазон с причиной, создать шаблон смены и объяснить расстановку кнопок, показать уведомления колокольчика, подготовить и по вашему подтверждению отправить сообщение, объяснить загрузку и регистрацию без пароля и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   clarify:'Не совсем понял запрос. Вы имели в виду что-то из разделов ниже? Нажмите кнопку, чтобы открыть раздел, или напишите другими словами — например, про часы, расчётный листок, график или сообщение агентству.',
-  open:'Открыть',report:'Сообщить разработчику',
+  open:'Открыть',report:'Сообщить разработчику',support:'Отправить в техподдержку',
+  unsupported:'Честно: сам я это сделать не могу — такого действия у меня нет, и я не буду притворяться, что сделал. Могу отправить ваш запрос в техподдержку разработчику Роману: он увидит текст запроса, вашу роль и кабинет. Нажмите кнопку, если отправить.',
+  clarifySupport:' Если я не понял или такого действия у меня нет — нажмите «Отправить в техподдержку», и запрос уйдёт разработчику.',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
   hoursDenied:'Сервер отказал в доступе к часам (403), поэтому цифру я сейчас не вижу и выдумывать не буду. Откройте раздел по кнопке ниже; если там тоже отказ — сообщите разработчику.',
   hoursTeam:(month,minutes,shifts,workers)=>'За '+month+' по кабинету записано '+hoursLabel(minutes)+' ('+shifts+' смен у '+workers+' работников). Детали — в разделе учёта времени.',
@@ -586,7 +593,9 @@ const TEXT={
   reload:'Odśwież sekcję',loadingDetail:(n,e,slow)=>'W tej karcie widzę zdarzeń ładowania: '+n+' (błędów '+e+', wolnych '+slow+').',loadingNone:'Nie widzę błędów ładowania w tej karcie — dane mogły już się doczytać.',
   help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, dzień, dla osoby albo zakładu (w prawach Twojej roli), przeskanować pracowników: nieobecności po nazwisku, kto dziś się nie odbił, kto był i kto był nieobecny, kto ma najwięcej nieobecności, z podświetleniem ludzi na ekranie i przyciskami rozwiązań, policzyć wynagrodzenie według stawki, poprowadzić agencję przez rozliczenia krok po kroku (stawka, potrącenia, lista, wysyłka po potwierdzeniu), zapisać albo poprawić Twoją zmianę, zgłosić nieobecność na dzień albo zakres z powodem, utworzyć szablon zmiany i wyjaśnić rozmieszczanie przycisków, pokazać powiadomienia dzwonka, przygotować i po Twoim potwierdzeniu wysłać wiadomość, wyjaśnić ładowanie i rejestrację bez hasła oraz wysłać zgłoszenie błędów do programisty.',
   clarify:'Nie do końca zrozumiałem prośbę. Czy chodzi o któryś z działów poniżej? Naciśnij przycisk, aby otworzyć dział, albo napisz innymi słowami — na przykład o godziny, pasek wypłaty, grafik lub wiadomość do agencji.',
-  open:'Otwórz',report:'Zgłoś do programisty',
+  open:'Otwórz',report:'Zgłoś do programisty',support:'Wyślij do wsparcia',
+  unsupported:'Szczerze: sam tego zrobić nie mogę — nie mam takiej operacji i nie będę udawał, że zrobiłem. Mogę wysłać Twoją prośbę do wsparcia, do programisty Romana: zobaczy tekst prośby, Twoją rolę i gabinet. Naciśnij przycisk, aby wysłać.',
+  clarifySupport:' Jeśli nie zrozumiałem albo nie mam takiej operacji — naciśnij „Wyślij do wsparcia”, a prośba trafi do programisty.',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
   hoursDenied:'Serwer odmówił dostępu do godzin (403), więc nie widzę teraz liczby i nie będę jej zgadywać. Otwórz sekcję przyciskiem poniżej; jeśli tam też jest odmowa — zgłoś do programisty.',
   hoursTeam:(month,minutes,shifts,workers)=>'Za '+month+' w gabinecie zapisano '+hoursLabel(minutes)+' ('+shifts+' zmian, '+workers+' pracowników). Szczegóły w sekcji ewidencji czasu.',
@@ -638,7 +647,9 @@ const TEXT={
   reload:'Оновити розділ',loadingDetail:(n,e,slow)=>'У цій вкладці бачу подій завантаження: '+n+' (помилок '+e+', повільних '+slow+').',loadingNone:'Помилок завантаження в цій вкладці не бачу — дані могли вже довантажитися.',
   help:'Я помічник Timeax. Можу показати години за місяць, день, по людині або майданчику (у правах вашої ролі), відсканувати працівників: пропуски за ім’ям, хто не відмітився сьогодні, хто був і хто відсутній, у кого найбільше пропусків, з підсвіткою людей на екрані й кнопками рішень, порахувати зарплату за ставкою, провести агенцію розрахунковими листками по кроках (ставка, вирахування, список, надсилання після підтвердження), записати або виправити вашу зміну, повідомити про відсутність на день або діапазон із причиною, створити шаблон зміни й пояснити розстановку кнопок, показати сповіщення дзвіночка, підготувати і після вашого підтвердження надіслати повідомлення, пояснити завантаження і реєстрацію без пароля та надіслати звіт про помилки розробнику.',
   clarify:'Не зовсім зрозумів запит. Ви мали на увазі щось із розділів нижче? Натисніть кнопку, щоб відкрити розділ, або напишіть іншими словами — наприклад, про години, розрахунковий листок, графік чи повідомлення агенції.',
-  open:'Відкрити',report:'Повідомити розробника',
+  open:'Відкрити',report:'Повідомити розробника',support:'Надіслати в техпідтримку',
+  unsupported:'Чесно: сам я це зробити не можу — такої дії в мене немає, і я не вдаватиму, що зробив. Можу надіслати ваш запит у техпідтримку розробнику Роману: він побачить текст запиту, вашу роль і кабінет. Натисніть кнопку, щоб надіслати.',
+  clarifySupport:' Якщо я не зрозумів або такої дії в мене немає — натисніть «Надіслати в техпідтримку», і запит піде розробнику.',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
   hoursDenied:'Сервер відмовив у доступі до годин (403), тож цифри зараз не бачу і вигадувати не буду. Відкрийте розділ кнопкою нижче; якщо там теж відмова — повідомте розробника.',
   hoursTeam:(month,minutes,shifts,workers)=>'За '+month+' по кабінету записано '+hoursLabel(minutes)+' ('+shifts+' змін у '+workers+' працівників). Деталі — у розділі обліку часу.',
@@ -690,7 +701,9 @@ const TEXT={
   reload:'Refresh section',loadingDetail:(n,e,slow)=>'In this tab I see loading events: '+n+' (errors '+e+', slow '+slow+').',loadingNone:'I see no loading errors in this tab — the data may already have loaded, or the failure happened before the assistant was opened.',
   help:'I am the Timeax assistant. I can show hours for a month, a day, a person or a worksite (within your role rights), scan workers: missed days by name, who did not clock in today, who was present and who was absent, who has most missed days, highlighting people on screen with solution buttons, calculate pay from a rate, walk the agency through payslips step by step (rate, deductions, list, sending after confirmation), record or correct your shift, report an absence for a day or a range with a reason, create a shift template and explain arranging its buttons, show the bell notifications, prepare and after your confirmation send a message, explain loading and registration without a password, and send the developer an error report. Ask in your own words or by voice.',
   clarify:'I did not quite understand that. Did you mean one of the sections below? Tap a button to open it, or rephrase — for example about hours, a payslip, the schedule, or a message to the agency.',
-  open:'Open',report:'Report to the developer',
+  open:'Open',report:'Report to the developer',support:'Send to support',
+  unsupported:'Honestly, I cannot do this myself — I have no such action and will not pretend I did it. I can send your request to support, to the developer Roman: he will see the request text, your role and workspace. Tap the button to send it.',
+  clarifySupport:' If I misunderstood or have no such action, tap “Send to support” and the request will go to the developer.',
   hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
   hoursDenied:'The server refused access to the hours (403), so I cannot see the figure right now and will not invent one. Open the section with the button below; if it refuses there too, report it to the developer.',
   hoursTeam:(month,minutes,shifts,workers)=>'For '+month+' this workspace has '+hoursLabel(minutes)+' recorded ('+shifts+' shifts, '+workers+' workers). Details are in the time tracking section.',
@@ -712,7 +725,7 @@ export function stripMarkdown(text){
 }
 const warsawMonth=(nowMs)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit'}).format(new Date(nowMs));
 
-export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink}={}){
+export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink,supportRequests=null}={}){
  const rawKey=env.TIMEAX_GEMINI_API_KEY||env.GEMINI_API_KEY;
  const apiKey=typeof rawKey==='string'?rawKey.trim().replace(/^["']|["']$/g,''):rawKey;
  console.info('[timeax-assistant] aiConfigured='+Boolean(apiKey)+' model='+(env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite'));
@@ -803,8 +816,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     score:(keywords[section]??[]).some(stem=>lower.includes(stem))?1:0}))
     .sort((a,b)=>b.score-a.score||a.index-b.index).slice(0,4);
    if(organizationId&&UUID.test(organizationId))for(const {section} of scored)nav(section);
+   actions.push({type:'report',label:t.support,payload:{reason:'unknown',text:message}});
    facts.clarify={sections:scored.map(x=>x.section),role:context.role??null};
-   return {text:t.clarify,actions,facts,exact:true};
+   return {text:t.clarify+t.clarifySupport,actions,facts,exact:true};
   };
 
   // --- Person / site / day parameters -----------------------------------
@@ -3737,6 +3751,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    facts.settings={payslipsEnabled,role:context.role,kind:context.kind};
    return {text:R.settings(label,payslipsEnabled),actions,facts,exact:true};
   }
+  if(intent==='unsupported'){
+   actions.push({type:'report',label:t.support,payload:{reason:'unsupported',text:message}});
+   facts.unsupported={role:context.role??null};
+   return {text:t.unsupported,actions,facts,exact:true};
+  }
   if(intent==='loading'||intent==='diagnostics'){
    // Honest cause from tab diagnostics + workspace access status:
    // server waking (503/5xx/timeout), access denied (403), expired
@@ -3821,11 +3840,18 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const note=typeof body.note==='string'?body.note.slice(0,1000):'';
   const organizationId=UUID.test(body.organizationId??'')?body.organizationId:null;
   const section=SECTIONS.has(body.section)?body.section:null;
-  // Developer report: structured server log line (Render Logs), no
-  // external service, no message content beyond the user's own note.
-  sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId,section,note,
-   diagnostics:sanitizeDiagnostics(body.diagnostics)});
-  return reply(200,{ok:true});
+  const reason=['unsupported','unknown','loading','report'].includes(body.reason)?body.reason:'report';
+  const role=['worker','agency_admin','team_leader','factory_admin','accountant'].includes(body.role)?body.role:null;
+  const kind=['agency','factory'].includes(body.kind)?body.kind:null;
+  const language=['pl','ru','uk','en'].includes(body.language)?body.language:null;
+  // The request lands in the owner admin panel as a support ticket
+  // (request text, role, cabinet, time — no extra personal data) and
+  // stays in the server log as before.
+  const stored=supportRequests?supportRequests.add({text:note,reason,role,kind,language,section,
+   accountId:session.subject,organizationId}):null;
+  sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId,section,note,reason,
+   supportId:stored?.id??null,diagnostics:sanitizeDiagnostics(body.diagnostics)});
+  return reply(200,{ok:true,stored:Boolean(stored)});
  }
  return async function assistantHandler(request){
   const url=new URL(request.url);
@@ -4038,9 +4064,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   // router=skipped reason=action-payload|explicit-help|plain-answer.
   const routerLog=(outcome,detail='')=>console.info('[timeax-assistant] router='+outcome
    +(detail?' '+detail:'')+' role='+(context.role??'unknown')+' intent='+intent);
-  if(!model||!organizationId||actionPayload||explicitHelp||plainAnswer){
+  if(!model||!organizationId||actionPayload||explicitHelp||plainAnswer||intent==='unsupported'){
    routerLog('skipped','reason='+(!model?'no-key':!organizationId?'no-organization'
-    :actionPayload?'action-payload':explicitHelp?'explicit-help':'plain-answer'));
+    :actionPayload?'action-payload':explicitHelp?'explicit-help':intent==='unsupported'?'unsupported':'plain-answer'));
   }else{
    try{
     const raw=await model.complete({system:[
@@ -4068,8 +4094,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     }
     if(choice?.clarify&&modelNumbersOk(choice.clarify,{},message)){
      routerLog('clarify');
-     return reply(200,{text:stripMarkdown(choice.clarify),actions:[],quickReplies:[],
-      aiUsed:true,state:signState(session,organizationId,state)});
+     return reply(200,{text:stripMarkdown(choice.clarify)+TEXT[language].clarifySupport,
+      actions:[{type:'report',label:TEXT[language].support,payload:{reason:'unknown',text:message}}],
+      quickReplies:[],aiUsed:true,state:signState(session,organizationId,state)});
     }
     if(choice?.denied){
      routerLog('denied','tool='+choice.denied);

@@ -9,7 +9,7 @@ const empty=()=>({version:2,discarded:0,entries:[]});
 const normalizePath=x=>process.platform==='win32'?path.normalize(x).toLowerCase():path.normalize(x);
 const noFollow=constants.O_NOFOLLOW??0;
 
-export async function openIncidentFile(directory,{delayMs=450}={}){
+export async function openIncidentFile(directory,{delayMs=450,fileName=FILE,normalize=normalizeJournalSnapshot,emptySnapshot=empty,maxBytes=MAX_BYTES}={}){
  if(!directory)return null;
  let dir, file, initial;
  const fallback=()=>({initial:null,label:()=> 'file-unavailable',change(){},flush:async()=>{}});
@@ -21,32 +21,32 @@ export async function openIncidentFile(directory,{delayMs=450}={}){
   if(normalizePath(actual)!==normalizePath(dir))return fallback();
   const folder=await lstat(dir);
   if(!folder.isDirectory()||folder.isSymbolicLink()||(process.platform!=='win32'&&(folder.mode&0o022)!==0))return fallback();
-  file=path.join(dir,FILE);
+  file=path.join(dir,fileName);
   try{
    const info=await lstat(file);
-   if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_BYTES||
+   if(!info.isFile()||info.isSymbolicLink()||info.size>maxBytes||
       (process.platform!=='win32'&&(info.mode&0o077)!==0))return fallback();
    const handle=await open(file,constants.O_RDONLY|noFollow);
    try{
-    const buffer=Buffer.alloc(MAX_BYTES+1);
+    const buffer=Buffer.alloc(maxBytes+1);
     let used=0;
     while(used<buffer.length){
      const result=await handle.read(buffer,used,buffer.length-used,used);
      if(!result.bytesRead)break;
      used+=result.bytesRead;
     }
-    if(used>MAX_BYTES)return fallback();
-    initial=normalizeJournalSnapshot(JSON.parse(buffer.subarray(0,used).toString('utf8')));
+    if(used>maxBytes)return fallback();
+    initial=normalize(JSON.parse(buffer.subarray(0,used).toString('utf8')));
     if(!initial)return fallback();
    }finally{await handle.close()}
-  }catch(error){if(error?.code!=='ENOENT')throw error;initial=empty()}
+  }catch(error){if(error?.code!=='ENOENT')throw error;initial=emptySnapshot()}
  }catch{return fallback()}
 
  let next, pending, timer, enabled=true;
  async function atomicWrite(value){
   const payload=JSON.stringify(value);
-  if(Buffer.byteLength(payload)>MAX_BYTES)throw Error('Incident storage limit');
-  const staged=path.join(dir,'.timeax-error-journal-'+randomBytes(12).toString('hex')+'.tmp');
+  if(Buffer.byteLength(payload)>maxBytes)throw Error('Incident storage limit');
+  const staged=path.join(dir,'.'+fileName.replace(/\.json$/,'')+'-'+randomBytes(12).toString('hex')+'.tmp');
   let fileHandle;
   try{
    fileHandle=await open(staged,'wx',0o600);
