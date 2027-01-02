@@ -86,3 +86,19 @@ test("Pink stickers fill existing decorative slots without changing labels or la
   assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*?background-image: none;[\s\S]*?visibility: visible;/);
   assert.ok(!css.match(/\b(?:grid-template-columns|margin|padding|display)\s*:/));
 });
+
+test("Pink is alive: pattern, more mice and soft animations with reduced-motion respect", () => {
+  const css = read("src/styles/theme-pink.css");
+  assert.match(read("public/timeax-pink-pattern.svg"), /^<svg [^>]+viewBox=/);
+  assert.match(css, /--pink-pattern: url\("\/timeax-pink-pattern\.svg"\)/);
+  assert.match(css, /\.portal-sidebar \{[\s\S]*?timeax-pink-mouse-wink\.svg/);
+  assert.match(css, /\.empty-state-icon \{[\s\S]*?timeax-pink-mouse-giggle\.svg/);
+  assert.match(css, /\.auth-card-icon \{[\s\S]*?timeax-pink-mouse-happy\.svg/);
+  assert.match(css, /@keyframes pink-rise/);
+  assert.match(css, /@keyframes pink-bob/);
+  assert.match(css, /@keyframes pink-wiggle/);
+  assert.match(css, /animation: pink-rise/);
+  assert.match(css, /@media \(hover: hover\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?animation: none;/);
+  assert.ok(!css.includes("backdrop-filter"), "no heavy repaint blur in pink theme");
+});

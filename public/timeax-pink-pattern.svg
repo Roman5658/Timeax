@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Subtle repeating tile for the pink theme: paw prints, hearts, bows,
+       polka dots and tiny mouse ears. Low alpha keeps text readable. -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#e56aa0" opacity=".13">
+      <ellipse cx="46" cy="58" rx="11" ry="9"/>
+      <circle cx="32" cy="44" r="4.5"/><circle cx="44" cy="39" r="4.5"/>
+      <circle cx="56" cy="42" r="4.5"/><circle cx="64" cy="51" r="4"/>
+    </g>
+    <path d="M176 44c-3-8-16-9-19-1-2 6 3 11 10 16l9 7 9-7c7-5 12-10 10-16-3-8-16-7-19 1Z" fill="#f08bb8" opacity=".16"/>
+    <g fill="none" stroke="#d9578f" stroke-width="3" opacity=".14">
+      <circle cx="86" cy="150" r="13"/><circle cx="124" cy="150" r="13"/>
+      <path d="M92 162c4 10 24 10 28 0"/>
+    </g>
+    <g fill="#f4abc9" opacity=".2">
+      <path d="M196 150l-18-10c-4 8-4 14 0 22l18-12Zm0 0 18-10c4 8 4 14 0 22l-18-12Z"/>
+      <circle cx="196" cy="150" r="5" fill="#e56aa0"/>
+    </g>
+    <g fill="#e56aa0" opacity=".12">
+      <ellipse cx="60" cy="212" rx="9" ry="7"/>
+      <circle cx="49" cy="201" r="3.6"/><circle cx="59" cy="197" r="3.6"/>
+      <circle cx="69" cy="200" r="3.6"/>
+    </g>
+    <g fill="#f08bb8" opacity=".18">
+      <circle cx="140" cy="96" r="3"/><circle cx="28" cy="118" r="2.6"/>
+      <circle cx="216" cy="104" r="2.6"/><circle cx="104" cy="206" r="3"/>
+      <circle cx="222" cy="216" r="2.4"/><circle cx="150" cy="28" r="2.4"/>
+    </g>
+  </g>
+</svg>
