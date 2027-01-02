@@ -79,6 +79,53 @@ test('unknown request offers support instead of only sections',async()=>{
  assert.equal(action.payload.reason,'unknown');
 });
 
+test('asking to contact the developer offers support at once, no section opens',async()=>{
+ for(const phrase of [
+  'Мне надо связаться с разработчиком','связаться с техподдержкой','связаться с поддержкой',
+  'написать разработчику','напиши разработчеку','техподержка','мне нужна поддержка',
+  'Chcę się skontaktować z programistą','napisać do wsparcia','kontakt z pomocą techniczną',
+  'napisz do programiscty','Мені треба звʼязатися з розробником','написати розробнику',
+  'звязатися з техпідтримкою','напиши розробнеку','I need to contact the developer',
+  'write to support','talk to tech support','contakt developer'])
+  assert.equal(detectIntent(phrase),'support-contact',phrase);
+ assert.equal(detectIntent('напиши сообщение агентству'),'message');
+ assert.equal(detectIntent('сообщить об отсутствии'),'absence');
+ const supportRequests=createSupportRequests({});
+ const session={state:'verified',subject:account,isActive:async()=>true};
+ let modelCalls=0;
+ const handler=createAssistantHandler({origin,resolveSession:async()=>session,env:{},supportRequests,
+  provider:{complete:async()=>{modelCalls++;return '{"tool":"navigate","params":{"section":"home"}}';}},
+  callInternal:async(_request,path)=>{
+   if(path.startsWith('/api/workspace-access/'))
+    return new Response(JSON.stringify({organization:{id:org,kind:'agency'},membership:{role:'worker'}}),{status:200});
+   return new Response('{}',{status:404});
+  }});
+ const body=await (await handler(new Request(origin+ASSISTANT_PATH,{method:'POST',
+  headers:{origin,'content-type':'application/json'},
+  body:JSON.stringify({message:'Мне надо связаться с разработчиком',language:'ru',organizationId:org,section:'home'})}))).json();
+ assert.match(body.text,/отправить ваш запрос в техподдержку разработчику Роману/);
+ assert.equal(body.actions.length,1);
+ assert.equal(body.actions[0].type,'report');
+ assert.equal(body.actions[0].label,'Отправить в техподдержку');
+ assert.equal(body.actions[0].payload.reason,'contact');
+ assert.equal(body.actions.some(a=>a.type==='navigate'),false);
+ assert.equal(modelCalls,0);
+ // Nothing reaches the admin inbox until the user confirms.
+ assert.equal(supportRequests.counts().open,0);
+ const sent=await handler(new Request(origin+ASSISTANT_REPORT_PATH,{method:'POST',
+  headers:{origin,'content-type':'application/json'},
+  body:JSON.stringify({note:body.actions[0].payload.text,reason:body.actions[0].payload.reason,
+   role:'worker',kind:'agency',language:'ru',organizationId:org,section:'home'})}));
+ assert.equal(sent.status,200);
+ assert.equal((await sent.json()).stored,true);
+ const [request]=supportRequests.list().requests;
+ assert.equal(request.text,'Мне надо связаться с разработчиком');
+ assert.equal(request.reason,'contact');
+ assert.equal(request.role,'worker');
+ assert.equal(request.kind,'agency');
+ assert.equal(request.accountId,account);
+});
+
 test('admin lists support requests, resolves them and shows health counts',async()=>{
  const token='a'.repeat(43);
  const keySha=createHash('sha256').update(token).digest('hex');

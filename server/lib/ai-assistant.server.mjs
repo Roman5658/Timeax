@@ -326,6 +326,12 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 // model key and numbers always come from tools. Keywords cover pl/ru/uk
 // and common mishearings from voice input.
 const INTENTS=[
+ // Asking to reach the developer/support is itself the request: explain
+ // the support button at once, never route it to a section or the model.
+ // Stems deliberately tolerate common typing/voice slips in all four
+ // languages («разработчеку», «техподержка», «звязатися», «contakt» is
+ // caught by the fuzzy developer/support roots below).
+ ['support-contact',/(?:связ[а-яё]*|контакт[а-яё]*|обратит[а-яё]*|обращ[а-яё]*|напиш[а-яё]*|написат[а-яё]*|сообщ[а-яё]*|отправ[а-яё]*|позови|позвать|нуж[а-яё]*|надо|хочу|дайте|зв['’ʼ]?яз[а-яіїєґ]*|контакт[а-яіїєґ]*|звернут[а-яіїєґ]*|напиш[а-яіїєґ]*|написат[а-яіїєґ]*|повідом[а-яіїєґ]*|надішл[а-яіїєґ]*|потріб[а-яіїєґ]*|треба|хочу|поклич[а-яіїєґ]*|skontakt\w*|kontakt\w*|napisz\w*|napisac|napisać|zgłoś\w*|zglos\w*|połącz\w*|polacz\w*|potrzebuj\w*|chcę|chce|contact\w*|contakt\w*|talk|write|message|reach|report|connect\w*|need|want|call)[^.!?]{0,45}(?:разр[ао]ботч[^\s.!?,;]*|разраб[^\s.!?,;]*|тех\.?\s*поддерж[^\s.!?,;]*|техподерж[^\s.!?,;]*|служб[а-яё]*\s+поддерж[^\s.!?,;]*|поддержк[а-яё]*|розр[ао]бн[^\s.!?,;]*|тех\.?\s*підтримк[^\s.!?,;]*|техпідтрим[^\s.!?,;]*|служб[а-яіїєґ]*\s+підтримк[^\s.!?,;]*|підтримк[а-яіїєґ]*|programis[^\s.!?,;]*|dewelop[^\s.!?,;]*|wsparci\w*|pomoc[^\s.!?,;]*\s+techniczn[^\s.!?,;]*|developer\w*|devel\w*|tech(?:nical)?\s+support|support\s+team|support(?![\w-])|suport)|(?:разр[ао]ботч[^\s.!?,;]*|разраб[^\s.!?,;]*|тех\.?\s*поддерж[^\s.!?,;]*|техподерж[^\s.!?,;]*|розр[ао]бн[^\s.!?,;]*|тех\.?\s*підтримк[^\s.!?,;]*|техпідтрим[^\s.!?,;]*|programis[^\s.!?,;]*|dewelop[^\s.!?,;]*|wsparci\w*|pomoc[^\s.!?,;]*\s+techniczn[^\s.!?,;]*|developer\w*|tech(?:nical)?\s+support|support\s+team)[^.!?]{0,35}(?:нуж[а-яё]*|надо|связ[а-яё]*|контакт[а-яё]*|напиш[а-яё]*|сообщ[а-яё]*|потріб[а-яіїєґ]*|треба|зв['’ʼ]?яз[а-яіїєґ]*|контакт[а-яіїєґ]*|напиш[а-яіїєґ]*|повідом[а-яіїєґ]*|potrzebn\w*|skontakt\w*|kontakt\w*|napisz\w*|zgłoś\w*|needed|contact\w*|talk|write|message|reach|report|call)|(?:^|\s)(?:тех\.?\s*поддерж[^\s.!?,;]*|техподерж[^\s.!?,;]*|тех\.?\s*підтримк[^\s.!?,;]*|техпідтрим[^\s.!?,;]*|pomoc[^\s.!?,;]*\s+techniczn[^\s.!?,;]*|tech(?:nical)?\s+support)(?:\s|$|[.!?,;:])|^\s*(?:поддержка|підтримка|wsparcie|support)[.!?]?$/i],
  // Actions with no assistant tool (delete/unbind an NFC card, delete an
  // account or workspace, change the sign-in email, merge accounts):
  // the assistant says honestly it cannot do this itself and offers to
@@ -380,6 +386,7 @@ function editDistance(a,b){
  return prev[b.length];
 }
 const FUZZY_ROOTS=[
+ ['support-contact',['разработчик','разработчику','техподдержка','техподдержку','розробник','розробнику','техпідтримка','programista','programisty','developer']],
  ['payslips',['расчетный','расчетная','расчетное','расчетные','расчетку','расчетка','рассветный','розрахунковий','розрахункова','payslip','pasek','odcinek']],
  ['schedule',['график','графика','расписание','grafik','графік','schedule']],
  ['notifications',['уведомления','уведомление','powiadomienia','сповіщення','notifications']],
@@ -541,6 +548,7 @@ const TEXT={
   clarify:'Не совсем понял запрос. Вы имели в виду что-то из разделов ниже? Нажмите кнопку, чтобы открыть раздел, или напишите другими словами — например, про часы, расчётный листок, график или сообщение агентству.',
   open:'Открыть',report:'Сообщить разработчику',support:'Отправить в техподдержку',
   unsupported:'Честно: сам я это сделать не могу — такого действия у меня нет, и я не буду притворяться, что сделал. Могу отправить ваш запрос в техподдержку разработчику Роману: он увидит текст запроса, вашу роль и кабинет. Нажмите кнопку, если отправить.',
+  supportContact:'Понял. Прямого чата или звонка разработчику здесь нет, но я могу отправить ваш запрос в техподдержку разработчику Роману: он увидит его в админке вместе с текстом запроса, вашей ролью и кабинетом. Нажмите кнопку ниже — без вашего подтверждения ничего не отправляю.',
   clarifySupport:' Если я не понял или такого действия у меня нет — нажмите «Отправить в техподдержку», и запрос уйдёт разработчику.',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
   hoursDenied:'Сервер отказал в доступе к часам (403), поэтому цифру я сейчас не вижу и выдумывать не буду. Откройте раздел по кнопке ниже; если там тоже отказ — сообщите разработчику.',
@@ -595,6 +603,7 @@ const TEXT={
   clarify:'Nie do końca zrozumiałem prośbę. Czy chodzi o któryś z działów poniżej? Naciśnij przycisk, aby otworzyć dział, albo napisz innymi słowami — na przykład o godziny, pasek wypłaty, grafik lub wiadomość do agencji.',
   open:'Otwórz',report:'Zgłoś do programisty',support:'Wyślij do wsparcia',
   unsupported:'Szczerze: sam tego zrobić nie mogę — nie mam takiej operacji i nie będę udawał, że zrobiłem. Mogę wysłać Twoją prośbę do wsparcia, do programisty Romana: zobaczy tekst prośby, Twoją rolę i gabinet. Naciśnij przycisk, aby wysłać.',
+  supportContact:'Rozumiem. Nie ma tu bezpośredniego czatu ani telefonu do programisty, ale mogę wysłać Twoją prośbę do wsparcia, do programisty Romana: zobaczy ją w panelu administracyjnym razem z tekstem prośby, Twoją rolą i gabinetem. Naciśnij przycisk poniżej — bez Twojego potwierdzenia nic nie wysyłam.',
   clarifySupport:' Jeśli nie zrozumiałem albo nie mam takiej operacji — naciśnij „Wyślij do wsparcia”, a prośba trafi do programisty.',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
   hoursDenied:'Serwer odmówił dostępu do godzin (403), więc nie widzę teraz liczby i nie będę jej zgadywać. Otwórz sekcję przyciskiem poniżej; jeśli tam też jest odmowa — zgłoś do programisty.',
@@ -649,6 +658,7 @@ const TEXT={
   clarify:'Не зовсім зрозумів запит. Ви мали на увазі щось із розділів нижче? Натисніть кнопку, щоб відкрити розділ, або напишіть іншими словами — наприклад, про години, розрахунковий листок, графік чи повідомлення агенції.',
   open:'Відкрити',report:'Повідомити розробника',support:'Надіслати в техпідтримку',
   unsupported:'Чесно: сам я це зробити не можу — такої дії в мене немає, і я не вдаватиму, що зробив. Можу надіслати ваш запит у техпідтримку розробнику Роману: він побачить текст запиту, вашу роль і кабінет. Натисніть кнопку, щоб надіслати.',
+  supportContact:'Зрозумів. Прямого чату чи дзвінка розробнику тут немає, але я можу надіслати ваш запит у техпідтримку розробнику Роману: він побачить його в адмінці разом із текстом запиту, вашою роллю і кабінетом. Натисніть кнопку нижче — без вашого підтвердження нічого не надсилаю.',
   clarifySupport:' Якщо я не зрозумів або такої дії в мене немає — натисніть «Надіслати в техпідтримку», і запит піде розробнику.',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
   hoursDenied:'Сервер відмовив у доступі до годин (403), тож цифри зараз не бачу і вигадувати не буду. Відкрийте розділ кнопкою нижче; якщо там теж відмова — повідомте розробника.',
@@ -703,6 +713,7 @@ const TEXT={
   clarify:'I did not quite understand that. Did you mean one of the sections below? Tap a button to open it, or rephrase — for example about hours, a payslip, the schedule, or a message to the agency.',
   open:'Open',report:'Report to the developer',support:'Send to support',
   unsupported:'Honestly, I cannot do this myself — I have no such action and will not pretend I did it. I can send your request to support, to the developer Roman: he will see the request text, your role and workspace. Tap the button to send it.',
+  supportContact:'Understood. There is no direct chat or call to the developer here, but I can send your request to support, to the developer Roman: he will see it in the admin panel together with the request text, your role and workspace. Tap the button below — I send nothing without your confirmation.',
   clarifySupport:' If I misunderstood or have no such action, tap “Send to support” and the request will go to the developer.',
   hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
   hoursDenied:'The server refused access to the hours (403), so I cannot see the figure right now and will not invent one. Open the section with the button below; if it refuses there too, report it to the developer.',
@@ -3751,10 +3762,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    facts.settings={payslipsEnabled,role:context.role,kind:context.kind};
    return {text:R.settings(label,payslipsEnabled),actions,facts,exact:true};
   }
-  if(intent==='unsupported'){
-   actions.push({type:'report',label:t.support,payload:{reason:'unsupported',text:message}});
-   facts.unsupported={role:context.role??null};
-   return {text:t.unsupported,actions,facts,exact:true};
+  if(intent==='unsupported'||intent==='support-contact'){
+   const contact=intent==='support-contact';
+   actions.push({type:'report',label:t.support,
+    payload:{reason:contact?'contact':'unsupported',text:message}});
+   facts[contact?'supportContact':'unsupported']={role:context.role??null};
+   return {text:contact?t.supportContact:t.unsupported,actions,facts,exact:true};
   }
   if(intent==='loading'||intent==='diagnostics'){
    // Honest cause from tab diagnostics + workspace access status:
@@ -3840,7 +3853,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const note=typeof body.note==='string'?body.note.slice(0,1000):'';
   const organizationId=UUID.test(body.organizationId??'')?body.organizationId:null;
   const section=SECTIONS.has(body.section)?body.section:null;
-  const reason=['unsupported','unknown','loading','report'].includes(body.reason)?body.reason:'report';
+  const reason=['unsupported','unknown','loading','report','contact'].includes(body.reason)?body.reason:'report';
   const role=['worker','agency_admin','team_leader','factory_admin','accountant'].includes(body.role)?body.role:null;
   const kind=['agency','factory'].includes(body.kind)?body.kind:null;
   const language=['pl','ru','uk','en'].includes(body.language)?body.language:null;
@@ -4064,9 +4077,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   // router=skipped reason=action-payload|explicit-help|plain-answer.
   const routerLog=(outcome,detail='')=>console.info('[timeax-assistant] router='+outcome
    +(detail?' '+detail:'')+' role='+(context.role??'unknown')+' intent='+intent);
-  if(!model||!organizationId||actionPayload||explicitHelp||plainAnswer||intent==='unsupported'){
+  if(!model||!organizationId||actionPayload||explicitHelp||plainAnswer||intent==='unsupported'||intent==='support-contact'){
    routerLog('skipped','reason='+(!model?'no-key':!organizationId?'no-organization'
-    :actionPayload?'action-payload':explicitHelp?'explicit-help':intent==='unsupported'?'unsupported':'plain-answer'));
+    :actionPayload?'action-payload':explicitHelp?'explicit-help':intent==='unsupported'||intent==='support-contact'?intent:'plain-answer'));
   }else{
    try{
     const raw=await model.complete({system:[
