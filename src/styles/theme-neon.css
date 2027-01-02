@@ -1,56 +1,174 @@
-/* Static signal-green highlights over a dark blue palette. */
+/* Neon: signal-green and cyan glow over a deep blue-violet night.
+   All glow is static paint (gradients, borders, modest shadows) — no
+   animation and no backdrop-filter, so phone scrolling stays cheap. */
 :root[data-theme="neon"] {
   color-scheme: dark;
-  background: #071023;
-  color: #eef6ff;
-  --page: #071023;
-  --page-warm: #0b1832;
-  --surface: #102041;
-  --surface-soft: #15284b;
-  --surface-muted: #1b3155;
-  --ink: #eef6ff;
+  background: #050b1d;
+  color: #f2f8ff;
+  --page: #050b1d;
+  --page-warm: #0a1730;
+  --surface: #0e1e3f;
+  --surface-soft: #142a52;
+  --surface-muted: #1a3560;
+  --ink: #f2f8ff;
   --text: var(--ink);
-  --ink-soft: #d1e6ff;
-  --muted: #a5bdda;
-  --muted-strong: #bdd1e9;
-  --line: #2d4d76;
-  --line-strong: #6384b3;
+  --ink-soft: #d8ebff;
+  --muted: #acc7e6;
+  --muted-strong: #c6dcf5;
+  --line: #2c4f7e;
+  --line-strong: #6f9fd2;
   --navy: #d7eaff;
-  --navy-deep: #081731;
-  --lime: #a1ff64;
+  --navy-deep: #06122b;
+  --lime: #a6ff5e;
   --lime-dark: #7be443;
-  --mint: #193e39;
-  --blue: #1a3a65;
-  --peach: #463342;
-  --violet: #382d5d;
-  --accent: #a1ff64;
+  --mint: #123f38;
+  --blue: #173a6e;
+  --peach: #4a3049;
+  --violet: #3d2f6e;
+  --accent: #a6ff5e;
   --danger: #ffc1c9;
-  --theme-focus: #a1ff64;
-  --neon-ink: #10251c;
-  --neon-hover: #bcff91;
-  --shadow: 0 20px 55px rgb(0 5 20 / .45);
-  --shadow-soft: 0 8px 25px rgb(0 5 20 / .32);
+  --theme-focus: #a6ff5e;
+  --neon-ink: #0d2418;
+  --neon-hover: #c9ff9e;
+  --neon-cyan: #3ee6ff;
+  --neon-violet: #a678ff;
+  --neon-glow: rgb(166 255 94 / .38);
+  --neon-glow-cyan: rgb(62 230 255 / .28);
+  --shadow: 0 22px 55px rgb(0 4 18 / .55), 0 0 34px rgb(47 120 255 / .16);
+  --shadow-soft: 0 10px 30px rgb(0 4 18 / .42), 0 0 22px rgb(47 120 255 / .12);
 }
+:root[data-theme="neon"] ::selection { background: rgb(166 255 94 / .85); color: var(--neon-ink); }
 :root[data-theme="neon"] :is(body, .public-experience, .landing-page, .public-page, .auth-page, .portal-layout) {
-  background: radial-gradient(ellipse at 86% 2%, #183c7a 0%, transparent 55%), var(--page);
+  background:
+    radial-gradient(ellipse 90% 55% at 88% -5%, rgb(38 110 255 / .38) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 50% at -12% 22%, rgb(122 63 255 / .26) 0%, transparent 60%),
+    radial-gradient(ellipse 65% 45% at 55% 112%, rgb(22 199 132 / .20) 0%, transparent 62%),
+    linear-gradient(168deg, #0a1a3d 0%, var(--page) 46%, #04081a 100%);
 }
-:root[data-theme="neon"] :is(.workspace-card, .feature-card--dark, .auth-book.enrollment-card) {
-  background: linear-gradient(152deg, #183261 0%, var(--surface) 76%);
-  border-color: var(--line-strong);
-  box-shadow: 0 18px 60px rgb(0 5 22 / .55), 0 0 32px rgb(72 132 255 / .16);
+/* Cards and panels: lit edge, inner top light, soft outer glow. */
+:root[data-theme="neon"] :is(.workspace-card, .feature-card--dark, .auth-book.enrollment-card,
+  .dashboard-panel, .action-panel, .membership-card, .workflow-stat-card,
+  .billing-card, .owner-panel__card, .auth-card, .notice-box) {
+  background: linear-gradient(155deg, #1a3870 0%, var(--surface) 52%, #0a1836 100%);
+  border-color: rgb(111 159 210 / .75);
+  box-shadow:
+    inset 0 1px 0 rgb(166 255 94 / .22),
+    inset 0 0 0 1px rgb(62 230 255 / .07),
+    0 16px 42px rgb(0 4 20 / .52),
+    0 0 26px rgb(47 120 255 / .16);
 }
-:root[data-theme="neon"] :is(.public-kicker, .workspace-mark, .floating-chip--bottom, .portal-nav-link.is-active) { color: var(--accent); }
-:root[data-theme="neon"] .workspace-overline { color: var(--muted-strong); }
-:root[data-theme="neon"] :is(.workspace-mark, .floating-chip--bottom, .flow-icon, .registration-option-icon) {
-  background: #173949;
-  border-color: #468682;
+:root[data-theme="neon"] a.dashboard-panel:hover {
+  border-color: var(--neon-cyan);
+  box-shadow:
+    inset 0 1px 0 rgb(166 255 94 / .3),
+    0 18px 44px rgb(0 4 20 / .55),
+    0 0 34px var(--neon-glow-cyan);
+}
+/* Chrome: sidebar and topline get their own depth and a glowing seam. */
+:root[data-theme="neon"] .portal-sidebar {
+  background: linear-gradient(178deg, #12295a 0%, #0a1a3d 55%, #060f28 100%);
+  border-right-color: rgb(62 230 255 / .35);
+  box-shadow: inset -1px 0 0 rgb(166 255 94 / .14), 12px 0 34px rgb(0 4 20 / .4);
+}
+:root[data-theme="neon"] .portal-topline {
+  background: linear-gradient(92deg, #132c60 0%, #0c1e44 58%, #0a2a3a 100%);
+  border-bottom-color: rgb(62 230 255 / .35);
+  box-shadow: inset 0 -1px 0 rgb(166 255 94 / .16), 0 10px 28px rgb(0 4 20 / .38);
+}
+:root[data-theme="neon"] .portal-nav-link.is-active,
+:root[data-theme="neon"] .factory-section-nav > button.is-active {
   color: var(--accent);
+  background: linear-gradient(92deg, rgb(166 255 94 / .18), rgb(62 230 255 / .12) 70%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent), 0 0 18px rgb(166 255 94 / .16);
+  text-shadow: 0 0 14px var(--neon-glow);
 }
-:root[data-theme="neon"] .workspace-stat--lime { background: var(--mint); color: var(--accent); border-color:#468682; }
-:root[data-theme="neon"] .workspace-stat--blue { background: var(--blue); color:var(--ink-soft); border-color:#507aaa; }
-:root[data-theme="neon"] .workspace-stat--peach { background: var(--violet); color:#ead9ff; border-color:#67619e; }
-:root[data-theme="neon"] :is(.preview-orbit--one,.preview-orbit--two) { background: radial-gradient(circle, #3266d7, transparent 68%); }
-:root[data-theme="neon"] .button--primary { background: var(--accent); color: var(--neon-ink); box-shadow: 0 0 22px rgb(161 255 100 / .20); }
-:root[data-theme="neon"] .button--primary:hover:not(:disabled) { background: var(--neon-hover); color: var(--neon-ink); box-shadow: 0 0 26px rgb(161 255 100 / .29); }
+:root[data-theme="neon"] :is(.public-kicker, .workspace-mark, .floating-chip--bottom, .eyebrow) {
+  color: var(--accent);
+  text-shadow: 0 0 16px var(--neon-glow);
+}
+:root[data-theme="neon"] .workspace-overline { color: var(--muted-strong); }
+:root[data-theme="neon"] :is(h1, h2) { text-shadow: 0 0 26px rgb(62 160 255 / .28); }
+:root[data-theme="neon"] :is(.workspace-mark, .floating-chip--bottom, .flow-icon, .registration-option-icon, .stat-icon) {
+  background: linear-gradient(150deg, #174a4a, #12365e);
+  border-color: rgb(62 230 255 / .55);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 0 18px rgb(62 230 255 / .22);
+}
+:root[data-theme="neon"] .workspace-stat--lime {
+  background: linear-gradient(150deg, #17574a, var(--mint) 72%);
+  color: var(--accent); border-color: rgb(166 255 94 / .6);
+  box-shadow: inset 0 1px 0 rgb(166 255 94 / .3), 0 0 22px rgb(166 255 94 / .18);
+}
+:root[data-theme="neon"] .workspace-stat--blue {
+  background: linear-gradient(150deg, #1e4c8f, var(--blue) 72%);
+  color: var(--ink-soft); border-color: rgb(62 230 255 / .55);
+  box-shadow: inset 0 1px 0 rgb(62 230 255 / .3), 0 0 22px var(--neon-glow-cyan);
+}
+:root[data-theme="neon"] .workspace-stat--peach {
+  background: linear-gradient(150deg, #54398f, var(--violet) 72%);
+  color: #f0e4ff; border-color: rgb(166 120 255 / .6);
+  box-shadow: inset 0 1px 0 rgb(166 120 255 / .35), 0 0 22px rgb(140 90 255 / .22);
+}
+:root[data-theme="neon"] :is(.preview-orbit--one,.preview-orbit--two) {
+  background: radial-gradient(circle, rgb(62 150 255 / .85), rgb(140 90 255 / .35) 45%, transparent 70%);
+}
+/* Buttons: primary is a lit lime-to-mint gradient; secondary controls
+   keep a cyan edge so they read as neon glass, not flat outlines. */
+:root[data-theme="neon"] .button--primary {
+  background: linear-gradient(135deg, #d2ff8f 0%, var(--accent) 42%, #4dffb8 100%);
+  color: var(--neon-ink);
+  border-color: rgb(210 255 143 / .8);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .65),
+    inset 0 -10px 18px rgb(20 120 60 / .22),
+    0 8px 26px rgb(0 4 20 / .45),
+    0 0 28px var(--neon-glow);
+}
+:root[data-theme="neon"] .button--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #e2ffb4 0%, var(--neon-hover) 42%, #7dffc9 100%);
+  color: var(--neon-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .75),
+    inset 0 -10px 18px rgb(20 120 60 / .18),
+    0 10px 30px rgb(0 4 20 / .48),
+    0 0 38px rgb(166 255 94 / .52);
+}
+:root[data-theme="neon"] :is(.button--outline, .button--secondary, .icon-button) {
+  background: linear-gradient(155deg, rgb(62 150 255 / .16), rgb(20 42 82 / .55));
+  border-color: rgb(62 230 255 / .45);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 0 14px rgb(62 150 255 / .12);
+}
+:root[data-theme="neon"] :is(.button--outline, .button--secondary, .icon-button):hover:not(:disabled) {
+  border-color: var(--neon-cyan);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 0 22px var(--neon-glow-cyan);
+}
+:root[data-theme="neon"] .button--dark {
+  background: linear-gradient(150deg, #2a4a7d, #16294d);
+  border-color: rgb(111 159 210 / .6);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 0 16px rgb(62 150 255 / .16);
+}
+/* Fields: deep glass with a neon focus ring. */
+:root[data-theme="neon"] :is(input, select, textarea) {
+  background: linear-gradient(160deg, rgb(30 62 118 / .55), rgb(10 24 54 / .75));
+  border-color: rgb(111 159 210 / .55);
+}
+:root[data-theme="neon"] :is(input, select, textarea):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(166 255 94 / .22), 0 0 20px rgb(166 255 94 / .2);
+  outline: none;
+}
 :root[data-theme="neon"] :is(button,a,input,select,textarea):focus-visible { outline-color:var(--theme-focus); }
-:root[data-theme="neon"] :is(.public-legal-links, .public-footer-links) a:hover { color:var(--accent); }
+:root[data-theme="neon"] :is(.public-legal-links, .public-footer-links) a:hover {
+  color:var(--accent); text-shadow: 0 0 14px var(--neon-glow);
+}
+/* Assistant dock joins the theme instead of staying pale. */
+:root[data-theme="neon"] :is(.ai-tour-button, .ai-assistant-fab) {
+  background: linear-gradient(145deg, #d2ff8f, var(--accent) 55%, #4dffb8);
+  border-color: rgb(210 255 143 / .85);
+  color: var(--neon-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .65),
+    0 10px 28px rgb(0 4 20 / .5),
+    0 0 26px var(--neon-glow);
+}
