@@ -27,8 +27,8 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path TO 'pg_catalog','pg_temp'
 AS $gate$
  SELECT p_issuer IS NOT DISTINCT FROM 'https://rohgpgogsdtiltbocdao.supabase.co/auth/v1'
   AND EXISTS(SELECT FROM timeax_core.worker_terms_receipts r WHERE r.user_id::text=p_subject
-   AND r.document_version='2026-11-27'
-   AND r.document_sha256='fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e');
+   AND r.document_version='2027-01-02'
+   AND r.document_sha256='c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4');
 $gate$;
 ALTER FUNCTION timeax_core.worker_terms_current(text,text) OWNER TO postgres;
 REVOKE ALL ON FUNCTION timeax_core.worker_terms_current(text,text) FROM PUBLIC, anon, authenticated, service_role, timeax_worker_terms_login;
@@ -37,8 +37,8 @@ CREATE OR REPLACE FUNCTION timeax_api.worker_terms(p_action text,p_issuer text,p
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp'
 AS $receipt$
 DECLARE
- v_document_version constant text := '2026-11-27';
- v_hash constant text := 'fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e';
+ v_document_version constant text := '2027-01-02';
+ v_hash constant text := 'c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4';
  v_user uuid;
  v_accepted_at timestamptz;
 BEGIN

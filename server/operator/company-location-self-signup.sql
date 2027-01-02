@@ -95,7 +95,7 @@ BEGIN
  IF session_user<>'timeax_location_self_signup_login' OR jsonb_typeof(p_input) IS DISTINCT FROM 'object'
   OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input) k) IS DISTINCT FROM
     ARRAY['city','kind','name','nip','postalCode','siteName','streetAddress','termsVersion']
-  OR p_input->>'termsVersion' IS DISTINCT FROM '2026-11-27'
+  OR p_input->>'termsVersion' IS DISTINCT FROM '2027-01-02'
   OR p_issuer IS DISTINCT FROM 'https://rohgpgogsdtiltbocdao.supabase.co/auth/v1'
   OR NOT EXISTS(SELECT 1 FROM timeax_core.identity_issuers WHERE issuer=p_issuer AND active)
   OR NOT COALESCE(p_subject ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$',false)

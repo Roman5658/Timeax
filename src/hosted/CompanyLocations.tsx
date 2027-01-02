@@ -8,7 +8,7 @@ import {AuthAssistant} from './AuthAssistant';
 import {SupportLink} from './RegistrationHelp';
 import {normalizeEmailCode} from './registration-help';
 
-const termsVersion='2026-11-27';
+const termsVersion='2027-01-02';
 const copy={
  ru:['Локации','Добавить локацию','Название филиала','Город','Индекс','Улица и номер','Почта руководителя','Создать ссылку','Скопировать ссылку','Ссылка скопирована','Ожидают подключения','Отозвать','Подключение филиала','Отправить код','Код из письма','Подтвердить код','Новый пароль','Я принимаю условия','Открыть кабинет','Ссылка недоступна. Проверьте, что вошли с указанной в приглашении почтой.','Не удалось выполнить действие. Попробуйте ещё раз.','По этому адресу уже есть локация.'],
  pl:['Lokalizacje','Dodaj lokalizację','Nazwa oddziału','Miasto','Kod pocztowy','Ulica i numer','E-mail kierownika','Utwórz link','Kopiuj link','Link został skopiowany','Oczekujące zaproszenia','Cofnij','Aktywacja oddziału','Wyślij kod','Kod z wiadomości','Potwierdź kod','Nowe hasło','Akceptuję regulamin','Otwórz panel','Link jest niedostępny. Zaloguj się adresem wskazanym w zaproszeniu.','Nie udało się wykonać tej czynności. Spróbuj ponownie.','Lokalizacja o tym adresie już istnieje.'],

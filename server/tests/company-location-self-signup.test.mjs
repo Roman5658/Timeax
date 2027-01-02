@@ -6,7 +6,7 @@ import {createAgencyOnboardingRoutes} from '../lib/agency-onboarding.server.mjs'
 import {ISSUER} from '../lib/provider-adapters.mjs';
 
 const org=i=>'08000000-0000-4000-8000-'+String(i).padStart(12,'0');
-const nip='1234567883', factoryNip='9876543210', termsVersion='2026-11-27';
+const nip='1234567883', factoryNip='9876543210', termsVersion='2027-01-02';
 const detail={kind:'agency',name:'Private branch',siteName:'Branch site',nip,city:'Toruń',postalCode:'87-100',streetAddress:'ul. Szeroka 7/2',termsVersion};
 test('self-registered address is private, isolated, repeatable and cannot block an authorized invitation',async()=>{
  const db=new PGlite();

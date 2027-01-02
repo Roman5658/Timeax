@@ -50,7 +50,7 @@ export function PublicWorkerEntry(){
    confirmed?<WorkerTermsGate onSessionExpired={()=>R(n=>n+1)}>{selected&&scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true?<PreselectedNipApplication key={selected.worksiteId} target={selected} onSessionExpired={()=>R(n=>n+1)}/>:<WorkerConnectionChoice provisioning={scope?.workerProvisioning===true} locations={scope?.state==='verified'&&scope.cabinet?.ops.includes('locationSiteSelection')===true} initialInvite={initialInvite} onSessionExpired={()=>R(n=>n+1)}/>}</WorkerTermsGate>
    :<>
     <RequirementsNote kind="worker"/>
-    <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2026-11-27"/></p>
+    <p className="muted-copy">{copy.otpLead} <LegalLink kind="terms" to="/terms/2027-01-02"/></p>
     <StagingSessionPanel purpose="enrollment" guided simple signup onChanged={()=>R(n=>n+1)}/>
     <ManualInviteEntry saved={initialInvite} onSaved={setInitialInvite}/>
     <p><Link to="/login">{copy.loginRoute}</Link></p>

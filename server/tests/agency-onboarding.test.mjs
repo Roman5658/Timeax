@@ -9,7 +9,7 @@ const actor={issuer:ISSUER,subject:'913b7a53-415d-491d-9e10-731c69476e77',emailC
 const factoryId='dddb35ad-2144-4a75-9c70-564f4f20789c';
 const orgId='f4f325b3-7a76-46a4-9065-d6cd8d23507d',memberId='ace5cd8f-28eb-4983-b894-9fc46a049c5e',other='af14b130-a135-4afd-b781-c24fd3af74a3';
 const nip='1234567883';
-const termsVersion='2026-11-27';
+const termsVersion='2027-01-02';
 const api='/api/timeax/auth/public/',setup='/api/timeax/agency/setup',factory='/api/timeax/factory/setup';
 const simulate=(handler,path,body,cookie,from=origin)=>handler(new Request(origin+path,{method:body?'POST':'GET',headers:{
  origin:from,...(cookie?{cookie}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}));
