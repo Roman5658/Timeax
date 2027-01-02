@@ -253,3 +253,15 @@ test('factory worker tour gets no templates step and absence step has markers',(
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/data-tour-element="absence-send"/);
 });
+
+test('absence step is ready when its button is visible on worker home',()=>{
+ // Live defect 2027-01-02: step 6 «Сообщить об отсутствии» timed out
+ // at 15 s while the button stood on screen — the home button carried
+ // no marker and the elements probe never reached the button fallback.
+ const calendar=readFileSync(new URL('../src/hosted/WorkerCalendar.tsx',import.meta.url),'utf8');
+ assert.match(calendar,/worker-home-absence[\s\S]*?data-tour-element="absence-send"/);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/step\.id==='absence'\?tourAbsenceButton\(\):null/);
+ assert.match(assistant,/const ready=named>0\|\|Boolean\(absenceButton\)/);
+ assert.match(assistant,/heading:absenceButton/);
+});

@@ -79,6 +79,23 @@ test('body scroll lock is one shared counter',()=>{
  }
 });
 
+test('phone cabinet paint is cheap: solid background, small shadows',()=>{
+ // Live video 2027-01-02: headings/cards/calendar ghosted and doubled
+ // while scrolling — repaint lag from the theme radial-gradient over
+ // the whole cabinet height plus 25-55px-blur shadows on every card.
+ const cabinetCss=read('../src/styles/hosted-cabinet.css');
+ const mobile=cabinetCss.match(/@media \(max-width:850px\)\{\s*:root\[data-theme\] \.hosted-cabinet\.portal-layout\{[^}]*\}/)[0];
+ assert.match(mobile,/background:var\(--page\)/);
+ assert.doesNotMatch(mobile,/gradient/);
+ assert.match(mobile,/--shadow-soft:0 2px 8px/);
+ assert.match(mobile,/--shadow:0 6px 18px/);
+ // Kerning/ligature text rendering also ghosts on iOS scroll.
+ assert.match(globalCss,/@media \(max-width:850px\)\{ :root\{ text-rendering:auto; \} \}/);
+ // Fixed dock: own layer, small-blur shadow only.
+ assert.match(aiCss,/\.ai-assistant-dock\{position:fixed;transform:translateZ\(0\)/);
+ assert.doesNotMatch(aiCss,/\.ai-(tour-button|assistant-fab)\{[^}]*box-shadow:0 10px 28px/);
+});
+
 test('worker cabinet blocks reserve height while data waves arrive',()=>{
  assert.match(calendarCss,/\.worker-hosted-calendar \.worker-calendar\{grid-template-rows:auto repeat\(6,minmax\(44px,auto\)\)/);
  assert.match(calendarCss,/\.worker-day-panel\{min-height:230px\}/);
