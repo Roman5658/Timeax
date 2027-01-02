@@ -122,6 +122,11 @@ function tourAbsenceButton():HTMLElement|null{
  return candidates[0]??null;
 }
 function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
+ if(step.menuTarget){
+  const item=document.querySelector<HTMLElement>(`[data-tour="${step.menuTarget}"]`);
+  if(item&&!item.closest(TOUR_OWN)&&(any||elementVisible(item)))return item;
+  if(any&&item&&!item.closest(TOUR_OWN))return item;
+ }
  const marked=document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
  if(marked&&!marked.closest(TOUR_OWN)&&(any||elementVisible(marked)))return marked;
  if(step.path){
@@ -409,14 +414,14 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  // After a navigate action, glide to the opened section heading once it
  // is on screen. Stoppable like the action cursor; navigation itself
  // has already happened by then and is not undone by Stop.
- function followCursorToHeading(label:string,path:string){
+ function followCursorToHeading(label:string,path:string,selector?:string){
   const token=++cursorFollowRef.current;
   setCursorWaiting(true);
   let tries=0;
   const check=()=>{
    if(cursorFollowRef.current!==token)return;
    const heading=window.location.pathname===path
-    ?document.querySelector<HTMLElement>('.portal-content .page-heading,main h1'):null;
+    ?document.querySelector<HTMLElement>(selector??'.portal-content .page-heading,main h1'):null;
    const rect=rectOf(heading);
    if(rect){setCursorWaiting(false);void runWithCursor(label,rect,()=>{});return}
    if(++tries>24){setCursorWaiting(false);return}
@@ -593,7 +598,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[people]);
  function startTour(){
-  const steps=buildTourSteps(role,kind,menu,lang);
+  const steps=buildTourSteps(role,kind,menu,lang,{personalRate});
   if(!steps.length)return;
   closePeople();
   setOpen(false);setCollapsed(false);tourStepStartRef.current={key:'',at:0,readyAt:null};
@@ -688,7 +693,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
      const ran=await runWithCursor(step.title,rectOf(target),
       ()=>target.click());
      if(!alive())return;
-     if(!ran&&step.path&&window.location.pathname!==step.path)
+     if(!ran&&(step.menuTarget||step.path&&window.location.pathname!==step.path))
       target.click();
     }
    }
@@ -803,6 +808,18 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // changes are outputs of this effect, not inputs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[tour,tourLoad.epoch,tourCardCollapsed,tourNav]);
+ const tourWasActiveRef=useRef(false);
+ useEffect(()=>{
+  const active=Boolean(tour);
+  const stepId=tour?.steps[tour.index]?.id;
+  if((tourWasActiveRef.current&&!active)||(active&&stepId!=='personal-rate')){
+   // Leaving the rate step (or the tour) closes the rate drawer the
+   // guide opened, so the modal never strands over the next section.
+   const field=document.querySelector<HTMLElement>('[data-tour-section="personal-rate"]');
+   field?.closest('dialog')?.querySelector<HTMLElement>('header button')?.click();
+  }
+  tourWasActiveRef.current=active;
+ },[tour]);
  useEffect(()=>{installDiagnostics()},[]);
  useEffect(()=>{setDiagnosticSection(section)},[section]);
  useEffect(()=>{listRef.current?.scrollTo({top:listRef.current.scrollHeight})},[messages,busy,open]);
@@ -953,6 +970,16 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     setOpen(false);setCollapsed(false);
    });
    return}
+  if(action.type==='navigate'&&action.section==='personal-rate'){
+   // Open the real rate drawer the way the menu button does, then
+   // glide the cursor to the rate field itself.
+   const menuItem=document.querySelector<HTMLElement>('[data-tour="personal-rate-menu"]');
+   void runWithCursor(action.label,rectOf(menuItem)??buttonRect,()=>{
+    menuItem?.click();setOpen(false);setCollapsed(false);
+    followCursorToHeading(action.label,window.location.pathname,
+     '[data-tour-section="personal-rate"]');
+   });
+   return}
   if(action.type==='navigate'){
    const path=assistantAnchorPath(action,organizationId);
    if(!path)return;
@@ -969,7 +996,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     setOpen(false);setCollapsed(false);
     requestAnimationFrame(smoothScrollToTop);
     window.setTimeout(smoothScrollToTop,350);
-    followCursorToHeading(action.label,path);
+    followCursorToHeading(action.label,path,
+     action.section==='templates'?'[data-tour-action="templates"]':undefined);
    });
   }
  }

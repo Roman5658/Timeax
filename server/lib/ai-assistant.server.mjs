@@ -20,7 +20,7 @@ export {ASSISTANT_TOOLS,toolsForRole,validateModelChoice} from './assistant-tool
 export const ASSISTANT_PATH='/api/timeax/assistant';
 export const ASSISTANT_REPORT_PATH='/api/timeax/assistant/report';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates']);
+const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates','personal-rate']);
 const reply=(status,body)=>new Response(JSON.stringify(body),{status,headers:{
  'Content-Type':'application/json','Cache-Control':'private, no-store','Vary':'Cookie'}});
 
@@ -32,17 +32,17 @@ export const SECTION_LABELS={
   setup:'Производства',workers:'Работники',timekeeping:'Учёт времени',shifts:'Смены',schedule:'График',messages:'Сообщения',
   notifications:'Уведомления',factoryHours:'Заводские часы и полученные табели',payslips:'Расчётные листки',accountants:'Бухгалтеры',
   subscription:'Подписка',settings:'Настройки компании',factorySettings:'Настройки',agencies:'Агентства',teams:'Руководители',
-  timesheets:'Месячные табели',absence:'Сообщить об отсутствии',templates:'Мои шаблоны смен',ownStaff:'Мои часы и расчётки',ownStaffTitle:'Внутренние работники'},
+  timesheets:'Месячные табели',absence:'Сообщить об отсутствии',templates:'Мои шаблоны смен',personalRate:'Рассчитать зарплату',ownStaff:'Мои часы и расчётки',ownStaffTitle:'Внутренние работники'},
  pl:{agencyHome:'Panel firmy',workerHome:'Mój panel',factoryHome:'Przegląd produkcji',leaderHome:'Panel brygadzisty',
   setup:'Zakłady',workers:'Pracownicy',timekeeping:'Ewidencja czasu',shifts:'Zmiany',schedule:'Grafik',messages:'Wiadomości',
   notifications:'Powiadomienia',factoryHours:'Godziny zakładu i otrzymane karty czasu',payslips:'Rozliczenia wynagrodzeń',accountants:'Księgowi',
   subscription:'Subskrypcja',settings:'Ustawienia firmy',factorySettings:'Ustawienia',agencies:'Agencje',teams:'Kierownicy',
-  timesheets:'Miesięczne karty czasu pracy',absence:'Zgłoś nieobecność',templates:'Moje szablony zmian',ownStaff:'Moje godziny i rozliczenia',ownStaffTitle:'Własni pracownicy'},
+  timesheets:'Miesięczne karty czasu pracy',absence:'Zgłoś nieobecność',templates:'Moje szablony zmian',personalRate:'Oblicz wynagrodzenie',ownStaff:'Moje godziny i rozliczenia',ownStaffTitle:'Własni pracownicy'},
  uk:{agencyHome:'Кабінет компанії',workerHome:'Мій кабінет',factoryHome:'Огляд виробництва',leaderHome:'Кабінет керівника',
   setup:'Виробництва',workers:'Працівники',timekeeping:'Облік часу',shifts:'Зміни',schedule:'Графік',messages:'Повідомлення',
   notifications:'Сповіщення',factoryHours:'Заводські години й отримані табелі',payslips:'Розрахункові листки',accountants:'Бухгалтери',
   subscription:'Підписка',settings:'Налаштування компанії',factorySettings:'Налаштування',agencies:'Агенції',teams:'Керівники',
-  timesheets:'Місячні табелі',absence:'Повідомити про відсутність',templates:'Мої шаблони змін',ownStaff:'Мої години й розрахунки',ownStaffTitle:'Внутрішні працівники'},
+  timesheets:'Місячні табелі',absence:'Повідомити про відсутність',templates:'Мої шаблони змін',personalRate:'Розрахувати зарплату',ownStaff:'Мої години й розрахунки',ownStaffTitle:'Внутрішні працівники'},
  // English labels mirror src/i18n/locales/en.json (nav.*, team.*,
  // canonicalPayslips.title, factoryHours.title, agencySettings.title,
  // workflow.factory.*) so the assistant names sections exactly as the
@@ -51,7 +51,7 @@ export const SECTION_LABELS={
   setup:'Productions',workers:'Workers',timekeeping:'Time tracking',shifts:'Shifts',schedule:'Schedule',messages:'Messages',
   notifications:'Notifications',factoryHours:'Factory hours and received timecards',payslips:'Payslips',accountants:'Accountant invitations',
   subscription:'Subscription',settings:'Company settings',factorySettings:'Settings',agencies:'Agencies',teams:'Managers',
-  timesheets:'Monthly timesheets',absence:'Report absence',templates:'My shift templates',ownStaff:'My hours and payslips',ownStaffTitle:'Direct factory staff'},
+  timesheets:'Monthly timesheets',absence:'Report absence',templates:'My shift templates',personalRate:'Calculate pay',ownStaff:'My hours and payslips',ownStaffTitle:'Direct factory staff'},
 };
 export function sectionLabel(language,section,role,kind){
  const L=SECTION_LABELS[language]??SECTION_LABELS.pl;
@@ -61,6 +61,7 @@ export function sectionLabel(language,section,role,kind){
  if(section==='own-workers')return role==='worker'&&kind==='factory'?L.ownStaff:role==='worker'?L.shifts:kind==='factory'?L.ownStaffTitle:L.workers;
  if(section==='setup')return kind==='factory'?L.agencies:L.setup;
  if(section==='settings')return kind==='factory'?L.factorySettings:L.settings;
+ if(section==='personal-rate')return L.personalRate;
  return L[section]??section;
 }
 // Application capability map the assistant (and the guided tour) reads
@@ -219,6 +220,20 @@ export function tourPlan({language,role,kind,menu,mode=null}={}){
  if(role==='worker'&&bySection.has('schedule')&&!bySection.has('absence'))
   steps.splice(steps.findIndex(s=>s.id==='schedule')+1,0,
    {id:'absence',title:sectionLabel(lang,'absence',role,kind),chain:chainFor('absence')});
+ if(role==='worker'&&kind==='agency'){
+  // Personal-rate step right after home: where the worker enters the
+  // own hourly rate (net/gross) so the preliminary earnings show.
+  const rateChain={
+   ru:'Ставка netto или brutto в час вводится в меню «'+sectionLabel(lang,'personal-rate',role,kind)+'»; после сохранения в кабинете видна предварительная сумма заработка по записанным часам.',
+   pl:'Stawkę netto albo brutto za godzinę wpisuje się w menu „'+sectionLabel(lang,'personal-rate',role,kind)+'”; po zapisaniu w panelu widać wstępną kwotę zarobków według zapisanych godzin.',
+   uk:'Ставка netto або brutto за годину вводиться в меню «'+sectionLabel(lang,'personal-rate',role,kind)+'»; після збереження в кабінеті видно попередню суму заробітку за записаними годинами.',
+   en:'The net or gross hourly rate is entered under “'+sectionLabel(lang,'personal-rate',role,kind)+'” in the menu; after saving, the workspace shows the preliminary earnings from recorded hours.'}[lang];
+  if(!steps.some(step=>step.id==='personal-rate')){
+   const at=steps.findIndex(step=>step.id==='home');
+   steps.splice(at>=0?at+1:0,0,
+    {id:'personal-rate',title:sectionLabel(lang,'personal-rate',role,kind),chain:rateChain});
+  }
+ }
  if(role==='worker'){
   // Templates step with the text for this worker's site recording mode
   // (self-record vs NFC), even when the menu does not list templates.
@@ -325,6 +340,7 @@ const INTENTS=[
  ['template-create',/(?:создай|сделай|добавь|utwórz|utworz|zrób|zrob|dodaj|створи|зроби|додай|create|make|add)[^.!?]{0,40}(?:кнопк|шаблон|szablon|template|button)|(?:шаблон|szablon|template)[^.!?]{0,30}(?:\d{1,2}(?::\d{2})?\s*(?:[-–—]|до|do)\s*\d{1,2})/i],
  ['shift-record',/(?:запиши|записать|запишите|исправь|исправить|поправь|поправить|измени\s+(?:смену|часы)|wpisz|zapisz\s+(?:zmianę|godziny)|popraw\s+(?:zmianę|godziny)|запиши|записати|виправ|поправ|record\s+(?:my\s+)?shift|fix\s+(?:my\s+)?shift|correct\s+(?:my\s+)?shift)[^.!?]{0,60}/i],
  ['schedule',/кто\s+(?:завтра|сегодня|послезавтра)?\s*(?:выходит|на смене|работает|придёт|придет)|kto\s+(?:jutro|dziś)?\s*(?:przychodzi|pracuje|ma zmianę)|хто\s+(?:завтра|сьогодні)?\s*(?:виходить|на зміні|працює)|who\s+(?:comes|works|is on shift)(?:\s+tomorrow|\s+today)?/i],
+ ['personal-rate',/(?:как|где|jak|gdzie|як|де|how|where)[^.!?]{0,40}(?:ставк|stawk|rate)|(?:сво[юя]|личн\w*|własn\w*|osobist\w*|власн\w*|personal|my own)[^.!?]{0,20}(?:ставк|stawk|rate)|(?:ввести|поставить|указать|wpisać|ustawić|ввести|вказати|set|enter)[^.!?]{0,30}(?:ставк|stawk|rate)|(?:видеть|показывать|widzieć|бачити|see|show)[^.!?]{0,30}(?:сумму заработка|заработок|zarobki|заробіток|earnings)/i],
  ['salary',/calculate|salary|how much.*earn|pay.*per hour|money|рассчитай|посчитай|зарплат|сколько.*заработа|денег|деньги|заработал|заработала|ile pieniędzy|pieniędzy|грошей|скільки.*грош|policz|oblicz|wynagrodzen|зарплат|скільки.*зароб/i],
  ['hours',/час|godzin|годин|hours|смен|zmian|змін/i],
  ['registration',/регистрац|зарегистрир|подключить(?:ся)? к (?:агентству|заводу|фабрике)|не могу войти|забыл\S* пароль|восстановить пароль|rejestracj|zarejestrować|nie mogę się zalogować|zapomniał\S* hasł|реєстрац|зареєструвати|не можу увійти|забув пароль|registration|register|forgot (?:my )?password|cannot sign in|can't sign in|join (?:an? )?(?:agency|factory)/i],
@@ -3386,7 +3402,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {text:(edited?M.edited+' ':'')+M.draft(draft,chosen?.label??null),
     actions,facts,exact:true,state:nextState};
   }
-  if(['schedule','messages','notifications','workers','productions','settings','navigate','tour','templates-help','registration'].includes(intent)){
+  if(['schedule','messages','notifications','workers','productions','settings','navigate','tour','templates-help','personal-rate','registration'].includes(intent)){
    // Section reads for the full-app assistant. Aggregates only: counts
    // and own upcoming plan, never other workers' personal data, so the
    // phrasing model never receives more than the answer needs. Reads go
@@ -3453,6 +3469,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     nav('home');actions.push({type:'report',label:t.report});
     facts.registration={passwordNeverAsked:true};
     return {text:G,actions,facts,exact:true};
+   }
+   if(intent==='personal-rate'){
+    const label2=sectionLabel(language,'personal-rate',context.role,context.kind);
+    const current=personalRate
+     ?({ru:' Сейчас у вас стоит '+(personalRate.basis==='net'?'netto':'brutto')+' '+money(personalRate.cents)+' в час, и предварительная сумма в кабинете считается по ней.',
+       pl:' Teraz masz ustawione '+(personalRate.basis==='net'?'netto':'brutto')+' '+money(personalRate.cents)+' za godzinę, a wstępna kwota w panelu liczy się według niej.',
+       uk:' Зараз у вас стоїть '+(personalRate.basis==='net'?'netto':'brutto')+' '+money(personalRate.cents)+' за годину, і попередня сума в кабінеті рахується за нею.',
+       en:' Yours is currently '+(personalRate.basis==='net'?'net':'gross')+' '+money(personalRate.cents)+' per hour, and the preliminary amount in the workspace is calculated from it.'}[language]):'';
+    const text=({
+     ru:'Свою ставку вы вводите сами: в меню кабинета «'+label2+'» — тип ставки netto или brutto и сумма в час, потом «Сохранить ставку». После этого в кабинете видна предварительная сумма заработка за месяц по записанным часам. Ставка хранится на этом устройстве и расчётный листок агентства не меняет. Открываю поле ставки по кнопке ниже.',
+     pl:'Swoją stawkę wpisujesz sam: w menu panelu „'+label2+'” — rodzaj stawki netto albo brutto i kwota za godzinę, potem zapisz. Potem w panelu widać wstępną kwotę zarobków za miesiąc według zapisanych godzin. Stawka jest zapisana na tym urządzeniu i nie zmienia rozliczenia agencji. Otwieram pole stawki przyciskiem poniżej.',
+     uk:'Свою ставку ви вводите самі: в меню кабінету «'+label2+'» — тип ставки netto або brutto і сума за годину, потім зберегти. Після цього в кабінеті видно попередню суму заробітку за місяць за записаними годинами. Ставка зберігається на цьому пристрої й розрахунковий листок агенції не змінює. Відкриваю поле ставки кнопкою нижче.',
+     en:'You enter your own rate yourself: “'+label2+'” in the workspace menu — net or gross and the amount per hour, then save. After that the workspace shows the preliminary earnings for the month from your recorded hours. The rate stays on this device and does not change the agency payslip. I open the rate field with the button below.'}[language])+current;
+    nav('personal-rate');
+    facts.personalRate={set:Boolean(personalRate),
+     ...(personalRate?{basis:personalRate.basis,cents:personalRate.cents}:{})};
+    return {text,actions,facts,exact:true};
    }
    if(intent==='templates-help'){
     const month=todayStr().slice(0,7);

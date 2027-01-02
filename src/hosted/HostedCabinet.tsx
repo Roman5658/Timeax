@@ -374,7 +374,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
        to={leaderAttendanceLink} onPointerEnter={()=>warmSection(id)} onFocus={()=>warmSection(id)} onClick={()=>setMenuOpen(false)}><ClipboardCheck size={17} aria-hidden="true"/><span>{t('nav.attendanceSheet')}</span></ForemanAttendanceLink>}
       {id==='factory-timecards'&&leaderAttendanceLink&&<Link className={'portal-nav-link'+(foremanReview?' is-active':'')} aria-current={foremanReview?'page':undefined} to={foremanReviewPath(access.organization.id)} onClick={()=>setMenuOpen(false)}><ClipboardList size={17} aria-hidden="true"/><span>{t('nav.foremanReview')}</span></Link>}
       </Fragment>)}
-    {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}<Link className="portal-nav-link" to="/register/worker?target=factory" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{ownCopy.joinFactory}</span></Link></>}
+    {worker&&<><div className="portal-nav-group-label">{t('nav.groups.account')}</div><Link className="portal-nav-link" to="/account" state={{workspaceReturn:root}}><Settings2 size={17} aria-hidden="true"/><span>{t('nav.profile')}</span></Link>{agencyWorker&&<button type="button" className="portal-nav-link hosted-personal-pay-link" data-tour="personal-rate-menu" aria-haspopup="dialog" onClick={()=>{setMenuOpen(false);setPayDrawer(true)}}><Calculator size={17} aria-hidden="true"/><span>{t('personalPay.action')}</span></button>}{canJoinAgency&&<Link className="portal-nav-link" to="/register/worker" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{t('workerEnrollment.join')}</span></Link>}<Link className="portal-nav-link" to="/register/worker?target=factory" state={{workspaceReturn:root}}><Building2 size={17} aria-hidden="true"/><span>{ownCopy.joinFactory}</span></Link></>}
    </nav>
    <div className="sidebar-spacer"/>
    <Link className="portal-nav-link" to="/support" onClick={()=>setMenuOpen(false)}>{t("common.support")}</Link>
@@ -463,7 +463,7 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
   </div>
 
   {agencyWorker&&payDrawer&&<PersonalPayDrawer rate={payRate} onSave={savePersonalRate} onClose={()=>setPayDrawer(false)}/>}
-  <Suspense fallback={null}><AiAssistant organizationId={org} section={section} menu={visibleMenu.map(x=>({section:x.section,label:x.section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(x.label),path:route(x.section)}))} personalRate={payRate}/></Suspense>
+  <Suspense fallback={null}><AiAssistant organizationId={org} section={section} role={access.membership.role} kind={access.organization.kind} menu={visibleMenu.map(x=>({section:x.section,label:x.section==='own-workers'?(worker?ownCopy.mine:ownCopy.title):t(x.label),path:route(x.section)}))} personalRate={payRate}/></Suspense>
  </div></TeamContextProvider>;
 }
 

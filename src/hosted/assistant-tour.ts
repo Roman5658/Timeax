@@ -3,7 +3,7 @@
 // only highlights and explains; it never changes data.
 export type TourLang='pl'|'ru'|'uk'|'en';
 export type TourMenuItem={section:string;label:string;path:string};
-export type TourStep={id:string;title:string;text:string;target:string;path?:string};
+export type TourStep={id:string;title:string;text:string;target:string;path?:string;menuTarget?:string};
 
 const HELP=/^(help|show me around|tour|тур|покажи тур|guide me|how does (this|the app) work|помощь|помогите|помоги|pomoc|pomocy|dopomoga|допомога|допоможіть|как пользоваться|как пользоваться приложением|объясни приложение|объясни как пользоваться|покажи приложение|обзор приложения|jak korzystać|jak działa aplikacja|wyjaśnij aplikację|pokaż aplikację|як користуватися|поясни застосунок|покажи застосунок)[\s!.?]*$/i;
 export function isHelpRequest(text:string){return HELP.test(text.trim())}
@@ -13,26 +13,26 @@ export function isHideTourRequest(text:string){return HIDE_TOUR.test(text.trim()
 export const TOUR_COPY={
  pl:{tour:'Tur',start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
   close:'Zamknij',done:'Gotowe',open:'Otwórz dział',back:'Wstecz',ask:'Zapytaj o ten dział',askPlaceholder:'Pytanie o ten dział…',resumeTour:'Wróć do turu',tourPaused:'Tur czeka',hideTour:'Ukryj przycisk turu',showTour:'Pokaż przycisk turu',hideTourShort:'Ukryj tur',showTourShort:'Pokaż tur',tourHidden:'Przycisk turu ukryty. Napisz help albo tur, aby go przywrócić.',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
-  assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',
+  assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',rateTitle:'Twoja stawka i zarobki',templatesTitle:'Moje szablony zmian',
   loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje, i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',
   loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, przejść dalej albo zamknąć tur.`,
   waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…',openingMenu:'Otwieram menu…',openingSection:(title:string)=>`Otwieram w menu dział „${title}”…`},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
   close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Вернуться к туру',tourPaused:'Тур ждёт',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
-  assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',
+  assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',rateTitle:'Ваша ставка и заработок',templatesTitle:'Мои шаблоны смен',
   loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится, и только потом покажу его. Не рассказываю о том, чего ещё не видно.',
   loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, нажать «Дальше» или закрыть тур.`,
   waitMore:'Подождать ещё',stop:'Стоп',next:'Дальше',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…',openingMenu:'Открываю меню…',openingSection:(title:string)=>`Открываю в меню раздел «${title}»…`},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
   close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Повернутися до туру',tourPaused:'Тур чекає',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
-  assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',
+  assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',rateTitle:'Ваша ставка й заробіток',templatesTitle:'Мої шаблони змін',
   loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться, і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',
   loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, натиснути «Далі» або закрити тур.`,
   waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…',openingMenu:'Відкриваю меню…',openingSection:(title:string)=>`Відкриваю в меню розділ «${title}»…`},
  en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
   close:'Close',done:'Done',open:'Open section',back:'Back',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Back to the tour',tourPaused:'Tour is waiting',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
   step:(a:number,b:number)=>`Step ${a} of ${b}`,
-  assistantTitle:'Timeax assistant',absenceTitle:'Report absence',
+  assistantTitle:'Timeax assistant',absenceTitle:'Report absence',rateTitle:'Your rate and earnings',templatesTitle:'My shift templates',
   loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads before showing it. I will not describe what is not visible yet.',
   loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, press Next, or close the tour.`,
   waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…',openingMenu:'Opening the menu…',openingSection:(title:string)=>`Opening “${title}” from the menu…`},
@@ -157,7 +157,32 @@ const FALLBACK:Record<TourLang,(label:string)=>string>={
  uk:label=>`Розділ «${label}» вашого кабінету. Він пов’язаний з іншими: помічник враховує ці дані, коли відповідає й діє за вашими проханнями.`,
  en:label=>`The “${label}” section of your workspace. It connects with the rest: the assistant uses this data when answering and acting on your requests.`};
 
-export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang:TourLang):TourStep[]{
+
+// Worker-only steps the menu does not list (live defect 2027-01-02: the
+// guide never showed the personal rate or the template buttons, so the
+// worker did not learn either exists). The rate step opens the real
+// «Рассчитать зарплату» drawer from the menu; the templates step shows
+// the template panel on the worker home. The server plan appends the
+// recording-mode sentence (self-record vs NFC) to the templates text.
+export type TourPersonalRate={basis:'gross'|'net';cents:number};
+const RATE_TEXT:Record<TourLang,(rate?:TourPersonalRate)=>string>={
+ ru:rate=>'Здесь вы вводите свою ставку в час и выбираете, netto это или brutto. После сохранения в кабинете видна предварительная сумма заработка за месяц по записанным часам. Ставка хранится на этом устройстве и расчётный листок не меняет.'
+  +(rate?` Сейчас у вас стоит ${rate.basis==='net'?'netto':'brutto'} ${(rate.cents/100).toFixed(2).replace('.',',')} zł в час — сумма в кабинете считается по ней.`:''),
+ pl:rate=>'Tutaj wpisujesz swoją stawkę godzinową i wybierasz, czy to netto, czy brutto. Po zapisaniu w panelu widać wstępną kwotę zarobków za miesiąc według zapisanych godzin. Stawka jest zapisana na tym urządzeniu i nie zmienia rozliczenia.'
+  +(rate?` Teraz masz ustawione ${rate.basis==='net'?'netto':'brutto'} ${(rate.cents/100).toFixed(2).replace('.',',')} zł za godzinę — kwota w panelu liczy się według niej.`:''),
+ uk:rate=>'Тут ви вводите свою ставку за годину й обираєте, netto це чи brutto. Після збереження в кабінеті видно попередню суму заробітку за місяць за записаними годинами. Ставка зберігається на цьому пристрої й розрахунковий листок не змінює.'
+  +(rate?` Зараз у вас стоїть ${rate.basis==='net'?'netto':'brutto'} ${(rate.cents/100).toFixed(2).replace('.',',')} zł за годину — сума в кабінеті рахується за нею.`:''),
+ en:rate=>'Here you enter your own hourly rate and choose whether it is net or gross. After saving, the workspace shows the preliminary earnings for the month from your recorded hours. The rate stays on this device and does not change the payslip.'
+  +(rate?` Yours is currently ${rate.basis==='net'?'net':'gross'} ${(rate.cents/100).toFixed(2)} zł per hour — the amount in the workspace is calculated from it.`:''),
+};
+const TEMPLATES_TEXT:Record<TourLang,string>={
+ ru:'Это ваши кнопки-шаблоны смен. Кнопка «+» создаёт шаблон своим временем, например с 7 до 15, — или просто скажите помощнику «создай шаблон с 7 до 15». Кнопки можно расставить по экрану: «Расставить шаблоны», перетащите шаблон за ручку, Enter закрепляет, стрелки перемещают, стрелка возврата убирает обратно в список. Записывает ли кнопка смену, зависит от режима площадки.',
+ pl:'To Twoje przyciski-szablony zmian. Przycisk „+” tworzy szablon z Twoimi godzinami, np. od 7 do 15 — albo powiedz asystentowi „utwórz szablon od 7 do 15”. Przyciski rozmieścisz na ekranie: „Rozmieść szablony”, przeciągnij szablon za uchwyt, Enter przypina, strzałki przesuwają, strzałka powrotu chowa go z powrotem na listę. Czy przycisk zapisuje zmianę, zależy od trybu zakładu.',
+ uk:'Це ваші кнопки-шаблони змін. Кнопка «+» створює шаблон вашим часом, наприклад з 7 до 15, — або просто скажіть помічнику «створи шаблон з 7 до 15». Кнопки можна розставити по екрану: «Розмістити шаблони», перетягніть шаблон за ручку, Enter закріплює, стрілки пересувають, стрілка повернення ховає назад у список. Чи записує кнопка зміну, залежить від режиму майданчика.',
+ en:'These are your shift template buttons. The “+” button creates a template with your own times, for example 7 to 15 — or just tell the assistant “create a template from 7 to 15”. Arrange the buttons on screen with “Arrange templates”: drag a template by its handle, Enter pins it, arrow keys move it, the return arrow puts it back into the list. Whether the button records a shift depends on the worksite mode.',
+};
+
+export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang:TourLang,options:{personalRate?:TourPersonalRate}={}):TourStep[]{
  // Steps follow the visible menu of this account in menu order, so every
  // section the user can see is explained; sections hidden by cabinet
  // settings never reach this list. Role/kind/menu come from the real
@@ -180,6 +205,15 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
    ??(lang==='en'?TEXT_EN[variant]??TEXT_EN[id]:undefined)
    ??TEXT[id]?.[lang]??FALLBACK[lang](item.label);
   steps.push({id,title:item.label,text,target:id,path:item.path});
+  if(id==='home'&&role==='worker'&&_kind==='agency'){
+   // Personal rate and template buttons live on the worker home/menu,
+   // not in the menu list — show them explicitly right after home.
+   steps.push({id:'personal-rate',title:TOUR_COPY[lang].rateTitle,
+    text:RATE_TEXT[lang](options.personalRate),target:'personal-rate',
+    menuTarget:'personal-rate-menu',path:item.path});
+   steps.push({id:'templates',title:TOUR_COPY[lang].templatesTitle,
+    text:TEMPLATES_TEXT[lang],target:'templates',path:item.path});
+  }
   if(id==='schedule'&&role==='worker'){
    // Workers report absence from the calendar button / absence section;
    // only show the step where that action exists.
@@ -199,14 +233,33 @@ export type TourPlanStep={id:string;title?:string;text?:string;chain?:string|nul
 export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPlanStep[]}|null|undefined):TourStep[]{
  if(!plan?.steps?.length)return steps;
  const byId=new Map(plan.steps.map(step=>[step.id,step]));
- return steps.map(step=>{
+ const merged=steps.map(step=>{
   const planned=byId.get(step.id);
   if(!planned)return step;
-  if(planned.text&&planned.text.length>=20)return {...step,text:planned.text};
+  // Rate/templates explanations carry concrete how-to steps (and the
+  // recording mode); a model rephrase must not replace them, only the
+  // deterministic chain sentence is appended.
+  if(step.id!=='personal-rate'&&step.id!=='templates'
+   &&planned.text&&planned.text.length>=20)return {...step,text:planned.text};
   if(planned.chain&&!step.text.includes(planned.chain))
    return {...step,text:step.text+' '+planned.chain};
   return step;
  });
+ // Never lose the worker rate/templates steps if the client list was
+ // built without them: insert them from the server plan before the
+ // final assistant step, with the real targets the guide highlights.
+ for(const id of ['personal-rate','templates']){
+  if(merged.some(step=>step.id===id))continue;
+  const planned=byId.get(id);
+  if(!planned)continue;
+  const home=merged.find(step=>step.id==='home');
+  const at=merged.findIndex(step=>step.id==='assistant');
+  merged.splice(at>=0?at:merged.length,0,{id,
+   title:planned.title??id,text:planned.text??planned.chain??'',
+   target:id,path:home?.path,
+   ...(id==='personal-rate'?{menuTarget:'personal-rate-menu'}:{})});
+ }
+ return merged;
 }
 
 // Tour card placement: the card must never cover the highlighted
@@ -270,9 +323,9 @@ export function tourCardPlacement(
 // without a path (the assistant button) has no menu path.
 export type TourNavPhase='menu-button'|'menu-item'|'section';
 export function tourNavigationPhases(
- step:{path?:string},menuButtonVisible:boolean,
+ step:{path?:string;menuTarget?:string},menuButtonVisible:boolean,
 ):TourNavPhase[]{
- if(!step.path)return ['section'];
+ if(!step.path&&!step.menuTarget)return ['section'];
  return menuButtonVisible
   ?['menu-button','menu-item','section']
   :['menu-item','section'];
