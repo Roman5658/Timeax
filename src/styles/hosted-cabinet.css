@@ -1,22 +1,5 @@
 
 .hosted-cabinet .portal-main-column { min-width: 0; }
-
-/* Clean phone scroll (live video 2027-01-02: headings, cards and the
-   calendar ghosted/doubled while scrolling). That is repaint lag, not
-   duplicate DOM: iOS Safari repaints scroll tiles and the expensive
-   paint here was the theme radial-gradient over the whole cabinet
-   height plus a 25-55px-blur shadow on every card/panel. On phones
-   the cabinet background is the solid page colour and shadows shrink
-   to a small blur; borders already separate the cards. Desktop keeps
-   the gradient and soft shadows. */
-@media (max-width:850px){
- :root[data-theme] .hosted-cabinet.portal-layout{
-  background:var(--page);
-  --shadow-soft:0 2px 8px rgb(0 0 0/.16);
-  --shadow:0 6px 18px rgb(0 0 0/.20);
- }
- .hosted-cabinet .button--primary{box-shadow:none}
-}
 .hosted-site-list { list-style: none; padding: 0; }
 
 @media (prefers-reduced-motion:no-preference) {
