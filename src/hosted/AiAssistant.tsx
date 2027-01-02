@@ -49,20 +49,16 @@ type Message={role:'user'|'assistant';text:string;actions?:Action[];quickReplies
 const COPY={
  pl:{title:'Asystent Timeax',placeholder:'Zapytaj swoimi słowami…',send:'Wyślij',voice:'Mów',listening:'Słucham…',close:'Zamknij',collapse:'Zwiń',expand:'Rozwiń',
   greeting:'Cześć! Zapytaj o godziny, wynagrodzenie, paski wypłat albo dlaczego gabinet się nie otwiera. Możesz mówić głosem. Napisz help, a pokażę panel krok po kroku.',
-  failed:'Nie udało się połączyć z asystentem. Spróbuj ponownie za chwilę.',reported:'Zgłoszenie wysłane do programisty. Dziękuję!',
-  reportFailed:'Nie udało się wysłać zgłoszenia.',thinking:'Myślę…'},
+  failed:'Nie udało się połączyć z asystentem. Spróbuj ponownie za chwilę.',thinking:'Myślę…'},
  ru:{title:'Помощник Timeax',placeholder:'Спросите своими словами…',send:'Отправить',voice:'Голосом',listening:'Слушаю…',close:'Закрыть',collapse:'Свернуть',expand:'Развернуть',
   greeting:'Здравствуйте! Спросите про часы, зарплату, расчётные листки или почему не открылся кабинет. Можно голосом. Напишите help — покажу кабинет по шагам.',
-  failed:'Не удалось связаться с помощником. Попробуйте ещё раз через минуту.',reported:'Отчёт отправлен разработчику. Спасибо!',
-  reportFailed:'Не удалось отправить отчёт.',thinking:'Думаю…'},
+  failed:'Не удалось связаться с помощником. Попробуйте ещё раз через минуту.',thinking:'Думаю…'},
  uk:{title:'Помічник Timeax',placeholder:'Запитайте своїми словами…',send:'Надіслати',voice:'Голосом',listening:'Слухаю…',close:'Закрити',collapse:'Згорнути',expand:'Розгорнути',
   greeting:'Вітаю! Запитайте про години, зарплату, розрахункові листки або чому не відкрився кабінет. Можна голосом. Напишіть help — покажу кабінет по кроках.',
-  failed:'Не вдалося зв’язатися з помічником. Спробуйте ще раз за хвилину.',reported:'Звіт надіслано розробнику. Дякую!',
-  reportFailed:'Не вдалося надіслати звіт.',thinking:'Думаю…'},
+  failed:'Не вдалося зв’язатися з помічником. Спробуйте ще раз за хвилину.',thinking:'Думаю…'},
  en:{title:'Timeax assistant',placeholder:'Ask in your own words…',send:'Send',voice:'Voice',listening:'Listening…',close:'Close',collapse:'Collapse',expand:'Expand',
   greeting:'Hello! Ask about hours, salary, payslips or why your workspace did not open. You can speak by voice. Type help and I will walk you through the workspace step by step.',
-  failed:'Could not reach the assistant. Please try again in a minute.',reported:'Report sent to the developer. Thank you!',
-  reportFailed:'Could not send the report.',thinking:'Thinking…'},
+  failed:'Could not reach the assistant. Please try again in a minute.',thinking:'Thinking…'},
 } as const;
 type Lang=keyof typeof COPY;
 
@@ -1084,19 +1080,16 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   }finally{setBusy(false);}
  }
 
- async function report(action?:Action){
-  try{
-   const lastUser=[...messages].reverse().find(m=>m.role==='user')?.text??'';
-   const note=typeof action?.payload?.text==='string'?action.payload.text:lastUser;
-   const reason=typeof action?.payload?.reason==='string'?action.payload.reason:'report';
-   const response=await fetch('/api/timeax/assistant/report',{method:'POST',credentials:'same-origin',cache:'no-store',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({note,reason,role,kind,language:lang,organizationId,section,diagnostics:diagnosticSnapshot({section})})});
-   if(!response.ok)throw Error('report');
-   setMessages(prev=>[...prev,{role:'assistant',text:copy.reported}]);
-  }catch{
-   setMessages(prev=>[...prev,{role:'assistant',text:copy.reportFailed}]);
-  }
+ // A support/report button never sends by itself: it starts the
+ // compose scenario, the assistant asks what to write, shows the exact
+ // final text and sends only after the user's confirmation.
+ function report(action?:Action){
+  const lastUser=[...messages].reverse().find(m=>m.role==='user')?.text??'';
+  const note=typeof action?.payload?.text==='string'?action.payload.text:lastUser;
+  const reason=typeof action?.payload?.reason==='string'?action.payload.reason:'report';
+  const label=action?.label??{ru:'Отправить в техподдержку',pl:'Wyślij do wsparcia',uk:'Надіслати в техпідтримку',en:'Send to support'}[lang];
+  void send(label,{display:label,
+   payload:{kind:'support-compose',reason,text:note}});
  }
 
  function runAction(action:Action,button?:HTMLElement|null){
@@ -1111,7 +1104,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     ()=>void send(action.confirmText??action.label,{display:action.label,payload:action.payload}));
    return}
   if(action.type==='report'){
-   void runWithCursor(action.label,buttonRect,()=>void report(action));return}
+   void runWithCursor(action.label,buttonRect,()=>report(action));return}
   if(action.type==='reload'||action.type==='refresh'){
    // Soft refresh: the section re-reads its data, the page, chat and
    // diagnostics stay. Never a full window reload.

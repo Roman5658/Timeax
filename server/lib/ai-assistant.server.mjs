@@ -15,6 +15,7 @@
 import {readBody} from './session-router.mjs';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {toolCatalogue,validateModelChoice} from './assistant-tools.server.mjs';
+import {createSupportMailer} from './support-mail.mjs';
 export {ASSISTANT_TOOLS,toolsForRole,validateModelChoice} from './assistant-tools.server.mjs';
 
 export const ASSISTANT_PATH='/api/timeax/assistant';
@@ -547,8 +548,8 @@ const TEXT={
   help:'Я помощник Timeax. Могу: показать часы за месяц, день, по человеку или площадке (в правах вашей роли), отсканировать работников: пропуски по имени, кто не отметился сегодня, кто был и кто отсутствовал, у кого больше всего пропусков, с подсветкой людей на экране и кнопками решений, посчитать зарплату по ставке, провести агентство по расчётным листкам по шагам (ставка, вычеты, список, отправка после подтверждения), записать или исправить вашу смену, сообщить об отсутствии на день или диапазон с причиной, создать шаблон смены и объяснить расстановку кнопок, показать уведомления колокольчика, подготовить и по вашему подтверждению отправить сообщение, объяснить загрузку и регистрацию без пароля и отправить разработчику отчёт об ошибках. Спросите своими словами или голосом.',
   clarify:'Не совсем понял запрос. Вы имели в виду что-то из разделов ниже? Нажмите кнопку, чтобы открыть раздел, или напишите другими словами — например, про часы, расчётный листок, график или сообщение агентству.',
   open:'Открыть',report:'Сообщить разработчику',support:'Отправить в техподдержку',
-  unsupported:'Честно: сам я это сделать не могу — такого действия у меня нет, и я не буду притворяться, что сделал. Могу отправить ваш запрос в техподдержку разработчику Роману: он увидит текст запроса, вашу роль и кабинет. Нажмите кнопку, если отправить.',
-  supportContact:'Понял. Прямого чата или звонка разработчику здесь нет, но я могу отправить ваш запрос в техподдержку разработчику Роману: он увидит его в админке вместе с текстом запроса, вашей ролью и кабинетом. Нажмите кнопку ниже — без вашего подтверждения ничего не отправляю.',
+  unsupported:'Честно: сам я это сделать не могу — такого действия у меня нет, и я не буду притворяться, что сделал. Могу обратиться в техподдержку к разработчику Роману.',
+  supportContact:'Понял. Прямого чата или звонка разработчику здесь нет, но я могу отправить обращение в техподдержку разработчику Роману.',
   clarifySupport:' Если я не понял или такого действия у меня нет — нажмите «Отправить в техподдержку», и запрос уйдёт разработчику.',
   hoursPartial:'Один из источников часов сейчас недоступен, поэтому цифра может быть неполной — проверьте по кнопке ниже.',
   hoursDenied:'Сервер отказал в доступе к часам (403), поэтому цифру я сейчас не вижу и выдумывать не буду. Откройте раздел по кнопке ниже; если там тоже отказ — сообщите разработчику.',
@@ -602,8 +603,8 @@ const TEXT={
   help:'Jestem asystentem Timeax. Mogę pokazać godziny za miesiąc, dzień, dla osoby albo zakładu (w prawach Twojej roli), przeskanować pracowników: nieobecności po nazwisku, kto dziś się nie odbił, kto był i kto był nieobecny, kto ma najwięcej nieobecności, z podświetleniem ludzi na ekranie i przyciskami rozwiązań, policzyć wynagrodzenie według stawki, poprowadzić agencję przez rozliczenia krok po kroku (stawka, potrącenia, lista, wysyłka po potwierdzeniu), zapisać albo poprawić Twoją zmianę, zgłosić nieobecność na dzień albo zakres z powodem, utworzyć szablon zmiany i wyjaśnić rozmieszczanie przycisków, pokazać powiadomienia dzwonka, przygotować i po Twoim potwierdzeniu wysłać wiadomość, wyjaśnić ładowanie i rejestrację bez hasła oraz wysłać zgłoszenie błędów do programisty.',
   clarify:'Nie do końca zrozumiałem prośbę. Czy chodzi o któryś z działów poniżej? Naciśnij przycisk, aby otworzyć dział, albo napisz innymi słowami — na przykład o godziny, pasek wypłaty, grafik lub wiadomość do agencji.',
   open:'Otwórz',report:'Zgłoś do programisty',support:'Wyślij do wsparcia',
-  unsupported:'Szczerze: sam tego zrobić nie mogę — nie mam takiej operacji i nie będę udawał, że zrobiłem. Mogę wysłać Twoją prośbę do wsparcia, do programisty Romana: zobaczy tekst prośby, Twoją rolę i gabinet. Naciśnij przycisk, aby wysłać.',
-  supportContact:'Rozumiem. Nie ma tu bezpośredniego czatu ani telefonu do programisty, ale mogę wysłać Twoją prośbę do wsparcia, do programisty Romana: zobaczy ją w panelu administracyjnym razem z tekstem prośby, Twoją rolą i gabinetem. Naciśnij przycisk poniżej — bez Twojego potwierdzenia nic nie wysyłam.',
+  unsupported:'Szczerze: sam tego zrobić nie mogę — nie mam takiej operacji i nie będę udawał, że zrobiłem. Mogę zwrócić się do wsparcia, do programisty Romana.',
+  supportContact:'Rozumiem. Nie ma tu bezpośredniego czatu ani telefonu do programisty, ale mogę wysłać zgłoszenie do wsparcia, do programisty Romana.',
   clarifySupport:' Jeśli nie zrozumiałem albo nie mam takiej operacji — naciśnij „Wyślij do wsparcia”, a prośba trafi do programisty.',
   hoursPartial:'Jedno ze źródeł godzin jest teraz niedostępne, więc liczba może być niepełna — sprawdź przyciskiem poniżej.',
   hoursDenied:'Serwer odmówił dostępu do godzin (403), więc nie widzę teraz liczby i nie będę jej zgadywać. Otwórz sekcję przyciskiem poniżej; jeśli tam też jest odmowa — zgłoś do programisty.',
@@ -657,8 +658,8 @@ const TEXT={
   help:'Я помічник Timeax. Можу показати години за місяць, день, по людині або майданчику (у правах вашої ролі), відсканувати працівників: пропуски за ім’ям, хто не відмітився сьогодні, хто був і хто відсутній, у кого найбільше пропусків, з підсвіткою людей на екрані й кнопками рішень, порахувати зарплату за ставкою, провести агенцію розрахунковими листками по кроках (ставка, вирахування, список, надсилання після підтвердження), записати або виправити вашу зміну, повідомити про відсутність на день або діапазон із причиною, створити шаблон зміни й пояснити розстановку кнопок, показати сповіщення дзвіночка, підготувати і після вашого підтвердження надіслати повідомлення, пояснити завантаження і реєстрацію без пароля та надіслати звіт про помилки розробнику.',
   clarify:'Не зовсім зрозумів запит. Ви мали на увазі щось із розділів нижче? Натисніть кнопку, щоб відкрити розділ, або напишіть іншими словами — наприклад, про години, розрахунковий листок, графік чи повідомлення агенції.',
   open:'Відкрити',report:'Повідомити розробника',support:'Надіслати в техпідтримку',
-  unsupported:'Чесно: сам я це зробити не можу — такої дії в мене немає, і я не вдаватиму, що зробив. Можу надіслати ваш запит у техпідтримку розробнику Роману: він побачить текст запиту, вашу роль і кабінет. Натисніть кнопку, щоб надіслати.',
-  supportContact:'Зрозумів. Прямого чату чи дзвінка розробнику тут немає, але я можу надіслати ваш запит у техпідтримку розробнику Роману: він побачить його в адмінці разом із текстом запиту, вашою роллю і кабінетом. Натисніть кнопку нижче — без вашого підтвердження нічого не надсилаю.',
+  unsupported:'Чесно: сам я це зробити не можу — такої дії в мене немає, і я не вдаватиму, що зробив. Можу звернутися в техпідтримку до розробника Романа.',
+  supportContact:'Зрозумів. Прямого чату чи дзвінка розробнику тут немає, але я можу надіслати звернення в техпідтримку розробнику Роману.',
   clarifySupport:' Якщо я не зрозумів або такої дії в мене немає — натисніть «Надіслати в техпідтримку», і запит піде розробнику.',
   hoursPartial:'Одне з джерел годин зараз недоступне, тож цифра може бути неповною — перевірте кнопкою нижче.',
   hoursDenied:'Сервер відмовив у доступі до годин (403), тож цифри зараз не бачу і вигадувати не буду. Відкрийте розділ кнопкою нижче; якщо там теж відмова — повідомте розробника.',
@@ -712,8 +713,8 @@ const TEXT={
   help:'I am the Timeax assistant. I can show hours for a month, a day, a person or a worksite (within your role rights), scan workers: missed days by name, who did not clock in today, who was present and who was absent, who has most missed days, highlighting people on screen with solution buttons, calculate pay from a rate, walk the agency through payslips step by step (rate, deductions, list, sending after confirmation), record or correct your shift, report an absence for a day or a range with a reason, create a shift template and explain arranging its buttons, show the bell notifications, prepare and after your confirmation send a message, explain loading and registration without a password, and send the developer an error report. Ask in your own words or by voice.',
   clarify:'I did not quite understand that. Did you mean one of the sections below? Tap a button to open it, or rephrase — for example about hours, a payslip, the schedule, or a message to the agency.',
   open:'Open',report:'Report to the developer',support:'Send to support',
-  unsupported:'Honestly, I cannot do this myself — I have no such action and will not pretend I did it. I can send your request to support, to the developer Roman: he will see the request text, your role and workspace. Tap the button to send it.',
-  supportContact:'Understood. There is no direct chat or call to the developer here, but I can send your request to support, to the developer Roman: he will see it in the admin panel together with the request text, your role and workspace. Tap the button below — I send nothing without your confirmation.',
+  unsupported:'Honestly, I cannot do this myself — I have no such action and will not pretend I did it. I can contact support, the developer Roman.',
+  supportContact:'Understood. There is no direct chat or call to the developer here, but I can send a support request to the developer Roman.',
   clarifySupport:' If I misunderstood or have no such action, tap “Send to support” and the request will go to the developer.',
   hoursPartial:'One hour source is unavailable right now, so the figure may be incomplete — check with the button below.',
   hoursDenied:'The server refused access to the hours (403), so I cannot see the figure right now and will not invent one. Open the section with the button below; if it refuses there too, report it to the developer.',
@@ -725,6 +726,59 @@ const TEXT={
  },
 };
 const langOf=value=>['pl','ru','uk','en'].includes(value)?value:'pl';
+// Support compose flow: ask what to write, show the exact final text
+// (user words plus where-to-look context), send only after explicit
+// confirmation, then say honestly where it landed (admin and/or email).
+const SUPPORT_COPY={
+ ru:{ask:'Что написать разработчику? Напишите одним сообщением, что не так и что вы делали.',
+  askSeed:seed=>'Что написать разработчику? Ваш запрос уже подставил: «'+seed+'». Можете дописать одним сообщением, что ещё важно, или написать «отправь как есть».',
+  addition:'Дополнение',asIs:/^(отправь как есть|как есть|отправляй|да|так|tak|yes)[.!]?$/i,
+  confirm:draft=>'Вот готовый текст обращения:\n\n'+draft+'\n\nОтправить его в техподдержку? Обращение сохранится в админке Timeax и продублируется письмом на почту разработчика. Если нужно дописать — напишите дополнение, если заменить текст полностью — начните с «замени:». Без вашего подтверждения ничего не отправляю.',
+  send:'Отправить в техподдержку',sendText:'Отправляю обращение в техподдержку',cancelled:'Хорошо, обращение не отправлял. Чем ещё помочь?',
+  both:email=>'Готово: обращение сохранено в админке Timeax и продублировано письмом на почту разработчика '+email+'.',
+  storedOnly:(email,why)=>'Обращение сохранено в админке Timeax. Письмо на почту разработчика '+email+' не ушло: '+(why==='not-configured'?'почтовая отправка не настроена на сервере':'почтовый сервис не принял письмо')+'. Честно: разработчик увидит обращение в админке, письма у него нет.',
+  emailOnly:email=>'Письмо отправлено на почту разработчика '+email+', но сохранить обращение в админке Timeax не удалось.',
+  neither:email=>'Не удалось ни сохранить обращение в админке Timeax, ни отправить письмо на почту разработчика '+email+'. Черновик не потерян — можно повторить кнопкой ниже.',
+  retry:'Повторить отправку',where:'Где искать проблему',screen:'Раздел/экран',roleCabinet:'Роль/кабинет',
+  did:'Что делал пользователь',diagnostics:'Ошибка/диагностика загрузки',time:'Время',language:'Язык',device:'Устройство/браузер',
+  noDiagnostics:'событий загрузки в этой вкладке не видно',unknown:'не указано'},
+ pl:{ask:'Co napisać do programisty? Napisz w jednej wiadomości, co jest nie tak i co robiłeś.',
+  askSeed:seed=>'Co napisać do programisty? Twoją prośbę już wpisałem: „'+seed+'”. Możesz dopisać w jednej wiadomości, co jeszcze ważne, albo napisać „wyślij tak jak jest”.',
+  addition:'Doprecyzowanie',asIs:/^(wyślij tak jak jest|tak jak jest|wysyłaj|tak|yes|да)[.!]?$/i,
+  confirm:draft=>'Oto gotowy tekst zgłoszenia:\n\n'+draft+'\n\nWysłać je do wsparcia? Zgłoszenie zapisze się w panelu administracyjnym Timeax i zostanie zduplikowane e-mailem do programisty. Jeśli trzeba dopisać — napisz doprecyzowanie, jeśli zastąpić tekst w całości — zacznij od „zamień:”. Bez Twojego potwierdzenia nic nie wysyłam.',
+  send:'Wyślij do wsparcia',sendText:'Wysyłam zgłoszenie do wsparcia',cancelled:'Dobrze, zgłoszenia nie wysłałem. W czym jeszcze pomóc?',
+  both:email=>'Gotowe: zgłoszenie zapisano w panelu administracyjnym Timeax i zduplikowano e-mailem do programisty '+email+'.',
+  storedOnly:(email,why)=>'Zgłoszenie zapisano w panelu administracyjnym Timeax. E-mail do programisty '+email+' nie wyszedł: '+(why==='not-configured'?'wysyłka poczty nie jest skonfigurowana na serwerze':'serwis pocztowy nie przyjął wiadomości')+'. Szczerze: programista zobaczy zgłoszenie w panelu, e-maila nie ma.',
+  emailOnly:email=>'E-mail wysłano do programisty '+email+', ale nie udało się zapisać zgłoszenia w panelu administracyjnym Timeax.',
+  neither:email=>'Nie udało się ani zapisać zgłoszenia w panelu administracyjnym Timeax, ani wysłać e-maila do programisty '+email+'. Szkic nie zginął — możesz ponowić przyciskiem poniżej.',
+  retry:'Ponów wysyłkę',where:'Gdzie szukać problemu',screen:'Dział/ekran',roleCabinet:'Rola/gabinet',
+  did:'Co robił użytkownik',diagnostics:'Błąd/diagnostyka ładowania',time:'Czas',language:'Język',device:'Urządzenie/przeglądarka',
+  noDiagnostics:'brak zdarzeń ładowania w tej karcie',unknown:'nie podano'},
+ uk:{ask:'Що написати розробнику? Напишіть одним повідомленням, що не так і що ви робили.',
+  askSeed:seed=>'Що написати розробнику? Ваш запит уже підставив: «'+seed+'». Можете дописати одним повідомленням, що ще важливо, або написати «надішли як є».',
+  addition:'Доповнення',asIs:/^(надішли як є|як є|надсилай|так|yes|да)[.!]?$/i,
+  confirm:draft=>'Ось готовий текст звернення:\n\n'+draft+'\n\nНадіслати його в техпідтримку? Звернення збережеться в адмінці Timeax і продублюється листом на пошту розробника. Якщо треба дописати — напишіть доповнення, якщо замінити текст повністю — почніть із «заміни:». Без вашого підтвердження нічого не надсилаю.',
+  send:'Надіслати в техпідтримку',sendText:'Надсилаю звернення в техпідтримку',cancelled:'Добре, звернення не надсилав. Чим ще допомогти?',
+  both:email=>'Готово: звернення збережено в адмінці Timeax і продубльовано листом на пошту розробника '+email+'.',
+  storedOnly:(email,why)=>'Звернення збережено в адмінці Timeax. Лист на пошту розробника '+email+' не пішов: '+(why==='not-configured'?'поштове надсилання не налаштовано на сервері':'поштовий сервіс не прийняв лист')+'. Чесно: розробник побачить звернення в адмінці, листа в нього немає.',
+  emailOnly:email=>'Лист надіслано на пошту розробника '+email+', але зберегти звернення в адмінці Timeax не вдалося.',
+  neither:email=>'Не вдалося ні зберегти звернення в адмінці Timeax, ні надіслати лист на пошту розробника '+email+'. Чернетка не втрачена — можна повторити кнопкою нижче.',
+  retry:'Повторити надсилання',where:'Де шукати проблему',screen:'Розділ/екран',roleCabinet:'Роль/кабінет',
+  did:'Що робив користувач',diagnostics:'Помилка/діагностика завантаження',time:'Час',language:'Мова',device:'Пристрій/браузер',
+  noDiagnostics:'подій завантаження в цій вкладці не видно',unknown:'не вказано'},
+ en:{ask:'What should I write to the developer? Write in one message what is wrong and what you were doing.',
+  askSeed:seed=>'What should I write to the developer? I already filled in your request: “'+seed+'”. You can add anything important in one message, or write “send as is”.',
+  addition:'Addition',asIs:/^(send as is|as is|send it|yes|да|так|tak)[.!]?$/i,
+  confirm:draft=>'Here is the exact support request text:\n\n'+draft+'\n\nSend it to support? It will be saved in the Timeax admin panel and duplicated by email to the developer. To add more, write an addition; to replace the text completely, start with “replace:”. I send nothing without your confirmation.',
+  send:'Send to support',sendText:'Sending the support request',cancelled:'OK, I did not send the request. How else can I help?',
+  both:email=>'Done: the request is saved in the Timeax admin panel and duplicated by email to the developer at '+email+'.',
+  storedOnly:(email,why)=>'The request is saved in the Timeax admin panel. The email to the developer at '+email+' did not go out: '+(why==='not-configured'?'email sending is not configured on the server':'the mail service did not accept the email')+'. Honestly: the developer will see it in the admin panel, there is no email.',
+  emailOnly:email=>'The email was sent to the developer at '+email+', but saving the request in the Timeax admin panel failed.',
+  neither:email=>'I could neither save the request in the Timeax admin panel nor email the developer at '+email+'. The draft is kept — you can retry with the button below.',
+  retry:'Retry sending',where:'Where to look for the problem',screen:'Section/screen',roleCabinet:'Role/workspace',
+  did:'What the user was doing',diagnostics:'Error/loading diagnostics',time:'Time',language:'Language',device:'Device/browser',
+  noDiagnostics:'no loading events visible in this tab',unknown:'not stated'},
+};
 // The panel renders plain text; model markdown must never show raw marks.
 export function stripMarkdown(text){
  return String(text??'')
@@ -736,12 +790,13 @@ export function stripMarkdown(text){
 }
 const warsawMonth=(nowMs)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit'}).format(new Date(nowMs));
 
-export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink,supportRequests=null}={}){
+export function createAssistantHandler({origin,resolveSession,callInternal,env=process.env,fetchImpl=globalThis.fetch,now=Date.now,provider,reportSink,supportRequests=null,supportMailer=null}={}){
  const rawKey=env.TIMEAX_GEMINI_API_KEY||env.GEMINI_API_KEY;
  const apiKey=typeof rawKey==='string'?rawKey.trim().replace(/^["']|["']$/g,''):rawKey;
  console.info('[timeax-assistant] aiConfigured='+Boolean(apiKey)+' model='+(env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite'));
  const model=provider??createGeminiProvider({apiKey,model:env.TIMEAX_GEMINI_MODEL||'gemini-3.5-flash-lite',fetchImpl});
  const sink=reportSink??(entry=>console.info('[timeax-assistant-report] '+JSON.stringify(entry)));
+ const mailer=supportMailer??createSupportMailer({env,fetchImpl});
  // Per-user budgets protect the free provider quota and the developer log
  // from one noisy tab.
  const makeBudget=limit=>{
@@ -770,7 +825,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   ?createHmac('sha256',Buffer.from(session.sessionKey,'hex'))
    .update('timeax:assistant-state:key:v1').digest()
   :processStateKey;
- const STATE_KINDS=['message','missed-clock','absence-cancel','delete-shift','template-create','payslips-walk'];
+ const STATE_KINDS=['message','missed-clock','absence-cancel','delete-shift','template-create','payslips-walk','support-compose'];
  const signState=(session,organizationId,state)=>{
   if(!state||typeof state!=='object')return null;
   const body=Buffer.from(JSON.stringify(
@@ -794,6 +849,75 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   return data&&typeof data==='object'&&!Array.isArray(data)&&STATE_KINDS.includes(data.kind)
    ?data:null;
  };
+
+ // --- Support compose --------------------------------------------------
+ // Ask what to write, show the exact final text (the user's words plus
+ // where-to-look context: screen, role/cabinet, what they were doing,
+ // error/loading diagnostics, time, language, coarse device/browser),
+ // and send only after explicit confirmation. The request is saved in
+ // the owner admin inbox and duplicated by email to the developer
+ // mailbox; the answer says honestly which of the two really happened.
+ const SUPPORT_REASONS=['unsupported','unknown','loading','report','contact'];
+ const supportState=(reason,seed,original)=>({kind:'support-compose',step:'ask',
+  reason:SUPPORT_REASONS.includes(reason)?reason:'report',
+  seed:typeof seed==='string'?seed.trim().slice(0,550):'',
+  original:typeof original==='string'?original.trim().slice(0,550):''});
+ const supportAsk=(session,organizationId,language,state,prefix='')=>{
+  const c=SUPPORT_COPY[language];
+  return reply(200,{text:(prefix?prefix+' ':'')+(state.seed?c.askSeed(state.seed):c.ask),
+   actions:[],quickReplies:[],aiUsed:false,state:signState(session,organizationId,state)});
+ };
+ const supportFinalText=(language,userText,{context,section,diagnostics,original})=>{
+  const c=SUPPORT_COPY[language];
+  const device=diagnostics.find(d=>d.label.startsWith('device.'))?.label.slice(7)??null;
+  const events=diagnostics.filter(d=>!d.label.startsWith('screen:')&&!d.label.startsWith('device.'))
+   .slice(-6).map(d=>d.label+(d.status?' '+d.status:'')+(d.ms!==null&&d.ms!==undefined?' '+d.ms+'ms':''));
+  const when=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',
+   day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(now()))+' Europe/Warsaw';
+  const lines=[userText.trim().slice(0,550),'',c.where+':',
+   '- '+c.screen+': '+section+' ('+sectionLabel(language,section,context.role,context.kind)+')',
+   '- '+c.roleCabinet+': '+(context.role??c.unknown)+' / '+(context.kind??c.unknown),
+   '- '+c.did+': '+(original||userText).trim().slice(0,220),
+   '- '+c.diagnostics+': '+(events.length?events.join('; '):c.noDiagnostics),
+   '- '+c.time+': '+when,
+   '- '+c.language+': '+language];
+  if(device)lines.push('- '+c.device+': '+device);
+  return lines.join('\n').slice(0,1000);
+ };
+ const supportConfirm=(session,organizationId,language,state)=>{
+  const c=SUPPORT_COPY[language];
+  return reply(200,{text:c.confirm(state.draft),
+   actions:[{type:'confirm',label:c.send,confirmText:c.sendText,payload:{kind:'support-send'}}],
+   quickReplies:[],aiUsed:false,state:signState(session,organizationId,state)});
+ };
+ async function supportSend(session,organizationId,language,section,context,diagnostics,state){
+  const c=SUPPORT_COPY[language];
+  if(!admitReport(session.subject))
+   return reply(200,{text:c.neither(mailer.recipient),
+    actions:[{type:'confirm',label:c.retry,confirmText:c.sendText,payload:{kind:'support-send'}}],
+    quickReplies:[],aiUsed:false,state:signState(session,organizationId,state)});
+  const stored=state.storedId?{id:state.storedId}
+   :supportRequests?supportRequests.add({text:state.draft,reason:state.reason,
+     role:context.role,kind:context.kind,language,section,
+     accountId:session.subject,organizationId}):null;
+  const deliveryId=stored?.id??state.deliveryId??randomUUID();
+  const email=await mailer.send({deliveryId,text:state.draft,reason:state.reason,
+   role:context.role,kind:context.kind,language,section,at:new Date(now()).toISOString()})
+   .catch(()=>({status:'failed',recipient:mailer.recipient}));
+  sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId,section,
+   note:state.draft,reason:state.reason,supportId:stored?.id??null,
+   emailStatus:email.status,diagnostics});
+  if(stored&&email.status==='submitted')
+   return reply(200,{text:c.both(email.recipient),actions:[],quickReplies:[],aiUsed:false,state:null});
+  if(stored)
+   return reply(200,{text:c.storedOnly(email.recipient,email.status),actions:[],quickReplies:[],aiUsed:false,state:null});
+  if(email.status==='submitted')
+   return reply(200,{text:c.emailOnly(email.recipient),actions:[],quickReplies:[],aiUsed:false,state:null});
+  const retryState={...state,deliveryId};
+  return reply(200,{text:c.neither(email.recipient),
+   actions:[{type:'confirm',label:c.retry,confirmText:c.sendText,payload:{kind:'support-send'}}],
+   quickReplies:[],aiUsed:false,state:signState(session,organizationId,retryState)});
+ }
  async function internal(request,path,body){
   if(typeof callInternal!=='function')return null;
   try{
@@ -3764,10 +3888,11 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   }
   if(intent==='unsupported'||intent==='support-contact'){
    const contact=intent==='support-contact';
-   actions.push({type:'report',label:t.support,
-    payload:{reason:contact?'contact':'unsupported',text:message}});
+   const state=supportState(contact?'contact':'unsupported',contact?'':message,message);
+   const c=SUPPORT_COPY[language];
    facts[contact?'supportContact':'unsupported']={role:context.role??null};
-   return {text:contact?t.supportContact:t.unsupported,actions,facts,exact:true};
+   return {text:(contact?t.supportContact:t.unsupported)+' '+(state.seed?c.askSeed(state.seed):c.ask),
+    actions,facts,exact:true,state};
   }
   if(intent==='loading'||intent==='diagnostics'){
    // Honest cause from tab diagnostics + workspace access status:
@@ -3834,9 +3959,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     statuses,cacheAgeMs,accessStatus:context.accessStatus??null};
    const detail=diagnostics.length?t.loadingDetail(diagnostics.length,failed.length,slow.length):t.loadingNone;
    actions.push({type:'reload',label:t.reload,payload:{soft:true,section:context.section??null}},
-    {type:'report',label:t.report});
+    {type:'report',label:t.support,payload:{reason:'loading',text:message}});
    const text=cause==='stale-cache'?L.stale(ageLabel(cacheAgeMs)):L[cause]??L.unknown;
-   return {text:text+' '+detail,actions,facts,exact:true};
+   const offer={ru:'Обратиться в поддержку? Нажмите «Отправить в техподдержку» — я спрошу, что написать, покажу готовый текст с разделом, диагностикой и временем и отправлю только после вашего подтверждения.',
+    pl:'Zwrócić się do wsparcia? Naciśnij „Wyślij do wsparcia” — zapytam, co napisać, pokażę gotowy tekst z działem, diagnostyką i czasem i wyślę dopiero po Twoim potwierdzeniu.',
+    uk:'Звернутися в підтримку? Натисніть «Надіслати в техпідтримку» — я запитаю, що написати, покажу готовий текст із розділом, діагностикою і часом та надішлю лише після вашого підтвердження.',
+    en:'Contact support? Tap “Send to support” — I will ask what to write, show the exact text with the section, diagnostics and time, and send it only after your confirmation.'}[language];
+   return {text:text+' '+detail+' '+offer,actions,facts,exact:true};
   }
   if(intent==='diagnostics-unused'){
    actions.push({type:'report',label:t.report});
@@ -3862,9 +3991,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   // stays in the server log as before.
   const stored=supportRequests?supportRequests.add({text:note,reason,role,kind,language,section,
    accountId:session.subject,organizationId}):null;
+  const email=await mailer.send({deliveryId:stored?.id??randomUUID(),text:note,reason,role,kind,
+   language,section,at:new Date(now()).toISOString()})
+   .catch(()=>({status:'failed',recipient:mailer.recipient}));
   sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId,section,note,reason,
-   supportId:stored?.id??null,diagnostics:sanitizeDiagnostics(body.diagnostics)});
-  return reply(200,{ok:true,stored:Boolean(stored)});
+   supportId:stored?.id??null,emailStatus:email.status,diagnostics:sanitizeDiagnostics(body.diagnostics)});
+  return reply(200,{ok:Boolean(stored)||email.status==='submitted',stored:Boolean(stored),
+   email:{status:email.status,recipient:email.recipient}});
  }
  return async function assistantHandler(request){
   const url=new URL(request.url);
@@ -3919,6 +4052,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   else if(actionPayload?.kind==='delete-shift')intent='delete-shift';
   else if(actionPayload?.kind==='template-create')intent='template-create';
   else if(actionPayload?.kind==='language')intent='language';
+  else if(actionPayload?.kind==='support-compose'||actionPayload?.kind==='support-send')intent='support-compose';
+  else if(state?.kind==='support-compose'&&!explicitHelp)intent='support-compose';
   else if(state&&explicitHelp){state=null;intent='help';}
   else if(state){
    // A pending scenario only continues on its own answers (typed «да»,
@@ -3975,6 +4110,41 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     role:access?.value?.membership?.role??null,kind:access?.value?.organization?.kind??null,
     membershipId:access?.value?.membership?.id??null};
   }
+
+  // Support compose: a report/support button starts the question, the
+  // user's next message becomes the draft, the exact final text is
+  // shown, and only an explicit confirmation sends it.
+  if(actionPayload?.kind==='support-compose'){
+   const reason=SUPPORT_REASONS.includes(actionPayload.reason)?actionPayload.reason:'report';
+   const seed=reason==='contact'?'':(typeof actionPayload.text==='string'?actionPayload.text:message);
+   return supportAsk(session,organizationId,language,
+    supportState(reason,seed,typeof actionPayload.text==='string'?actionPayload.text:message));
+  }
+  if(state?.kind==='support-compose'){
+   const c=SUPPORT_COPY[language];
+   if(/^(отмена|не надо|не отправляй|скасуй|не треба|anuluj|nie wysyłaj|cancel|do not send)[.!]?$/i.test(message.trim()))
+    return reply(200,{text:c.cancelled,actions:[],quickReplies:[],aiUsed:false,state:null});
+   if(state.step==='ask'){
+    const typed=message.trim();
+    const userText=state.seed&&c.asIs.test(typed)?state.seed
+     :state.seed&&typed!==state.seed?state.seed+'\n\n'+c.addition+': '+typed:typed;
+    const draft=supportFinalText(language,userText,{context,section,diagnostics,original:state.original});
+    return supportConfirm(session,organizationId,language,{...state,step:'confirm',userText,draft});
+   }
+   if(state.step==='confirm'){
+    const confirming=actionPayload?.kind==='support-send'
+     ||/^(да|так|tak|yes|отправляй|отправить|надсилай|надіслати|wysyłaj|wyślij|send)[.!]?$/i.test(message.trim());
+    if(confirming)
+     return supportSend(session,organizationId,language,section,context,diagnostics,state);
+    const replace=message.trim().match(/^(?:замени|заміни|zamień|replace)\s*:\s*([\s\S]+)$/i);
+    const userText=replace?replace[1].trim()
+     :(state.userText||state.seed||'')+'\n\n'+c.addition+': '+message.trim();
+    const draft=supportFinalText(language,userText,{context,section,diagnostics,original:state.original});
+    return supportConfirm(session,organizationId,language,{...state,userText,draft,storedId:undefined,deliveryId:undefined});
+   }
+  }
+  if(actionPayload?.kind==='support-send')
+   return supportAsk(session,organizationId,language,supportState('report','',message));
   // Guided tour: the plan is built from the capability map, the role and
   // cabinet from workspace access and the menu visible on the client.
   // Gemini may personalise the wording for this person; every returned
