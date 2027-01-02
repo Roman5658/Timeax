@@ -7,6 +7,7 @@ import {LaunchCabinetFeatures} from "./launch-cabinet-features";
 import {SelfServiceAgencyStep} from './SelfServiceAgencyStep';
 import {PASSWORD_RESET_PATH,PasswordResetForm,passwordResetHeading} from './PasswordResetForm';
 import {workerRegistrationCopy} from './worker-registration-copy';
+import {AuthAssistant} from './AuthAssistant';
 const publicWorkerPaths=['/register/worker','/worker/join','/worker/register'];
 import type {TeamSection} from './TeamWorkflow';
 import {communicationAnchorSection} from './notification-navigation';
@@ -151,6 +152,7 @@ function PublicAuthPanel({pathname,closing,onClosed}:{pathname:string;closing:bo
    </RegistrationFrame>}
   </LegalSheetContext.Provider></AuthPanelContext.Provider></div>
   {shownLegal&&<HostedLegalSheet kind={shownLegal.kind} opener={shownLegal.opener} onClosed={closeLegal}/>}
+  <AuthAssistant/>
  </dialog>;
 }
 function PublicLanding({pathname}:{pathname:string}){
@@ -165,6 +167,7 @@ function PublicLanding({pathname}:{pathname:string}){
  return <>
   <LegalSheetContext.Provider value={openFooterSheet}><StartPage/></LegalSheetContext.Provider>
   {panel&&<PublicAuthPanel pathname={panel} closing={pathname==="/"} onClosed={finishClose}/>}
+  {!panel&&<AuthAssistant/>}
   {pathname==="/"&&!panel&&footerSheet&&<HostedLegalSheet centered kind={footerSheet.kind} opener={footerSheet.opener} onClosed={closeFooterSheet}/>}
  </>;
 }

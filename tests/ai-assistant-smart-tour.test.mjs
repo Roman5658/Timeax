@@ -98,13 +98,14 @@ test('tour highlights the section heading, closes the menu, re-measures',()=>{
  assert.match(assistant,/data-tour-section="\$\{step\.target\}"/);
  assert.match(assistant,/closeMenu\(\)/);
  assert.match(assistant,/portal-mobile-close/);
- assert.match(assistant,/setInterval\(measure,350\)/); // no stale frame
- assert.match(assistant,/setTourRect\(null\)/); // cleared on step change
+ assert.match(assistant,/setInterval\(measure,350\)/); // re-probes load, no stale frame
+ assert.match(assistant,/setTourRect\(null\)/); // cleared when tour ends
  assert.doesNotMatch(assistant,/portal-mobile-menu'\]\)/); // never opens menu over the tour
- const cabinet=readFileSync(new URL('../src/hosted/HostedCabinet.tsx',import.meta.url),'utf8');
- assert.match(cabinet,/<PageHeading tourSection=\{section\}/);
- const heading=readFileSync(new URL('../src/components/PageHeading.tsx',import.meta.url),'utf8');
- assert.match(heading,/data-tour-section=\{tourSection\}/);
+ // data-tour-section is used when present, with real-structure
+ // fallbacks (page heading, menu link, key button) when it is absent.
+ assert.match(assistant,/data-tour-section="\$\{step\.target\}"/);
+ assert.match(assistant,/\.portal-content \.page-heading/);
+ assert.match(assistant,/tourKeyButton/);
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
  assert.match(css,/\.ai-tour\{[^}]*z-index:110/); // above the mobile sidebar (102)
 });
@@ -129,7 +130,7 @@ test('tour card has pause, back, ask and a resume path from chat',()=>{
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/paused:boolean/);
  assert.match(assistant,/if\(!tour\|\|tour\.paused\)return;/);
- assert.match(assistant,/index:Math\.max\(0,tour\.index-1\)/);
+ assert.match(assistant,/goTo\(Math\.max\(0,tour\.index-1\)\)/); // back, load state resets
  assert.match(assistant,/className="ai-tour-ask"/);
  assert.match(assistant,/tourCopy\.resumeTour/);
  assert.match(assistant,/en:\{title:'Timeax assistant'/);
@@ -145,7 +146,7 @@ test('tour card never covers the highlighted element',()=>{
   place.left<rect.left+rect.width&&place.left+card.width>rect.left
   &&place.top<rect.top+rect.height&&place.top+card.height>rect.top;
  // Phone: section heading near the top, compact bottom card.
- const phone={width:390,height:844},phoneCard={width:374,height:330};
+ const phone={width:390,height:844},phoneCard={width:374,height:270};
  for(const rect of [
   {top:120,left:16,width:358,height:64},   // heading
   {top:300,left:16,width:200,height:48},   // absence button
@@ -157,7 +158,7 @@ test('tour card never covers the highlighted element',()=>{
   assert.ok(place.top>=12&&place.top+phoneCard.height<=phone.height-11,JSON.stringify(place));
  }
  // Desktop: menu item left, heading wide, element bottom.
- const desk={width:1440,height:900},deskCard={width:356,height:340};
+ const desk={width:1440,height:900},deskCard={width:320,height:300};
  for(const rect of [
   {top:200,left:24,width:240,height:44},
   {top:90,left:320,width:1040,height:70},
@@ -170,4 +171,37 @@ test('tour card never covers the highlighted element',()=>{
  // No element: card sits at the bottom, centred.
  const centre=tourCardPlacement(null,phone,phoneCard);
  assert.equal(centre.side,'center');
+});
+
+test('collapsed hint plaque stays small and never covers the highlight',()=>{
+ const overlaps=(rect,card,place)=>
+  place.left<rect.left+rect.width&&place.left+card.width>rect.left
+  &&place.top<rect.top+rect.height&&place.top+card.height>rect.top;
+ const phone={width:390,height:844},plaque={width:320,height:104};
+ for(const rect of [
+  {top:120,left:16,width:358,height:64},
+  {top:400,left:16,width:358,height:300},
+  {top:760,left:320,width:52,height:52},
+ ]){
+  const place=tourCardPlacement(rect,phone,plaque);
+  assert.equal(overlaps(rect,plaque,place),false,JSON.stringify({rect,place}));
+ }
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/tourCardCollapsed/);
+ assert.match(assistant,/tourCopy\.collapseHint/);
+ assert.match(assistant,/tourCopy\.expandHint/);
+ assert.match(assistant,/collapsed\?tourCopy\.next:tourCopy\.skipStep/); // Далее in plaque
+ assert.match(assistant,/tourAskOpen/); // question folded by default
+ assert.match(assistant,/ai-tour-ask-toggle/);
+ assert.equal(TOUR_COPY.ru.collapseHint,'Свернуть подсказку');
+ assert.equal(TOUR_COPY.ru.expandHint,'Развернуть подсказку');
+ assert.equal(TOUR_COPY.ru.next,'Далее');
+ assert.equal(TOUR_COPY.pl.collapseHint,'Zwiń podpowiedź');
+ assert.equal(TOUR_COPY.uk.expandHint,'Розгорнути підказку');
+ assert.equal(TOUR_COPY.en.collapseHint,'Collapse hint');
+ const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
+ assert.match(css,/\.ai-tour-card\{[^}]*width:min\(320px/);
+ assert.match(css,/\.ai-tour-card\.is-collapsed\{[^}]*max-height:none/);
+ assert.match(css,/@media \(max-width:640px\)\{\.ai-tour-card\{[^}]*max-height:min\(270px,38dvh\)/);
+ assert.match(css,/\.ai-tour-actions button\{[^}]*min-height:36px/);
 });

@@ -1,0 +1,9 @@
+.auth-assistant-fab{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:90;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(20,32,48,.72);color:#fff;backdrop-filter:blur(14px);font:inherit;font-weight:600;cursor:pointer}
+.auth-assistant-panel{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));z-index:91;width:min(340px,calc(100vw - 24px));max-height:min(52dvh,430px);overflow:auto;box-sizing:border-box;padding:14px;border-radius:18px;border:1px solid rgba(255,255,255,.3);background:rgba(16,27,42,.92);color:#fff;backdrop-filter:blur(16px);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+.auth-assistant-panel header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.auth-assistant-panel header button{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.auth-assistant-panel p{line-height:1.45}
+.auth-assistant-questions{display:flex;flex-wrap:wrap;gap:8px}
+.auth-assistant-questions button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(163,230,53,.55);background:rgba(163,230,53,.14);color:inherit;font:inherit;cursor:pointer}
+.auth-assistant-questions button[aria-pressed="true"]{background:rgba(163,230,53,.85);color:#10200a}
+@media (max-width:640px){.auth-assistant-panel{max-height:46dvh}}

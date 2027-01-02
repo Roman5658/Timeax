@@ -15,17 +15,17 @@
 
 export const ASSISTANT_TOOLS=[
  {id:'hours_read',intent:'hours',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'Recorded hours and shifts for a month in the current cabinet (own for a worker, team totals for staff).'},
+  about:'Recorded hours and shifts for a month, a named person (params.person, staff only), a named worksite/production (params.site) or one day (params.date) in the current cabinet. Own hours for a worker, team data for staff.'},
  {id:'salary_calc',intent:'salary',roles:['worker'],
   about:'Own pay for a month: preliminary amount from the cabinet rate, or calculation from a stated rate and netto/brutto.'},
  {id:'payslips',intent:'payslips',roles:['worker','agency_admin'],
-  about:'Worker: own issued payslip sum for a month. Agency: check readiness, prepare drafts, issue only after confirmation.'},
+  about:'Worker: own issued payslip sum for a month (factory worker: own factory payslip from the direct-staff source, not the agency section). Agency: check readiness, prepare drafts, issue only after confirmation.'},
  {id:'schedule_read',intent:'schedule',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'Planned shifts (schedule) coming up: who should come and when. Plan, not recorded fact.'},
+  about:'Planned shifts (schedule): who should come on a day (params.date, e.g. tomorrow), optionally a named person (params.person) or worksite (params.site). Plan, not recorded fact.'},
  {id:'messages_read',intent:'messages',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'How many workspace messages need attention; opens the messages section.'},
  {id:'notifications_read',intent:'notifications',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'What needs attention: absences, join requests, backdated shifts, receipts.'},
+  about:'The bell counter and what needs attention, from the same sources as the header bell: team messages/notices, absences, join requests, backdated shifts, receipts, payslip notices.'},
  {id:'workers_read',intent:'workers',roles:['agency_admin','factory_admin','team_leader'],
   about:'How many workers are in this cabinet and their state; no personal data beyond counts.'},
  {id:'productions_read',intent:'productions',roles:['agency_admin','factory_admin'],
@@ -33,19 +33,23 @@ export const ASSISTANT_TOOLS=[
  {id:'settings_read',intent:'settings',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Cabinet settings state (payslips on/off, accountants, subscription) and where to change them.'},
  {id:'absence_report',intent:'absence',roles:['worker'],
-  about:'Report own absence for a date; sends after confirmation to agency/foreman.'},
+  about:'Report own absence for a date or a range (params.date..params.dateTo, e.g. sick for three days) with a reason (params.reason); sends after confirmation to agency/foreman.'},
  {id:'absence_cancel',intent:'absence-cancel',roles:['worker'],
   about:'Cancel own reported absence and notify the original recipients, after confirmation.'},
  {id:'message_send',intent:'message',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Draft a workspace message (agency/foreman/workers) and send it after confirmation.'},
  {id:'missed_clock',intent:'missed-clock',roles:['worker'],
-  about:'Fix a missed clock-in/out (dead phone, forgotten scan): record or correct hours, or draft a message where manual entry is not allowed.'},
+  about:'Fix a missed clock-in/out (dead phone, forgotten scan): record or correct hours, or draft a message where manual entry is not allowed (NFC/attendance site).'},
+ {id:'shift_record',intent:'shift-record',roles:['worker'],
+  about:'Ordinary own shift entry or correction stated by the worker (params.date, params.startTime, params.endTime, e.g. record today 6-14, fix yesterday to 7-15), through the same handlers as the UI, after confirmation; on NFC/manual-off sites explain the mode and offer a message to the leader instead.'},
  {id:'delete_shift',intent:'delete-shift',roles:['worker'],
   about:'Delete own shift where rights allow, always notifying the agency; otherwise send a deletion request.'},
  {id:'template_create',intent:'template-create',roles:['worker'],
-  about:'Create own shift template / quick-record button (name, startTime, endTime) after confirmation.'},
+  about:'Create own shift template / quick-record button (name, startTime, endTime) after confirmation; the site recording mode (self-record vs NFC) is checked first.'},
+ {id:'templates_help',intent:'templates-help',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Explain shift templates and arranging/moving the quick-record buttons on the worker screen, taking the site mode into account: self-record sites use the button, NFC sites record by card and the template does not record a shift by itself.'},
  {id:'loading_help',intent:'loading',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'Explain loading problems from tab diagnostics, offer reload and developer report.'},
+  about:'Explain loading problems from tab diagnostics, distinguishing server waking/503, access denied/403, expired session/401, offline, empty state and stale cache; offer a soft section refresh and a developer report.'},
  {id:'cabinet_help',intent:'cabinet',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Why the cabinet did not open / access state.'},
  {id:'navigate',intent:'navigate',roles:['worker','agency_admin','factory_admin','team_leader'],
@@ -69,6 +73,13 @@ export function toolCatalogue(role){
 const MONTH=/^20\d{2}-(0[1-9]|1[0-2])$/;
 const DAY=/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
+// Person/site/reason are free text the user stated; code only checks they
+// are safe bounded strings, then matches them against real cabinet data.
+// A name that matches nobody is reported honestly, never invented.
+const safeText=(value,max)=>typeof value==='string'
+ ?value.replace(/[<>{}[\]\\/\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim().slice(0,max):'';
+const realDay=value=>DAY.test(value??'')
+ &&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
 const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates']);
 
 // Validate a model tool choice. Returns {tool,params},
@@ -95,7 +106,14 @@ export function validateModelChoice(raw,{role}={}){
   ?parsed.params:{};
  const params={};
  if(typeof input.month==='string'&&MONTH.test(input.month))params.month=input.month;
- if(typeof input.date==='string'&&DAY.test(input.date))params.date=input.date;
+ if(realDay(input.date))params.date=input.date;
+ if(realDay(input.dateTo)&&(!params.date||input.dateTo>=params.date))params.dateTo=input.dateTo;
+ const person=safeText(input.person,80);
+ if(person.length>=2&&/[\p{L}]/u.test(person))params.person=person;
+ const site=safeText(input.site,80);
+ if(site.length>=2&&/[\p{L}\p{N}]/u.test(site))params.site=site;
+ const reason=safeText(input.reason,200);
+ if(reason.length>=2)params.reason=reason;
  if(typeof input.section==='string'&&SECTIONS.has(input.section))params.section=input.section;
  if(typeof input.startTime==='string'&&TIME.test(input.startTime))params.startTime=input.startTime;
  if(typeof input.endTime==='string'&&TIME.test(input.endTime))params.endTime=input.endTime;

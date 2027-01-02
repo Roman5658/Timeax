@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildTourSteps,isHelpRequest,TOUR_COPY} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourAutoAdvanceMs,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
+import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
 
@@ -59,9 +60,9 @@ test('tour auto-plays with pause, back and ask; assistant opens sections itself'
  assert.match(assistant,/applyTourPlan/);
  assert.match(assistant,/Escape/);
  assert.match(assistant,/data-tour="assistant"/);
- const cabinet=readFileSync(new URL('../src/hosted/HostedCabinet.tsx',import.meta.url),'utf8');
- assert.match(cabinet,/data-tour=\{id\}/);
- assert.match(cabinet,/menu=\{visibleMenu\.map/);
+ // data-tour may be absent: heading/menu-link fallbacks are used.
+ assert.match(assistant,/\.portal-content \.page-heading/);
+ assert.match(assistant,/a\.portal-nav-link/);
  assert.equal(TOUR_COPY.ru.skipStep,'Пропустить шаг');
 });
 
@@ -98,4 +99,88 @@ test('steps cover every visible menu section of each role, in menu order',()=>{
  // A section without dedicated copy still gets an explained step.
  const future=buildTourSteps('worker','agency',menu(['home','brand-new']),'ru');
  assert.ok(future.some(s=>s.id==='brand-new'&&/Label brand-new/.test(s.text)));
+});
+
+test('tour waits for the section to really load before explaining it',()=>{
+ const loading={hasHeading:true,hasContent:false,hasLoadingIndicator:true};
+ assert.equal(assessSectionLoad(loading,1000).state,'loading');
+ // Heading alone (cabinet renders it before content) is not ready.
+ assert.equal(assessSectionLoad({hasHeading:true,hasContent:false,hasLoadingIndicator:false},1000).state,'loading');
+ assert.equal(assessSectionLoad({hasHeading:false,hasContent:true,hasLoadingIndicator:false},1000).state,'loading');
+ assert.equal(assessSectionLoad({hasHeading:true,hasContent:true,hasLoadingIndicator:false},1000).state,'ready');
+ // A bare empty state gets a grace period, then is a real state.
+ const empty={hasHeading:true,hasContent:false,hasLoadingIndicator:false,hasEmptyState:true};
+ assert.equal(assessSectionLoad(empty,500).state,'loading');
+ assert.equal(assessSectionLoad(empty,3000).state,'ready');
+ // Honest timeout instead of inventing content.
+ assert.equal(assessSectionLoad(loading,TOUR_LOAD_TIMEOUT_MS).state,'timeout');
+ assert.match(TOUR_COPY.ru.loading('График',7),/Загружаю раздел «График»… 7 с/);
+ assert.match(TOUR_COPY.ru.loadTimeout('График',25),/не загрузился/);
+ assert.equal(TOUR_COPY.ru.waitMore,'Подождать ещё');
+ // Auto-advance only after load + reading pause, never while paused.
+ assert.equal(tourAutoAdvanceMs('loading',false,100),null);
+ assert.equal(tourAutoAdvanceMs('timeout',false,100),null);
+ assert.equal(tourAutoAdvanceMs('ready',true,100),null);
+ assert.ok(tourAutoAdvanceMs('ready',false,100)>=4200);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/assessSectionLoad\(probe,elapsed\)/);
+ assert.match(assistant,/tourCopy\.loading\(step\.title,load\.seconds\)/);
+ assert.match(assistant,/tourCopy\.waitMore/);
+ assert.match(assistant,/probeTourStep/);
+ // Heading and key button are both highlighted; guide cursor glides.
+ assert.match(assistant,/ai-tour-highlight is-key/);
+ assert.match(assistant,/tourKeyButton/);
+ assert.match(assistant,/ai-cursor is-guide/);
+});
+
+test('visible cursor: plan, press, stop and reduced motion',()=>{
+ const plan=planCursorMove({x:0,y:0},{x:300,y:400});
+ assert.equal(plan.animated,true);
+ assert.ok(plan.durationMs>=380&&plan.durationMs<=950);
+ assert.ok(plan.pressMs>0);
+ const reduced=planCursorMove({x:0,y:0},{x:300,y:400},{reducedMotion:true});
+ assert.equal(reduced.animated,false);
+ assert.equal(reduced.durationMs,0);
+ assert.deepEqual(reduced.from,reduced.to); // appears at target, no travel
+ // Stop before the press: handler must not run. After done: no-op.
+ assert.equal(nextCursorPhase('move','stop'),'stopped');
+ assert.equal(nextCursorPhase('press','stop'),'stopped');
+ assert.equal(cursorShouldRunHandler('stopped'),false);
+ assert.equal(nextCursorPhase('move','arrived'),'press');
+ assert.equal(nextCursorPhase('press','pressed'),'done');
+ assert.equal(cursorShouldRunHandler('done'),true);
+ assert.equal(nextCursorPhase('done','stop'),'done');
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/runWithCursor/);
+ assert.match(assistant,/prefers-reduced-motion: reduce/);
+ assert.match(assistant,/ai-cursor-stop/);
+ assert.match(assistant,/aria-live="polite"/);
+ assert.match(assistant,/e\.key==='Escape'\)stopCursor/);
+ // The cursor never clicks the DOM itself.
+ assert.doesNotMatch(assistant,/cursor[^\\n]*\\.click\\(\\)/);
+ const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
+ assert.match(css,/\.ai-cursor\{[^}]*pointer-events:none/);
+ assert.match(css,/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\.ai-cursor[^{]*\{transition:none\}/);
+});
+
+test('reload and refresh soft-refresh the section, diagnostics keep context',()=>{
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(assistant,/window\\.location\\.reload/);
+ assert.match(assistant,/action\\.type==='reload'\\|\\|action\\.type==='refresh'/);
+ assert.match(assistant,/dispatchSoftRefresh/);
+ const sent=[];
+ const fakeTarget={dispatchEvent(event){sent.push(event.type);return true}};
+ const names=dispatchSoftRefresh({section:'timecards',organizationId:'org'},fakeTarget);
+ assert.deepEqual(names,[...SOFT_REFRESH_EVENTS,'focus']);
+ assert.ok(sent.includes('timeax-timecards-changed'));
+ setDiagnosticSection('timecards');
+ recordDiagnostic('error','read.failed.timeout',9000);
+ const snapshot=diagnosticSnapshot({section:'timecards',online:false,cacheAgeMs:42000});
+ assert.equal(snapshot[0].label,'screen:timecards');
+ assert.ok(snapshot.some(e=>e.label==='network.offline'));
+ assert.ok(snapshot.some(e=>e.label==='cache.age'&&e.ms===42000));
+ const failed=snapshot.find(e=>e.label==='read.failed.timeout');
+ assert.equal(failed.section,'timecards'); // which screen the read failed on
+ // Soft refresh did not wipe diagnostics.
+ assert.ok(diagnosticSnapshot({section:'timecards'}).some(e=>e.label==='section.soft-refresh'));
 });
