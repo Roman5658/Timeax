@@ -58,6 +58,9 @@
 * { box-sizing: border-box; }
 html { min-width: 320px; scrollbar-gutter: stable; }
 body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--page); color: var(--ink); }
+/* optimizeLegibility kerning/ligatures make iOS Safari repaint text
+   slowly enough to ghost while scrolling; phones get plain rendering. */
+@media (max-width:850px){ :root{ text-rendering:auto; } }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }

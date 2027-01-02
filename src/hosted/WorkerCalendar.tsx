@@ -167,7 +167,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
   pendingLabel={t('workflow.worker.pendingStatus')} pending={cached?cached.pending:completeHours?pendingCount:undefined}
   disputesLabel={t('workflow.dispute.eyebrow')} disputes={cached?cached.disputes:completeHours?disputeCount:undefined}/>
  {partial&&completeHours&&!cached&&<p role="status" className="muted-copy">{c.stale}</p>}
- {enableTeam&&<div className="form-actions worker-home-absence"><button className="button button--outline button--small" type="button" onClick={()=>setAbsenceDay(selected)}><MessageCircleWarning size={16} aria-hidden="true"/>{t('workflow.absence.reportButton')}</button></div>}
+ {enableTeam&&<div className="form-actions worker-home-absence"><button className="button button--outline button--small" type="button" data-tour-element="absence-send" onClick={()=>setAbsenceDay(selected)}><MessageCircleWarning size={16} aria-hidden="true"/>{t('workflow.absence.reportButton')}</button></div>}
  <section className="dashboard-panel worker-calendar-panel worker-hosted-calendar" aria-labelledby={heading} aria-busy={loading} data-tour-element="home-calendar">
   <div className="panel-heading">
    <div><span className="eyebrow">{c.heading}</span><h2 id={heading} aria-live="polite">{monthText}</h2></div>

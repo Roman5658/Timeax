@@ -235,10 +235,18 @@ function probeTourStep(step:TourStep):{probe:SectionLoadProbe;heading:HTMLElemen
   // on a spinner in the section behind them.
   const named=step.elements.filter(name=>tourStepElement(name)).length;
   const isHome=step.id==='home';
-  return {probe:{hasHeading:named>0,hasContent:named>0,
+  // The absence step lives on the worker home, where the real
+  // «Сообщить об отсутствии» button is the whole step: a visible
+  // button is loaded immediately, even if an unmarked render has
+  // neither absence-form nor absence-send on screen. Waiting for
+  // the form markers there timed the step out at 15 s while the
+  // button stood in plain sight (live defect 2027-01-02).
+  const absenceButton=step.id==='absence'?tourAbsenceButton():null;
+  const ready=named>0||Boolean(absenceButton);
+  return {probe:{hasHeading:ready,hasContent:ready,
     hasLoadingIndicator:isHome?probe.hasLoadingIndicator:false,
     hasEmptyState:isHome?probe.hasEmptyState:false},
-   heading:null,key:null};
+   heading:absenceButton,key:null};
  }
  if(step.target==='absence'){
   // Highlight the real absence button only; if it is not rendered
