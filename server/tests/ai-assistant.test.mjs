@@ -307,7 +307,7 @@ test('payslip scenario prepares drafts itself and issues only after explicit con
  assert.match(body.text,/3 840,00 zł/);
  assert.doesNotMatch(body.text,/таймкарт/i);
  assert.doesNotMatch(body.text,/сначала проверьте и сохраните/i);
- const confirm=body.actions.find(a=>a.type==='confirm');
+ const confirm=body.actions.find(a=>a.type==='confirm'&&a.payload?.step==='issue');
  assert.ok(confirm&&/Выдать 1/.test(confirm.label));
  // Payslips UI has no ?month scoping; the anchor opens the section plainly.
  assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='payslips'&&!a.month
@@ -317,7 +317,7 @@ test('payslip scenario prepares drafts itself and issues only after explicit con
  const done=await (await handler(request(ASSISTANT_PATH,
   {message:confirm.confirmText,language:'ru',organizationId:org,section:'payslips'}))).json();
  assert.equal(calls.filter(c=>c==='issue').length,1);
- assert.match(done.text,/выдал за 2026-12 листков: 1/);
+ assert.match(done.text,/отправил листки в кабинеты: Jan Kowalski/);
 });
 
 test('absence tomorrow: recipient choice, confirmation gate, then existing team handler',async()=>{
@@ -1123,4 +1123,136 @@ test('invalid model choice logs fallback reason and deterministic layer still an
  assert.ok(lines.some(line=>line.includes('[timeax-assistant] router=fallback reason=invalid-choice detail=bad-json')),
   lines.join('\n'));
  assert.ok(lines.every(line=>!line.includes('ассчетный')),'log must not carry message text');
+});
+test('language switcher: assistant knows the header and switches itself',async()=>{
+ assert.equal(detectIntent('Jak zmienić język?'),'language');
+ assert.equal(detectIntent('как поменять язык'),'language');
+ assert.equal(detectIntent('змінити мову'),'language');
+ assert.equal(detectIntent('change language'),'language');
+ const handler=make();
+ // Live phrase, no language named: honest buttons, no invented path
+ // through account/browser settings, no claim the switcher is absent.
+ const ask=await (await handler(request(ASSISTANT_PATH,
+  {message:'Jak zmienić język?',language:'pl',organizationId:org,section:'home'}))).json();
+ assert.match(ask.text,/nagłówku gabinetu/);
+ assert.doesNotMatch(ask.text,/nie ma|ustawieniach Twojego konta|przeglądarki/);
+ assert.deepEqual(ask.actions.filter(a=>a.type==='language').map(a=>a.language),
+  ['pl','uk','ru','en']);
+ // Named language switches at once through one language action.
+ for(const [message,language,target] of [
+  ['Jak zmienić język na rosyjski?','pl','ru'],
+  ['поменяй язык на польский','ru','pl'],
+  ['змінити мову на українську','uk','uk'],
+  ['change language to English','en','en'],
+  ['przełącz język na ukraiński','pl','uk'],
+ ]){
+  const body=await (await handler(request(ASSISTANT_PATH,
+   {message,language,organizationId:org,section:'home'}))).json();
+  const actions=body.actions.filter(a=>a.type==='language');
+  assert.equal(actions.length,1,message);
+  assert.equal(actions[0].language,target,message);
+ }
+ // Model routing picks language_change with a validated language param.
+ let routerSystem='';
+ const provider={complete:async({system})=>{
+  if(system.includes('understanding layer')){
+   routerSystem=system;
+   return JSON.stringify({tool:'language_change',params:{language:'ru'}});
+  }
+  return 'ok';
+ }};
+ const routed=await (await make({provider})(request(ASSISTANT_PATH,
+  {message:'Jak zmienić język?',language:'pl',organizationId:org,section:'home'}))).json();
+ assert.match(routerSystem,/language switcher shows the current language name/);
+ assert.match(routerSystem,/never claim a button, switcher or section does not exist/);
+ assert.deepEqual(routed.actions.filter(a=>a.type==='language').map(a=>a.language),['ru']);
+});
+
+test('payslips under key: named blockers, worker timesheet button, final ask with names',async()=>{
+ assert.equal(detectIntent('у меня есть 10 работников надо сделать им рассветные листки'),'payslips');
+ assert.equal(detectIntent('подготовь зарплату всем за декабрь'),'payslips');
+ assert.equal(detectIntent('przygotuj wynagrodzenia wszystkim'),'payslips');
+ assert.equal(detectIntent('підготуй зарплату всім'),'payslips');
+ assert.equal(detectIntent('prepare payroll for everyone'),'payslips');
+ const anna='12121212-1212-4212-8212-121212121212';
+ const piotr='34343434-3434-4343-8343-343434343434';
+ const src2='56565656-5656-4565-8565-565656565656';
+ const src3='78787878-7878-4787-8787-787878787878';
+ let draft=null;
+ const handler=make({now:()=>Date.parse('2027-01-15T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'agency_admin'}});
+   if(path.endsWith('/payslips/'+org+'/context')){
+    const ctx=payslipContext();
+    ctx.rates[0].basis='gross';
+    ctx.workers=[{id:worker2},{id:anna},{id:piotr}];
+    const base=ctx.sources[0];
+    ctx.sources=[base,
+     {...base,sourceId:src2,workerKey:anna,workerName:'Anna Nowak',
+      rows:[{id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',membershipId:anna,revision:1,
+       data:{localDate:'2026-12-02',startTime:'06:00',endTime:'14:00',paidMinutes:9600}}]},
+     {...base,sourceId:src3,workerKey:piotr,workerName:'Piotr Zieliński',paidMinutes:0,rows:[]}];
+    ctx.drafts=draft?[draft]:[];
+    return jsonResponse(ctx);
+   }
+   if(path.endsWith('/create')){
+    draft={id:draft1,agency_id:org,member_id:worker2,kind:'internal',source_id:source1,
+     source:payslipContext().sources[0],source_sha256:'x',rate_snapshot:[],assignee_id:null,calculation:null,revision:1};
+    return jsonResponse(draft);
+   }
+   if(path.endsWith('/save')){
+    draft={...draft,revision:2,calculation:{mode:'saved-rates',amountCents:null,knownNetCents:null,
+     deductions:[],note:body.values.note,paidMinutes:9600,grossCents:384000,netCents:384000,deductionCents:0,
+     rateSnapshot:[{basis:'gross',cents:2400}]}};
+    return jsonResponse(draft);
+   }
+   return new Response('{}',{status:404});
+  }});
+ const body=await (await handler(request(ASSISTANT_PATH,
+  {message:'у меня есть работники, надо сделать им рассветные листки за декабрь',language:'ru',organizationId:org,section:'home'}))).json();
+ assert.match(body.text,/Прохожу сам по экрану/);
+ assert.match(body.text,/Anna Nowak: нет сохранённой ставки/);
+ assert.match(body.text,/Piotr Zieliński: нет часов\/табеля/);
+ assert.match(body.text,/Jan Kowalski: ставка brutto, а вычеты не заполнены/);
+ assert.match(body.text,/Отправить Jan Kowalski их расчётные листки\? Я пересчитал/);
+ assert.ok(body.actions.some(a=>a.payload?.step==='prepare'));
+ const workerButton=body.actions.find(a=>a.payload?.step==='worker');
+ assert.ok(workerButton&&/Jan Kowalski/.test(workerButton.label));
+ const detail=await (await handler(request(ASSISTANT_PATH,
+  {message:workerButton.confirmText,language:'ru',organizationId:org,section:'payslips',
+   action:workerButton.payload}))).json();
+ assert.match(detail.text,/Табель и расчёт: Jan Kowalski/);
+ assert.match(detail.text,/2026-12-02/);
+ assert.match(detail.text,/netto 3 840,00 zł/);
+});
+
+test('payslip issue partial success is reported by name',async()=>{
+ const anna='12121212-1212-4212-8212-121212121212';
+ const src2='56565656-5656-4565-8565-565656565656';
+ const draft2='90909090-9090-4909-8909-909090909090';
+ const calc={mode:'saved-rates',amountCents:null,knownNetCents:null,deductions:[],note:'',
+  paidMinutes:9600,grossCents:384000,netCents:384000,deductionCents:0,rateSnapshot:[{basis:'net',cents:2400}]};
+ const handler=make({now:()=>Date.parse('2027-01-15T10:00:00Z'),
+  callInternal:async(_request,path,body)=>{
+   if(path.startsWith('/api/workspace-access/'))return jsonResponse({organization:{id:org,kind:'agency'},membership:{id:member,role:'agency_admin'}});
+   if(path.endsWith('/payslips/'+org+'/context')){
+    const ctx=payslipContext();const base=ctx.sources[0];
+    ctx.sources=[base,{...base,sourceId:src2,workerKey:anna,workerName:'Anna Nowak',
+     rows:[{id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',membershipId:anna,revision:1,
+      data:{localDate:'2026-12-02',startTime:'06:00',endTime:'14:00',paidMinutes:9600}}]}];
+    ctx.drafts=[
+     {id:draft1,agency_id:org,member_id:worker2,kind:'internal',source_id:source1,source:base,assignee_id:null,calculation:calc,revision:2},
+     {id:draft2,agency_id:org,member_id:anna,kind:'internal',source_id:src2,source:ctx.sources[1],assignee_id:null,calculation:calc,revision:2}];
+    return jsonResponse(ctx);
+   }
+   if(path.endsWith('/issue'))
+    return body.id===draft1?jsonResponse({id:draft1})
+     :new Response(JSON.stringify({error:'conflict'}),{status:409,headers:{'content-type':'application/json'}});
+   return new Response('{}',{status:404});
+  }});
+ const done=await (await handler(request(ASSISTANT_PATH,
+  {message:'Подтверждаю выдачу расчётных листков за 2026-12',language:'ru',organizationId:org,section:'payslips',
+   action:{kind:'payslips',step:'issue',month:'2026-12'}}))).json();
+ assert.match(done.text,/отправил листки в кабинеты: Jan Kowalski/);
+ assert.match(done.text,/Не удалось: Anna Nowak/);
 });

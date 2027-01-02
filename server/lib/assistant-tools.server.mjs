@@ -50,8 +50,12 @@ export const ASSISTANT_TOOLS=[
   about:'Why the cabinet did not open / access state.'},
  {id:'navigate',intent:'navigate',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Open a named section of the current cabinet (params.section).'},
+ {id:'language_change',intent:'language',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Change the interface language (params.language: pl|uk|ru|en) or offer the language buttons. The language switcher lives in the cabinet header.'},
  {id:'explain_app',intent:'help',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'Explain what Timeax and the assistant can do for this person, from the capability map.'},
+ {id:'tour',intent:'tour',roles:['worker','agency_admin','factory_admin','team_leader'],
+  about:'Start the guided tour of the visible menu for this role.'},
 ];
 const BY_ID=new Map(ASSISTANT_TOOLS.map(tool=>[tool.id,tool]));
 export const toolById=id=>BY_ID.get(id)??null;
@@ -96,6 +100,7 @@ export function validateModelChoice(raw,{role}={}){
  if(typeof input.startTime==='string'&&TIME.test(input.startTime))params.startTime=input.startTime;
  if(typeof input.endTime==='string'&&TIME.test(input.endTime))params.endTime=input.endTime;
  if(['net','gross'].includes(input.basis))params.basis=input.basis;
+ if(['pl','uk','ru','en'].includes(input.language))params.language=input.language;
  if(Number.isSafeInteger(input.rateCents)&&input.rateCents>=1&&input.rateCents<=1000000)
   params.rateCents=input.rateCents;
  if(typeof input.topic==='string'&&input.topic.trim())

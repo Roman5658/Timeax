@@ -138,3 +138,36 @@ test('tour card has pause, back, ask and a resume path from chat',()=>{
  assert.match(css,/\.ai-tour-progress\.is-paused span\{animation-play-state:paused\}/);
  assert.match(css,/\.ai-tour-ask textarea/);
 });
+
+import {tourCardPlacement} from '../src/hosted/assistant-tour.ts';
+test('tour card never covers the highlighted element',()=>{
+ const overlaps=(rect,card,place)=>
+  place.left<rect.left+rect.width&&place.left+card.width>rect.left
+  &&place.top<rect.top+rect.height&&place.top+card.height>rect.top;
+ // Phone: section heading near the top, compact bottom card.
+ const phone={width:390,height:844},phoneCard={width:374,height:330};
+ for(const rect of [
+  {top:120,left:16,width:358,height:64},   // heading
+  {top:300,left:16,width:200,height:48},   // absence button
+  {top:760,left:320,width:52,height:52},   // assistant button bottom-right
+  {top:40,left:16,width:358,height:48},    // top element
+ ]){
+  const place=tourCardPlacement(rect,phone,phoneCard);
+  assert.equal(overlaps(rect,phoneCard,place),false,JSON.stringify({rect,place}));
+  assert.ok(place.top>=12&&place.top+phoneCard.height<=phone.height-11,JSON.stringify(place));
+ }
+ // Desktop: menu item left, heading wide, element bottom.
+ const desk={width:1440,height:900},deskCard={width:356,height:340};
+ for(const rect of [
+  {top:200,left:24,width:240,height:44},
+  {top:90,left:320,width:1040,height:70},
+  {top:780,left:600,width:300,height:60},
+  {top:400,left:1200,width:200,height:44},
+ ]){
+  const place=tourCardPlacement(rect,desk,deskCard);
+  assert.equal(overlaps(rect,deskCard,place),false,JSON.stringify({rect,place}));
+ }
+ // No element: card sits at the bottom, centred.
+ const centre=tourCardPlacement(null,phone,phoneCard);
+ assert.equal(centre.side,'center');
+});
