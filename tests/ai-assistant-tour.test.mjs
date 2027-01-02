@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourNavigationPhases,TOUR_COPY,TOUR_LOAD_TIMEOUT_MS} from '../src/hosted/assistant-tour.ts';
 import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
@@ -201,4 +201,33 @@ test('reload and refresh soft-refresh the section, diagnostics keep context',()=
  assert.equal(failed.section,'timecards'); // which screen the read failed on
  // Soft refresh did not wipe diagnostics.
  assert.ok(diagnosticSnapshot({section:'timecards'}).some(e=>e.label==='section.soft-refresh'));
+});
+
+test('tour shows the visible path: menu, menu item, opened section',()=>{
+ // Phones: cursor opens the menu first, then presses the item.
+ assert.deepEqual(tourNavigationPhases({path:'/workspace/org/schedule'},true),
+  ['menu-button','menu-item','section']);
+ // Wider screens: menu already visible, path starts at the item.
+ assert.deepEqual(tourNavigationPhases({path:'/workspace/org/schedule'},false),
+  ['menu-item','section']);
+ // Assistant step has no menu path.
+ assert.deepEqual(tourNavigationPhases({},true),['section']);
+ assert.match(TOUR_COPY.ru.openingMenu,/Открываю меню/);
+ assert.match(TOUR_COPY.ru.openingSection('График'),/Открываю в меню раздел «График»/);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ // Real menu button and real menu link are pressed by the cursor run,
+ // the section opens through the person's own path.
+ assert.match(assistant,/\.portal-mobile-menu/);
+ assert.match(assistant,/tourNavigationPhases\(step,/);
+ assert.match(assistant,/menuButton\.click\(\)/);
+ assert.match(assistant,/target\.click\(\)/);
+ assert.match(assistant,/tourCopy\.openingSection\(step\.title\)/);
+ // While walking the menu path the guide neither closes the menu nor
+ // explains the previous section; load clock starts at the section.
+ assert.match(assistant,/tourNav\.phase!=='section'/);
+ assert.match(assistant,/Still walking the visible menu path/);
+ // Leaving mid-path does not strand an open menu.
+ assert.match(assistant,/\.portal-mobile-close'\)\?\.click\(\)/);
+ // Direct navigation stays only as a fallback without a menu item.
+ assert.match(assistant,/No visible menu item for this path/);
 });

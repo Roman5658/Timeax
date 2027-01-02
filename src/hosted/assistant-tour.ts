@@ -16,26 +16,26 @@ export const TOUR_COPY={
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',
   loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje, i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',
   loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, przejść dalej albo zamknąć tur.`,
-  waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…'},
+  waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…',openingMenu:'Otwieram menu…',openingSection:(title:string)=>`Otwieram w menu dział „${title}”…`},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
   close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Вернуться к туру',tourPaused:'Тур ждёт',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',
   loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится, и только потом покажу его. Не рассказываю о том, чего ещё не видно.',
   loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, нажать «Дальше» или закрыть тур.`,
-  waitMore:'Подождать ещё',stop:'Стоп',next:'Дальше',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…'},
+  waitMore:'Подождать ещё',stop:'Стоп',next:'Дальше',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…',openingMenu:'Открываю меню…',openingSection:(title:string)=>`Открываю в меню раздел «${title}»…`},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
   close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Повернутися до туру',tourPaused:'Тур чекає',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',
   loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться, і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',
   loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, натиснути «Далі» або закрити тур.`,
-  waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…'},
+  waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…',openingMenu:'Відкриваю меню…',openingSection:(title:string)=>`Відкриваю в меню розділ «${title}»…`},
  en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
   close:'Close',done:'Done',open:'Open section',back:'Back',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Back to the tour',tourPaused:'Tour is waiting',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
   step:(a:number,b:number)=>`Step ${a} of ${b}`,
   assistantTitle:'Timeax assistant',absenceTitle:'Report absence',
   loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads before showing it. I will not describe what is not visible yet.',
   loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, press Next, or close the tour.`,
-  waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…'},
+  waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…',openingMenu:'Opening the menu…',openingSection:(title:string)=>`Opening “${title}” from the menu…`},
 } as const;
 
 // Plain-language explanations per real menu section. Role variants where the
@@ -258,6 +258,24 @@ export function tourCardPlacement(
  const side=centerY<viewport.height/2?'bottom':'top';
  return {top:side==='bottom'?clampY(viewport.height-height-margin):margin,
   left:clampX((viewport.width-width)/2),side};
+}
+
+
+// --- Visible navigation path ----------------------------------------------
+// The guide must show WHERE a section is opened from, not just the
+// already-open page (live defect 2027-01-02): on every step the cursor
+// opens the menu (phones), moves to the section's menu item, presses
+// it, and only then explains the opened section. On wider screens the
+// menu is already visible, so the path starts at the menu item. A step
+// without a path (the assistant button) has no menu path.
+export type TourNavPhase='menu-button'|'menu-item'|'section';
+export function tourNavigationPhases(
+ step:{path?:string},menuButtonVisible:boolean,
+):TourNavPhase[]{
+ if(!step.path)return ['section'];
+ return menuButtonVisible
+  ?['menu-button','menu-item','section']
+  :['menu-item','section'];
 }
 
 // --- Waiting for a section to really load -------------------------------

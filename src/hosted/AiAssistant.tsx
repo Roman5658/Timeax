@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourNavigationPhases,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
 // autoOpen+highlight: the assistant itself opens the section, waits for
@@ -96,13 +96,13 @@ function tourAbsenceButton():HTMLElement|null{
    &&(el.textContent??'').trim().length<=60);
  return candidates[0]??null;
 }
-function tourMenuLink(step:TourStep):HTMLElement|null{
+function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
  const marked=document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
- if(elementVisible(marked)&&!marked.closest(TOUR_OWN))return marked;
+ if(marked&&!marked.closest(TOUR_OWN)&&(any||elementVisible(marked)))return marked;
  if(step.path){
   const link=[...document.querySelectorAll<HTMLElement>('a.portal-nav-link')]
    .find(el=>{try{return new URL((el as HTMLAnchorElement).href).pathname===step.path}catch{return false}});
-  if(elementVisible(link??null))return link??null;
+  if(link&&(any||elementVisible(link)))return link;
  }
  return null;
 }
@@ -296,6 +296,13 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  // after it really loaded; until then it says so, with seconds.
  const [tourLoad,setTourLoad]=useState<{index:number;state:SectionLoadState;seconds:number;epoch:number}>(
   {index:-1,state:'loading',seconds:0,epoch:0});
+ // Visible navigation path of the current step: menu button -> menu
+ // item -> opened section. The explanation waits for 'section'.
+ const [tourNav,setTourNav]=useState<{index:number;phase:TourNavPhase}>(
+  {index:-1,phase:'section'});
+ const [tourRun,setTourRun]=useState(0);
+ const tourNavTokenRef=useRef(0);
+ const tourNavPhaseRef=useRef<TourNavPhase>('section');
  const tourStepStartRef=useRef<{key:string;at:number;readyAt:number|null}>({key:'',at:0,readyAt:null});
  // Visible assistant cursor for actions. Visual only (pointer-events:
  // none); the existing handler runs after the press ring, never a DOM
@@ -549,6 +556,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   if(!steps.length)return;
   closePeople();
   setOpen(false);setCollapsed(false);tourStepStartRef.current={key:'',at:0,readyAt:null};
+  setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);
+  setTourNav({index:0,phase:'menu-button'});setTourRun(run=>run+1);
   setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});
   // The server reads the capability map, this role/cabinet and the visible
   // menu, and personalises the wording (Gemini when available). Any
@@ -576,17 +585,86 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   void send(question,{payload:{kind:'tour-question',section:step.id,
    menu:menu.map(item=>({section:item.section,label:item.label}))}});
  }
- // The assistant itself opens the section for this step (navigation
- // only, never data-changing actions). There is no auto-advance timer:
- // the person reads at their own pace and moves with «Дальше»/«Назад»
- // or closes the guide (live request 2027-01-02 — the running timer
- // moved on before the text could be read).
+ // Visible navigation path (live defect 2027-01-02: the guide showed
+ // already-open pages, the person never saw where they were opened
+ // from). On every step the cursor first opens the menu (phones),
+ // moves to the section's menu item, presses it — the real menu
+ // button and link are clicked, so the section opens through the same
+ // path the person would take — and only then does the guide wait for
+ // the load and explain the section. No auto-advance timer: the
+ // person moves with «Дальше»/«Назад» or closes the guide.
  useEffect(()=>{
   if(!tour)return;
   const step=tour.steps[tour.index];
-  if(step.path&&window.location.pathname!==step.path)navigate(step.path);
+  const index=tour.index;
+  const token=++tourNavTokenRef.current;
+  const alive=()=>tourNavTokenRef.current===token;
+  const setPhase=(phase:TourNavPhase)=>{
+   tourNavPhaseRef.current=phase;setTourNav({index,phase});
+  };
+  const wait=(ms:number)=>new Promise<void>(resolve=>window.setTimeout(resolve,ms));
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  void (async()=>{
+   const menuButton=document.querySelector<HTMLElement>('.portal-mobile-menu');
+   const menuAlreadyOpen=Boolean(document.querySelector('.portal-sidebar.is-open'));
+   const phases=tourNavigationPhases(step,
+    elementVisible(menuButton)&&!menuAlreadyOpen);
+   for(const phase of phases){
+    if(!alive())return;
+    if(phase==='menu-button'&&menuButton){
+     setPhase(phase);setTourKeyRect(null);setTourCursorRect(null);
+     setTourRect(rectOf(menuButton));
+     const ran=await runWithCursor(
+      menuButton.getAttribute('aria-label')||tourCopy.openingMenu,
+      rectOf(menuButton),()=>menuButton.click());
+     if(!alive())return;
+     // Stopping the cursor stops the animation, not the tour: open
+     // the menu without it and keep showing the path.
+     if(!ran&&!document.querySelector('.portal-sidebar.is-open'))
+      menuButton.click();
+     for(let tries=0;tries<24&&alive()&&!tourMenuLink(step);tries++)
+      await wait(100);
+    }else if(phase==='menu-item'){
+     let link=tourMenuLink(step)??tourMenuLink(step,true);
+     if(!link){
+      // No visible menu item for this path (e.g. a replaced leader
+      // link): open the section directly rather than stall the tour.
+      if(step.path&&window.location.pathname!==step.path)navigate(step.path);
+      break;
+     }
+     link.scrollIntoView({block:'center',inline:'center',behavior:reduced?'auto':'smooth'});
+     await wait(reduced?60:380);
+     if(!alive())return;
+     link=tourMenuLink(step)??link;
+     if(!rectOf(link)){
+      if(step.path&&window.location.pathname!==step.path)navigate(step.path);
+      break;
+     }
+     setPhase(phase);setTourKeyRect(null);setTourCursorRect(null);
+     setTourRect(rectOf(link));
+     const target=link;
+     const ran=await runWithCursor(step.title,rectOf(target),
+      ()=>target.click());
+     if(!alive())return;
+     if(!ran&&step.path&&window.location.pathname!==step.path)
+      target.click();
+    }
+   }
+   if(alive())setPhase('section');
+  })();
+  return()=>{
+   tourNavTokenRef.current++;
+   stopCursor();
+   // Leaving mid-path (next/back/close) must not strand an open menu
+   // over the section.
+   if(tourNavPhaseRef.current!=='section'
+    &&document.querySelector('.portal-sidebar.is-open'))
+    document.querySelector<HTMLElement>('.portal-mobile-close')?.click();
+  };
+  // tourRun restarts the path for a fresh tour/walk at the same index;
+  // step text updates (server plan) must not restart navigation.
   // eslint-disable-next-line react-hooks/exhaustive-deps
- },[tour,navigate]);
+ },[tourRun,tour?.index,tour?.steps[tour.index]?.id]);
  // Probe the opened section: heading + real content and no loading
  // indicator/skeleton means ready. Highlight the heading and, where
  // one exists, the section's key button; the guide cursor glides to
@@ -596,6 +674,14 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   if(!tour){setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);return}
   let cancelled=false;let scrolled=false;
   const step=tour.steps[tour.index];
+  if(tourNav.index!==tour.index||tourNav.phase!=='section'){
+   // Still walking the visible menu path: do not close the menu, do
+   // not probe/explain the previous section, do not start the load
+   // clock. Escape still closes the guide mid-path.
+   const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setTour(null)};
+   window.addEventListener('keydown',onKey);
+   return()=>window.removeEventListener('keydown',onKey);
+  }
   const key=tour.index+':'+step.id+':'+tourLoad.epoch;
   if(tourStepStartRef.current.key!==key)
    tourStepStartRef.current={key,at:Date.now(),readyAt:null};
@@ -662,7 +748,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // tourLoad.epoch restarts the wait on "wait longer"; other tourLoad
   // changes are outputs of this effect, not inputs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
- },[tour,tourLoad.epoch,tourCardCollapsed]);
+ },[tour,tourLoad.epoch,tourCardCollapsed,tourNav]);
  useEffect(()=>{installDiagnostics()},[]);
  useEffect(()=>{setDiagnosticSection(section)},[section]);
  useEffect(()=>{listRef.current?.scrollTo({top:listRef.current.scrollHeight})},[messages,busy,open]);
@@ -738,7 +824,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     const item=menu.find(m=>m.section===sec);
     return {id:sec,title:item?.label??sec,text:walkCopy[i],target:sec,path:item?.path};
    }).filter(step=>step.path);
-   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});}
+   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);setTourNav({index:0,phase:'menu-button'});setTourRun(run=>run+1);setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});}
   }
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
   // The bubble shows the human label, never a technical payload.
@@ -842,7 +928,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  const tourOverlay=tour?(()=>{
   const step=tour.steps[tour.index];const last=tour.index>=tour.steps.length-1;
   const load=tourLoad.index===tour.index?tourLoad:{state:'loading' as SectionLoadState,seconds:0};
-  const ready=load.state==='ready';
+  const navigating=tourNav.index!==tour.index||tourNav.phase!=='section';
+  const ready=!navigating&&load.state==='ready';
   const collapsed=tourCardCollapsed;
   // The card never covers the highlighted element: placement picks
   // the opposite side of the element, clamped into the viewport. The
@@ -865,6 +952,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const goTo=(index:number)=>{
    tourStepStartRef.current={key:'',at:0,readyAt:null};
    setTourAskOpen(false);
+   setTourKeyRect(null);setTourCursorRect(null);
+   setTourNav({index,phase:'menu-button'});
    setTourLoad({index,state:'loading',seconds:0,epoch:0});
    setTour({...tour,index});
   };
@@ -901,7 +990,10 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
       {collapsed?tourCopy.expandShort:tourCopy.collapseShort}</button>
     </div>
     {!ready&&load.state!=='timeout'&&<p className="ai-tour-loading" role="status">
-     <span className="ai-tour-spinner" aria-hidden="true"/> {tourCopy.loading(step.title,load.seconds)}</p>}
+     <span className="ai-tour-spinner" aria-hidden="true"/> {navigating
+      ?(tourNav.phase==='menu-button'?tourCopy.openingMenu
+       :tourCopy.openingSection(step.title))
+      :tourCopy.loading(step.title,load.seconds)}</p>}
     {!collapsed&&<>
      {ready?<>
       <p>{step.text}</p>
@@ -914,7 +1006,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
          <button type="submit" disabled={!tourAsk.trim()}>{tourCopy.askShort}</button>
         </form>
        :null}
-     </>:load.state==='loading'
+     </>:navigating?null:load.state==='loading'
       ?<p>{tourCopy.loadingWait}</p>
       :<p role="status">{tourCopy.loadTimeout(step.title,load.seconds)}</p>}
     </>}
@@ -924,7 +1016,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  })():null;
  // One visible pointer: the action cursor wins, otherwise the guide
  // cursor glides between the highlighted heading and key button.
- const rawGuidePoint=!cursor&&tour&&tourCursorRect?cursorTargetPoint(tourCursorRect):null;
+ const rawGuidePoint=!cursor&&tour&&tourNav.index===tour.index&&tourNav.phase==='section'&&tourCursorRect?cursorTargetPoint(tourCursorRect):null;
  const guideCardEl=tourCardRef.current;
  const guideCardRect=guideCardEl?.getBoundingClientRect();
  const guidePoint=rawGuidePoint&&guideCardRect
