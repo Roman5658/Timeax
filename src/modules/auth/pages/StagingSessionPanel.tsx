@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LegalLink } from "../../../components/PublicExperience";
 import { useTranslation } from "react-i18next";
 import { createWorkingRegistrationClient, isCanonicalEmailOrigin, isEmailIdentityOrigin, validEmail, validOtp, type AccessContext } from "../registration/contract/registration-client";
+import {browserStorage,clearRegistrationDraft,normalizeEmailCode,readRegistrationDraft,RESEND_COOLDOWN_SECONDS,saveRegistrationDraft} from "../../../hosted/registration-help";
+import {SupportLink} from "../../../hosted/RegistrationHelp";
 
 const codeErrorNotice=(notice:string)=>notice==="invalid"||notice==="verifyUnavailable";
 const publicCodeCopy={
@@ -21,8 +23,10 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
   const sessionText = (key: string) => t(simple && ["accepted","enterCode","verified","logout"].includes(key) ? "publicSignup."+key : audience === "workspace" && key === "verified" ? "localWorkspace.sessionVerified" : audience === "workspace" && key === "scope" ? "localWorkspace.sessionScope" : audience === "worker" && key === "verified" ? "workerJoin.sessionVerified" : audience === "worker" && key === "scope" ? "workerJoin.sessionScope" : (purpose === "existing" ? "existingSession." : "stagingSession.") + (otpLength === 8 && (key === "code" || key === "enterCode") ? key + "8" : key));
   const [scope, setScope] = useState<AccessContext>();
   const [busy, setBusy] = useState(true);
-  const [canResendAgencyCode,setCanResendAgencyCode] = useState(false);
-  const [email, setEmail] = useState("");
+  const [resendCooldown,setResendCooldown] = useState(0);
+  const draftKey="timeax-auth-email-draft-"+purpose;
+  const [email, setEmailState] = useState(()=>readRegistrationDraft(browserStorage('session'),draftKey).email??"");
+  const setEmail=(value:string)=>{setEmailState(value);saveRegistrationDraft(browserStorage('session'),draftKey,{email:value.trim()});};
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState("checking");
   const pendingForPurpose=(value:AccessContext|undefined)=>Boolean(value?.capabilities.verify&&(!emailIdentity||!value.emailChallengeFlow||value.emailChallengeFlow===(purpose==='existing'?'login':'registration')));
@@ -58,6 +62,8 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
       if (action === "check" || action === "logout") message = result?.state === "verified" ? "verified" : pendingForPurpose(result) ? "enterCode" : result?.capabilities.login ? "ready" : "closed";
       setNotice(message);
       if (!codeErrorNotice(message)) onChanged();
+      if (action === "send" && message === "accepted") setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      if (message === "verified" || action === "logout") clearRegistrationDraft(browserStorage('session'),draftKey);
       if (action === "verify" || action === "logout") setCode("");
     } finally {
       if (operation.current === request) operation.current = null;
@@ -83,13 +89,18 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
     ?effectiveNotice!=="ready"&&(effectiveNotice!=="checking"||!showForm)
     :!simple||!["checking","ready"].includes(notice));
   const offerRetry=canonical?!busy&&!verified&&(notice==="closed"||!showForm):!simple||(!scope&&!busy);
-  const awaitingAgencyCode=Boolean(termsHref&&awaitingCode);
+  const wasAwaitingCode=useRef(false);
   useEffect(()=>{
-    setCanResendAgencyCode(false);
-    if(!awaitingAgencyCode)return;
-    const timer=window.setTimeout(()=>setCanResendAgencyCode(true),60_000);
+    // Entering the code step (including after a reload) starts the visible
+    // resend countdown; a failed verify must not restart it.
+    if(awaitingCode&&!wasAwaitingCode.current)setResendCooldown(RESEND_COOLDOWN_SECONDS);
+    wasAwaitingCode.current=awaitingCode;
+  },[awaitingCode]);
+  useEffect(()=>{
+    if(resendCooldown<=0)return;
+    const timer=window.setTimeout(()=>setResendCooldown(n=>Math.max(0,n-1)),1000);
     return()=>window.clearTimeout(timer);
-  },[awaitingAgencyCode,scope]);
+  },[resendCooldown]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!busy && (emailIdentity || validEmail(email.trim())) && awaitingCode && validOtp(code, otpLength)) void act("verify");
@@ -112,20 +123,20 @@ export function StagingSessionPanel({ onChanged, purpose = "enrollment", audienc
         <input id="enrollment-email" aria-describedby={termsHref?"agency-email-use":"enrollment-privacy"} type="email" autoComplete="email" maxLength={254} value={email} disabled={busy} onChange={e => setEmail(e.target.value)} required={!emailIdentity || !awaitingCode} />
       </label>
       {awaitingCode && <label className="field-label" htmlFor="enrollment-code"><span>{sessionText("code")}</span>
-        <input id="enrollment-code" inputMode="numeric" autoComplete="one-time-code" aria-invalid={invalidCode||undefined} aria-describedby={codeError?"enrollment-code-error":undefined} pattern={"[0-9]{" + otpLength + "}"} minLength={otpLength} maxLength={otpLength} value={code} disabled={busy} onChange={e => setCode(e.target.value)} required={!emailIdentity || !awaitingCode} />
+        <input id="enrollment-code" inputMode="numeric" autoComplete="one-time-code" aria-invalid={invalidCode||undefined} aria-describedby={codeError?"enrollment-code-error":undefined} pattern={"[0-9]{" + otpLength + "}"} minLength={otpLength} maxLength={otpLength+8} value={code} disabled={busy} onChange={e => setCode(normalizeEmailCode(e.target.value))} required={!emailIdentity || !awaitingCode} />
       </label>}
-      {codeError&&<p className="notice-box" id="enrollment-code-error" role="alert" data-testid="session-status">{t(invalidCode?"publicSignup.invalidEmailCode":"publicSignup.verifyEmailUnavailable")}</p>}
+      {codeError&&<><p className="notice-box" id="enrollment-code-error" role="alert" data-testid="session-status">{t(invalidCode?"publicSignup.invalidEmailCode":"publicSignup.verifyEmailUnavailable")}</p><SupportLink/></>}
       <button className="button button--primary button--full" type="submit"
         disabled={busy || (awaitingCode ? !validOtp(code, otpLength) || !emailIdentity && !validEmail(email.trim()) : !scope?.capabilities.login || !validEmail(email.trim()))}>
         {sessionText(awaitingCode ? "verifyAction" : "sendAction")}
       </button>
-      {emailIdentity && awaitingCode && (!canonical||scope?.capabilities.login===true) && (!termsHref||canResendAgencyCode) &&
-        <button type="button" className="button button--outline button--full" disabled={busy || !validEmail(email.trim())} onClick={() => void act("send")}>
-          {termsHref?t("publicSignup.resendAgencyCode"):sessionText("sendAction")}
+      {emailIdentity && awaitingCode && (!canonical||scope?.capabilities.login===true) &&
+        <button type="button" className="button button--outline button--full" disabled={busy || resendCooldown>0 || !validEmail(email.trim())} onClick={() => void act("send")}>
+          {termsHref?t("publicSignup.resendAgencyCode"):sessionText("sendAction")}{resendCooldown>0?" ("+resendCooldown+")":""}
         </button>}
     </form>}
     {guided&&!simple&&!verified&&(!canonical||showForm)&&<details className="enrollment-code-help"><summary>{t("publicExperience.codesHelp")}</summary><p>{t("publicExperience.codePurpose")}</p></details>}
-    {offerRetry&&<button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("check")}>{canonical?publicCopy.retry:simple?t("publicSignup.retry"):sessionText("recheck")}</button>}
+    {offerRetry&&<><button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("check")}>{canonical?publicCopy.retry:simple?t("publicSignup.retry"):sessionText("recheck")}</button>{notice==="closed"&&<SupportLink/>}</>}
     {verified && scope.capabilities.logout && <button className="button button--outline button--full" type="button" disabled={busy} onClick={() => void act("logout")}>{sessionText("logout")}</button>}
   </section>;
 }

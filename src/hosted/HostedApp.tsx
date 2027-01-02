@@ -9,6 +9,8 @@ import {SelfServiceAgencyStep} from './SelfServiceAgencyStep';
 import {PASSWORD_RESET_PATH,PasswordResetForm,passwordResetHeading} from './PasswordResetForm';
 import {workerRegistrationCopy} from './worker-registration-copy';
 import {AuthAssistant} from './AuthAssistant';
+import {RequirementsNote,SupportLink,WrongRoleLink} from './RegistrationHelp';
+import {browserStorage,readRegistrationDraft,saveRegistrationDraft} from './registration-help';
 const publicWorkerPaths=['/register/worker','/worker/join','/worker/register'];
 import type {TeamSection} from './TeamWorkflow';
 import {communicationAnchorSection} from './notification-navigation';
@@ -47,7 +49,9 @@ const AccountantInvitePage=lazy(()=>import('./TeamWorkflow').then(m=>({default:m
 function AgencyStep({existing}:{existing:boolean}){
  const {t,i18n}=useTranslation(),tx=(k:string)=>t("closedHosted."+k);
  const [accessRevision,setAccessRevision]=useState(0),[revision,setRevision]=useState(0),[state,setState]=useState<RegistrationState>({state:"unavailable"}),[busy,setBusy]=useState(true);
- const [name,setName]=useState(""),[nip,setNip]=useState(""),[errors,setErrors]=useState<{name?:true;nip?:true}>({});
+ const [draft]=useState(()=>readRegistrationDraft(browserStorage('session'),'timeax-agency-registration-draft-v1'));
+ const [name,setName]=useState(draft.name??""),[nip,setNip]=useState(draft.nip??""),[errors,setErrors]=useState<{name?:true;nip?:true}>({});
+ useEffect(()=>{saveRegistrationDraft(browserStorage('session'),'timeax-agency-registration-draft-v1',{name,nip})},[name,nip]);
  const pending=useRef<AbortController|null>(null);
  const nameInput=useRef<HTMLInputElement>(null),nipInput=useRef<HTMLInputElement>(null);
  const api=useMemo(()=>createRegistrationTransport(isCanonicalEmailOrigin(location.origin)?"public-registration":"enrollment-staging",location.origin,window.fetch.bind(window)),[]);
@@ -69,6 +73,7 @@ function AgencyStep({existing}:{existing:boolean}){
  const receipt=state.state==="pending"?state.registration:null;
  return <>
   {!existing&&<RegistrationProgress current={receipt?2:state.state==="none"?1:0} twoSteps={publicSignup}/>}
+  {!existing&&<RequirementsNote kind="agency"/>}
   {!loopback&&<PrivateAccess onOpened={()=>{setAccessRevision(v=>v+1);refresh()}}/>}
   <StagingSessionPanel guided simple={publicAuth} signup={publicSignup} key={(existing?"existing":"enrollment")+accessRevision} purpose={existing?"existing":"enrollment"} onChanged={refresh}/>
   {receipt?<div className="notice-box registration-receipt" role="status" data-testid="hosted-pending">{!publicAuth&&<h2>{t("stagingRegistration.pendingTitle")}</h2>}<p>{t(publicAuth?"publicSignup.saved":"stagingRegistration.pendingLead")}</p><dl><dt>{t("stagingRegistration.receiptLabel")}</dt><dd>{receipt.requestId}</dd><dt>{t("agencyRegistration.dateLabel")}</dt><dd>{new Intl.DateTimeFormat(i18n.language,{dateStyle:"medium",timeStyle:"short"}).format(new Date(receipt.requestedAt))}</dd></dl></div>:
@@ -86,7 +91,9 @@ function AgencyStep({existing}:{existing:boolean}){
   {existing&&<><Suspense fallback={null}><EnrollmentDestinations revision={revision}/></Suspense><OwnerQaLink revision={revision}/>
    <Link to={publicAuth?PASSWORD_RESET_PATH:"/account/recovery"}>{publicAuth?passwordResetHeading(i18n.resolvedLanguage??"en"):t("workerAccount.recoveryTitle")}</Link></>}
   {!publicAuth&&<details className="enrollment-disclosure"><summary>{t("publicExperience.statusDetails")}</summary><p>{tx("scope")}</p><p>{tx("noModules")}</p></details>}
+  {state.state==="uncertain"&&<SupportLink/>}
   <p className="muted-copy"><Link to={existing?"/register/agency":"/login"}>{publicAuth?t(existing?"publicExperience.create":"common.login"):tx(existing?"registerTitle":"loginTitle")}</Link></p>
+  {!existing&&<WrongRoleLink/>}
  </>;
 }
 

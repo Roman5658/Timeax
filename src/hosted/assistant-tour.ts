@@ -202,6 +202,7 @@ export const TOUR_STEP_ELEMENTS:Record<string,string[]>={
  home:['home-hours','home-shifts','home-earnings','home-calendar'],
  'personal-rate':['personal-rate-amount','personal-rate-basis'],
  templates:['templates-panel','templates-add'],
+ absence:['absence-form','absence-send'],
 };
 export const TOUR_ELEMENT_DWELL_MS=2400;
 // Real menu label of the personal-rate item in each language (the
@@ -272,7 +273,8 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
    // only show the step where that action exists.
    steps.push({id:'absence',title:TOUR_COPY[lang].absenceTitle,text:TEXT.absence[lang]??TEXT_EN.absence,
     target:'absence',path:menu.find(m=>m.section==='home')?.path,
-    menuLabel:menu.find(m=>m.section==='home')?.label});
+    menuLabel:menu.find(m=>m.section==='home')?.label,
+    elements:TOUR_STEP_ELEMENTS.absence});
   }
  }
  steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]??TEXT_EN.assistant,target:'assistant'});
@@ -292,7 +294,7 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
 // explanation gains the server's connective chain sentence. Step order,
 // titles and targets always stay the client's real menu.
 export type TourPlanStep={id:string;title?:string;text?:string;chain?:string|null};
-export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPlanStep[]}|null|undefined):TourStep[]{
+export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPlanStep[]}|null|undefined,options:{kind?:string}={}):TourStep[]{
  if(!plan?.steps?.length)return steps;
  const byId=new Map(plan.steps.map(step=>[step.id,step]));
  const merged=steps.map(step=>{
@@ -310,7 +312,9 @@ export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPl
  // Never lose the worker rate/templates steps if the client list was
  // built without them: insert them from the server plan before the
  // final assistant step, with the real targets the guide highlights.
- for(const id of ['personal-rate','templates']){
+ // A factory worker has neither panel, so never insert them there
+ // even if a stale plan carries them.
+ for(const id of options.kind==='factory'?[]:['personal-rate','templates']){
   if(merged.some(step=>step.id===id))continue;
   const planned=byId.get(id);
   if(!planned)continue;

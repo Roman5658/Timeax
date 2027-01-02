@@ -231,3 +231,25 @@ test('server plan carries worker rate and templates steps with site mode',()=>{
  assert.equal(merged.at(-2).id,'assistant');
  assert.equal(merged.at(-1).id,'return-home');
 });
+
+test('factory worker tour gets no templates step and absence step has markers',()=>{
+ const factoryMenu=['home','own-workers','schedule','messages','notifications'];
+ const steps=buildTourSteps('worker','factory',menu(factoryMenu),'ru');
+ assert.equal(steps.some(s=>s.id==='templates'),false);
+ assert.equal(steps.some(s=>s.id==='personal-rate'),false);
+ assert.deepEqual(steps.find(s=>s.id==='absence').elements,
+  ['absence-form','absence-send']);
+ // Even a stale server plan cannot insert templates/personal-rate
+ // into a factory worker tour.
+ const merged=applyTourPlan(steps,{steps:[
+  {id:'templates',chain:'Шаблоны смен.'},
+  {id:'personal-rate',chain:'Ставка.'}]},{kind:'factory'});
+ assert.equal(merged.some(s=>s.id==='templates'),false);
+ assert.equal(merged.some(s=>s.id==='personal-rate'),false);
+ // The real absence form/button carry the tour markers.
+ const team=readFileSync(new URL('../src/hosted/TeamWorkflow.tsx',import.meta.url),'utf8');
+ assert.match(team,/data-tour-element="absence-form"/);
+ assert.match(team,/data-tour-element="absence-send"/);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ assert.match(assistant,/data-tour-element="absence-send"/);
+});

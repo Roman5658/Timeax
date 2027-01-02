@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeedWorkspace } from "../src/modules/workflows/demo-data.ts";
 
+// Seed organizations live in Europe/Warsaw; the runner zone must not
+// decide which day "today" is or which hour a stored shift starts at.
 function today() {
-  const date = new Date();
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 test("a multi-agency leader approves a change only through the correct membership", async () => {

@@ -119,6 +119,11 @@ function tourAbsenceButton():HTMLElement|null{
  const main=document.querySelector<HTMLElement>('.portal-content')
   ??document.querySelector<HTMLElement>('main');
  if(!main)return null;
+ // Prefer the explicit marker on the real absence form/button; the
+ // text match below is only a fallback for unmarked renders.
+ const marked=main.querySelector<HTMLElement>('[data-tour-element="absence-send"]')
+  ??main.querySelector<HTMLElement>('[data-tour-element="absence-form"]');
+ if(marked&&!marked.closest(TOUR_OWN)&&renderedRect(marked))return marked;
  const candidates=[...main.querySelectorAll<HTMLElement>('button,a')]
   .filter(el=>renderedRect(el)&&!el.closest(TOUR_OWN)
    &&ABSENCE_BUTTON.test((el.textContent??'').trim())
@@ -658,7 +663,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    .then(data=>{
     if(!data?.tour)return;
     setTour(current=>current&&current.index===0
-     ?{...current,steps:applyTourPlan(current.steps,data.tour)}:current);
+     ?{...current,steps:applyTourPlan(current.steps,data.tour,{kind})}:current);
    }).catch(()=>{});
  }
  function askAboutTourStep(){

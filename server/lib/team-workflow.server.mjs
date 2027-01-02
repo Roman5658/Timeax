@@ -52,6 +52,26 @@ export function validatedTeamBadge(value,org,s){
    ||!Number.isSafeInteger(value.unread)||value.unread<0||!Array.isArray(value.keys)||value.keys.length>value.unread||new Set(value.keys).size!==value.keys.length||!value.keys.every(badgeKey))return;
  return {organizationId:org,membershipId:value.membershipId,role:value.role,unread:value.unread,keys:value.keys};
 }
+// Full team context safety cap, far above pilot volumes. Unread incoming
+// entries and anything dated today or later (schedule plans, absences)
+// are never dropped; only the oldest read history is, and the response
+// says so via entriesTruncated/entriesTotal instead of losing it silently.
+export const TEAM_CONTEXT_ENTRY_LIMIT=2000;
+export function capTeamContextEntries(value,today,limit=TEAM_CONTEXT_ENTRY_LIMIT){
+ if(!value||!Array.isArray(value.entries)||value.entries.length<=limit)return value;
+ const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+ const keep=new Set();
+ value.entries.forEach((entry,index)=>{
+  const payload=entry?.payload??{};
+  if(entry&&!entry.outgoing&&!entry.read||day(payload.localDate)>=today||day(payload.dateTo)>=today)keep.add(index);
+ });
+ const rest=value.entries.map((entry,index)=>({entry,index})).filter(({index})=>!keep.has(index))
+  .sort((a,b)=>String(b.entry?.createdAt??'').localeCompare(String(a.entry?.createdAt??''))||b.index-a.index);
+ for(const {index} of rest){if(keep.size>=limit)break;keep.add(index);}
+ if(keep.size>=value.entries.length)return value;
+ return {...value,entries:value.entries.filter((_,index)=>keep.has(index)),
+  entriesTruncated:true,entriesTotal:value.entries.length};
+}
 const reply=(status,value)=>Response.json(value,{status,headers:{'Cache-Control':'no-store, private',Vary:'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export function createTeamHandler({origin,resolveSession,store=null,inviteKey,now=Date.now}){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('HTTPS required');
@@ -158,6 +178,10 @@ export function createTeamHandler({origin,resolveSession,store=null,inviteKey,no
   }
   if(action==='worker-absence-page'){value=validateWorkerAbsencePage(value,org,s,b);if(!value)return reply(503,{error:'unavailable'});}
   if(action==='badge'){value=validatedTeamBadge(value,org,s);if(!value)return reply(503,{error:'unavailable'});}
+  if(action==='context'){
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now()));
+   value=capTeamContextEntries(value,today);
+  }
   if(action==='home'){
    value=projectTeamHome(value,org,month);
    if(!value||!validatedTeamBadge(value.badge,org,s))return reply(503,{error:'unavailable'});

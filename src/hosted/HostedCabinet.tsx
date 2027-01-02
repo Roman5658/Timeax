@@ -52,6 +52,7 @@ import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useSt
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BrandMark } from '../components/BrandMark';
+import {FirstStepsChecklist} from './RegistrationHelp';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { createWorkingRegistrationClient } from '../modules/auth/registration/contract/registration-client';
@@ -121,7 +122,8 @@ const leaderMenu=[item('home','nav.leaderHome','workspace',LayoutDashboard),item
  ...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 const ownForemanMenu=[leaderMenu[0],item('workers','nav.workers','people',UsersRound),item('own-workers','nav.shifts','operations',ClipboardList),item('schedule','nav.schedule','operations',CalendarDays),...communications,item('timesheets','nav.monthlyTimesheets','reports',ClipboardList)];
 function useOwnForemanScope(access:WorkspaceAccess|undefined){
- const [resolved,R]=useState<{org:string;member:string;site:string;isOwn:boolean;canSendOwn:boolean;name?:string}>();
+ const launch=useContext(LaunchCabinetFeatures);
+ const [resolved,R]=useState<{org:string;member:string;site:string;isOwn:boolean;canSendOwn:boolean;name?:string}|undefined>(()=>launch?.foremanScope);
  const org=access?.organization.id,member=access?.membership.id,site=access?.worksites[0]?.id;
  const foreman=access?.organization.kind==='factory'&&access.membership.role==='team_leader';
  useEffect(()=>{
@@ -433,8 +435,10 @@ function HostedCabinet({access,section,menu,agencyProfile,canonical,ownForeman,f
     </section>}
     {section==='settings'&&(publicAgency||factoryAdmin)&&agencyProfile?.ops.includes('locationCabinetsOnly')&&<CompanyLocations key={org} organizationId={org} siteSelection={agencyProfile?.ops.includes('locationSiteSelection')===true}/>}
     {!production&&section==='home'&&<>
+     {publicAgency&&access.worksites.length===0&&<FirstStepsChecklist kind="agency" workersHref={route('workers')} setupHref={route('setup')}/>}
+     {agencyWorker&&access.worksites.length===0&&<FirstStepsChecklist kind="worker"/>}
      {worker&&where.state?.offerWorkerPassword===true&&<WorkerPasswordPanel onDismiss={()=>navigate(where.pathname+where.search,{replace:true,state:null})}/>}
-     {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link>{agencyProfile?.ops.includes('team')&&<Link className="button button--outline" to={route('absence')}>{t('workflow.absence.reportButton')}</Link>}</section>}
+     {worker&&access.organization.kind==='factory'&&<section className="dashboard-panel"><h2>{ownCopy.mine}</h2><Link className="button button--primary" to={route('own-workers')}>{ownCopy.file}</Link>{agencyProfile?.ops.includes('team')&&<Link className="button button--outline" data-tour-element="absence-send" to={route('absence')}>{t('workflow.absence.reportButton')}</Link>}</section>}
      {agencyWorker&&<WorkerCalendar key={org+access.membership.id} organizationId={org} membershipId={access.membership.id} personalRate={payRate} missingEnds={nfcEnds.rows} refreshMissingEnds={nfcEnds.refresh}/>}
      <section className="dashboard-panel">
       <div className="panel-heading"><h2>{t('workspaceRead.worksites')}</h2></div>

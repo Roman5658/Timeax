@@ -12,6 +12,7 @@ import {hasCurrentWorkerWorkspace,shouldOfferAgencyJoin,workerWorkspaceHint,work
 import {useWorkerEnrollmentStatus} from './use-worker-connections';
 import {persistApprovedWorkerSession} from './worker-session';
 import {workerRegistrationCopy} from './worker-registration-copy';
+import {FirstStepsChecklist} from './RegistrationHelp';
 import {readWithRetry} from './retry-read';
 import {useAutoRetryWake} from './auto-retry';
 import {loadWorkspaceAccess} from './workspace-access';
@@ -48,7 +49,7 @@ export function WorkerAccountPage(){
     void persistApprovedWorkerSession(c.signal).then(()=>{
      if(c.signal.aborted)return;
      observedPending.current.clear();
-     navigate('/workspace/'+application.organizationId,{replace:true,state:null});
+     navigate('/workspace/'+application.organizationId,{replace:true,state:{offerWorkerPassword:true}});
     });
     return()=>c.abort();
    }
@@ -100,6 +101,7 @@ export function WorkerAccountPage(){
    </article>;
   })}
   {canJoin&&!waiting&&<Link className="button button--primary" to="/register/worker" state={returnState}>{tx('join')}</Link>}
+  {!settings&&!waiting&&!listed.length&&<FirstStepsChecklist kind="worker"/>}
  </>;
  return <RegistrationFrame title={tx(recovery?'recoveryTitle':reauth?'reauthTitle':'title')} lead={publicRecovery?'':tx(recovery?'recoveryLead':'lead')} back={back} backLabel={backLabel}>
  <div className="personal-account" aria-busy={busy}>

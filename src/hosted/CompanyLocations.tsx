@@ -4,6 +4,9 @@ import {useTranslation} from 'react-i18next';
 import {MapPin,Plus} from 'lucide-react';
 import './company-locations.css';
 import {createWorkingRegistrationClient} from '../modules/auth/registration/contract/registration-client';
+import {AuthAssistant} from './AuthAssistant';
+import {SupportLink} from './RegistrationHelp';
+import {normalizeEmailCode} from './registration-help';
 
 const termsVersion='2026-11-27';
 const copy={
@@ -217,7 +220,7 @@ export function LocationInvitePage(){
     if(await client.sendCode(email.trim(),signal)!=='accepted')throw Error('unavailable');
     const ctx=await client.context(signal);setOtpLength(ctx?.otpLength??6);setStage('code');
    }else if(stage==='code'){
-    if(await client.verifyCode(email.trim(),code.trim(),signal)!=='verified')throw Error('unavailable');
+    if(await client.verifyCode(email.trim(),normalizeEmailCode(code),signal)!=='verified')throw Error('unavailable');
     await verified(signal);
    }else if(stage==='details'&&terms){
     const r=await lookup('claim',{token:secret.current,termsVersion,...(needsPassword?{password}:{})});
@@ -228,14 +231,15 @@ export function LocationInvitePage(){
   finally{setBusy(false)}
  }
  return <main className="dashboard-panel"><h1>{w[12]}</h1>
-  {stage==='invalid'?<p role="alert">{w[19]}</p>:stage==='check'?<p role="status">…</p>:<form onSubmit={next}>
+  {stage==='invalid'?<><p role="alert">{w[19]}</p><SupportLink/></>:stage==='check'?<p role="status">…</p>:<form onSubmit={next}>
    {stage==='email'&&<label className="form-field">{w[6]}<input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>}
-   {stage==='code'&&<label className="form-field">{w[14]}<input autoComplete="one-time-code" inputMode="numeric" pattern={'[0-9]{'+otpLength+'}'} maxLength={otpLength} required value={code} onChange={e=>setCode(e.target.value)}/></label>}
+   {stage==='code'&&<label className="form-field">{w[14]}<input autoComplete="one-time-code" inputMode="numeric" pattern={'[0-9]{'+otpLength+'}'} maxLength={otpLength+8} required value={code} onChange={e=>setCode(normalizeEmailCode(e.target.value))}/></label>}
    {stage==='details'&&<><p>{label}</p>{needsPassword&&<label className="form-field">{w[16]}<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={12} maxLength={128}/></label>}
     <label><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)} required/> <Link to={'/terms/'+termsVersion} target="_blank" rel="noopener noreferrer">{w[17]}</Link></label></>}
-   {error&&<p role="alert">{error}</p>}
+   {error&&<><p role="alert">{error}</p><SupportLink/></>}
    <button className="button button--primary" disabled={busy||stage==='details'&&!terms}>{w[stage==='email'?13:stage==='code'?15:18]}</button>
   </form>}
+  <AuthAssistant/>
  </main>;
 }
 

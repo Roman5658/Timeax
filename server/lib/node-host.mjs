@@ -61,8 +61,42 @@ function isAppRoute(pathname){
  return route.split('/').every(segment=>/^[a-z0-9-]+$/.test(segment));
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
-export async function createRuntimeServer({runtime,origin,publicDir,localReload=false,publicSource=null}){
- let assets=new Map(),compressed=new Map(),etags=new Map(),revision=0,publicHomeHtml,publicHomeEtag;
+// Wraps the still-assembling runtime so the HTTP listener (and with it the
+// landing page and static assets) can start before the heavy database lane
+// preflights finish. Until assembly resolves, API requests get an honest
+// 503 {error:'warming'} with Retry-After instead of hanging on a closed
+// port; no lane is touched before its own preflight, so the security order
+// (preflight before any DB operation) is unchanged. If assembly fails, the
+// state stays 'closed' and the caller exits, as before.
+export function createDeferredRuntime(assembly){
+ let runtime=null,failure=null;
+ const ready=Promise.resolve(assembly).then(value=>{runtime=value;return value},
+  error=>{failure=error;throw error});
+ // The caller observes `ready` for logging/exit; this branch only keeps a
+ // failure from surfacing as an unhandled rejection before that.
+ ready.catch(()=>{});
+ const warming=()=>Response.json(
+  failure?{error:'unavailable',state:'closed'}:{error:'warming',state:'warming'},
+  {status:503,headers:{'Cache-Control':'no-store','Retry-After':'2'}});
+ return {
+  ready,
+  get state(){return failure?'closed':runtime?runtime.state:'warming'},
+  get publicRegistrationEnabled(){return runtime?.publicRegistrationEnabled===true},
+  get billingEnabled(){return runtime?.billingEnabled===true},
+  isStationaryCalendarPath:path=>runtime?runtime.isStationaryCalendarPath?.(path)===true
+   :/^\/nfc\/stationary-clock(?:\/|$)/.test(path),
+  async preflight(){
+   if(!runtime)throw Error('Runtime warming');
+   return runtime.preflight();
+  },
+  handler:request=>runtime?runtime.handler(request):Promise.resolve(warming()),
+  startPush(){runtime?.startPush?.()},
+  stopPush(){runtime?.stopPush?.()},
+  flushIncidents:()=>runtime?.flushIncidents?.()??Promise.resolve(),
+ };
+}
+export async function createRuntimeServer({runtime,origin,publicDir,localReload=false,publicSource=null,deferCompression=false}){
+ let assets=new Map(),compressed=new Map(),etags=new Map(),revision=0,publicHomeHtml,publicHomeEtag,compressionReady=Promise.resolve();
  const base=new URL(origin);
  const publicSite=!localReload&&['https://timeax.pl','https://www.timeax.pl'].includes(base.origin);
  if(localReload&&(base.hostname!=='127.0.0.1'||!base.port))throw Error('Live reload is local only');
@@ -75,19 +109,35 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
    next.set('/index.html',Buffer.from(html.replace('</body>', '<script src="/__timeax-reload.js" defer></script></body>')));
    next.set('/__timeax-reload.js',Buffer.from("let rev;setInterval(async()=>{try{const r=await fetch('/__timeax-revision',{cache:'no-store'});if(!r.ok)return;const next=await r.text();if(rev!==undefined&&rev!==next)location.reload();rev=next}catch{}},1000);"));
   }
-  const variants=new Map();
   // Only build-produced content-addressed JS/CSS is public and reusable.
   // Do the CPU work at load time, not on the event loop for every response.
-  if(!localReload)await Promise.all([...next].filter(([key])=>hashedText.test(key)).map(async([key,value])=>{
-   const [br,gz]=await Promise.all([brotli(value,brotliOptions),zipped(value)]);
-   variants.set(key,{br,gzip:gz});
-  }));
+  // With deferCompression the identity bytes are served immediately and the
+  // Brotli/GZip variants swap in when ready, so a cold start does not wait
+  // for compression before the landing page answers.
+  const buildVariants=async()=>{
+   const variants=new Map();
+   if(!localReload)await Promise.all([...next].filter(([key])=>hashedText.test(key)).map(async([key,value])=>{
+    const [br,gz]=await Promise.all([brotli(value,brotliOptions),zipped(value)]);
+    variants.set(key,{br,gzip:gz});
+   }));
+   return variants;
+  };
   const fallback=next.get('/index.html')?.toString('utf8');
   publicHomeHtml=publicSite&&fallback&&robotsMeta.test(fallback)&&fallback.includes('<title>Timeax</title>')
    ?Buffer.from(fallback.replace(robotsMeta,seoHead).replace('<title>Timeax</title>','<title>Timeax | Ewidencja czasu pracy dla agencji</title>')):undefined;
   etags=new Map([...next].map(([key,value])=>[key,etagFor(value)]));
   publicHomeEtag=publicHomeHtml?etagFor(publicHomeHtml):undefined;
-  assets=next;compressed=variants;revision++;
+  assets=next;revision++;
+  if(deferCompression&&!localReload){
+   compressed=new Map();
+   const mine=revision;
+   compressionReady=buildVariants()
+    .then(variants=>{if(revision===mine)compressed=variants})
+    .catch(()=>{/* identity bytes keep serving; compression is an optimization */});
+  }else{
+   compressed=await buildVariants();
+   compressionReady=Promise.resolve();
+  }
  }
  await reloadAssets();
  const server=http.createServer(async(req,res)=>{
@@ -102,7 +152,7 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
   if(req.url==='/readyz'){
    if(!['GET','HEAD'].includes(req.method))return send(405,'Method not allowed');
    try{if(typeof runtime.preflight!=='function')throw Error();await runtime.preflight();return send(200,JSON.stringify({state:'private-preflight-ready',publicRegistrationEnabled:false}),{'Content-Type':'application/json'})}
-   catch{return send(503,JSON.stringify({state:'closed',publicRegistrationEnabled:false}),{'Content-Type':'application/json'})}
+   catch{return send(503,JSON.stringify({state:runtime.state==='warming'?'warming':'closed',publicRegistrationEnabled:false}),{'Content-Type':'application/json',...(runtime.state==='warming'?{'Retry-After':'2'}:{})})}
   }
   if(req.url==='/healthz')return send(200,JSON.stringify({status:runtime.state,publicRegistrationEnabled:runtime.publicRegistrationEnabled===true}),{'Content-Type':'application/json'});
   const target=new URL(req.url,base);
@@ -174,5 +224,6 @@ export async function createRuntimeServer({runtime,origin,publicDir,localReload=
  });
  server.requestTimeout=5000;server.headersTimeout=5000;server.on('clientError',(_e,socket)=>socket.destroy());
  if(localReload)server.reloadAssets=reloadAssets;
+ Object.defineProperty(server,'compressionReady',{get:()=>compressionReady});
  return server;
 }

@@ -347,8 +347,10 @@ test('step highlights only the elements its text names, in order',()=>{
   TOUR_STEP_ELEMENTS['personal-rate']);
  assert.deepEqual(worker.find(s=>s.id==='templates').elements,
   ['templates-panel','templates-add']);
+ assert.deepEqual(worker.find(s=>s.id==='absence').elements,
+  ['absence-form','absence-send']);
  for(const step of worker){
-  if(['home','personal-rate','templates'].includes(step.id))continue;
+  if(['home','personal-rate','templates','absence'].includes(step.id))continue;
   assert.equal(step.elements,undefined,step.id); // heading only
  }
  const agency=buildTourSteps('agency_admin','agency',menu(['home','workers']),'ru');

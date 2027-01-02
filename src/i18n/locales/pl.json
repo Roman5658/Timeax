@@ -3066,7 +3066,7 @@
     "closingBody": "Możesz przestać korzystać z Timeax i poprosić wsparcie o zamknięcie konta. Zamknięcie konta nie zwalnia organizacji z obowiązków dotyczących przechowywania dokumentacji pracowniczej."
   },
   "hostedPrivacy": {
-    "recipientsBody": "Supabase obsługuje logowanie i przechowywanie danych aplikacji, Render zapewnia hosting Timeax, a poczta AZ.pl wysyła kody na podany adres.",
+    "recipientsBody": "Supabase obsługuje logowanie i przechowywanie danych aplikacji, Render zapewnia hosting Timeax, a poczta AZ.pl wysyła kody na podany adres. Cloudflare pośredniczy w ruchu sieciowym do Timeax (ochrona i dostarczanie strony), więc przetwarza dane techniczne połączenia, np. adres IP i nagłówki żądań. Gdy korzystasz z asystenta Timeax, Google (model Gemini) przetwarza treść zapytania do asystenta w zakresie opisanym w sekcji o asystencie poniżej.",
     "recipientsTitle": "Dostawcy usług",
     "responsibilityTitle": "Kto odpowiada za dane",
     "responsibilityBody": "Za przetwarzanie adresu e-mail, danych konta i informacji potrzebnych do zabezpieczenia logowania odpowiada podmiot prowadzący Timeax, o ile to on ustala cele i sposoby ich przetwarzania. Kod jednorazowy służy do logowania, a nie do zapisu na reklamę.",
@@ -3106,6 +3106,7 @@
   "team": {
     "unavailable": "Nie udało się wczytać tej sekcji. Spróbuj odświeżyć.",
     "refreshUnavailable": "Nie udało się odświeżyć. Pokazujemy ostatnio wczytane dane.",
+    "entriesTruncated": "Pokazujemy najnowsze wpisy. Starsza historia nie jest tu wczytywana.",
     "workNotifications": "Powiadomienia służbowe",
     "messages": "Wiadomości",
     "schedule": "Grafik",

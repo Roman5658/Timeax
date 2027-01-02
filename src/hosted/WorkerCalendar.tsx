@@ -7,7 +7,7 @@ import {ChevronDown,ChevronUp,MessageCircleWarning,Plus} from 'lucide-react';
 import {timecardCall,parseTimecards,minutesLabel,type TimecardContext} from './timecards';
 import {factoryHoursCall,parseFactoryHours,type FactoryHoursContext} from './factory-timecards';
 import {useWorkerFactoryHoursReader} from './WorkerFactoryHoursProvider';
-import {useTeam} from './team-workflow';
+import {useTeamHome} from './team-workflow';
 import {personalPayCents,showPersonalPay,type PersonalHourlyRate} from './personal-hourly-rate.ts';
 import {workerCalendarCopy,calendarReadDiagnostics,type CalendarReadSource} from './worker-calendar-copy';
 import {workerSaveStatus} from './worker-save-status';
@@ -45,11 +45,15 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  useEffect(()=>{if(anchorDay){setMonth(monthOf(anchorDay));setSelected(anchorDay)}
   else if(anchorMonth){setMonth(monthOf(anchorMonth));setSelected(anchorMonth+'-01')}},[anchorMonth,anchorDay]);
  const [internalData,setInternal]=useState<TimecardContext>(),[factoryData,setFactory]=useState<FactoryHoursContext>();
- const internal=enableInternal&&internalData?.organizationId===organizationId&&internalData.membershipId===membershipId?internalData:undefined;
- const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId?factoryData:undefined;
+ // Month-scoped reads only: the calendar never needs the whole history.
+ // A previous month's snapshot is not shown as the shown month while the
+ // fresh read runs; the month preview cache covers that gap.
+ const shownMonth=dateKey(month).slice(0,7);
+ const internal=enableInternal&&internalData?.organizationId===organizationId&&internalData.membershipId===membershipId&&internalData.scopeMonth===shownMonth?internalData:undefined;
+ const factory=enableFactory&&factoryData?.organizationId===organizationId&&factoryData.membershipId===membershipId&&factoryData.scopeMonth===shownMonth?factoryData:undefined;
  const reading=useRef(false),lastRead=useRef(0),timecardRead=useRef<AbortController|null>(null);
  const sharedFactory=useWorkerFactoryHoursReader(organizationId,membershipId);
- const teamRead=useTeam(organizationId,enableTeam);
+ const teamRead=useTeamHome(organizationId,shownMonth,enableTeam);
  const {value:teamValue,error:teamError,refresh:refreshTeam}=teamRead;
  const teamFailure='failure' in teamRead?teamRead.failure:undefined;
  const team=enableTeam&&teamValue?.role==='worker'&&teamValue.membershipId===membershipId?teamValue:undefined;
@@ -68,7 +72,7 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  useEffect(()=>{
   const ctl=new AbortController();timecardRead.current=ctl;
   const exact=<T extends {membershipId:string;role:string;organizationId:string;scopeMonth?:string|null},>(v:T)=>{
-   if(v.membershipId!==membershipId||v.role!=='worker'||v.organizationId!==organizationId||v.scopeMonth!=null)throw Error('Unavailable');
+   if(v.membershipId!==membershipId||v.role!=='worker'||v.organizationId!==organizationId||v.scopeMonth!==shownMonth)throw Error('Unavailable');
    return v;
   };
   reading.current=true;lastRead.current=Date.now();setLoading(true);setSourceErrors({});setHoursVerifiedAt(undefined);
@@ -82,13 +86,13 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
    }return false}
   };
   void Promise.all([
-   part('internal',enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal),ctl.signal),organizationId)),setInternal),
+   part('internal',enableInternal,async()=>exact(parseTimecards(await readWorkerHoursWithRecovery(signal=>timecardCall(organizationId,'context-live',undefined,signal,shownMonth),ctl.signal),organizationId)),setInternal),
    part('factory',enableFactory,sharedFactory
-    ?async()=>exact(await readWorkerHoursWithRecovery(signal=>sharedFactory.read(signal,'calendar'),ctl.signal))
-    :async()=>exact(parseFactoryHours(await readWorkerHoursWithRecovery(signal=>factoryHoursCall(organizationId,'context',undefined,signal),ctl.signal),organizationId)),setFactory),
+    ?async()=>exact(await readWorkerHoursWithRecovery(signal=>sharedFactory.read(signal,'calendar',shownMonth),ctl.signal))
+    :async()=>exact(parseFactoryHours(await readWorkerHoursWithRecovery(signal=>factoryHoursCall(organizationId,'context',undefined,signal,{workerMonth:shownMonth}),ctl.signal),organizationId)),setFactory),
   ]).then(results=>{if(!ctl.signal.aborted){reading.current=false;setHoursVerifiedAt(results.every(Boolean)?Date.now():undefined);setLoading(false)}});
   return()=>{ctl.abort();if(timecardRead.current===ctl)timecardRead.current=null;reading.current=false};
- },[organizationId,membershipId,revision,enableInternal,enableFactory,sharedFactory]);
+ },[organizationId,membershipId,revision,enableInternal,enableFactory,sharedFactory,shownMonth]);
  useEffect(()=>{
   const update=()=>{lastRead.current=Date.now();refresh(n=>n+1)};
   const onReturn=()=>{if(document.visibilityState==='visible'&&!reading.current&&Date.now()-lastRead.current>=30000)update()};
@@ -126,7 +130,6 @@ export function WorkerCalendar({organizationId,membershipId,enableInternal=true,
  const monthly=records.shifts.filter(s=>s.data.localDate.startsWith(dateKey(month).slice(0,7)));
  const {recorded}=workerCalendarTotals(monthly);
  const completeHours=(!enableInternal||!!internal)&&(!enableFactory||!!factory);
- const shownMonth=dateKey(month).slice(0,7);
  const pendingCount=monthly.filter(s=>s.source==='factory'&&s.status==='needs-confirmation').length+ownReviews.filter(r=>r.state==='pending'&&r.workerResponse==='waiting'&&r.day.startsWith(shownMonth)).length;
  const disputeCount=monthly.filter(s=>s.status==='disputed').length;
  const cacheWords=monthCacheCopy(lang);

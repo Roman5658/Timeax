@@ -120,3 +120,25 @@ test('bad response scope or structure never reaches either consumer; transport e
   t.calls[1].resolve(context());await after;
  }
 });
+
+test('month-scoped reads pass the month, never join another month, and reject a wrong scope',async()=>{
+ const calls=[];
+ const load=(org,signal,month)=>new Promise((resolve,reject)=>calls.push({month,resolve,reject}));
+ const reader=createWorkerFactoryHoursReader(org,member,load);
+ const january=reader.read(fresh(),'calendar','2027-01');await turn();
+ assert.equal(calls.length,1);assert.equal(calls[0].month,'2027-01');
+ // Same month joins the flight; a different month starts its own read.
+ const januaryAgain=reader.read(fresh(),undefined,'2027-01');
+ const february=reader.read(fresh(),undefined,'2027-02');await turn();
+ assert.equal(calls.length,2);assert.equal(calls[1].month,'2027-02');
+ assert.equal(reader.readIfActive(fresh(),'bell','2027-03'),undefined);
+ calls[0].resolve(context({scopeMonth:'2027-01'}));
+ calls[1].resolve(context({scopeMonth:'2027-02'}));
+ assert.equal((await january).scopeMonth,'2027-01');
+ assert.equal(await januaryAgain,await january);
+ assert.equal((await february).scopeMonth,'2027-02');
+ // A response scoped to another month is not the requested data.
+ const wrong=reader.read(fresh(),undefined,'2027-03');await turn();
+ calls[2].resolve(context({scopeMonth:'2027-02'}));
+ await assert.rejects(wrong,InvalidWorkerFactoryHours);
+});

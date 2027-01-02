@@ -58,9 +58,12 @@ test('tour and people measuring is rAF-throttled, no intervals',()=>{
  assert.match(assistant,/requestAnimationFrame\(measure\)/);
  assert.match(assistant,/requestAnimationFrame\(\(\)=>\{frame=0;measure\(\)\}\)/);
  assert.match(assistant,/new MutationObserver\(schedule\)/);
- // Loading probe is a timeout chain that stops once ready.
+ // Loading probe is a bounded timeout chain: it re-arms only while the
+ // section loads or briefly after ready (element sequence), then stops.
  assert.match(assistant,/pollWhileLoading/);
- assert.match(assistant,/readyAt!==null\)return/);
+ assert.match(assistant,/readyAt!==null&&Date\.now\(\)-readyAt<sequenceMs/);
+ assert.match(assistant,/poll=window\.setTimeout\(pollWhileLoading,400\)/);
+ assert.doesNotMatch(assistant,/setInterval\(pollWhileLoading/);
 });
 
 test('body scroll lock is one shared counter',()=>{

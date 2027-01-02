@@ -9,7 +9,7 @@ export function attachPublicRequestSource(request,source){
   requestSources.set(request,createHmac('sha256',sourceSecret).update(source).digest('hex'));
 }
 export const publicRequestSource=request=>requestSources.get(request)??null;
-export const publicAbusePath=path=>path==='/api/timeax/public/nip'||/^\/api\/timeax\/auth\/public\/(?:password|start|verify|password-reset\/(?:start|verify))$/.test(path);
+export const publicAbusePath=path=>path==='/api/timeax/public/nip'||path==='/api/accountant-link/exchange'||/^\/api\/timeax\/auth\/public\/(?:password|start|verify|password-reset\/(?:start|verify))$/.test(path);
 
 function canonicalIP(value){
  if(typeof value!=='string'||value.includes('%')||!isIP(value))return null;

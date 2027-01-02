@@ -5,6 +5,9 @@ import {useNavigate} from 'react-router-dom';
 import {LegalLink} from '../components/PublicExperience';
 import {createWorkingRegistrationClient} from '../modules/auth/registration/contract/registration-client';
 import {factoryCall,parseSetupContext} from './factory-enrollment';
+import {browserStorage,clearRegistrationDraft,readRegistrationDraft,saveRegistrationDraft} from './registration-help';
+import {registrationHelpCopy,SupportLink} from './RegistrationHelp';
+const FACTORY_DRAFT_KEY='timeax-factory-registration-draft-v1';
 
 const route='/api/timeax/factory/setup',termsVersion='2026-11-27';
 const known=['invalid-name','invalid-nip','invalid-password','terms-required','password-not-set','try-later','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'];
@@ -17,9 +20,12 @@ async function setup(signal:AbortSignal,body?:object){
  return data;
 }
 export function FactorySelfRegistration(){
- const {t}=useTranslation(),navigate=useNavigate(),running=useRef<AbortController|null>(null);
+ const {t,i18n}=useTranslation(),navigate=useNavigate(),running=useRef<AbortController|null>(null);
  const [stage,setStage]=useState<'check'|'details'|'reauth'|'error'>('check'),[revision,refresh]=useState(0);
- const [passwordRequired,needPassword]=useState(true),[name,setName]=useState(''),[site,setSite]=useState(''),[nip,setNip]=useState('');
+ const [passwordRequired,needPassword]=useState(true);
+ const [draft]=useState(()=>readRegistrationDraft(browserStorage('session'),FACTORY_DRAFT_KEY));
+ const [name,setName]=useState(draft.name??''),[site,setSite]=useState(draft.site??''),[nip,setNip]=useState(draft.nip??'');
+ useEffect(()=>{saveRegistrationDraft(browserStorage('session'),FACTORY_DRAFT_KEY,{name,site,nip})},[name,site,nip]);
  const [password,setPassword]=useState(''),[terms,setTerms]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [branchAddress,setBranchAddress]=useState<typeof emptyBranchAddress|null>(null);
  async function finish(id:unknown,signal:AbortSignal){
@@ -42,15 +48,18 @@ export function FactorySelfRegistration(){
   event.preventDefault();
   if(!terms||running.current)return;
   const request=new AbortController();running.current=request;setBusy(true);setError('');
+  let keepPassword=false;
   try{
    const result=await setup(request.signal,{factoryName:name,siteName:site,nip,termsVersion,...(branchAddress?{locationAddress:branchAddress}:{}),...(passwordRequired?{password}:{})});
    if(result?.state!=='ready')throw Error('service-unavailable');
+   clearRegistrationDraft(browserStorage('session'),FACTORY_DRAFT_KEY);
    await finish(result.organizationId,request.signal);
   }catch(e){if(!request.signal.aborted){const key=e instanceof Error?e.message:'service-unavailable';
+   keepPassword=!['invalid-password'].includes(key);
    if(key==='location-address-required'){setBranchAddress(emptyBranchAddress);needPassword(false);}
    else if(key==='registration-required'||key==='valid-session-required')setStage('reauth');
    else {setError(known.includes(key)?key:'service-unavailable');if(!known.includes(key))refresh(n=>n+1);}
-  }}finally{if(!request.signal.aborted){setPassword('');setBusy(false)}if(running.current===request)running.current=null;}
+  }}finally{if(!request.signal.aborted){if(!keepPassword)setPassword('');setBusy(false)}if(running.current===request)running.current=null;}
  }
  async function verifyEmail(){
   if(running.current)return;
@@ -72,11 +81,11 @@ export function FactorySelfRegistration(){
    <label className="field-label">NIP<input inputMode="numeric" value={nip} onChange={e=>{setNip(e.target.value);setBranchAddress(null);setError('');}} disabled={busy} required maxLength={24}/></label>
    <label className="field-label">{t('factoryIndependent.firstSite')}<input value={site} onChange={e=>setSite(e.target.value)} disabled={busy} required minLength={2} maxLength={120}/></label>
    {branchAddress&&<SelfBranchAddressFields value={branchAddress} onChange={setBranchAddress} disabled={busy}/>}
-   {passwordRequired&&<label className="field-label">{t('auth.password')}<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy} required minLength={12} maxLength={72}/></label>}
+   {passwordRequired&&<><label className="field-label">{t('auth.password')}<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy} required minLength={12} maxLength={72}/></label><p className="muted-copy">{registrationHelpCopy(i18n.resolvedLanguage).passwordHint}</p></>}
    <div className="public-legal-links"><LegalLink kind="terms" to={'/terms/'+termsVersion}/><LegalLink kind="privacy" to="/privacy#privacy-access"/></div>
    <label className="public-agreement"><input type="checkbox" required disabled={busy} checked={terms} onChange={e=>setTerms(e.target.checked)}/>{t('hostedLegal.accept')}</label>
    <button className="button button--primary button--full" disabled={busy||!terms}>{t('factoryIndependent.createPrivate')}</button>
   </form>}
-  {error&&<p className="registration-error" role="alert">{t('selfService.'+error)}</p>}
+  {error&&<><p className="registration-error" role="alert">{t('selfService.'+error)}</p><SupportLink/></>}
  </>;
 }

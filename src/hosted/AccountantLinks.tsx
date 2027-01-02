@@ -3,14 +3,16 @@ import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router-dom';
 import {RegistrationFrame} from '../components/PublicExperience';
 import {PayslipsPanel} from './PayslipsPage';
-import {accountantRequest as request,AccountantAccessDenied,agencyRoot,accountRoot,id,useAccountants,type Card} from './accountant-access-client';
+import {AuthAssistant} from './AuthAssistant';
+import {SupportLink} from './RegistrationHelp';
+import {accountantRequest as request,AccountantAccessDenied,AccountantLinkExpired,agencyRoot,accountRoot,id,useAccountants,type Card} from './accountant-access-client';
 type Profile={id:string;organizationId:string;memberId:string;name:string;companyName:string};
 type Message={id:string;at:string;text:string;fromCompany:boolean};
 const labels={
- ru:['Бухгалтеры','Имя бухгалтера','Создать кабинет','Скопировать ссылку','Отозвать доступ','Доступ отозван','Написать бухгалтеру','Написать компании','Отправить','Обновить','Ссылка скопирована','Доступ недоступен. Проверьте ссылку или попросите компанию выдать новую.','Проверяем доступ…','Переписка','Это приватная ссылка: любой, у кого она есть, может открыть доступные бухгалтеру расчётные листы без пароля. Передайте её лично бухгалтеру и попросите не пересылать. Ссылка не истекает сама. Если она потерялась или попала к другому человеку, отзовите доступ.','Отозвать ссылку и закрыть все открытые сеансы?','Сообщение','Доступ активен'],
- pl:['Księgowi','Imię i nazwisko księgowego','Utwórz konto','Kopiuj link','Cofnij dostęp','Dostęp cofnięty','Napisz do księgowego','Napisz do firmy','Wyślij','Odśwież','Skopiowano link','Brak dostępu. Sprawdź link lub poproś firmę o nowy.','Sprawdzamy dostęp…','Rozmowa','To prywatny link: każda osoba, która go ma, może bez hasła otworzyć paski wynagrodzeń udostępnione księgowości. Przekaż go bezpośrednio księgowemu i poproś, aby nie przekazywał go dalej. Link nie wygasa sam. Cofnij dostęp, jeśli link zaginie lub trafi do innej osoby.','Cofnąć dostęp i zakończyć wszystkie otwarte sesje?','Wiadomość','Dostęp aktywny'],
- uk:['Бухгалтери','Ім’я бухгалтера','Створити кабінет','Скопіювати посилання','Відкликати доступ','Доступ відкликано','Написати бухгалтеру','Написати компанії','Надіслати','Оновити','Посилання скопійовано','Немає доступу. Перевірте посилання або попросіть компанію видати нове.','Перевіряємо доступ…','Розмова','Це приватне посилання: будь-хто, у кого воно є, може без пароля відкрити розрахункові листи, доступні бухгалтеру. Передайте його особисто бухгалтеру й попросіть не пересилати. Посилання не спливає автоматично. Якщо воно загубилося або потрапило до іншої людини, відкличте доступ.','Відкликати посилання та закрити всі відкриті сеанси?','Повідомлення','Доступ активний'],
- en:['Accountants','Accountant name','Create cabinet','Copy link','Revoke access','Access revoked','Message accountant','Message company','Send','Refresh','Link copied','Access unavailable. Check your link or ask the company for a new one.','Checking access…','Conversation','This is a private link: anyone who has it can open the payslips available to the accountant without a password. Share it directly with the accountant and ask them not to forward it. The link does not expire on its own. Revoke access if the link is lost or reaches anyone else.','Revoke the link and close every active session?','Message','Access active'],
+ ru:['Бухгалтеры','Имя бухгалтера','Создать кабинет','Скопировать ссылку','Отозвать доступ','Доступ отозван','Написать бухгалтеру','Написать компании','Отправить','Обновить','Ссылка скопирована','Доступ недоступен. Проверьте ссылку или попросите компанию выдать новую.','Проверяем доступ…','Переписка','Это приватная ссылка: любой, у кого она есть, может открыть доступные бухгалтеру расчётные листы без пароля. Передайте её лично бухгалтеру и попросите не пересылать. Ссылка действует 30 дней, затем скопируйте новую. Если она потерялась или попала к другому человеку, отзовите доступ.','Отозвать ссылку и закрыть все открытые сеансы?','Сообщение','Доступ активен','Срок ссылки истёк. Попросите компанию скопировать новую ссылку.'],
+ pl:['Księgowi','Imię i nazwisko księgowego','Utwórz konto','Kopiuj link','Cofnij dostęp','Dostęp cofnięty','Napisz do księgowego','Napisz do firmy','Wyślij','Odśwież','Skopiowano link','Brak dostępu. Sprawdź link lub poproś firmę o nowy.','Sprawdzamy dostęp…','Rozmowa','To prywatny link: każda osoba, która go ma, może bez hasła otworzyć paski wynagrodzeń udostępnione księgowości. Przekaż go bezpośrednio księgowemu i poproś, aby nie przekazywał go dalej. Link działa 30 dni, potem skopiuj nowy. Cofnij dostęp, jeśli link zaginie lub trafi do innej osoby.','Cofnąć dostęp i zakończyć wszystkie otwarte sesje?','Wiadomość','Dostęp aktywny','Link wygasł. Poproś firmę o skopiowanie nowego linku.'],
+ uk:['Бухгалтери','Ім’я бухгалтера','Створити кабінет','Скопіювати посилання','Відкликати доступ','Доступ відкликано','Написати бухгалтеру','Написати компанії','Надіслати','Оновити','Посилання скопійовано','Немає доступу. Перевірте посилання або попросіть компанію видати нове.','Перевіряємо доступ…','Розмова','Це приватне посилання: будь-хто, у кого воно є, може без пароля відкрити розрахункові листи, доступні бухгалтеру. Передайте його особисто бухгалтеру й попросіть не пересилати. Посилання діє 30 днів, потім скопіюйте нове. Якщо воно загубилося або потрапило до іншої людини, відкличте доступ.','Відкликати посилання та закрити всі відкриті сеанси?','Повідомлення','Доступ активний','Термін посилання сплив. Попросіть компанію скопіювати нове посилання.'],
+ en:['Accountants','Accountant name','Create cabinet','Copy link','Revoke access','Access revoked','Message accountant','Message company','Send','Refresh','Link copied','Access unavailable. Check your link or ask the company for a new one.','Checking access…','Conversation','This is a private link: anyone who has it can open the payslips available to the accountant without a password. Share it directly with the accountant and ask them not to forward it. The link works for 30 days; copy a new one after that. Revoke access if the link is lost or reaches anyone else.','Revoke the link and close every active session?','Message','Access active','This link has expired. Ask the company to copy a new link.'],
 };
 function useLabels(){const {i18n}=useTranslation();return labels[i18n.resolvedLanguage?.split('-')[0] as keyof typeof labels]??labels.en}
 export function AccountantShortcut({org,enabled}:{org:string;enabled:boolean}){
@@ -63,7 +65,7 @@ export function AccountantLinksManager({org}:{org:string}){
    if(action==='create'){op.current??=crypto.randomUUID();await request(agencyRoot(org),action,{id:op.current,name:name.trim()});N('');op.current=null;data.refresh()}
    else if(action==='revoke'){await request(agencyRoot(org),action,{id:card!.id});S('');data.refresh()}
    else{const result=await request<{id:string;link:string}>(agencyRoot(org),action,{id:card!.id});
-    if(result.id!==card!.id||!/^[-a-f0-9]{36}\.[a-f0-9]{64}$/.test(result.link))throw Error();
+    if(result.id!==card!.id||!/^[-a-f0-9]{36}\.\d{10}\.[a-f0-9]{64}$/.test(result.link))throw Error();
     const u=location.origin+'/accountant/access#key='+result.link;
     try{await navigator.clipboard.writeText(u);C(true)}catch{U(u)}
    }
@@ -86,7 +88,7 @@ export function AccountantLinksManager({org}:{org:string}){
  </section>;
 }
 export function AccountantLinkPage(){
- const w=useLabels(),[profile,P]=useState<Profile>(),[error,E]=useState(false),[chat,C]=useState(false);
+ const w=useLabels(),[profile,P]=useState<Profile>(),[error,E]=useState(false),[expired,X]=useState(false),[chat,C]=useState(false);
  const token=useRef(new URLSearchParams(location.hash.slice(1)).get('key'));
  useEffect(()=>{
   const abort=new AbortController();
@@ -94,7 +96,7 @@ export function AccountantLinkPage(){
   const proof=token.current;
   void request<Profile>(accountRoot,proof?'exchange':'session',proof?{token:proof}:undefined,AbortSignal.any([abort.signal,AbortSignal.timeout(12000)]))
    .then(p=>{if(!id(p.id)||!id(p.organizationId)||!id(p.memberId)||typeof p.name!=='string'||typeof p.companyName!=='string')throw Error();
-    if(!abort.signal.aborted){token.current=null;P(p)}}).catch(()=>{if(!abort.signal.aborted)E(true)});
+    if(!abort.signal.aborted){token.current=null;P(p)}}).catch(e=>{if(!abort.signal.aborted){if(e instanceof AccountantLinkExpired)X(true);E(true)}});
   return()=>abort.abort();
  },[]);
  useEffect(()=>{
@@ -112,8 +114,9 @@ export function AccountantLinkPage(){
   return()=>{abort.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',check)};
  },[profile]);
  return <RegistrationFrame title={profile?.name??w[0]} lead={profile?.companyName??''}>
-  {error?<p role="alert">{w[11]}</p>:profile?<><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>C(c=>!c)}>{chat?w[13]:w[7]}</button></div>
+  {error?<><p role="alert">{expired?w[18]:w[11]}</p><SupportLink/></>:profile?<><div className="form-actions"><button type="button" className="button button--outline" onClick={()=>C(c=>!c)}>{chat?w[13]:w[7]}</button></div>
    {chat&&<Chat key={profile.id} base={accountRoot} company={false} card={profile.id}/>}
    <PayslipsPanel organizationId={profile.organizationId} accountantLink={profile.id} expectedMember={profile.memberId}/></>:<p role="status">{w[12]}</p>}
+  <AuthAssistant/>
  </RegistrationFrame>;
 }

@@ -102,7 +102,9 @@ test('installed worker resumes directly after parallel fresh workspace checks',a
  assert.deepEqual(await run({inviteStatus:503}),direct);
  assert.deepEqual(await run({rows:[worker,{...worker,kind:'factory',role:'team_leader'}]}),fallback);
  assert.deepEqual(await run({rows:[{...worker,organizationId:'https://bad.example'}]}),fallback);
- assert.deepEqual(await run({desk:{status:503,value:{} }}),fallback);
+ // A retryable desk failure is not evidence of no cabinet: stay on the
+ // loading/retry path instead of dropping the worker into the profile.
+ assert.deepEqual(await run({desk:{status:503,value:{} }}),{state:'unavailable'});
  const organizationId='33333333-3333-4333-8333-333333333333';
  assert.deepEqual(await run({desk:{status:200,value:{state:'ready',organizationId}},inviteStatus:503}),{state:'workspace',path:'/workspace/'+organizationId});
 });

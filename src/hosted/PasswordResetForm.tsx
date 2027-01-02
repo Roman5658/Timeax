@@ -1,6 +1,9 @@
 import {useEffect,useRef,useState} from "react";
 import {Link,useLocation} from "react-router-dom";
 import {useTranslation} from "react-i18next";
+import {browserStorage,clearRegistrationDraft,readRegistrationDraft,saveRegistrationDraft} from "./registration-help";
+import {SupportLink} from "./RegistrationHelp";
+const RESET_DRAFT_KEY="timeax-password-reset-draft-v1";
 
 const copy={
  ru:["Забыли пароль?","Восстановление пароля","Почта аккаунта","Получить код","Если у этой почты есть аккаунт, придёт код. Проверьте также папку «Спам».","Код из письма","Подтвердить код","Изменить адрес","Выслать ещё раз","Новый пароль","Повторите пароль","Сохранить новый пароль","Пароль изменён. Войдите с новым паролем.","Вернуться ко входу","Код неверен или истёк. Запросите новый.","Пароли должны совпадать и содержать не менее 12 символов.","Не удалось подтвердить смену пароля. Попробуйте войти с новым паролем или запросите новый код.","Попробуйте ещё раз чуть позже."],
@@ -17,7 +20,8 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
  const {i18n}=useTranslation(),lang=(i18n.resolvedLanguage??"en").split("-")[0] as keyof typeof copy;
  const [,,emailLabel,sendLabel,sent,codeLabel,verifyLabel,changeEmail,resend,newPassword,repeat,saveLabel,success,back,badCode,badPassword,saveError,retry]=copy[lang]??copy.en;
  const state=useLocation().state as {email?:unknown}|null;
- const [email,setEmail]=useState(()=>typeof state?.email==="string"?state.email.slice(0,254):"");
+ const [email,setEmailState]=useState(()=>typeof state?.email==="string"?state.email.slice(0,254):readRegistrationDraft(browserStorage('session'),RESET_DRAFT_KEY).email??"");
+ const setEmail=(value:string)=>{setEmailState(value);saveRegistrationDraft(browserStorage('session'),RESET_DRAFT_KEY,{email:value.trim()})};
  const [stage,setStage]=useState<"email"|"code"|"password"|"done">("email"),[cool,setCool]=useState(0);
  const [initialPassword,setInitialPassword]=useState(""),[incomplete,setIncomplete]=useState(false);
  const [code,setCode]=useState(""),[password,setPassword]=useState(""),[confirmation,setConfirmation]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -63,7 +67,7 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
   {stage==="code"&&<><p role="status">{leaderSetup?.codeHint??sent}</p><form className="auth-form" onSubmit={e=>{e.preventDefault();
    void request("verify",{code},"email-verified",()=>{setCode("");setStage("password")},badCode);
   }}>
-   <label className="field-label">{codeLabel}<input ref={focus} inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,8}" minLength={6} maxLength={8} value={code} disabled={busy} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/></label>
+   <label className="field-label">{codeLabel}<input ref={focus} inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,8}" minLength={6} maxLength={16} value={code} disabled={busy} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/></label>
    <button className="button button--primary button--full" disabled={busy||!(code.length===6||code.length===8)}>{verifyLabel}</button>
   </form><div className="form-actions">
    <button type="button" className="button button--outline" disabled={busy||cool>0} onClick={start}>{resend}{cool>0?" ("+cool+")":""}</button>
@@ -73,7 +77,7 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
    if(leaderSetup&&password===initialPassword){setError(leaderSetup.differentPassword);return;}
    if(!validPass(password)||!leaderSetup&&password!==confirmation){setError(leaderSetup?.passwordHint??badPassword);return}
    void request("complete",{password},"password-reset",result=>{
-    setPassword("");setConfirmation("");setInitialPassword("");
+    setPassword("");setConfirmation("");setInitialPassword("");clearRegistrationDraft(browserStorage('session'),RESET_DRAFT_KEY);
     if(leaderSetup&&result.leaderActivated){leaderSetup.onActivated(result.leaderActivated);return;}
     setStage("done");
    },saveError);
@@ -83,7 +87,7 @@ export function PasswordResetForm({onReturn,leaderSetup}:{onReturn?:(email:strin
    <button className="button button--primary button--full" disabled={busy}>{leaderSetup?.finish??saveLabel}</button>
   </form><button type="button" className="button button--outline" disabled={busy} onClick={cancel}>{changeEmail}</button></>}
   {stage==="done"&&<p role={incomplete?"alert":"status"}>{incomplete?leaderSetup?.incomplete:success}</p>}
-  {error&&<p className="registration-error" role="alert">{error}</p>}
+  {error&&<><p className="registration-error" role="alert">{error}</p><SupportLink/></>}
   {onReturn?<button type="button" className={stage==="done"?"button button--primary":"text-button"} disabled={busy} onClick={returnToLogin}>{back}</button>:<Link className={stage==="done"?"button button--primary":"text-button"} to="/login">{back}</Link>}
  </div>;
 }

@@ -91,19 +91,23 @@ test('payslip readiness comes from the payslips context tool',async()=>{
  assert.ok(body.actions.some(a=>a.type==='navigate'&&a.section==='payslips'));
 });
 
-test('mock provider phrases the answer and receives tool facts',async()=>{
- let seen;
+test('exact hours answer never reaches the model for rephrasing',async()=>{
+ const calls=[];
  const provider={complete:async({system,messages})=>{
+  calls.push({system,messages});
   if(system.includes('understanding layer'))return JSON.stringify({tool:'hours_read',params:{}});
-  seen={system,messages};return 'Готово: 160 часов.'}};
+  return 'Готово: 160 часов.'}};
  const handler=make({provider});
  const body=await (await handler(request(ASSISTANT_PATH,
-  {message:'сколько у меня часов в месяце',language:'ru',organizationId:org}))).json();
- assert.equal(body.aiUsed,true);
- assert.equal(body.text,'Готово: 160 часов.');
- assert.match(seen.system,/TOOL_RESULT/);
- assert.match(seen.system,/"minutes":9600/);
- assert.match(seen.system,/Never invent data/);
+  {message:'сколько у меня часов в месяце',language:'ru',organizationId:org,
+   history:[{role:'assistant',text:'Jan Kowalski: 4 800,00 zł, ставка 30 netto'}]}))).json();
+ assert.equal(body.aiUsed,true); // router only
+ assert.match(body.text,/160 h 00 min/);
+ // One call (router): no TOOL_RESULT phrasing call, and the earlier
+ // assistant answer with name/sum/rate is not sent to the model.
+ assert.equal(calls.length,1);
+ assert.doesNotMatch(calls[0].system,/TOOL_RESULT/);
+ assert.doesNotMatch(JSON.stringify(calls),/Jan Kowalski|4 800/);
 });
 
 test('provider rate limit falls back to deterministic answer',async()=>{
@@ -1038,7 +1042,7 @@ test('section read tools aggregate schedule, messages and notifications',async()
  assert.match(schedule.text,/2027-01-05 06:00–14:00/);
  const messages=await (await handler(request(ASSISTANT_PATH,
   {message:'есть непрочитанные?',language:'ru',organizationId:org}))).json();
- assert.match(messages.text,/непрочитанных для вас: 2/);
+ assert.match(messages.text,/непрочитанных для вас: 1/); // bell unread=2 must not inflate messages
  const notifications=await (await handler(request(ASSISTANT_PATH,
   {message:'что в уведомлениях',language:'ru',organizationId:org}))).json();
  assert.match(notifications.text,/На колокольчике сейчас: 4/);

@@ -22,6 +22,9 @@ import {bellPreviewDestination,bellTarget,isActionNotice,latestBellPreviews,prev
 import {isShiftReminder,reminderCopy} from './shift-reminder';
 import '../styles/team-workflow.css';
 import {absenceRoutingCopy} from './absence-routing-copy';
+import {AuthAssistant} from './AuthAssistant';
+import {registrationHelpCopy,SupportLink} from './RegistrationHelp';
+import {ACCOUNTANT_INVITE_KEY,browserStorage,clearPendingInvite,normalizeInviteCode,readPendingInvite,savePendingInvite} from './registration-help';
 export type TeamSection='messages'|'notifications'|'schedule'|'templates'|'absence'|'accountants';
 const workerHelp={
  en:{noSite:'To report an absence here, you need an assigned production site. You can message your agency in the meantime.',fill:'Fill in from a shift template'},
@@ -255,6 +258,7 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  return <section className="worker-enrollment team-panel" aria-busy={busy}>
  {!value?<p role="status">{tx(error||'unavailable')}</p>:<>
  {error==='unavailable'&&<p role="status">{tx('refreshUnavailable')}</p>}
+ {value.entriesTruncated&&<p role="status">{tx('entriesTruncated')}</p>}
  {section==='messages'&&<section className="dashboard-panel team-conversations" aria-label={tx('messages')}>
  <h2>{tx('messages')}</h2>
  <div className="form-actions team-message-tools">
@@ -331,14 +335,14 @@ export function TeamPanel({organizationId,section,initialDay,compact=false,notif
  })()}
  </section>}
  {section==='absence'&&value.role==='worker'&&!value.sites.length&&!agencyOnly&&<p className="notice-box">{workerCopy.noSite} <Link to={'/workspace/'+organizationId+'/messages'}>{tx('messages')}</Link></p>}
- {section==='absence'&&value.role==='worker'&&(!!value.sites.length||agencyOnly)&&<form className="auth-form dashboard-panel" onSubmit={e=>{e.preventDefault();if(!absenceTargets.length||!absenceSite&&!agencyOnly)return;void run('absence',{siteId:agencyOnly?null:absenceSite,recipients:absenceTargets,payload:{dateFrom:date,dateTo:until,...(value.absenceComments&&absenceComment.trim()?{comment:absenceComment.trim()}:{})}})}}>
+ {section==='absence'&&value.role==='worker'&&(!!value.sites.length||agencyOnly)&&<form className="auth-form dashboard-panel" data-tour-element="absence-form" onSubmit={e=>{e.preventDefault();if(!absenceTargets.length||!absenceSite&&!agencyOnly)return;void run('absence',{siteId:agencyOnly?null:absenceSite,recipients:absenceTargets,payload:{dateFrom:date,dateTo:until,...(value.absenceComments&&absenceComment.trim()?{comment:absenceComment.trim()}:{})}})}}>
  {!compact&&<h2>{tx('absence')}</h2>}<p>{tx('absenceHint')}</p>{!agencyOnly&&siteInput(true)}
  {absenceChoice&&absenceRecipients.length>1?<label className="field-label">{absenceCopy.recipient}<select value={selectedAbsence?.id??''} required disabled={busy} onChange={e=>{setAbsenceRecipient(e.target.value);dirty()}}>
   <option value="">{absenceCopy.pick}</option>{absenceRecipients.map(r=><option key={r.id} value={r.id}>{absenceLabel(r)}</option>)}
  </select></label>:<div className="notice-box" role="status"><strong>{absenceCopy.recipient}: </strong>{absenceRecipients.length?
   [...new Set(absenceRecipients.map(absenceLabel))].join(', '):
   !value.absenceRecipients?absenceCopy.refresh:absenceSite?absenceCopy.unavailable:absenceCopy.choose}</div>}
- {dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" disabled={busy||!absenceTargets.length||!absenceSite&&!agencyOnly}>{tx('send')}</button></form>}
+ {dates}{value.absenceComments&&<label className='field-label'>{tx('absenceComment')}<textarea rows={3} maxLength={500} value={absenceComment} disabled={busy} onChange={e=>{setAbsenceComment(e.target.value);dirty()}}/><small>{tx('absenceCommentHint')}</small></label>}<button className="button button--primary" data-tour-element="absence-send" disabled={busy||!absenceTargets.length||!absenceSite&&!agencyOnly}>{tx('send')}</button></form>}
  {section==='schedule'&&value.role==='agency_admin'&&<AgencySchedule key={organizationId} context={value} workerLabel={label}/>}
  {workerSchedule&&<WorkerSchedule entries={visibleEntries} sites={value.sites}/>}
  {section==='schedule'&&value.role==='team_leader'&&<>
@@ -424,9 +428,23 @@ function WorkerSchedule({entries,sites}:{entries:TeamEntry[];sites:{id:string;na
  </section>;
 }
 export function AccountantInvitePage(){
- const {t}=useTranslation(),tx=(k:string)=>t('team.'+k),location=useLocation();
- const [code,C]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get('invite')??''),[busy,B]=useState(false),[notice,N]=useState(''),[org,O]=useState('');
+ const {t,i18n}=useTranslation(),tx=(k:string)=>t('team.'+k),location=useLocation();
+ const help=registrationHelpCopy(i18n.resolvedLanguage);
+ const [code,C]=useState(()=>normalizeInviteCode(new URLSearchParams(window.location.hash.slice(1)).get('invite')??'')||readPendingInvite(browserStorage('session'),ACCOUNTANT_INVITE_KEY)),[busy,B]=useState(false),[notice,N]=useState(''),[org,O]=useState('');
  const op=useRef(crypto.randomUUID());
  useEffect(()=>{if(window.location.hash.startsWith('#invite='))window.history.replaceState(window.history.state,'',location.pathname)},[location.pathname]);
- return <RegistrationFrame title={tx('accountants')} lead={tx('acceptHint')}><p>{tx('noMail')}</p><Link to="/login">{t('common.login')}</Link>{org?<><p role="status">{tx('accepted')}</p><Link to={'/workspace/'+org+'/payslips'}>{t('canonicalPayslips.title')}</Link></>:<form className="auth-form" onSubmit={e=>{e.preventDefault();if(busy)return;B(true);void teamCall(undefined,'accept-accountant',{operationId:op.current,code}).then(v=>{if(v.state!=='accepted')throw Error('closed');O(v.organizationId);C('')}).catch(e=>N(e.message)).finally(()=>B(false))}}><label className="field-label">{tx('invitationCode')}<input required autoComplete="off" maxLength={64} value={code} onChange={e=>C(e.target.value)}/></label><button className="button button--primary" disabled={busy||!/^[a-f0-9]{64}$/.test(code)}>{tx('accept')}</button></form>}{notice&&<p role="alert">{tx(notice)}</p>}</RegistrationFrame>;
+ // The code survives the trip through sign-in and is cleared once accepted.
+ useEffect(()=>{if(normalizeInviteCode(code))savePendingInvite(browserStorage('session'),ACCOUNTANT_INVITE_KEY,code);else if(!code)clearPendingInvite(browserStorage('session'),ACCOUNTANT_INVITE_KEY)},[code]);
+ return <RegistrationFrame title={tx('accountants')} lead={tx('acceptHint')}><p>{tx('noMail')}</p>
+ {code&&!org&&<p className="muted-copy" role="status">{help.accountantSaved}</p>}
+ <Link to="/login" state={{returnTo:'/accountant/invitation'}}>{t('common.login')}</Link>
+ {org?<><p role="status">{tx('accepted')}</p><Link to={'/workspace/'+org+'/payslips'}>{t('canonicalPayslips.title')}</Link></>:
+ <form className="auth-form" onSubmit={e=>{e.preventDefault();if(busy||!normalizeInviteCode(code))return;B(true);
+  void teamCall(undefined,'accept-accountant',{operationId:op.current,code:normalizeInviteCode(code)})
+   .then(v=>{if(v.state!=='accepted')throw Error('closed');clearPendingInvite(browserStorage('session'),ACCOUNTANT_INVITE_KEY);O(v.organizationId);C('')})
+   .catch(e=>N(e.message)).finally(()=>B(false))}}>
+  <label className="field-label">{tx('invitationCode')}<input required autoComplete="off" maxLength={96} value={code} onChange={e=>C(e.target.value.replace(/\s+/g,''))}/></label>
+  <button className="button button--primary" disabled={busy||!normalizeInviteCode(code)}>{tx('accept')}</button></form>}
+ {notice&&<><p role="alert">{tx(notice)}</p><SupportLink/></>}
+ <AuthAssistant/></RegistrationFrame>;
 }

@@ -9,7 +9,7 @@ export type AgencyPlan={id:string;planBatchId?:string;siteId:string;localDate:st
 export type ShiftTemplate={id:string;name:string;revision:number;data:{startTime:string;endTime:string;breakMinutes:number;breakTreatment:'paid'|'unpaid'}};
 export type AbsenceRouting='leader'|'agency';
 export type AbsenceRecipient={id:string;role:'team_leader'|'agency_admin'|'factory_admin';name:string|null;organizationName:string};
-export type TeamContext={absenceRecipientChoice?:boolean;absenceRouting?:AbsenceRouting|null;absenceRecipients?:Record<string,AbsenceRecipient[]>|null;organizationId:string;membershipId:string;role:string;unread:number;messageThreads?:boolean;factoryChat?:boolean;absenceComments?:boolean;sites:{id:string;name:string;canPlan:boolean}[];recipients:{id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]}[];entries:TeamEntry[];agencyScheduleWrite?:boolean;factoryScheduleWrite?:boolean;agencySchedule?:AgencyPlan[];templates:ShiftTemplate[];invitations:{id:string;email:string;state:string;expiresAt:string}[]};
+export type TeamContext={absenceRecipientChoice?:boolean;absenceRouting?:AbsenceRouting|null;absenceRecipients?:Record<string,AbsenceRecipient[]>|null;organizationId:string;membershipId:string;role:string;unread:number;messageThreads?:boolean;factoryChat?:boolean;absenceComments?:boolean;sites:{id:string;name:string;canPlan:boolean}[];recipients:{id:string;role:string;organizationName:string;organizationId:string;displayName?:string|null;worksiteIds:string[]}[];entries:TeamEntry[];entriesTruncated?:boolean;entriesTotal?:number;agencyScheduleWrite?:boolean;factoryScheduleWrite?:boolean;agencySchedule?:AgencyPlan[];templates:ShiftTemplate[];invitations:{id:string;email:string;state:string;expiresAt:string}[]};
 const id=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const revision=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1;
 const time=(v:unknown)=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -79,7 +79,9 @@ export function TeamContextProvider({org,membershipId,enabled=true,children}:{or
    if(v.organizationId!==org||!id(v.membershipId)||membershipId&&v.membershipId!==membershipId)throw Error('denied');
    if(v.factoryScheduleWrite!==undefined&&typeof v.factoryScheduleWrite!=='boolean'||v.absenceComments!==undefined&&typeof v.absenceComments!=='boolean'||v.messageThreads!==undefined&&typeof v.messageThreads!=='boolean'||v.factoryChat!==undefined&&typeof v.factoryChat!=='boolean'
     ||!['worker','agency_admin','team_leader','accountant','factory_admin'].includes(v.role)||v.role==='factory_admin'&&v.factoryChat!==true
-    ||!Array.isArray(v.entries)||!Array.isArray(v.templates)||!v.templates.every(validTemplate)||!Array.isArray(v.recipients)
+    ||!Array.isArray(v.entries)||v.entriesTruncated!==undefined&&typeof v.entriesTruncated!=='boolean'
+    ||v.entriesTotal!==undefined&&(!Number.isSafeInteger(v.entriesTotal)||v.entriesTotal<v.entries.length)
+    ||!Array.isArray(v.templates)||!v.templates.every(validTemplate)||!Array.isArray(v.recipients)
     ||!Array.isArray(v.sites)||!Array.isArray(v.invitations)||!Number.isSafeInteger(v.unread)||v.unread<0)throw Error('closed');
    if(action==='home'){
     if(v.scopeMonth!==homeMonth||!['worker','agency_admin'].includes(v.role)||!validTeamBadge(v.badge,org,membershipId)||v.badge.role!==v.role||v.badge.membershipId!==v.membershipId||v.badge.unread!==v.unread)throw Error('closed');

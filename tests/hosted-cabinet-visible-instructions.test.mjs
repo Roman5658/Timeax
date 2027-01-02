@@ -25,11 +25,14 @@ test('the message composer keeps its validations and submission without the advi
 test('the light green worker calendar mark identifies a schedule, not a pending review',async()=>{
  const [calendar,styles]=await Promise.all(['hosted/WorkerCalendar.tsx','styles/worker-hosted-calendar.css'].map(source));
  assert.match(calendar,/pendingDay&&<i className="[^"]*mark--review"/);
- assert.match(calendar,/!!entry\.plans\.length&&<i className="[^"]*mark--planned"/);
+ // Planned comes from schedule plans (or the month preview), never reviews.
+ assert.match(calendar,/planned=cached\?!!prior\?\.planned:!!entry\.plans\.length/);
+ assert.match(calendar,/\{planned&&<i className="[^"]*mark--planned"\/>\}/);
  assert.match(calendar,/mark--planned" aria-hidden="true"\/>\{c\.scheduledLegend\}/);
  assert.match(styles,/mark--planned\{[^}]*background:#a9edc3/);
  const copy=['ru-RU','uk-UA','pl-PL','en-GB'].map(language=>workerCalendarCopy(language).scheduledLegend);
  assert.equal(new Set(copy).size,4);
- assert.match(copy[3],/Light green dot: a shift is scheduled/);
+ assert.equal(copy[3],'Scheduled shift');
+ assert.doesNotMatch(copy.join(' '),/review|провер|перевір|sprawdzen/i);
 });
 
