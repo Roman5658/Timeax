@@ -14,26 +14,26 @@ export const TOUR_COPY={
  pl:{tour:'Tur',start:'Rozpocznij przegląd',intro:'Pokażę po kolei, co jest w Twoim panelu i jak to się łączy. Ekran się przyciemni, a ja podświetlę każdy dział.',
   close:'Zamknij',done:'Gotowe',open:'Otwórz dział',back:'Wstecz',ask:'Zapytaj o ten dział',askPlaceholder:'Pytanie o ten dział…',resumeTour:'Wróć do turu',tourPaused:'Tur czeka',hideTour:'Ukryj przycisk turu',showTour:'Pokaż przycisk turu',hideTourShort:'Ukryj tur',showTourShort:'Pokaż tur',tourHidden:'Przycisk turu ukryty. Napisz help albo tur, aby go przywrócić.',step:(a:number,b:number)=>`Krok ${a} z ${b}`,
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',rateTitle:'Twoja stawka i zarobki',templatesTitle:'Moje szablony zmian',
-  loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje, i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',
+  loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje (najdłużej 15 sekund), i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',emptyNote:'Danych tu jeszcze nie ma — to normalne na początku. Pokazuję, jak ten dział będzie działał, gdy pojawią się dane.',returnHome:(label:string)=>`Wracamy do głównego panelu „${label}”. Stąd zaczyna się praca: najważniejsze widać od razu, a do działów wchodzi się przez menu. Tur zakończony — zamknij go przyciskiem „Gotowe”.`,
   loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, przejść dalej albo zamknąć tur.`,
   waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…',openingMenu:'Otwieram menu…',openingSection:(title:string)=>`Otwieram w menu dział „${title}”…`},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
   close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Вернуться к туру',tourPaused:'Тур ждёт',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',rateTitle:'Ваша ставка и заработок',templatesTitle:'Мои шаблоны смен',
-  loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится, и только потом покажу его. Не рассказываю о том, чего ещё не видно.',
+  loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится (не дольше 15 секунд), и только потом покажу его. Не рассказываю о том, чего ещё не видно.',emptyNote:'Данных здесь пока нет — для нового пользователя это нормально. Показываю, как раздел будет работать, когда данные появятся.',returnHome:(label:string)=>`Возвращаемся в главный кабинет «${label}». Отсюда начинается работа: главное видно сразу, а в разделы заходят через меню. Тур закончен — закройте его кнопкой «Готово».`,
   loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, нажать «Дальше» или закрыть тур.`,
   waitMore:'Подождать ещё',stop:'Стоп',next:'Дальше',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…',openingMenu:'Открываю меню…',openingSection:(title:string)=>`Открываю в меню раздел «${title}»…`},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
   close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Повернутися до туру',tourPaused:'Тур чекає',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',rateTitle:'Ваша ставка й заробіток',templatesTitle:'Мої шаблони змін',
-  loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться, і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',
+  loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться (не довше 15 секунд), і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',emptyNote:'Даних тут поки немає — для нового користувача це нормально. Показую, як розділ працюватиме, коли дані з’являться.',returnHome:(label:string)=>`Повертаємося в головний кабінет «${label}». Звідси починається робота: головне видно одразу, а в розділи заходять через меню. Тур закінчено — закрийте його кнопкою «Готово».`,
   loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, натиснути «Далі» або закрити тур.`,
   waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…',openingMenu:'Відкриваю меню…',openingSection:(title:string)=>`Відкриваю в меню розділ «${title}»…`},
  en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
   close:'Close',done:'Done',open:'Open section',back:'Back',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Back to the tour',tourPaused:'Tour is waiting',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
   step:(a:number,b:number)=>`Step ${a} of ${b}`,
   assistantTitle:'Timeax assistant',absenceTitle:'Report absence',rateTitle:'Your rate and earnings',templatesTitle:'My shift templates',
-  loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads before showing it. I will not describe what is not visible yet.',
+  loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads (15 seconds at most) before showing it. I will not describe what is not visible yet.',emptyNote:'There is no data here yet — that is normal for a new user. I am showing how this section will work once data appears.',returnHome:(label:string)=>`Back to the main workspace, “${label}”. Work starts here: the essentials are visible at once, and sections open from the menu. The tour is finished — close it with “Done”.`,
   loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, press Next, or close the tour.`,
   waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…',openingMenu:'Opening the menu…',openingSection:(title:string)=>`Opening “${title}” from the menu…`},
 } as const;
@@ -222,6 +222,14 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
   }
  }
  steps.push({id:'assistant',title:TOUR_COPY[lang].assistantTitle,text:TEXT.assistant[lang]??TEXT_EN.assistant,target:'assistant'});
+ // The tour ends back home, through the same visible menu path
+ // (live request 2027-01-02: it left the person on the payslips
+ // screen). The final step opens the role's main section, shows
+ // that we are back, and only then does the person close the guide.
+ const homeItem=menu.find(item=>item.section==='home')??menu[0];
+ if(homeItem)steps.push({id:'return-home',title:homeItem.label,
+  text:TOUR_COPY[lang].returnHome(homeItem.label),
+  target:homeItem.section,path:homeItem.path});
  return steps;
 }
 
@@ -239,7 +247,7 @@ export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPl
   // Rate/templates explanations carry concrete how-to steps (and the
   // recording mode); a model rephrase must not replace them, only the
   // deterministic chain sentence is appended.
-  if(step.id!=='personal-rate'&&step.id!=='templates'
+  if(step.id!=='personal-rate'&&step.id!=='templates'&&step.id!=='return-home'
    &&planned.text&&planned.text.length>=20)return {...step,text:planned.text};
   if(planned.chain&&!step.text.includes(planned.chain))
    return {...step,text:step.text+' '+planned.chain};
@@ -358,20 +366,24 @@ export function assessSectionLoad(
  probe:SectionLoadProbe,
  elapsedMs:number,
  timeoutMs:number=TOUR_LOAD_TIMEOUT_MS,
-):{state:SectionLoadState;reason:'loading-indicator'|'no-heading'|'no-content'|'empty-grace'|'ready'|'timeout'}{
+):{state:SectionLoadState;empty:boolean;reason:'loading-indicator'|'no-heading'|'no-content'|'empty-grace'|'empty'|'ready'|'timeout'}{
  const elapsed=Math.max(0,elapsedMs);
+ // A new user has no data yet: a visible empty state is a real,
+ // explainable section, not endless loading. After a short grace
+ // (it may be a placeholder) it counts as loaded in every section,
+ // heading or not, even if a widget still reports busy — and the
+ // card honestly says there is no data yet.
+ const empty=probe.hasEmptyState===true&&elapsed>=TOUR_EMPTY_GRACE_MS;
  // A heading is a highlight target, not proof of loading: worker home
  // shows the calendar without a page heading, and that is ready.
- const ready=(probe.hasContent
-  &&(!probe.hasLoadingIndicator||elapsed>=TOUR_CONTENT_WINS_MS))
-  ||(probe.hasHeading&&probe.hasEmptyState===true
-   &&elapsed>=TOUR_EMPTY_GRACE_MS);
- if(ready)return {state:'ready',reason:'ready'};
- if(elapsed>=timeoutMs)return {state:'timeout',reason:'timeout'};
- if(probe.hasLoadingIndicator)return {state:'loading',reason:'loading-indicator'};
- if(probe.hasEmptyState&&!probe.hasContent)return {state:'loading',reason:'empty-grace'};
- if(!probe.hasHeading&&!probe.hasContent)return {state:'loading',reason:'no-heading'};
- return {state:'loading',reason:'no-content'};
+ const ready=empty||(probe.hasContent
+  &&(!probe.hasLoadingIndicator||elapsed>=TOUR_CONTENT_WINS_MS));
+ if(ready)return {state:'ready',empty,reason:empty?'empty':'ready'};
+ if(elapsed>=timeoutMs)return {state:'timeout',empty:false,reason:'timeout'};
+ if(probe.hasLoadingIndicator)return {state:'loading',empty:false,reason:'loading-indicator'};
+ if(probe.hasEmptyState)return {state:'loading',empty:false,reason:'empty-grace'};
+ if(!probe.hasHeading&&!probe.hasContent)return {state:'loading',empty:false,reason:'no-heading'};
+ return {state:'loading',empty:false,reason:'no-content'};
 }
 // No auto-advance: the guide waits on each step until the person
 // presses «Дальше»/«Назад» or closes it (live request 2027-01-02).

@@ -47,7 +47,8 @@ test('english tour and labels, no Polish fallback',()=>{
  const steps=buildTourSteps('worker','agency',menu(workerMenu),'en');
  assert.ok(steps.every(s=>s.text.length>30));
  assert.match(steps.find(s=>s.id==='schedule').text,/The schedule is the plan/);
- assert.match(steps.at(-1).text,/That is me, the assistant/);
+ assert.match(steps.at(-2).text,/That is me, the assistant/);
+ assert.equal(steps.at(-1).id,'return-home');
  assert.equal(TOUR_COPY.en.tour,'Tour');
  assert.equal(TOUR_COPY.en.back,'Back');
  assert.equal(TOUR_COPY.en.next,'Next');
@@ -225,5 +226,6 @@ test('server plan carries worker rate and templates steps with site mode',()=>{
  const merged=applyTourPlan(bare,plan);
  assert.ok(merged.some(s=>s.id==='personal-rate'&&s.menuTarget==='personal-rate-menu'));
  assert.ok(merged.some(s=>s.id==='templates'));
- assert.equal(merged.at(-1).id,'assistant');
+ assert.equal(merged.at(-2).id,'assistant');
+ assert.equal(merged.at(-1).id,'return-home');
 });
