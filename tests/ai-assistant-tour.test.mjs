@@ -13,11 +13,11 @@ test('help trigger in pl/ru/uk, ordinary questions untouched',()=>{
   assert.equal(isHelpRequest(text),false,text);
 });
 
-test('worker tour follows the real worker menu and ends with the assistant',()=>{
+test('worker tour follows the real worker menu and ends back home',()=>{
  const steps=buildTourSteps('worker','agency',
   menu(['home','timecards','schedule','messages','notifications','payslips']),'ru');
  assert.deepEqual(steps.map(s=>s.id),
-  ['home','personal-rate','templates','timecards','schedule','absence','messages','notifications','payslips','assistant']);
+  ['home','personal-rate','templates','timecards','schedule','absence','messages','notifications','payslips','assistant','return-home']);
  assert.equal(steps[0].title,'Label home'); // real menu label, not a code name
  assert.match(steps[1].text,/netto.*brutto|ставку/);
  assert.match(steps[2].text,/шаблон|Расставить шаблоны/);
@@ -31,14 +31,15 @@ test('agency tour explains the hours to payslips chain, no absence step',()=>{
  assert.ok(!steps.some(s=>s.id==='absence'));
  const timekeeping=steps.find(s=>s.id==='timecards');
  assert.match(timekeeping.text,/расчётных листков/);
- assert.equal(steps.at(-1).id,'assistant');
+ assert.equal(steps.at(-2).id,'assistant');
+ assert.equal(steps.at(-1).id,'return-home');
 });
 
 test('leader and factory menus only show their own sections',()=>{
  const leader=buildTourSteps('team_leader','factory',
   menu(['home','workers','factory-timecards','schedule','messages','notifications','timesheets']),'pl');
  assert.deepEqual(leader.map(s=>s.id),
-  ['home','workers','factory-timecards','schedule','messages','notifications','timesheets','assistant']);
+  ['home','workers','factory-timecards','schedule','messages','notifications','timesheets','assistant','return-home']);
  assert.match(leader[0].text,/brygadzisty|zespół/);
  const factory=buildTourSteps('factory_admin','factory',
   menu(['home','setup','workers','own-workers','teams','notifications','subscription','settings']),'uk');
@@ -95,7 +96,8 @@ test('steps cover every visible menu section of each role, in menu order',()=>{
   const steps=buildTourSteps(role==='factoryWorker'||role==='ownForeman'?(role==='ownForeman'?'team_leader':'worker'):role,kind,menu(sections),'ru');
   for(const section of sections)
    assert.ok(steps.some(s=>s.id===section),role+' missing '+section);
-  assert.equal(steps.at(-1).id,'assistant');
+  assert.equal(steps.at(-2).id,'assistant');
+  assert.equal(steps.at(-1).id,'return-home');
   assert.ok(steps.every(s=>s.text.length>30));
  }
  // A section without dedicated copy still gets an explained step.
@@ -119,8 +121,16 @@ test('tour waits for the section to really load before explaining it',()=>{
  const empty={hasHeading:true,hasContent:false,hasLoadingIndicator:false,hasEmptyState:true};
  assert.equal(assessSectionLoad(empty,500).state,'loading');
  assert.equal(assessSectionLoad(empty,3000).state,'ready');
+ assert.equal(assessSectionLoad(empty,3000).empty,true);
+ assert.equal(assessSectionLoad(empty,3000).reason,'empty');
  // Empty shifts section is loaded even if a widget still reports busy.
  assert.equal(assessSectionLoad({...empty,hasLoadingIndicator:true},3000).state,'ready');
+ // New user, no heading rendered yet: empty copy alone is loaded fast,
+ // the guide explains instead of loading what does not exist.
+ const bareEmpty={hasHeading:false,hasContent:false,hasLoadingIndicator:true,hasEmptyState:true};
+ assert.equal(assessSectionLoad(bareEmpty,500).state,'loading');
+ assert.equal(assessSectionLoad(bareEmpty,1500).state,'ready');
+ assert.equal(assessSectionLoad(bareEmpty,1500).empty,true);
  // Honest timeout instead of inventing content.
  assert.equal(assessSectionLoad(loading,TOUR_LOAD_TIMEOUT_MS).state,'timeout');
  assert.match(TOUR_COPY.ru.loading('График',7),/Загружаю раздел «График»… 7 с/);
@@ -263,4 +273,34 @@ test('worker tour shows own rate and template buttons, agency does not',()=>{
  const shortcuts=readFileSync(new URL('../src/hosted/WorkerTemplateShortcuts.tsx',import.meta.url),'utf8');
  assert.match(shortcuts,/data-tour-section="templates"/);
  assert.match(shortcuts,/data-tour-action="templates"/);
+});
+
+test('tour ends back in the main cabinet, empty sections explain fast',()=>{
+ for(const [role,kind,sections] of [
+  ['worker','agency',['home','timecards','schedule','messages','notifications','payslips']],
+  ['agency_admin','agency',['home','setup','workers','timecards','payslips','settings']],
+  ['team_leader','factory',['home','workers','schedule','timesheets']],
+  ['factory_admin','factory',['home','setup','workers','settings']]]){
+  const steps=buildTourSteps(role,kind,menu(sections),'ru');
+  const last=steps.at(-1);
+  assert.equal(last.id,'return-home',role);
+  assert.equal(last.target,'home',role);
+  assert.equal(last.path,'/workspace/org/home',role);
+  assert.equal(last.title,'Label home',role); // real menu label
+  assert.match(last.text,/главный кабинет/);
+  assert.match(last.text,/Готово/);
+  // Visible menu path home, same as every section step.
+  assert.deepEqual(tourNavigationPhases(last,true),
+   ['menu-button','menu-item','section']);
+ }
+ assert.match(TOUR_COPY.ru.emptyNote,/Данных здесь пока нет/);
+ assert.match(TOUR_COPY.ru.loadingWait,/15 секунд/);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ // Empty-state copy of all sections + rendered empty blocks are probed,
+ // the card appends the honest no-data note, last button is «Готово».
+ assert.match(assistant,/пока нет/);
+ assert.match(assistant,/brak \(danych/);
+ assert.match(assistant,/\.empty-state,\.template-empty,\.preview-empty-state/);
+ assert.match(assistant,/load\.empty\?' '\+tourCopy\.emptyNote/);
+ assert.match(assistant,/last\?tourCopy\.done:tourCopy\.close/);
 });

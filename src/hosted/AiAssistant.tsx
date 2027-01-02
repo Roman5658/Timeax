@@ -79,7 +79,12 @@ type SpeechRecognitionLike={
 // the step path, and a primary-looking button in the section. Nothing
 // here clicks or changes the page; it only reads geometry and text.
 const LOADING_TEXT=/загруз|завантаж|открываем|відкриваємо|проверяем|перевіряємо|подождите|зачекайте|loading|checking|please wait|ładowan|wczyt|otwieramy|sprawdzamy|czekaj/i;
-const EMPTY_TEXT=/нет данных|пока пусто|ничего нет|нет записанных|нет смен|смен нет|немає даних|поки порожньо|немає записаних|no data|nothing here|no recorded|no shifts|brak danych|nic tu nie ma|brak zapisanych|nie ma zmian/i;
+// Empty-state copy of every section in four languages («Здесь пока
+// нет сообщений», «Brak pracowników», «Немає записаних змін», «No
+// workers yet»): a new user has no data, and the guide must recognise
+// that fast instead of loading what does not exist. Access/connection
+// errors are not empty states.
+const EMPTY_TEXT=/пока нет|ещё нет|ничего нет|пока пусто|нет (данных|смен|работников|сообщений|уведомлений|записей|часов|листков|табелей|приглашений|заявок|производств|площадок|команд|руководителей|бухгалтеров|подключений|групп|отделов|результатов|черновиков|записанных|запланированных|активных|новых|доступных|назначенных|подтверждённых)|смен нет|поки немає|ще немає|немає (даних|змін|працівників|повідомлень|сповіщень|записів|годин|листків|табелів|запрошень|заявок|виробництв|майданчиків|команд|керівників|бухгалтерів|підключень|груп|відділів|результатів|чернеток|записаних|запланованих|активних|нових|доступних|призначених)|порожньо|brak (danych|zmian|pracowników|wiadomości|powiadomień|wpisów|godzin|rozliczeń|kart|zaproszeń|zgłoszeń|zakładów|zespołów|brygadzistów|księgowych|połączeń|grup|działów|wyników|szkiców|zapisanych|zaplanowanych|aktywnych|nowych|dostępnych|przypisanych|zatwierdzonych)|nie ma (jeszcze )?(zmian|pracowników|wiadomości|powiadomień|godzin|rozliczeń|zakładów|zaproszeń|zgłoszeń|grup|działów|szkiców|zapisanych|zaplanowanych|aktywnych|nowych|dostępnych|przypisanych)|nic tu nie ma|no (data|shifts|workers|messages|notifications|payslips|records|hours|invitations|requests|productions|worksites|teams|results|drafts) yet|nothing (here|saved|recorded) yet|no recorded|no shifts/i;
 const KEY_BUTTON_SKIP=/обновить|refresh|odśwież|оновити|закрыть|close|zamknij|закрити|назад|back|wstecz|меню|menu|помощь|help|pomoc|допомога/i;
 function elementVisible(el:HTMLElement|null):el is HTMLElement{
  if(!el)return false;
@@ -190,11 +195,17 @@ function probeTourStep(step:TourStep):{probe:SectionLoadProbe;heading:HTMLElemen
   .map(el=>(el.innerText??'').trim()).filter(Boolean).join(' ');
  const bodyText=mainText.replace(headingText,'').trim();
  const hasContent=contentEls.length>0||bodyText.length>40;
+ // Empty state: a rendered empty-state block, or the section's own
+ // «no data yet» copy. The text length guard keeps one empty widget
+ // inside a data-filled section from calling the whole section empty.
+ const emptyBlock=[...main.querySelectorAll<HTMLElement>(
+   '.empty-state,.template-empty,.preview-empty-state')]
+  .some(el=>!el.closest(TOUR_OWN)&&renderedRect(el));
  const probe:SectionLoadProbe={
    hasHeading:Boolean(heading&&(headingText.length>0||elementVisible(heading))),
    hasContent,
    hasLoadingIndicator:indicator||statusLoading,
-   hasEmptyState:EMPTY_TEXT.test(mainText)&&contentEls.length===0,
+   hasEmptyState:emptyBlock||(EMPTY_TEXT.test(mainText)&&mainText.length<1200),
   };
  if(step.target==='absence'){
   // Highlight the real absence button; if it is not rendered, the
@@ -325,7 +336,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  const [tourCursorRect,setTourCursorRect]=useState<TourRect|null>(null);
  // Load state of the current tour step: the card explains a section only
  // after it really loaded; until then it says so, with seconds.
- const [tourLoad,setTourLoad]=useState<{index:number;state:SectionLoadState;seconds:number;epoch:number}>(
+ const [tourLoad,setTourLoad]=useState<{index:number;state:SectionLoadState;seconds:number;epoch:number;empty?:boolean}>(
   {index:-1,state:'loading',seconds:0,epoch:0});
  // Visible navigation path of the current step: menu button -> menu
  // item -> opened section. The explanation waits for 'section'.
@@ -750,8 +761,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     tourStepStartRef.current.readyAt=Date.now();
    const seconds=Math.floor(elapsed/1000);
    setTourLoad(current=>current.index===tour.index&&current.state===assessed.state
-    &&current.seconds===seconds?current
-    :{index:tour.index,state:assessed.state,seconds,epoch:current.epoch});
+    &&current.seconds===seconds&&Boolean(current.empty)===assessed.empty?current
+    :{index:tour.index,state:assessed.state,seconds,epoch:current.epoch,empty:assessed.empty});
    const keyRect=assessed.state==='ready'&&step.target!=='assistant'&&step.target!=='absence'
     ?rectOf(tourKeyButton(step)):null;
    // Real section element only: heading, else the key button, else
@@ -1021,7 +1032,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
 
  const tourOverlay=tour?(()=>{
   const step=tour.steps[tour.index];const last=tour.index>=tour.steps.length-1;
-  const load=tourLoad.index===tour.index?tourLoad:{state:'loading' as SectionLoadState,seconds:0};
+  const load=tourLoad.index===tour.index?tourLoad:{state:'loading' as SectionLoadState,seconds:0,empty:false};
   const navigating=tourNav.index!==tour.index||tourNav.phase!=='section';
   const ready=!navigating&&load.state==='ready';
   const collapsed=tourCardCollapsed;
@@ -1064,7 +1075,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     onClick={()=>goTo(tour.index+1)}>{tourCopy.next}</button>}
    <button type="button" className={last&&ready&&!collapsed?'is-primary':''}
     autoFocus={last&&ready&&!collapsed}
-    onClick={()=>setTour(null)}>{tourCopy.close}</button>
+    onClick={()=>setTour(null)}>{last?tourCopy.done:tourCopy.close}</button>
   </div>;
   return <div className="ai-tour" role="dialog" aria-modal="true" aria-label={step.title}>
    {frameRect&&<div className="ai-tour-highlight" style={{top:frameRect.top-6,left:frameRect.left-6,
@@ -1090,7 +1101,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
       :tourCopy.loading(step.title,load.seconds)}</p>}
     {!collapsed&&<>
      {ready?<>
-      <p>{step.text}</p>
+      <p>{step.text}{load.empty?' '+tourCopy.emptyNote:''}</p>
       {tourAskOpen
        ?<form className="ai-tour-ask" onSubmit={event=>{event.preventDefault();askAboutTourStep()}}>
          <textarea value={tourAsk} rows={1} autoFocus onChange={event=>setTourAsk(event.target.value)}
