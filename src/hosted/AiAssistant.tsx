@@ -79,7 +79,7 @@ type SpeechRecognitionLike={
 // the step path, and a primary-looking button in the section. Nothing
 // here clicks or changes the page; it only reads geometry and text.
 const LOADING_TEXT=/загруз|завантаж|открываем|відкриваємо|проверяем|перевіряємо|подождите|зачекайте|loading|checking|please wait|ładowan|wczyt|otwieramy|sprawdzamy|czekaj/i;
-const EMPTY_TEXT=/нет данных|пока пусто|ничего нет|немає даних|поки порожньо|no data|nothing here|brak danych|nic tu nie ma/i;
+const EMPTY_TEXT=/нет данных|пока пусто|ничего нет|нет записанных|нет смен|смен нет|немає даних|поки порожньо|немає записаних|no data|nothing here|no recorded|no shifts|brak danych|nic tu nie ma|brak zapisanych|nie ma zmian/i;
 const KEY_BUTTON_SKIP=/обновить|refresh|odśwież|оновити|закрыть|close|zamknij|закрити|назад|back|wstecz|меню|menu|помощь|help|pomoc|допомога/i;
 function elementVisible(el:HTMLElement|null):el is HTMLElement{
  if(!el)return false;
@@ -116,7 +116,7 @@ function tourAbsenceButton():HTMLElement|null{
   ??document.querySelector<HTMLElement>('main');
  if(!main)return null;
  const candidates=[...main.querySelectorAll<HTMLElement>('button,a')]
-  .filter(el=>elementVisible(el)&&!el.closest(TOUR_OWN)
+  .filter(el=>renderedRect(el)&&!el.closest(TOUR_OWN)
    &&ABSENCE_BUTTON.test((el.textContent??'').trim())
    &&(el.textContent??'').trim().length<=60);
  return candidates[0]??null;
@@ -139,7 +139,8 @@ function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
 function tourKeyButton(step:TourStep):HTMLElement|null{
  const marked=document.querySelector<HTMLElement>(
   `[data-tour-action="${step.target}"],[data-tour="${step.target}-action"]`);
- if(elementVisible(marked)&&!marked.closest(TOUR_OWN))return marked;
+ if(marked&&!marked.closest(TOUR_OWN))
+  return elementVisible(marked)?marked:null;
  const main=document.querySelector<HTMLElement>('.portal-content')??document.querySelector<HTMLElement>('main');
  if(!main)return null;
  const candidates=[...main.querySelectorAll<HTMLElement>('button,a.button')]
@@ -755,7 +756,16 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     ?rectOf(tourKeyButton(step)):null;
    // Real section element only: heading, else the key button, else
    // the menu link. Never the tour card itself.
-   const primary=rectOf(heading)??keyRect??rectOf(tourMenuLink(step));
+   const headingRect=rectOf(heading);
+   const primary=headingRect??keyRect??rectOf(tourMenuLink(step));
+   if(!headingRect&&heading&&renderedRect(heading)&&assessed.state==='ready'&&!scrolled){
+    // Target panel/button is rendered below the fold (templates panel
+    // under the calendar): scroll the page to it, then re-measure.
+    scrolled=true;
+    const r=heading.getBoundingClientRect();
+    guardSmoothScroll();
+    window.scrollBy({top:r.top-90,behavior:'smooth'});
+   }
    const usableKey=keyRect&&primary
     &&Math.abs(keyRect.top-primary.top)+Math.abs(keyRect.left-primary.left)>4?keyRect:null;
    setTourRect(current=>sameRect(current,primary)?current:primary);
@@ -789,9 +799,11 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   let frame=0;let poll=0;
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;measure()})};
   const pollWhileLoading=()=>{
-   if(cancelled||tourStepStartRef.current.readyAt!==null)return;
+   if(cancelled)return;
    measure();
-   if(tourStepStartRef.current.readyAt===null)
+   // Keep re-measuring briefly after ready: the target panel/button
+   // may render after the section (templates, absence button).
+   if(Date.now()-tourStepStartRef.current.at<8000)
     poll=window.setTimeout(pollWhileLoading,400);
   };
   poll=window.setTimeout(pollWhileLoading,400);

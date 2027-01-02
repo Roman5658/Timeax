@@ -176,7 +176,7 @@ const RATE_TEXT:Record<TourLang,(rate?:TourPersonalRate)=>string>={
   +(rate?` Yours is currently ${rate.basis==='net'?'net':'gross'} ${(rate.cents/100).toFixed(2)} zł per hour — the amount in the workspace is calculated from it.`:''),
 };
 const TEMPLATES_TEXT:Record<TourLang,string>={
- ru:'Это ваши кнопки-шаблоны смен. Кнопка «+» создаёт шаблон своим временем, например с 7 до 15, — или просто скажите помощнику «создай шаблон с 7 до 15». Кнопки можно расставить по экрану: «Расставить шаблоны», перетащите шаблон за ручку, Enter закрепляет, стрелки перемещают, стрелка возврата убирает обратно в список. Записывает ли кнопка смену, зависит от режима площадки.',
+ ru:'Кнопки-шаблоны смен: «+» создаёт шаблон своим временем, например с 7 до 15, или скажите помощнику «создай шаблон с 7 до 15». «Расставить шаблоны» — перетащить кнопки по экрану за ручку. Записывает ли кнопка смену, зависит от режима площадки.',
  pl:'To Twoje przyciski-szablony zmian. Przycisk „+” tworzy szablon z Twoimi godzinami, np. od 7 do 15 — albo powiedz asystentowi „utwórz szablon od 7 do 15”. Przyciski rozmieścisz na ekranie: „Rozmieść szablony”, przeciągnij szablon za uchwyt, Enter przypina, strzałki przesuwają, strzałka powrotu chowa go z powrotem na listę. Czy przycisk zapisuje zmianę, zależy od trybu zakładu.',
  uk:'Це ваші кнопки-шаблони змін. Кнопка «+» створює шаблон вашим часом, наприклад з 7 до 15, — або просто скажіть помічнику «створи шаблон з 7 до 15». Кнопки можна розставити по екрану: «Розмістити шаблони», перетягніть шаблон за ручку, Enter закріплює, стрілки пересувають, стрілка повернення ховає назад у список. Чи записує кнопка зміну, залежить від режиму майданчика.',
  en:'These are your shift template buttons. The “+” button creates a template with your own times, for example 7 to 15 — or just tell the assistant “create a template from 7 to 15”. Arrange the buttons on screen with “Arrange templates”: drag a template by its handle, Enter pins it, arrow keys move it, the return arrow puts it back into the list. Whether the button records a shift depends on the worksite mode.',
@@ -362,10 +362,10 @@ export function assessSectionLoad(
  const elapsed=Math.max(0,elapsedMs);
  // A heading is a highlight target, not proof of loading: worker home
  // shows the calendar without a page heading, and that is ready.
- const ready=probe.hasContent
-  &&(!probe.hasLoadingIndicator||elapsed>=TOUR_CONTENT_WINS_MS)
-  ||(!probe.hasLoadingIndicator&&probe.hasHeading
-   &&probe.hasEmptyState===true&&elapsed>=TOUR_EMPTY_GRACE_MS);
+ const ready=(probe.hasContent
+  &&(!probe.hasLoadingIndicator||elapsed>=TOUR_CONTENT_WINS_MS))
+  ||(probe.hasHeading&&probe.hasEmptyState===true
+   &&elapsed>=TOUR_EMPTY_GRACE_MS);
  if(ready)return {state:'ready',reason:'ready'};
  if(elapsed>=timeoutMs)return {state:'timeout',reason:'timeout'};
  if(probe.hasLoadingIndicator)return {state:'loading',reason:'loading-indicator'};

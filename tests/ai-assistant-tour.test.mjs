@@ -119,6 +119,8 @@ test('tour waits for the section to really load before explaining it',()=>{
  const empty={hasHeading:true,hasContent:false,hasLoadingIndicator:false,hasEmptyState:true};
  assert.equal(assessSectionLoad(empty,500).state,'loading');
  assert.equal(assessSectionLoad(empty,3000).state,'ready');
+ // Empty shifts section is loaded even if a widget still reports busy.
+ assert.equal(assessSectionLoad({...empty,hasLoadingIndicator:true},3000).state,'ready');
  // Honest timeout instead of inventing content.
  assert.equal(assessSectionLoad(loading,TOUR_LOAD_TIMEOUT_MS).state,'timeout');
  assert.match(TOUR_COPY.ru.loading('График',7),/Загружаю раздел «График»… 7 с/);
