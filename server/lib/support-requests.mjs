@@ -11,7 +11,7 @@ const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ROLES=new Set(['worker','agency_admin','team_leader','factory_admin','accountant']);
 const KINDS=new Set(['agency','factory']);
 const LANGS=new Set(['pl','ru','uk','en']);
-const REASONS=new Set(['unsupported','unknown','loading','report']);
+const REASONS=new Set(['unsupported','unknown','loading','report','contact']);
 const STATES=new Set(['open','resolved']);
 const cleanText=v=>typeof v==='string'?v.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/g,' ').trim().slice(0,1000):'';
 const timestamp=x=>Number.isSafeInteger(x)&&x>=0&&x<=8.64e15;
