@@ -11,6 +11,9 @@ import {PasswordResetForm,type LeaderFirstLoginClaim} from './PasswordResetForm'
 import {LeaderAccessActivation,leaderAccessStatus,type LeaderAccessStatus,useLeaderAccessCopy} from './LeaderAccessProvision';
 import {resolveFactoryClaim} from './factory-claim';
 import '../styles/worker-enrollment.css';import '../styles/factory-enrollment.css';
+import {AuthAssistant} from './AuthAssistant';
+import {RequirementsNote,SupportLink,WrongRoleLink} from './RegistrationHelp';
+import {normalizeInviteCode} from './registration-help';
 export function FactorySetupPanel({organizationId,revision=0,leader=false}:{organizationId?:string;revision?:number;leader?:boolean}){
  const {t}=useTranslation(),tx=(k:string)=>t('factoryEnrollment.'+k);
  const [context,setContext]=useState<SetupContext>(),[status,setStatus]=useState('checking'),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
@@ -76,7 +79,7 @@ export function FactoryEnrollmentPage(){
  return <RegistrationFrame title={t(location.pathname==='/factory/review'?'factoryIndependent.reviewTitle':location.pathname==='/factory/team/join'?'factoryIndependent.ownWorkerTitle':!org&&!leader?'factoryIndependent.registerTitle':'factoryEnrollment.'+(leader?'claimTitle':'title'))} lead={t(location.pathname==='/factory/team/join'?'factoryIndependent.workerCodeHint':location.pathname==='/factory/review'?'factoryIndependent.reviewHint':!org&&!leader?'factoryIndependent.independentHint':'factoryEnrollment.lead')}>
  {!isWorkerLocal()&&<><PrivateAccess onOpened={()=>{setAccess(n=>n+1);setRevision(n=>n+1)}}/><StagingSessionPanel key={access} guided purpose={!org&&!leader&&['/register/factory','/factory/register'].includes(location.pathname)?'enrollment':'existing'} audience="workspace" onChanged={()=>setRevision(n=>n+1)}/></>}
  {!leader&&<FactoryIndependencePanel organizationId={org} revision={revision} review={location.pathname==='/factory/review'} worker={location.pathname==='/factory/team/join'}/>}
- {(org||leader)&&<FactorySetupPanel organizationId={org} revision={revision} leader={leader}/>}</RegistrationFrame>;
+ {(org||leader)&&<FactorySetupPanel organizationId={org} revision={revision} leader={leader}/>}<AuthAssistant/></RegistrationFrame>;
 }
 
 function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolean;review:boolean}){
@@ -109,11 +112,14 @@ function PublicFactoryEntry({leader,worker,review}:{leader:boolean;worker:boolea
      <button className={'button '+(purpose==='existing'?'button--primary':'button--outline')} type="button" aria-pressed={purpose==='existing'} onClick={()=>setPurpose('existing')}>{copy.existingAccount}</button>
     </div>}
     {leaderSignIn&&leaderEnabled&&<div className="form-actions"><button type="button" className="button button--primary button--full" onClick={beginFirstLogin}>{lc.first}</button></div>}
+    {!leader&&!worker&&!review&&purpose==='enrollment'&&<RequirementsNote kind="factory"/>}
     <p className="muted-copy">{(!leaderSignIn||!passwordMode)&&<>{copy.otpLead} </>}<LegalLink kind="terms" to="/terms/2026-11-27"/> <LegalLink kind="privacy" to="/privacy#privacy-access"/></p>
     {purpose==='existing'&&<div className="form-actions"><button type="button" className="button button--outline" aria-pressed={passwordMode} onClick={()=>setPasswordMode(true)}>{t('factoryIndependent.passwordLogin')}</button><button type="button" className="button button--outline" aria-pressed={!passwordMode} onClick={()=>setPasswordMode(false)}>{t('factoryIndependent.codeLogin')}</button></div>}
     {purpose==='existing'&&passwordMode?<FactoryPasswordLogin initialEmail={passwordEmail} onChanged={changed}/>:<StagingSessionPanel key={purpose} purpose={purpose} guided simple signup={purpose==='enrollment'} onChanged={changed}/>}
     {purpose==='existing'&&<button type="button" className="text-button" onClick={()=>setReset('recover')}>{t('factoryIndependent.passwordSetup')}</button>}
+    {!leader&&!worker&&!review&&<WrongRoleLink/>}
    </>}
+  <AuthAssistant/>
  </RegistrationFrame>;
 }
 
@@ -129,7 +135,7 @@ function FactoryPasswordLogin({initialEmail,onChanged}:{initialEmail:string;onCh
  }}>
   <label className="field-label">E-mail<input type="email" autoComplete="username" required maxLength={254} disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>
   <label className="field-label">{t('auth.password')}<input type="password" autoComplete="current-password" required maxLength={72} disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>
-  {failed&&<p role="alert">{t('factoryIndependent.passwordLoginError')}</p>}
+  {failed&&<><p role="alert">{t('factoryIndependent.passwordLoginError')}</p><SupportLink/></>}
   <button className="button button--primary" disabled={busy}>{t('factoryIndependent.passwordLogin')}</button>
  </form>;
 }
@@ -170,10 +176,10 @@ function LeaderCabinetEntry({onReAuth,onFirstLogin,firstLoginClaim}:{onReAuth:()
 function LeaderInvitationClaim({initialInvite}:{initialInvite:string}){
  const {t}=useTranslation(),navigate=useNavigate(),pending=useRef(false),[code,setCode]=useState(initialInvite),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  async function claim(){
-  if(pending.current||!/^[0-9a-f]{64}$/.test(code.trim()))return;
+  if(pending.current||!normalizeInviteCode(code))return;
   pending.current=true;setBusy(true);setNotice('');
   try{
-   const result=await factoryCall('claim-leader',{code:code.trim()});
+   const result=await factoryCall('claim-leader',{code:normalizeInviteCode(code)});
    const destination=resolveFactoryClaim(result,parseSetupContext(await factoryCall('context')),'team_leader');
    if(!destination)throw Error('unavailable');
    navigate(destination,{replace:true});
@@ -181,8 +187,8 @@ function LeaderInvitationClaim({initialInvite}:{initialInvite:string}){
   finally{pending.current=false;setBusy(false)}
  }
  return <form className="auth-form" aria-busy={busy} onSubmit={e=>{e.preventDefault();void claim()}}>
-  <label className="field-label">{t('factoryEnrollment.inviteCode')}<input autoComplete="off" maxLength={64} required value={code} disabled={busy} onChange={e=>{setCode(e.target.value);setNotice('')}}/></label>
-  <button className="button button--primary" disabled={busy||!/^[0-9a-f]{64}$/.test(code.trim())}>{t('factoryEnrollment.claim')}</button>
-  {notice&&<p role="alert">{notice}</p>}
+  <label className="field-label">{t('factoryEnrollment.inviteCode')}<input autoComplete="off" maxLength={96} required value={code} disabled={busy} onChange={e=>{setCode(e.target.value.replace(/\s+/g,''));setNotice('')}}/></label>
+  <button className="button button--primary" disabled={busy||!normalizeInviteCode(code)}>{t('factoryEnrollment.claim')}</button>
+  {notice&&<><p role="alert">{notice}</p><SupportLink/></>}
  </form>;
 }

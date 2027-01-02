@@ -385,6 +385,18 @@ function rpcDigestMatches(expected,digest){
     &&digest==='a8c1d03771645b0bfe6ea13d0b67360aa614011aaab63f17d2e0610582eb9d81')return true;
  return transition!==undefined&&expected.sha256===transition[0]&&digest===transition[1];
 }
+// Per-process pool ceilings by lane role; see the budget note at the pool
+// construction below. Unknown/future lanes default to 1: connection reuse
+// without new concurrency until their role cap is reviewed.
+const POOL_SIZES=new Map([
+ [SESSION_ROLE,4],[PERSISTENT_SESSION_ROLE,4],[WORKSPACE_ROLE,4],['timeax_team_login',4],
+ [INBOX_ROLE,2],['timeax_member_names_login',2],['timeax_timecards_login',2],
+ ['timeax_factory_timecards_login',2],[WORKER_TERMS_ROLE,2],['timeax_web_push_login',2],
+ ['timeax_payroll_login',2],['timeax_factory_registration_login',2],['timeax_account_login',2],
+ ['timeax_agency_profile_login',2],['timeax_worker_enrollment_login',2],
+ ['timeax_pay_notice_login',2],['timeax_pay_estimate_login',2],
+]);
+export const scopedPoolSize=role=>POOL_SIZES.get(role)??1;
 export function createScopedPgLane({host,role,password,ca,namespace,functions,statements,sharedNfcSha,Client=pg.Client,Pool=pg.Pool}){
  if(!HOST.test(host)||!/^timeax_[a-z0-9_]+_login$/.test(role)||typeof password!=='string'||password.length<24
   ||password.length>256||/[\u0000-\u001f]/.test(password)||!['timeax_enrollment_rpc','timeax_api'].includes(namespace)
@@ -425,20 +437,31 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
    }
    return operation(client);
  }
- // Reuse verified connections, never identity results or ACLs. The shared
- // workspace lane allows one connection per process; the DB cap is two, so
- // an overlapping Render deploy still has capacity.
+ // Reuse verified connections, never identity results or ACLs: every lane
+ // is pooled now, so a query no longer pays a fresh TLS+auth handshake, and
+ // the pool ceiling also bounds how many connections one lane can hold.
+ // Sizes are per process. Entry-path lanes that every cabinet request waits
+ // on (session, workspace gate, team) get 4 so one slow query cannot
+ // serialize the whole cabinet; interactive/polling lanes get 2; rare or
+ // deliberately single-connection lanes (billing/enterprise/branch-signup
+ // role caps are 1) stay at 1. Worst case across all ~35 lanes is roughly
+ // 60 connections if every pool saturated at once; pools only grow under
+ // concurrent demand and idle connections are released after 15-30s, so
+ // steady state is far lower. Do not raise these without checking the
+ // Supabase compute connection budget (pooler session mode holds one
+ // server connection per connected client).
+ // Role CONNECTION LIMITs must leave room for an overlapping deploy (old
+ // plus new process): see server/operator/pool-connection-limits.sql,
+ // which raises workspace/team to 10 and the pool-2 entry lanes to 6.
+ // Apply it before deploying larger pools; until then the database cap
+ // still wins and excess concurrency fails closed with 53300 instead of
+ // queueing in the pool.
  const verified=new WeakSet();
  class ScopedSessionClient extends Client{
   constructor(){let instance;super(options(()=>verified.add(instance)));instance=this;}
  }
- const inboxLane=role===INBOX_ROLE,teamLane=role==='timeax_team_login';
- // Team role cap is 3 and inbox role cap is 6. Leave room for an overlapping deploy.
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
- // All push writes (polling and settings) share two slots per process.
- const pushLane=role==='timeax_web_push_login';
- const nipLane=role==='timeax_nip_management_login';
- const maxPool=(role===SESSION_ROLE||role===PERSISTENT_SESSION_ROLE)?4:role===WORKSPACE_ROLE||teamLane||role===BILLING_PROFILE_ROLE||role===ENTERPRISE_ROLE||nipLane?1:inboxLane||interactiveLane||pushLane?2:0;
+ const maxPool=scopedPoolSize(role);
  const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:interactiveLane?15000:30000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;

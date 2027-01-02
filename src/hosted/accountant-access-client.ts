@@ -2,10 +2,14 @@ import {useEffect,useState} from 'react';
 export type Card={id:string;memberId:string;name:string;revoked:boolean};
 export const id=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 export class AccountantAccessDenied extends Error{}
+export class AccountantLinkExpired extends AccountantAccessDenied{}
 export async function accountantRequest<T>(base:string,action:string,body?:object,signal?:AbortSignal):Promise<T>{
  const r=await fetch(base+'/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
  signal:signal??AbortSignal.timeout(12000),headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
- if(r.status===401||r.status===403)throw new AccountantAccessDenied();
+ if(r.status===401||r.status===403){
+  const body=await r.json().catch(()=>null) as {error?:string}|null;
+  throw body?.error==='link-expired'?new AccountantLinkExpired():new AccountantAccessDenied();
+ }
  if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('unavailable');
  return r.json();
 }

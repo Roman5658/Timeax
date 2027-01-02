@@ -45,7 +45,11 @@ test('hosted foreman entry restores overview and admits hours, attendance, worke
   const {default:i18n,hostedTranslationsReady}=await vite.ssrLoadModule('/src/hosted/hosted-i18n.ts');
   await hostedTranslationsReady;
   await i18n.changeLanguage('pl');
-  const route=(section,url)=>render(h(ThemeProvider,null,h(MemoryRouter,{initialEntries:[url]},h(LaunchCabinetFeatures.Provider,{value:{access,features:{public:false,productions:false,ops:[],logout:false}}},
+  const route=(section,url)=>render(h(ThemeProvider,null,h(MemoryRouter,{initialEntries:[url]},h(LaunchCabinetFeatures.Provider,{value:{access,features:{public:false,productions:false,ops:[],logout:false},
+   // SSR runs no effects, so the async own-scope roster read cannot
+   // resolve; seed it exactly as a launch handoff would. The cabinet
+   // still re-reads and overwrites this in a real browser.
+   foremanScope:{org:organizationId,member:membershipId,site,isOwn:false,canSendOwn:false}}},
    h(HostedCabinetRoute,{section,organizationId,fallback:'unexpected-entry-fallback'})))));
   const home=await route('home',base);
   assert.match(home,/href="[^"]+view=attendance[^"]*"/);

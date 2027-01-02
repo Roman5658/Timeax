@@ -2,7 +2,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assembleRuntime} from './lib/runtime.mjs';
 import {assembleHostedEmailAuth} from './lib/hosted-email-auth.mjs';
-import {createRuntimeServer} from './lib/node-host.mjs';
+import {createRuntimeServer,createDeferredRuntime} from './lib/node-host.mjs';
 import {createHostedPublicSource} from './lib/public-abuse-gate.mjs';
 import {loadHostedConfiguration,targetNode} from './lib/hosted-config.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url));
@@ -35,15 +35,34 @@ function safeStartupFailure(error){
 }
 try{
  const config=await loadHostedConfiguration({root,configPath:process.env.TIMEAX_RUNTIME_CONFIG});
- phase='runtime';
- const runtime=config.mode==='public-email-v1'?await assembleHostedEmailAuth(config):await assembleRuntime(config);
- phase='listener';
  const port=Number(process.env.PORT??10000),bind=process.env.TIMEAX_BIND??'127.0.0.1';
  if(!Number.isInteger(port)||port<0||port>65535||!['127.0.0.1','0.0.0.0'].includes(bind))throw Error('Listener configuration denied');
+ // Listen before the heavy lane preflights: the landing page and static
+ // assets answer immediately on a cold start, while API requests receive
+ // an honest 503 {error:'warming'} until assembly finishes. No database
+ // operation runs before its lane preflight, exactly as before; only the
+ // listener no longer waits for them.
+ phase='runtime';
+ const assembly=(async()=>config.mode==='public-email-v1'
+  ?assembleHostedEmailAuth(config):assembleRuntime(config))();
+ const runtime=createDeferredRuntime(assembly);
+ phase='listener';
  const server=await createRuntimeServer({runtime,origin:config.origin,publicDir:path.join(root,'public'),
-  publicSource:createHostedPublicSource(process.env)});
+  publicSource:createHostedPublicSource(process.env),deferCompression:true});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,bind,resolve)});
- runtime.startPush?.();
- console.log(JSON.stringify({state:runtime.state,port:server.address().port,targetNode:targetNode(process.versions.node),publicRegistrationEnabled:runtime.publicRegistrationEnabled===true}));
- let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(closing)return;closing=true;runtime.stopPush?.();server.close(()=>{void Promise.resolve(runtime.flushIncidents?.()).catch(()=>{}).finally(()=>process.exit(0))});server.closeAllConnections()});
-}catch(error){console.error(JSON.stringify({state:'closed',started:false,reason:'runtime-preflight-denied',phase,detail:safeStartupFailure(error)}));process.exitCode=1}
+ console.log(JSON.stringify({state:'warming',port:server.address().port,targetNode:targetNode(process.versions.node)}));
+ let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(closing)return;closing=true;runtime.stopPush();server.close(()=>{void Promise.resolve(runtime.flushIncidents()).catch(()=>{}).finally(()=>process.exit(0))});server.closeAllConnections()});
+ runtime.ready.then(ready=>{
+  if(closing)return;
+  ready.startPush?.();
+  console.log(JSON.stringify({state:ready.state,port:server.address().port,targetNode:targetNode(process.versions.node),publicRegistrationEnabled:ready.publicRegistrationEnabled===true}));
+ },error=>{
+  // Assembly failure keeps the old fail-closed semantics: log the safe
+  // reason and exit so the platform restarts/rolls back instead of serving
+  // a landing page with a permanently unavailable API.
+  console.error(JSON.stringify({state:'closed',started:false,reason:'runtime-preflight-denied',phase:'runtime',detail:safeStartupFailure(error)}));
+  if(closing)return;
+  closing=true;server.close(()=>process.exit(1));server.closeAllConnections();
+  setTimeout(()=>process.exit(1),2000).unref();
+ });
+}catch(error){console.error(JSON.stringify({state:'closed',started:false,reason:'runtime-preflight-denied',phase,detail:safeStartupFailure(error)}));process.exit(1)}

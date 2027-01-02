@@ -9,9 +9,14 @@
 // identical to the interface; money is calculated by code and important
 // sends/issue happen only after explicit human confirmation.
 //
-// Privacy: the router prompt carries the map and context only — no
-// worker names, no organisation data. Tool results are aggregated
-// before any phrasing step, and exact answers never reach the model.
+// Privacy: the router prompt carries the map, context and the user's
+// own words (their message and earlier user messages only, never the
+// assistant's earlier exact answers) — no worker names or organisation
+// data from Timeax records. Exact/deterministic answers (hours, money,
+// names, absence reasons) never reach the model for rephrasing; when
+// the model phrases a general answer, factsForModel() first reduces
+// the tool facts to aggregated counters without names, exact amounts,
+// rates, deductions or absence reasons.
 
 export const ASSISTANT_TOOLS=[
  {id:'hours_read',intent:'hours',roles:['worker','agency_admin','factory_admin','team_leader'],
@@ -27,13 +32,13 @@ export const ASSISTANT_TOOLS=[
  {id:'messages_read',intent:'messages',roles:['worker','agency_admin','factory_admin','team_leader'],
   about:'How many workspace messages need attention; opens the messages section.'},
  {id:'notifications_read',intent:'notifications',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'The bell counter and what needs attention, from the same sources as the header bell: team messages/notices, absences, join requests, backdated shifts, receipts, payslip notices.'},
+  about:'The bell counter and what needs attention, from the same sources as the header bell: team messages/notices, absences, join requests, backdated shifts, receipts, payslip notices, applications, missing/offline NFC marks, company connections and placements, factory review/confirmation notices.'},
  {id:'workers_read',intent:'workers',roles:['agency_admin','factory_admin','team_leader'],
-  about:'How many workers are in this cabinet and their state; no personal data beyond counts.'},
+  about:'How many workers are in this cabinet (real roster: own staff and agency workers where the cabinet has both) and how many have shifts this month; counts only.'},
  {id:'productions_read',intent:'productions',roles:['agency_admin','factory_admin'],
   about:'Worksites/productions of this cabinet and linked agencies/factories.'},
  {id:'settings_read',intent:'settings',roles:['worker','agency_admin','factory_admin','team_leader'],
-  about:'Cabinet settings state (payslips on/off, accountants, subscription) and where to change them.'},
+  about:'Cabinet settings state (payslips on/off and auto-draft, accountants count, worksites and planning, absence comments, own rate set or not, language) and where to change them.'},
  {id:'absence_report',intent:'absence',roles:['worker'],
   about:'Report own absence for a date or a range (params.date..params.dateTo, e.g. sick for three days) with a reason (params.reason); sends after confirmation to agency/foreman.'},
  {id:'absence_cancel',intent:'absence-cancel',roles:['worker'],

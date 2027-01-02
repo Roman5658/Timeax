@@ -29,6 +29,11 @@
       "help",
       "Jak zgłosić problem lub złożyć wniosek",
       "Opisz krótko sprawę i wskaż, czego oczekujesz. W sprawie konta lub działania Timeax skontaktuj się z operatorem. W sprawie godzin, dokumentów lub danych przekazanych w zaproszeniu skontaktuj się z organizacją, która je prowadzi lub przesłała. Nie wpisuj haseł, kodów logowania ani diagnoz. Może być potrzebne potwierdzenie tożsamości przed ujawnieniem danych lub zmianą konta."
+    ],
+    [
+      "assistant",
+      "Asystent Timeax i Google Gemini",
+      "Gdy piszesz do asystenta w panelu, treść Twojej wiadomości (i Twoje wcześniejsze wiadomości z tej rozmowy), język, rola i rodzaj panelu, bieżący ekran i miesiąc oraz opis działów aplikacji są wysyłane do Google (model Gemini), aby zrozumieć zapytanie i czasem sformułować odpowiedź. Jeśli w wiadomości sam podasz imię, nazwę zakładu, powód nieobecności albo stawkę, ta treść też trafia do modelu. Godziny, kwoty, stawki, potrącenia, nazwiska i powody nieobecności z danych panelu liczy i wstawia do odpowiedzi kod Timeax: dokładne odpowiedzi z tymi danymi nie są wysyłane do modelu do przeredagowania, a gdy model formułuje odpowiedź ogólną, dostaje tylko zagregowane liczby (np. ile osób lub zmian), bez nazwisk, dokładnych kwot, stawek, potrąceń i powodów nieobecności. Asystent działa bez modelu w scenariuszach wbudowanych; nie podawaj mu haseł ani kodów logowania — nigdy o nie nie pyta."
     ]
   ],
   "en": [
@@ -61,6 +66,11 @@
       "help",
       "How to report a problem or make a request",
       "Briefly describe the issue and the outcome you want. Contact the operator about your account or the way Timeax works. Contact the organization responsible for your hours or documents, or the organization that sent your invitation, about those data. Do not send passwords, sign-in codes or diagnoses. We may need to verify your identity before disclosing data or changing your account."
+    ],
+    [
+      "assistant",
+      "The Timeax assistant and Google Gemini",
+      "When you write to the assistant in your workspace, the text of your message (and your earlier messages in that conversation), the language, your role and workspace kind, the current screen and month, and a description of the app sections are sent to Google (the Gemini model) to understand the request and sometimes to phrase the answer. If you yourself put a name, a worksite, an absence reason or a rate in the message, that text reaches the model too. Hours, amounts, rates, deductions, names and absence reasons from workspace data are calculated and inserted into answers by Timeax code: exact answers carrying such data are not sent to the model for rephrasing, and when the model phrases a general answer it receives only aggregated counts (for example how many people or shifts), without names, exact amounts, rates, deductions or absence reasons. The assistant also works without the model in its built-in scenarios; never give it passwords or sign-in codes — it never asks for them."
     ]
   ],
   "ru": [
@@ -93,6 +103,11 @@
       "help",
       "Как сообщить о проблеме или подать запрос",
       "Кратко опишите, что произошло и чего вы хотите. По вопросам аккаунта и работы Timeax обращайтесь к оператору. По вопросам рабочих часов, документов или данных из приглашения обращайтесь в организацию, которая ведёт эти записи или прислала приглашение. Не присылайте пароли, коды входа или диагнозы. Перед раскрытием данных или изменением аккаунта может потребоваться подтверждение личности."
+    ],
+    [
+      "assistant",
+      "Помощник Timeax и Google Gemini",
+      "Когда вы пишете помощнику в кабинете, текст вашего сообщения (и ваши более ранние сообщения из этого разговора), язык, роль и вид кабинета, текущий экран и месяц, а также описание разделов приложения отправляются в Google (модель Gemini), чтобы понять запрос и иногда сформулировать ответ. Если вы сами написали в сообщении имя, название площадки, причину отсутствия или ставку, этот текст тоже попадает в модель. Часы, суммы, ставки, вычеты, имена и причины отсутствий из данных кабинета считает и вставляет в ответы код Timeax: точные ответы с такими данными не отправляются модели на переформулировку, а когда модель формулирует общий ответ, она получает только агрегированные счётчики (например, сколько людей или смен), без имён, точных сумм, ставок, вычетов и причин отсутствий. Помощник работает и без модели по встроенным сценариям; не сообщайте ему пароли и коды входа — он их никогда не спрашивает."
     ]
   ],
   "uk": [
@@ -125,6 +140,11 @@
       "help",
       "Як повідомити про проблему або подати запит",
       "Стисло опишіть проблему й бажаний результат. З питань облікового запису або роботи Timeax звертайтеся до оператора. З питань робочого часу, документів або даних із запрошення звертайтеся до організації, яка веде ці записи або надіслала запрошення. Не надсилайте паролі, коди входу чи діагнози. Перед розкриттям даних або зміною облікового запису може знадобитися підтвердження особи."
+    ],
+    [
+      "assistant",
+      "Помічник Timeax і Google Gemini",
+      "Коли ви пишете помічнику в кабінеті, текст вашого повідомлення (і ваші раніші повідомлення з цієї розмови), мова, роль і вид кабінету, поточний екран і місяць, а також опис розділів застосунку надсилаються в Google (модель Gemini), щоб зрозуміти запит і іноді сформулювати відповідь. Якщо ви самі написали в повідомленні ім’я, назву майданчика, причину відсутності або ставку, цей текст теж потрапляє в модель. Години, суми, ставки, вирахування, імена й причини відсутностей із даних кабінету рахує і вставляє у відповіді код Timeax: точні відповіді з такими даними не надсилаються моделі на переформулювання, а коли модель формулює загальну відповідь, вона отримує лише агреговані лічильники (наприклад, скільки людей або змін), без імен, точних сум, ставок, вирахувань і причин відсутностей. Помічник працює і без моделі за вбудованими сценаріями; не повідомляйте йому паролі й коди входу — він їх ніколи не питає."
     ]
   ]
 }

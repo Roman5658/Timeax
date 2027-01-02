@@ -1850,8 +1850,8 @@ function updateShiftFromDraft(shift: Shift, draft: ShiftDraft, actorId: string, 
   const breakContentChanged = values.breakStatus !== shift.actualBreak.status
     || values.breakTreatment !== previousTreatment
     || values.totalBreakDurationMinutes !== shift.totalBreakDurationMinutes
-    || localTime(values.breakStartAt) !== localTime(previousSegment?.startAt)
-    || localTime(values.breakEndAt) !== localTime(previousSegment?.endAt);
+    || localTime(values.breakStartAt, shift.timeZone) !== localTime(previousSegment?.startAt, shift.timeZone)
+    || localTime(values.breakEndAt, shift.timeZone) !== localTime(previousSegment?.endAt, shift.timeZone);
   const actualBreak: ActualBreakReport = {
     status: values.breakStatus,
     treatment: values.breakStatus === "taken" ? values.breakTreatment : undefined,
@@ -2246,7 +2246,7 @@ export function editWorkerShift(shiftId: string, draft: ShiftDraft): boolean {
   if (member.role !== "worker" || !record || !shiftEmploymentIsValid(workspace, record) || record.shift.deletedAt || record.shift.workerUid !== member.id || record.shift.workerConfirmation !== "pending" || !workflow?.workerCanRecordHours || getWorkerAccess(workspace, member.id, record.shift.factoryId) !== "self" || !isValidShiftDraft({ ...draft, factoryId: record.shift.factoryId })) return false;
   if (factory?.allowActualBreakReport === false) {
     const current = valuesFromShift(record.shift);
-    if (draft.breakStatus !== current.breakStatus || draft.breakTreatment !== current.breakTreatment || Number(draft.breakDurationMinutes ?? 0) !== (current.totalBreakDurationMinutes ?? 0) || (draft.breakStartTime ?? "") !== localTime(current.breakStartAt) || (draft.breakEndTime ?? "") !== localTime(current.breakEndAt)) return false;
+    if (draft.breakStatus !== current.breakStatus || draft.breakTreatment !== current.breakTreatment || Number(draft.breakDurationMinutes ?? 0) !== (current.totalBreakDurationMinutes ?? 0) || (draft.breakStartTime ?? "") !== localTime(current.breakStartAt, record.shift.timeZone) || (draft.breakEndTime ?? "") !== localTime(current.breakEndAt, record.shift.timeZone)) return false;
   }
   const oldValues = valuesFromShift(record.shift);
   const preparedDraft = { ...draft, factoryId: record.shift.factoryId };
@@ -2567,23 +2567,26 @@ export function declineDispute(shiftId: string, response: string): boolean {
   return true;
 }
 
-function localTime(value?: string): string {
+// Wall time in the shift's own zone, never the viewer's: a draft rebuilt
+// from stored instants is re-interpreted in the organization zone by
+// deriveValues, so reading it in the browser zone shifted approved times
+// for anyone outside Europe/Warsaw.
+function localTime(value: string | undefined, timeZone: string): string {
   if (!value) return "";
-  const date = new Date(value);
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
 }
 
-function draftFromValues(values: DemoShiftValues): ShiftDraft {
+function draftFromValues(values: DemoShiftValues, timeZone: string): ShiftDraft {
   return {
     localDate: values.localDate,
-    startTime: localTime(values.startAt),
-    endTime: localTime(values.endAt),
+    startTime: localTime(values.startAt, timeZone),
+    endTime: localTime(values.endAt, timeZone),
     comment: values.comment,
     breakStatus: values.breakStatus,
     breakTreatment: values.breakTreatment,
     breakDurationMinutes: values.totalBreakDurationMinutes,
-    breakStartTime: localTime(values.breakStartAt),
-    breakEndTime: localTime(values.breakEndAt),
+    breakStartTime: localTime(values.breakStartAt, timeZone),
+    breakEndTime: localTime(values.breakEndAt, timeZone),
   };
 }
 
@@ -2970,7 +2973,7 @@ export function respondToShiftChangeRequest(requestId: string, decision: "approv
   if (decision === "approve" && request.originalRevision !== undefined && record.shift.revision !== request.originalRevision) return false;
   const now = new Date().toISOString();
   const oldValues = currentValues;
-  const approvedDraft = { ...draftFromValues(request.proposedValues), factoryId: record.shift.factoryId };
+  const approvedDraft = { ...draftFromValues(request.proposedValues, record.shift.timeZone), factoryId: record.shift.factoryId };
   const approvedValues = deriveValues(approvedDraft);
   if (decision === "approve" && hasWorkerShiftConflict(workspace, record.organizationId, request.workerId, record.shift.id, approvedValues.startAt, approvedValues.endAt)) return false;
   const requiresReview = policyRequiresReview(workspace, request.workerId, approvedDraft)

@@ -6,6 +6,7 @@ import { BrandMark } from "./BrandMark";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 import "../styles/public-experience.css";
+import {registrationHelpCopy,type RegistrationRole} from "../hosted/RegistrationHelp";
 
 export function PublicHeader({ landing = false, showAuthActions = true, companySearch }: { landing?: boolean; showAuthActions?: boolean; companySearch?: ReactNode }) {
   const { t } = useTranslation();
@@ -78,11 +79,14 @@ export function RegistrationProgress({ current = 0, twoSteps = false }: { curren
   </ol>;
 }
 export function RegistrationChoices() {
-  const { t } = useTranslation();
-  return <RegistrationFrame title={t("agencyRegistration.startTitle")} lead="" back="/">
+  const { t, i18n } = useTranslation();
+  const help=registrationHelpCopy(i18n.resolvedLanguage);
+  return <RegistrationFrame title={t("agencyRegistration.startTitle")} lead={t("publicExperience.chooseLead")} back="/">
     <div className="registration-options">
-      {[{role:"agency", icon:Building2}, {role:"factory", icon:Factory}, {role:"worker", icon:UserRound}].map(({role,icon:Icon}) =>
-        <Link key={role} className="registration-option" to={"/register/" + role}><span className="registration-option-icon"><Icon size={23} /></span><span><strong>{t("publicExperience." + role)}</strong><small>{t("publicExperience." + role + "Hint")}</small></span><ArrowRight size={18} /></Link>)}
+      {([{role:"agency", icon:Building2}, {role:"factory", icon:Factory}, {role:"worker", icon:UserRound}] as {role:RegistrationRole;icon:typeof Building2}[]).map(({role,icon:Icon}) =>
+        <Link key={role} className="registration-option" to={"/register/" + role}><span className="registration-option-icon"><Icon size={23} /></span><span><strong>{t("publicExperience." + role)}</strong><small>{t("publicExperience." + role + "Hint")}</small><small>{help.roleNeeds[role]}</small></span><ArrowRight size={18} /></Link>)}
     </div>
+    <p className="muted-copy">{help.wrongChoice}</p>
+    <p className="muted-copy">{t("publicExperience.already")} <Link to="/login">{t("common.login")}</Link></p>
   </RegistrationFrame>;
 }

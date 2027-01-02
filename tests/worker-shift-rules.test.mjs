@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeedWorkspace } from "../src/modules/workflows/demo-data.ts";
 
+// Seed organizations live in Europe/Warsaw; the runner zone must not
+// decide which day "today" is or which hour a stored shift starts at.
 function today() {
-  const date = new Date();
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 function addDays(value, count) {
@@ -92,7 +93,7 @@ test("a change request cannot move a shift into another existing shift", async (
     assert.equal(store.createWorkerShift(shiftDraft(date, "07:00", "15:00")), "created");
     assert.equal(store.createWorkerShift(shiftDraft(date, "16:00", "20:00")), "created");
     const state = JSON.parse(globalThis.window.localStorage.getItem("timeax-demo-workspace-v1"));
-    const first = state.shifts.find((item) => item.organizationId === "org-demo-01" && item.shift.workerUid === "worker-01" && item.shift.localStartDate === date && new Date(item.shift.startAt).getHours() === 7);
+    const first = state.shifts.find((item) => item.organizationId === "org-demo-01" && item.shift.workerUid === "worker-01" && item.shift.localStartDate === date && new Intl.DateTimeFormat("en-GB", { timeZone: item.shift.timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date(item.shift.startAt)) === "07");
     assert.ok(first);
     assert.equal(store.submitShiftChangeRequest(first.shift.id, shiftDraft(date, "16:00", "20:00"), "Correct my time", "leader"), false);
   } finally {

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,X509Certificate} from 'node:crypto';
 import {rootCertificates} from 'node:tls';
-import {PREFLIGHT_SQL,createScopedPgLane} from '../lib/scoped-pg.mjs';
+import {PREFLIGHT_SQL,createScopedPgLane,scopedPoolSize} from '../lib/scoped-pg.mjs';
 import {SESSION_ROLE,SESSION_RPC,SESSION_SQL} from '../lib/web-session-store.mjs';
 import {WORKSPACE_ROLE,WORKSPACE_FUNCTIONS} from '../lib/workspace-read.contract.mjs';
 import {INTEGRATED_LANES} from '../lib/integrated.contract.mjs';
@@ -39,7 +39,7 @@ test('scoped session connections can be reused while TLS and per-operation autho
  assert.equal(op,2);
 });
 
-test('workspace resolution has one verified pooled connection per hosted instance',async()=>{
+test('workspace gate pools four verified connections so one slow read cannot serialize the cabinet',async()=>{
  const calls=[];
  class MockClient {
   constructor(options){this.options=options}
@@ -50,7 +50,7 @@ test('workspace resolution has one verified pooled connection per hosted instanc
   }
  }
  class MockPool {
-  constructor(opt){assert.equal(opt.max,1);this.client=new opt.Client();this.client.release=()=>{};const err=this.client.options.ssl.checkServerIdentity(host,{subjectaltname:'DNS:'+host});assert.equal(err,undefined)}
+  constructor(opt){assert.equal(opt.max,4);this.client=new opt.Client();this.client.release=()=>{};const err=this.client.options.ssl.checkServerIdentity(host,{subjectaltname:'DNS:'+host});assert.equal(err,undefined)}
   on(){}
   async connect(){return this.client}
  }
@@ -62,7 +62,7 @@ test('workspace resolution has one verified pooled connection per hosted instanc
 });
 
 for(const [role,fn,statement,max,idle=30000] of [
- ['timeax_team_login',(await import('../lib/team-workflow.server.mjs')).TEAM_FUNCTION,(await import('../lib/team-workflow.server.mjs')).TEAM_SQL,1],
+ ['timeax_team_login',(await import('../lib/team-workflow.server.mjs')).TEAM_FUNCTION,(await import('../lib/team-workflow.server.mjs')).TEAM_SQL,4],
  [(await import('../lib/inbox.server.mjs')).INBOX_ROLE,{signature:(await import('../lib/inbox.server.mjs')).INBOX_SIGNATURE,owner:'postgres'},(await import('../lib/inbox.server.mjs')).INBOX_SQL,2],
  ...INTEGRATED_LANES.filter(lane=>['names','timecards','factoryTimecards'].includes(lane.id)).map(lane=>[lane.role,lane.functions[0],lane.statements[0],2,15000]),
 ])test(role+' pools within its role limit and still checks fresh RPC authority',async()=>{
@@ -115,4 +115,41 @@ test('office preflight sheds its boot connection without weakening any later rol
  await db.preflight({discard:true});await db.query(INBOX_SQL,[]);
  assert.deepEqual(releases,[true,undefined]);
  assert.equal(checks,2);assert.equal(queries,1);
+});
+
+test('pool ceilings cover entry lanes without exploding total connections',()=>{
+ // Entry-path lanes every cabinet request waits on.
+ for(const role of [SESSION_ROLE,WORKSPACE_ROLE,'timeax_team_login','timeax_device_session_login'])
+  assert.equal(scopedPoolSize(role),4,role);
+ // Interactive/polling lanes that previously opened a connection per query.
+ for(const role of ['timeax_payroll_login','timeax_factory_registration_login','timeax_account_login',
+  'timeax_agency_profile_login','timeax_worker_enrollment_login','timeax_pay_notice_login',
+  'timeax_pay_estimate_login','timeax_inbox_login','timeax_web_push_login'])
+  assert.equal(scopedPoolSize(role),2,role);
+ // Deliberately single-connection role caps and unknown future lanes stay at 1.
+ for(const role of ['timeax_billing_profile_login','timeax_enterprise_quote_login',
+  'timeax_location_self_signup_login','timeax_nip_management_login','timeax_future_login'])
+  assert.equal(scopedPoolSize(role),1,role);
+});
+
+test('payroll lane reuses its pooled connections and still preflights every operation',async()=>{
+ const lane=INTEGRATED_LANES.find(l=>l.id==='payroll');
+ let checks=0,queries=0,opened=0;
+ class Client{
+  constructor(options){this.options=options}
+  async query(sql){
+   if(sql===PREFLIGHT_SQL){checks++;return {rows:[{ok:true,functions:[{...lane.functions[0],prosecdef:true,allowed:true,grantable:false,proconfig:['search_path=pg_catalog, pg_temp'],definition_sha256:fingerprint(original)}]}]}}
+   queries++;return {rows:[{value:{}}]};
+  }
+ }
+ class Pool{
+  constructor(options){assert.equal(options.max,2);opened++;this.Client=options.Client}
+  on(){}
+  async connect(){const client=new this.Client();client.release=()=>{};
+   assert.equal(client.options.ssl.checkServerIdentity(host,{subjectaltname:'DNS:'+host}),undefined);return client}
+ }
+ const db=createScopedPgLane({host,role:lane.role,password:'a'.repeat(48),ca,namespace:'timeax_api',
+  functions:[{...lane.functions[0],sha256:fingerprint(original)}],statements:lane.statements,Client,Pool});
+ await db.query(lane.statements[0],[]);await db.query(lane.statements[0],[]);
+ assert.deepEqual({opened,checks,queries},{opened:1,checks:2,queries:2});
 });

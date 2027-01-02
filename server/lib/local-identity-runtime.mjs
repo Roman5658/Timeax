@@ -21,6 +21,7 @@ import {factoryProfilePath} from './factory-profile.server.mjs';
 import {leaderAccessPath} from './leader-access.server.mjs';
 import {readBody} from './session-router.mjs';
 import {createAssistantHandler,ASSISTANT_PATH,ASSISTANT_REPORT_PATH} from './ai-assistant.server.mjs';
+import {createCabinetGate} from './cabinet-rate-limit.mjs';
 const endpoint='/v1/session/timeax-email',logout='/api/timeax/auth/public/logout',workerSession='/api/timeax/auth/public/worker-session';
 const ttl=900,workerPasswordProofMs=5*60_000;
 const loopback=/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/;
@@ -44,6 +45,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const cookieEnd='=; Max-Age=0; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const cookie=(id,age)=>name+'='+id+'; Max-Age='+age+'; Path=/; '+(localLoopback?'':'Secure; ')+'HttpOnly; SameSite=Strict';
  const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
+ const cabinetGate=createCabinetGate({sessionCookieName:name,now});
  const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),leaderPasswordProofs=new Map(),nfcOtpProofs=new Map(),sessionUpgrades=new Map();
  const incidents=accountAdminFactory?createOperationalErrorJournal({now,scopeKey:incidentScopeKey,storage:incidentStorage}):null;
  const supportRequests=createSupportRequests({now,storage:supportStorage});
@@ -310,6 +312,10 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  flushIncidents:()=>Promise.all([incidents?.flush(),supportRequests.flush()]),
  async handler(request){
   incidents?.begin(request);
+  // Cabinet admission (fast 401 without a session cookie, per-session
+  // rate limit) runs before any session resolution or database read.
+  const admission=cabinetGate.enter(request,new URL(request.url).pathname);
+  if(admission?.response)return admission.response;
   try{
    const response=await dispatch(request);
    if(response.status>=500){
@@ -318,6 +324,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
    }else if(response.status===200)try{incidents?.observeSuccess(request,response)}catch{/* diagnostics must not affect API requests */}
    return response;
   }catch(error){recordFailure(request,503,true);throw error}
+  finally{admission?.release?.()}
  }};
 }
 const role='timeax_pending_registration_login';

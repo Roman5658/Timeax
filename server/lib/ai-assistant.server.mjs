@@ -77,9 +77,9 @@ export function capabilityMap(language,context=null){
   'Timeax cabinet sections by role. Use ONLY these exact menu labels when naming a section to the user; never invent or transliterate section names:',
   '- agency_admin: «'+L.agencyHome+'», «'+L.setup+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.factoryHours+'», «'+L.payslips+'», «'+L.accountants+'», «'+L.subscription+'», «'+L.settings+'».',
   '- worker in agency cabinet: «'+L.workerHome+'» (own calendar and hours), «'+L.shifts+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.payslips+'» (own issued payslips), «'+L.absence+'», «'+L.templates+'».',
-  '- factory_admin: «'+L.factoryHome+'», «'+L.agencies+'», «'+L.workers+'», «'+L.teams+'», «'+L.notifications+'», «'+L.subscription+'», «'+L.factorySettings+'».',
-  '- team_leader: «'+L.leaderHome+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.timesheets+'».',
-  '- worker in factory cabinet: «'+L.workerHome+'», «'+L.ownStaff+'» (own factory hours and own factory payslips — this is where a factory worker\'s payslip lives, not the agency «'+L.payslips+'»), «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.absence+'», «'+L.templates+'».',
+  '- factory_admin: «'+L.factoryHome+'», «'+L.agencies+'», «'+L.workers+'» (agency workers placed at the factory), «'+L.ownStaffTitle+'» (own direct staff: their hours, payslips and NFC), «'+L.teams+'», «'+L.notifications+'», «'+L.subscription+'», «'+L.factorySettings+'»; «'+L.messages+'» is reachable in this cabinet too, though it is not a menu item.',
+  '- team_leader: «'+L.leaderHome+'», «'+L.workers+'», «'+L.timekeeping+'», «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.timesheets+'». An own-staff foreman instead sees «'+L.shifts+'» (own staff hours) in place of «'+L.timekeeping+'».',
+  '- worker in factory cabinet: «'+L.workerHome+'», «'+L.shifts+'» (own factory hours and own factory payslips — this is where a factory worker\'s payslip lives, not the agency «'+L.payslips+'»), «'+L.schedule+'», «'+L.messages+'», «'+L.notifications+'», «'+L.absence+'». There is no «'+L.templates+'» section and no personal-rate menu for a factory worker.',
   'How the logic connects (explain these chains, do not invent others):',
   '- «'+L.schedule+'» is the plan (who should come); recorded shifts in «'+L.shifts+'»/«'+L.timekeeping+'» are the fact. A planned shift with no recorded hours means a missed clock-in/out or an absence.',
   '- Clocking in/out (NFC card or the cabinet) creates recorded hours; the foreman/agency reviews and corrects them in «'+L.timekeeping+'»; reviewed hours collect into «'+L.timesheets+'» and become the source for «'+L.payslips+'». First hours, then money.',
@@ -92,7 +92,7 @@ export function capabilityMap(language,context=null){
   '- «'+L.setup+'»/«'+L.agencies+'»: worksites and linked factories/agencies; agency_admin and factory_admin manage them, workers only see where they belong. A branch under one NIP is its own cabinet.',
   '- «'+L.workers+'»: people of the cabinet, invitations and assignments to worksites; staff manage, a worker sees only themselves.',
   '- «'+L.timekeeping+'»/«'+L.shifts+'»: recorded shifts and hours. Worker records/corrects own where the site allows manual entry; foreman/agency review, correct and confirm. NFC clock-in/out lands here.',
-  '- «'+L.schedule+'»: planned shifts and templates; staff plan, worker sees own plan. Plan is not recorded fact. «'+L.templates+'»: worker own shift templates (quick-record buttons with start/end time), created by the worker or by the assistant after confirmation.',
+  '- «'+L.schedule+'»: planned shifts; staff plan, worker sees own plan. Plan is not recorded fact. «'+L.templates+'» exists only for a worker in an agency cabinet: own shift templates (quick-record buttons with start/end time), created by the worker or by the assistant after confirmation. A factory worker has no templates section.',
   '- «'+L.factoryHours+'»: hours received from factories and their timesheets; agency reviews and approves receipts.',
   '- «'+L.timesheets+'»: monthly collected hours per worker; source for payslips, locked once saved for payroll.',
   '- «'+L.payslips+'»: agency prepares drafts from saved rates, issues into worker cabinets after confirmation; worker reads own issued payslips. No e-mail sending.',
@@ -235,13 +235,15 @@ export function tourPlan({language,role,kind,menu,mode=null}={}){
     {id:'personal-rate',title:sectionLabel(lang,'personal-rate',role,kind),chain:rateChain});
   }
  }
- if(role==='worker'){
+ if(role==='worker'&&(kind==='agency'||bySection.has('templates'))){
   // Templates step with the text for this worker's site recording mode
   // (self-record vs NFC), even when the menu does not list templates.
+  // Agency cabinet only: a factory worker has no templates section or
+  // panel, so the tour must not invent that step for them.
   const chain=templateModeText(lang,mode);
   const existing=steps.find(s=>s.id==='templates');
   if(existing)existing.chain=chain;
-  else{
+  else if(kind==='agency'){
    const at=steps.findIndex(s=>s.id==='absence');
    steps.splice(at>=0?at+1:steps.length,0,
     {id:'templates',title:sectionLabel(lang,'templates',role,kind),chain});
@@ -302,6 +304,36 @@ export function modelNumbersOk(text,facts,userText=''){
  const allowed=allowedNumbers(facts,userText);
  return numberTokens(text).every(value=>
   [...allowed].some(candidate=>Math.abs(candidate-value)<0.005));
+}
+
+// Privacy minimisation for the phrasing call: exact/deterministic
+// answers never reach the model at all; when the model phrases a
+// general answer it receives only aggregated counters. Names, sites,
+// absence reasons/comments, drafts, exact money (any *Cents), rates
+// and deductions are dropped; lists of people become counts. Plain
+// enum/date/time strings (role, kind, section, month, scan kind)
+// survive, free-text strings do not.
+const MODEL_DROP_KEY=/(name|person|comment|reason|draft|recipient|label|email|phone|nip|iban|account|membership|workerkey|organization|subject|note|title|who|ignored|^site$|sitename|siteid|cents$|rate|deduction|amount|salary|wage|earnings|id$)/i;
+export function factsForModel(value){
+ if(value===null||typeof value==='boolean'||typeof value==='number')return value;
+ if(typeof value==='string')
+  return /^\d{4}-\d{2}(-\d{2})?$/.test(value)||/^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+   ||/^[a-z][a-z0-9-]{0,30}$/.test(value)?value:undefined;
+ if(Array.isArray(value)){
+  if(value.every(item=>typeof item==='string'))return {count:value.length};
+  return value.slice(0,20).map(factsForModel).filter(item=>item!==undefined);
+ }
+ if(value&&typeof value==='object'){
+  const out={};
+  for(const [key,child] of Object.entries(value)){
+   if(key==='people'&&Array.isArray(child)){out.peopleCount=child.length;continue;}
+   if(MODEL_DROP_KEY.test(key))continue;
+   const clean=factsForModel(child);
+   if(clean!==undefined)out[key]=clean;
+  }
+  return out;
+ }
+ return undefined;
 }
 
 // Deterministic pay calculator. The model never does arithmetic.
@@ -812,6 +844,22 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
  };
  const admit=makeBudget(20);
  const admitReport=makeBudget(5);
+ // Global model budget on top of the per-user limit: total Gemini
+ // calls (router + phrasing + tour) in the same 10-minute window, so
+ // many tabs together cannot burn the provider quota. Exhaustion is
+ // not an error for the user: every path falls back to the built-in
+ // deterministic scenarios with the honest rate-limited notice.
+ // TIMEAX_ASSISTANT_GLOBAL_MODEL_LIMIT overrides the default.
+ const globalLimitRaw=Number(env.TIMEAX_ASSISTANT_GLOBAL_MODEL_LIMIT);
+ const globalLimit=Number.isSafeInteger(globalLimitRaw)&&globalLimitRaw>0
+  ?globalLimitRaw:300;
+ const globalHits=[];
+ const admitModel=()=>{
+  const t=now(),windowStart=t-10*60_000;
+  while(globalHits.length&&globalHits[0]<=windowStart)globalHits.shift();
+  if(globalHits.length>=globalLimit)return false;
+  globalHits.push(t);return true;
+ };
  // Pending scenario state round-trips through the browser, so it is signed:
  // a forged or edited state must never drive a confirming action. The key
  // is derived with a purpose label from the existing per-session secret
@@ -896,15 +944,21 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return reply(200,{text:c.neither(mailer.recipient),
     actions:[{type:'confirm',label:c.retry,confirmText:c.sendText,payload:{kind:'support-send'}}],
     quickReplies:[],aiUsed:false,state:signState(session,organizationId,state)});
+  // Role/cabinet on the ticket come from the session's workspace
+  // access, never from the client: unverified access signs nothing.
+  const verified=context.accessStatus===200;
+  const ticketRole=verified?context.role:null;
+  const ticketKind=verified?context.kind:null;
+  const ticketOrg=verified?organizationId:null;
   const stored=state.storedId?{id:state.storedId}
    :supportRequests?supportRequests.add({text:state.draft,reason:state.reason,
-     role:context.role,kind:context.kind,language,section,
-     accountId:session.subject,organizationId}):null;
+     role:ticketRole,kind:ticketKind,language,section,
+     accountId:session.subject,organizationId:ticketOrg}):null;
   const deliveryId=stored?.id??state.deliveryId??randomUUID();
   const email=await mailer.send({deliveryId,text:state.draft,reason:state.reason,
-   role:context.role,kind:context.kind,language,section,at:new Date(now()).toISOString()})
+   role:ticketRole,kind:ticketKind,language,section,at:new Date(now()).toISOString()})
    .catch(()=>({status:'failed',recipient:mailer.recipient}));
-  sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId,section,
+  sink({at:new Date(now()).toISOString(),subject:session.subject,organizationId:ticketOrg,section,
    note:state.draft,reason:state.reason,supportId:stored?.id??null,
    emailStatus:email.status,diagnostics});
   if(stored&&email.status==='submitted')
@@ -939,7 +993,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const byRole={worker:['payslips','schedule','messages','notifications','home'],
     agency_admin:['payslips','workers','timecards','schedule','notifications'],
     team_leader:['workers','timecards','schedule','messages','notifications'],
-    factory_admin:['setup','workers','factory-timecards','schedule','notifications']};
+    factory_admin:['setup','workers','own-workers','teams','notifications']};
    const candidates=byRole[context.role]??['home','payslips','schedule','messages'];
    const keywords={payslips:['лист','расчет','зарплат','pasek','розрахунк','payslip'],
     schedule:['график','смен','grafik','графік','schedule'],messages:['сообщ','wiadomo','повідомл','message'],
@@ -1017,15 +1071,19 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     internal(request,'/api/member-names/'+organizationId+'/context'),
     factoryCabinet?Promise.resolve(null)
      :internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month),
-    factoryCabinet?Promise.resolve(null)
-     :internal(request,'/api/factory-timecards/'+organizationId+'/context?workerMonth='+month),
+    // Factory cabinet too: agency workers placed at this factory live
+    // in the factory-timecards context (roster, assignments, and for a
+    // team leader their shifts), own staff in own-staff-context.
+    internal(request,'/api/factory-timecards/'+organizationId+'/context?month='+month),
     factoryCabinet?internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
      :Promise.resolve(null)]);
    const people=new Map(),sites=new Map(),shifts=[],plans=[];
-   const addPerson=(id,name,role)=>{if(!UUID.test(id??''))return;
+   const addPerson=(id,name,role,source)=>{if(!UUID.test(id??''))return;
     const prev=people.get(id);
+    const sources=new Set(prev?.sources??[]);
+    if(source)sources.add(source);
     people.set(id,{id,name:(typeof name==='string'&&name.trim()?name.trim().slice(0,80):null)??prev?.name??null,
-     role:role??prev?.role??null});};
+     role:role??prev?.role??null,sources:[...sources]});};
    const addSite=(id,name,enabled,reason,source)=>{if(!UUID.test(id??''))return;
     const prev=sites.get(id);
     sites.set(id,{id,name:(typeof name==='string'&&name.trim()?name.trim().slice(0,80):null)??prev?.name??null,
@@ -1046,23 +1104,50 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(factoryRead?.status===200){
     const fv=factoryRead.value;
     for(const a of fv?.assignments??[]){
-     if(context.role==='worker'&&(a.membershipId!==context.membershipId||a.agencyId!==organizationId))continue;
+     if(context.role==='worker'&&(a.membershipId!==context.membershipId
+      ||!factoryCabinet&&a.agencyId!==organizationId))continue;
      const site=(fv.sites??[]).find(x=>x.id===a.worksiteId);
      if(site)addSite(site.id,site.name,a.nfc!==true&&site.mode==='self',
       a.nfc===true?'nfc':site.mode==='attendance'?'attendance':site.mode==='self'?null:'unset','factory');
-     addPerson(a.membershipId,null,'worker');
+     addPerson(a.membershipId,null,'worker','agency');
     }
+    // Roster beyond assignments: agency workers of this factory and
+    // pending placements, so people-scan/workers see them too.
+    for(const w of fv?.workers??[])
+     if(context.role!=='worker'||w.membershipId===context.membershipId)
+      addPerson(w.membershipId,null,'worker','agency');
+    for(const pl of fv?.placements??[])
+     if(context.role!=='worker')addPerson(pl.membershipId,null,'worker','agency');
     for(const site of fv?.sites??[])addSite(site.id,site.name,undefined,undefined,'factory');
-    for(const r of fv?.shifts??[])
-     if(UUID.test(r.membership_id??'')&&validDayStr(r.data?.localDate)
-      &&Number.isSafeInteger(r.data?.paidMinutes)
-      &&(context.role!=='worker'||r.membership_id===context.membershipId))
-      shifts.push({memberId:r.membership_id,siteId:r.worksite_id??null,day:r.data.localDate,
+    // Factory shifts arrive as live shifts, as unsent liveAgencyShifts
+    // for an agency admin, and inside received archive snapshots;
+    // count each shift id once (newest archive revision wins, live
+    // unsent rows that were already filed are not counted twice).
+    const factoryRows=new Map();
+    for(const a of fv?.archive??[]){
+     if(a?.agencyApproval==='returned')continue;
+     if(!factoryCabinet&&a?.agencyId!==organizationId)continue;
+     for(const row of a?.snapshot?.rows??[])
+      if(UUID.test(row?.id??'')&&UUID.test(row.membershipId??''))
+       factoryRows.set(row.id,{memberId:row.membershipId,
+        siteId:a.snapshot.worksiteId??a.worksiteId??null,data:row.data});
+    }
+    for(const r of [...(fv?.shifts??[]),...(fv?.liveAgencyShifts??[])])
+     if(UUID.test(r?.membership_id??'')
+      &&(context.role!=='worker'||r.membership_id===context.membershipId)
+      &&(factoryCabinet||r.agency_id===organizationId)
+      &&!(UUID.test(r.id??'')&&factoryRows.has(r.id)))
+      factoryRows.set(UUID.test(r.id??'')?r.id:factoryRows.size+'-'+r.membership_id,
+       {memberId:r.membership_id,siteId:r.worksite_id??null,data:r.data});
+    for(const r of factoryRows.values())
+     if(validDayStr(r.data?.localDate)&&Number.isSafeInteger(r.data?.paidMinutes)
+      &&(context.role!=='worker'||r.memberId===context.membershipId))
+      shifts.push({memberId:r.memberId,siteId:r.siteId,day:r.data.localDate,
        minutes:r.data.paidMinutes,start:r.data.startTime??null,end:r.data.endTime??null,source:'factory'});
    }
    if(ownRead?.status===200){
     const ov=ownRead.value;
-    for(const w of ov?.workers??[])addPerson(w.id,w.name,'worker');
+    for(const w of ov?.workers??[])addPerson(w.id,w.name,'worker','own');
     for(const site of ov?.sites??[])
      addSite(site.id,site.name,site.nfc!==true,site.nfc===true?'nfc':null,'own-staff');
     for(const r of ov?.shifts??[])
@@ -1109,7 +1194,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    return {team,teamCtx,people:[...people.values()],sites:[...sites.values()],shifts,
     plans:uniquePlans,absences,
     reads:{team:team?.status??null,names:names?.status??null,
-     internal:internalRead?.status??null,factory:factoryRead?.status??null,own:ownRead?.status??null}};
+     internal:internalRead?.status??null,factory:factoryRead?.status??null,own:ownRead?.status??null,
+     // The factory_admin context projection carries the agency roster
+     // but no agency shifts; say so instead of scanning as if empty.
+     factoryShifts:factoryCabinet&&context.role==='factory_admin'
+      &&factoryRead?.status===200&&factoryRead.value?.factoryAdminRead!==true
+      ?'stripped':null}};
   }
   const siteModeOf=directory=>{
    const known=directory.sites.filter(s=>s.enabled||s.reason);
@@ -1300,7 +1390,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const siteName=id=>id?directory.sites.find(x=>x.id===id)?.name??null:null;
    const reads=directory.reads;
    const unavailable=[reads.team,reads.internal,reads.factory,reads.own]
-    .some(status=>status!==null&&status!==200);
+    .some(status=>status!==null&&status!==200)
+    ||reads.factoryShifts==='stripped'
+     &&directory.people.some(x=>x.sources?.includes('agency'));
    const showPeople=(section,names,monthArg,dayArg)=>{
     const clean=[...new Set(names.filter(Boolean))].slice(0,20);
     actions.push({type:'navigate',section,organizationId,
@@ -1704,7 +1796,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return otherWorker?t.elsewhere(typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null):t.noOwnHours;
    };
    if(intent==='salary'&&context.role&&context.role!=='worker'){
-    return {text:elsewhere(),actions,facts:{...facts,hours:{month,personal:false,
+    return {text:elsewhere(),actions,exact:true,facts:{...facts,hours:{month,personal:false,
      otherWorkerCabinet:otherWorker?{kind:otherWorker.kind,name:otherWorker.name??null}:null}}};
    }
    // Worker calendar combines TWO sources in an agency cabinet: internal
@@ -1739,6 +1831,32 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      shiftCount=parts.reduce((n,p)=>n+p.shifts,0);
      sourceFacts.push(...parts);
     }
+   }else if(context.role==='agency_admin'||context.role==='team_leader'){
+    // Cabinet total without a named person/site: internal shifts PLUS
+    // factory shifts (live, unsent and received archive rows, each id
+    // once) — reading only the internal source undercounts the agency.
+    // A foreman's total likewise adds agency workers' factory shifts
+    // to own-staff shifts. Same directory the named-person path uses.
+    const directory=await loadDirectory(month);
+    const rows=directory.shifts.filter(r=>r.day.startsWith(month+'-'));
+    const counted=rows.filter(r=>r.source!=='own-staff'||r.status==='approved');
+    minutes=counted.reduce((n,r)=>n+r.minutes,0);
+    shiftCount=counted.length;
+    workers=new Set(counted.map(r=>r.memberId)).size;
+    const relevant=context.kind==='factory'
+     ?[directory.reads.own,directory.reads.factory]
+     :[directory.reads.internal,directory.reads.factory];
+    readStatus=relevant.some(status=>status===200)?200
+     :relevant.includes(403)?403:503;
+    partial=readStatus===200&&relevant.some(status=>status!==200);
+    for(const source of ['internal','factory','own-staff']){
+     const part=counted.filter(r=>r.source===source);
+     if(part.length||relevant.length)
+      sourceFacts.push({source,minutes:part.reduce((n,r)=>n+r.minutes,0),
+       shifts:part.length,
+       status:source==='internal'?directory.reads.internal
+        :source==='factory'?directory.reads.factory:directory.reads.own});
+    }
    }else{
     const read=context.kind==='factory'
      ?await internal(request,'/api/factory-timecards/'+organizationId+'/own-staff-context',{month})
@@ -1763,15 +1881,15 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(readStatus!==200){
     const base=readStatus===403?t.hoursDenied:t.hoursUnavailable;
     if(otherWorker&&context.role==='worker'){nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
-     return {text:base+' '+t.elsewhere(typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};}
+     return {text:base+' '+t.elsewhere(typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts,exact:true};}
     nav(section,null,month);
-    return {text:base,actions,facts};
+    return {text:base,actions,facts,exact:true};
    }
    const partialNote=partial?' '+t.hoursPartial:'';
    if(intent==='hours'){
     if(context.role==='worker'&&own.length===0&&otherWorker){
      nav(otherWorker.kind==='factory'?'own-workers':'home',null,month,otherWorker.organizationId);
-     return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts};
+     return {text:t.zeroHereElsewhere(month,typeof otherWorker.name==='string'?otherWorker.name.slice(0,80):null),actions,facts,exact:true};
     }
     nav(section,null,month);
     let text=(context.role==='worker'?t.hours(month,minutes,own.length)
@@ -1782,7 +1900,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
       text+=' '+t.preliminaryMoney(personalRate.cents,personalRate.basis,
        personalRate.basis==='net'?calc.netCents:calc.grossCents);}
     }
-    return {text,actions,facts};
+    // Deterministic hours/money answer: exact, so it is never sent to
+    // the model for rephrasing (names, sums and rates stay in Timeax).
+    return {text,actions,facts,exact:true};
    }
    const statedRate=parseRate(message),statedBasis=parseBasis(message);
    // Money question without a stated rate: use the same preliminary
@@ -2301,25 +2421,29 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    // the same save-template handler as the «Мои шаблоны смен» UI. The
    // template has no worksite in Timeax: name + start/end + break only.
    const T={
-    ru:{summary:(name,start,end,label)=>'Проверьте шаблон смены: «'+name+'», '+start+'–'+end+', без перерыва. После создания кнопка появится в разделе «'+label+'» и будет записывать смену одним нажатием. Создать? Если название другое — напишите его.',
+    ru:{summary:(name,start,end,label,brk)=>'Проверьте шаблон смены: «'+name+'», '+start+'–'+end+(brk?', перерыв '+brk+' мин':', без перерыва')+'. После создания кнопка появится в разделе «'+label+'» и будет записывать смену одним нажатием. Создать? Если название другое — напишите его.',
+     factoryWorker:'В заводском кабинете раздела шаблонов смен нет, поэтому шаблон здесь не создам и в несуществующий раздел не поведу. Ваши часы — в разделе смен по кнопке ниже; если у вас есть кабинет агентства, шаблон создаётся там.',
      create:'Создать шаблон',done:(name,start,end,label)=>'Готово: создал шаблон «'+name+'» '+start+'–'+end+'. Кнопка уже в разделе «'+label+'».',
      exists:(name,start,end,label)=>'Такой шаблон у вас уже есть: «'+name+'» '+start+'–'+end+'. Второй такой же не создаю — он в разделе «'+label+'».',
      askTime:'На какое время сделать шаблон? Напишите, например: с 7 до 15 или шаблон утро 6-14.',
      failed:'Не удалось создать шаблон: сервер отказал. Ничего не создал. Откройте раздел по кнопке ниже и попробуйте там, либо сообщите разработчику.',
      notWorker:'Шаблоны смен создаёт сам работник в своём кабинете. Откройте раздел по кнопке ниже.'},
-    pl:{summary:(name,start,end,label)=>'Sprawdź szablon zmiany: „'+name+'”, '+start+'–'+end+', bez przerwy. Po utworzeniu przycisk pojawi się w dziale „'+label+'” i zapisze zmianę jednym kliknięciem. Utworzyć? Jeśli nazwa ma być inna — napisz ją.',
+    pl:{summary:(name,start,end,label,brk)=>'Sprawdź szablon zmiany: „'+name+'”, '+start+'–'+end+(brk?', przerwa '+brk+' min':', bez przerwy')+'. Po utworzeniu przycisk pojawi się w dziale „'+label+'” i zapisze zmianę jednym kliknięciem. Utworzyć? Jeśli nazwa ma być inna — napisz ją.',
+     factoryWorker:'W panelu zakładu nie ma działu szablonów zmian, więc szablonu tutaj nie utworzę i nie poprowadzę do nieistniejącego działu. Twoje godziny są w dziale zmian przyciskiem poniżej; jeśli masz panel agencji, szablon tworzy się tam.',
      create:'Utwórz szablon',done:(name,start,end,label)=>'Gotowe: utworzyłem szablon „'+name+'” '+start+'–'+end+'. Przycisk jest już w dziale „'+label+'”.',
      exists:(name,start,end,label)=>'Taki szablon już masz: „'+name+'” '+start+'–'+end+'. Drugiego takiego nie tworzę — jest w dziale „'+label+'”.',
      askTime:'Na jakie godziny zrobić szablon? Napisz na przykład: od 7 do 15 albo szablon rano 6-14.',
      failed:'Nie udało się utworzyć szablonu: serwer odmówił. Nic nie utworzyłem. Otwórz sekcję przyciskiem poniżej albo zgłoś do programisty.',
      notWorker:'Szablony zmian tworzy sam pracownik w swoim gabinecie. Otwórz sekcję przyciskiem poniżej.'},
-    uk:{summary:(name,start,end,label)=>'Перевірте шаблон зміни: «'+name+'», '+start+'–'+end+', без перерви. Після створення кнопка з’явиться в розділі «'+label+'» і записуватиме зміну одним натисканням. Створити? Якщо назва інша — напишіть її.',
+    uk:{summary:(name,start,end,label,brk)=>'Перевірте шаблон зміни: «'+name+'», '+start+'–'+end+(brk?', перерва '+brk+' хв':', без перерви')+'. Після створення кнопка з’явиться в розділі «'+label+'» і записуватиме зміну одним натисканням. Створити? Якщо назва інша — напишіть її.',
+     factoryWorker:'У заводському кабінеті розділу шаблонів змін немає, тому шаблон тут не створю і в неіснуючий розділ не поведу. Ваші години — у розділі змін кнопкою нижче; якщо у вас є кабінет агенції, шаблон створюється там.',
      create:'Створити шаблон',done:(name,start,end,label)=>'Готово: створив шаблон «'+name+'» '+start+'–'+end+'. Кнопка вже в розділі «'+label+'».',
      exists:(name,start,end,label)=>'Такий шаблон у вас уже є: «'+name+'» '+start+'–'+end+'. Другий такий не створюю — він у розділі «'+label+'».',
      askTime:'На який час зробити шаблон? Напишіть, наприклад: з 7 до 15 або шаблон ранок 6-14.',
      failed:'Не вдалося створити шаблон: сервер відмовив. Нічого не створив. Відкрийте розділ кнопкою нижче або повідомте розробника.',
      notWorker:'Шаблони змін створює сам працівник у своєму кабінеті. Відкрийте розділ кнопкою нижче.'},
-    en:{summary:(name,start,end,label)=>'Please check the shift template: “'+name+'”, '+start+'–'+end+', no break. Once created, the button appears in “'+label+'” and records the shift in one tap. Create it? If the name should differ, type it.',
+    en:{summary:(name,start,end,label,brk)=>'Please check the shift template: “'+name+'”, '+start+'–'+end+(brk?', break '+brk+' min':', no break')+'. Once created, the button appears in “'+label+'” and records the shift in one tap. Create it? If the name should differ, type it.',
+     factoryWorker:'The factory workspace has no shift-templates section, so I will not create a template here or lead you to a section that does not exist. Your hours are in the shifts section below; if you also have an agency workspace, templates are created there.',
      create:'Create template',done:(name,start,end,label)=>'Done: created the “'+name+'” template '+start+'–'+end+'. The button is already in “'+label+'”.',
      exists:(name,start,end,label)=>'You already have this template: “'+name+'” '+start+'–'+end+'. I will not create a duplicate — it is in “'+label+'”.',
      askTime:'What times should the template have? For example: from 7 to 15, or template morning 6-14.',
@@ -2328,6 +2452,13 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }[language];
    const label=sectionLabel(language,'templates',context.role,context.kind);
    if(context.role&&context.role!=='worker'){nav('templates');return {text:T.notWorker,actions,facts,exact:true};}
+   if(context.role==='worker'&&context.kind==='factory'){
+    // No templates section/panel in a factory cabinet: stop before
+    // any confirmation instead of leading to a nonexistent section.
+    nav('own-workers');nav('messages');
+    facts.templateCreate={factoryWorker:true,created:false};
+    return {text:T.factoryWorker,actions,facts,exact:true,state:null};
+   }
    const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
    const fmt=(h,m)=>String(Number(h)).padStart(2,'0')+':'+String(Number(m??0)).padStart(2,'0');
    const parseTimes=text=>{
@@ -2350,13 +2481,32 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     if(/^(с|от|od|з|from|do|до)$/.test(word))return null;
     return word.charAt(0).toUpperCase()+word.slice(1);
    };
+   const parseBreak=text=>{
+    if(/без перерыва|без перерви|bez przerwy|no break/i.test(text))return 0;
+    if(!/перерыв|перерв|przerw|break/i.test(text))return null;
+    if(/полчаса|півгодини|pół godziny|half an hour/i.test(text))return 30;
+    const range=text.match(/(?:перерыв\w*|перерв\w*|przerw\w*|break)\D{0,12}?(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/i);
+    if(range){
+     const from=Number(range[1])*60+Number(range[2]);
+     const to=Number(range[3])*60+Number(range[4]);
+     const diff=(to-from+1440)%1440;
+     return diff>0&&diff<=720?diff:null;
+    }
+    const m=text.match(/(?:перерыв\w*|перерв\w*|przerw\w*|break)\D{0,12}?(\d{1,3})/i)
+     ??text.match(/(\d{1,3})\s*(?:мин\w*|min\w*|хв\w*)\s*(?:перерыв\w*|перерв\w*|przerw\w*|break)/i);
+    if(!m)return null;
+    const n=Number(m[1]);
+    return n>=0&&n<=720?n:null;
+   };
+   const validBreak=v=>Number.isSafeInteger(v)&&v>=0&&v<=720?v:null;
    const payload=actionPayload?.kind==='template-create'?actionPayload:null;
    const pending=state?.kind==='template-create'?state:null;
    const confirmingWord=/^(да|так|tak|yes|подтверждаю|создать|utwórz|створити|create)[.!]?$/i.test(message.trim());
    let draft=null,confirming=false;
    if(payload?.step==='create'&&validTime(payload.startTime)&&validTime(payload.endTime)
     &&payload.startTime!==payload.endTime&&typeof payload.name==='string'&&payload.name.trim()){
-    draft={name:payload.name.trim().slice(0,80),startTime:payload.startTime,endTime:payload.endTime};
+    draft={name:payload.name.trim().slice(0,80),startTime:payload.startTime,endTime:payload.endTime,
+     breakMinutes:validBreak(payload.breakMinutes)??0};
     confirming=true;
    }else{
     const times=parseTimes(message);
@@ -2366,14 +2516,15 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      name=message.trim().slice(0,80);
     const startTime=times?.startTime??pending?.startTime,endTime=times?.endTime??pending?.endTime;
     if(validTime(startTime)&&validTime(endTime)&&startTime!==endTime)
-     draft={name:name??(startTime+'–'+endTime),startTime,endTime};
+     draft={name:name??(startTime+'–'+endTime),startTime,endTime,
+      breakMinutes:parseBreak(message)??validBreak(pending?.breakMinutes)??0};
     confirming=Boolean(pending&&confirmingWord&&draft);
    }
    if(!draft){nav('templates');facts.templateCreate={step:'time'};
     return {text:T.askTime,actions,facts,exact:true,
      state:pending??{kind:'template-create',name:parseName(message)}};}
    facts.templateCreate={name:draft.name,startTime:draft.startTime,endTime:draft.endTime,
-    step:confirming?'create':'confirm'};
+    breakMinutes:draft.breakMinutes,step:confirming?'create':'confirm'};
    // Site recording mode decides whether the button can record at all:
    // on NFC/attendance/manual-off sites do not create a useless button,
    // explain the mode and offer a message to the leader instead.
@@ -2390,6 +2541,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const team=await internal(request,'/api/team/'+organizationId+'/context');
    const existing=(Array.isArray(team?.value?.templates)?team.value.templates:[])
     .find(v=>v?.data?.startTime===draft.startTime&&v?.data?.endTime===draft.endTime
+     &&(v?.data?.breakMinutes??0)===draft.breakMinutes
      &&String(v?.name??'').trim().toLowerCase()===draft.name.toLowerCase());
    nav('templates');
    if(existing){facts.templateCreate.exists=true;
@@ -2397,13 +2549,14 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(!confirming){
     actions.push({type:'confirm',label:T.create,confirmText:T.create,
      payload:{kind:'template-create',step:'create',name:draft.name,
-      startTime:draft.startTime,endTime:draft.endTime}});
-    return {text:T.summary(draft.name,draft.startTime,draft.endTime,label)+' '+templateModeText(language,mode==='mixed'?'self':mode),actions,facts,exact:true,
+      startTime:draft.startTime,endTime:draft.endTime,breakMinutes:draft.breakMinutes}});
+    return {text:T.summary(draft.name,draft.startTime,draft.endTime,label,draft.breakMinutes)+' '+templateModeText(language,mode==='mixed'?'self':mode),actions,facts,exact:true,
      state:{kind:'template-create',...draft}};
    }
    const result=await internal(request,'/api/team/'+organizationId+'/save-template',
     {operationId:randomUUID(),id:null,revision:null,name:draft.name,
-     data:{startTime:draft.startTime,endTime:draft.endTime,breakMinutes:0,breakTreatment:'unpaid'}});
+     data:{startTime:draft.startTime,endTime:draft.endTime,
+      breakMinutes:draft.breakMinutes,breakTreatment:'unpaid'}});
    facts.templateCreate.created=result?.status===200;
    if(result?.status!==200){actions.push({type:'report',label:t.report});
     return {text:T.failed,actions,facts,exact:true,state:{kind:'template-create',...draft}};}
@@ -3637,6 +3790,15 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text,actions,facts,exact:true};
    }
    if(intent==='templates-help'){
+    if(context.role==='worker'&&context.kind==='factory'){
+     nav('own-workers');nav('home');
+     facts.templatesHelp={factoryWorker:true};
+     return {text:{ru:'В заводском кабинете раздела шаблонов смен нет: часы записываются отметкой/руководителем, а ваши смены и листки — в разделе смен по кнопке ниже. Шаблоны-кнопки есть только в кабинете агентства.',
+      pl:'W panelu zakładu nie ma działu szablonów zmian: godziny zapisuje odbicie/kierownik, a Twoje zmiany i rozliczenia są w dziale zmian poniżej. Przyciski-szablony są tylko w panelu agencji.',
+      uk:'У заводському кабінеті розділу шаблонів змін немає: години записуються відміткою/керівником, а ваші зміни й листки — у розділі змін кнопкою нижче. Шаблони-кнопки є лише в кабінеті агенції.',
+      en:'The factory workspace has no shift-templates section: hours are recorded by card tap or the leader, and your shifts and payslips are in the shifts section below. Template buttons exist only in an agency workspace.'}[language],
+      actions,facts,exact:true};
+    }
     const month=todayStr().slice(0,7);
     const directory=context.role==='worker'?await loadDirectory(month):null;
     const mode=directory?siteModeOf(directory):'unknown';
@@ -3656,7 +3818,12 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     return {text:R.tour,actions,facts,exact:true};
    }
    if(intent==='navigate'){
-    const section=actionPayload?.section&&SECTIONS.has(actionPayload.section)?actionPayload.section:'home';
+    let section=actionPayload?.section&&SECTIONS.has(actionPayload.section)?actionPayload.section:'home';
+    // Never lead to a section this cabinet does not have.
+    if(section==='templates'&&!(context.role==='worker'&&context.kind==='agency'))section='home';
+    if(section==='personal-rate'&&!(context.role==='worker'&&context.kind==='agency'))section='home';
+    if(section==='settings'&&!['agency_admin','factory_admin'].includes(context.role))section='home';
+    if(section==='payslips'&&context.role==='worker'&&context.kind==='factory')section='own-workers';
     nav(section);
     facts.navigate={section};
     return {text:R.navigate(sectionLabel(language,section,context.role,context.kind)),actions,facts,exact:true};
@@ -3746,16 +3913,23 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     }
     const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
     const validTime=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-    const plans=[];
+    // The same plan can arrive via agencySchedule and as a schedule
+    // entry; count each planned shift once (same dedup as the scan).
+    const plans=[],planKeys=new Set();
+    const addPlan=(day,start,end,siteId,recipients)=>{
+     const key=[day,start,end,siteId??'',
+      ...(Array.isArray(recipients)?[...recipients].sort():[])].join('|');
+     if(planKeys.has(key))return;
+     planKeys.add(key);plans.push({day,start,end});};
     for(const p of ctx.agencySchedule??[])
      if(p&&validDay(p.localDate)&&p.localDate>=today&&validTime(p.startTime)&&validTime(p.endTime)
       &&(context.role!=='worker'||!Array.isArray(p.recipients)||!p.recipients.length||p.recipients.includes(context.membershipId)))
-      plans.push({day:p.localDate,start:p.startTime,end:p.endTime});
+      addPlan(p.localDate,p.startTime,p.endTime,p.siteId,p.recipients);
     for(const e of entries)
      if(e?.kind==='schedule'&&e.state==='active'&&validDay(e.payload?.localDate)&&e.payload.localDate>=today
       &&validTime(e.payload.startTime)&&validTime(e.payload.endTime)
       &&(context.role!=='worker'||!Array.isArray(e.recipients)||!e.recipients.length||e.recipients.includes(context.membershipId)))
-      plans.push({day:e.payload.localDate,start:e.payload.startTime,end:e.payload.endTime});
+      addPlan(e.payload.localDate,e.payload.startTime,e.payload.endTime,e.siteId,e.recipients);
     plans.sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
     const next=plans[0]?plans[0].day+' '+plans[0].start+'–'+plans[0].end:null;
     facts.schedule={planned:plans.length,next:plans[0]??null,role:context.role};
@@ -3764,15 +3938,21 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    if(intent==='messages'){
     if(!ctx)return {text:team?.status===403?R.denied(label):R.unavailable(label),actions,facts,exact:true};
     const messages=entries.filter(e=>e?.kind==='message');
-    const unread=Number.isSafeInteger(ctx.unread)?ctx.unread:messages.filter(e=>!e.outgoing&&!e.read).length;
-    facts.messages={total:messages.length,unread};
+    // ctx.unread is the whole bell (absences, schedule, notices too);
+    // messages unread counts message entries only, never the bell.
+    const unread=messages.filter(e=>!e.outgoing&&!e.read).length;
+    facts.messages={total:messages.length,unread,
+     bellUnread:Number.isSafeInteger(ctx.unread)?ctx.unread:null};
     return {text:R.messages(unread,messages.length,label),actions,facts,exact:true};
    }
    if(intent==='notifications'){
     // Same sources as the header bell: team badge/context unread, inbox
     // (joins, backdated, pending requests, factory receipts) respecting
-    // archived/deleted states, payslip notices for an agency worker and
-    // pending applications for an agency admin. A source that fails is
+    // archived/deleted states, payslip notices for an agency worker,
+    // pending applications for an agency admin, missing NFC clock-outs,
+    // offline NFC marks awaiting review, incoming company connections
+    // and placements, and factory review/confirmation notices for a
+    // foreman or an agency worker. A source that fails is
     // named as unavailable instead of silently counting as zero, so the
     // assistant never says «nothing» while the bell is lit.
     const N={
@@ -3780,34 +3960,63 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
       team:'сообщения и извещения кабинета',message:'сообщения',absence:'отсутствия',schedule:'график',
       joins:'подключения работников',backdated:'смены задним числом',requests:'смены на подтверждение',
       receipts:'табели от производств',payslips:'расчётные листки',applications:'заявки работников',
+      missingNfc:'нет отметки конца смены NFC',offlineNfc:'отметки NFC без интернета на проверку',
+      connections:'заявки на подключение компаний',placements:'работники на подтверждение',
+      review:'смены на проверку руководителю',factoryNotices:'заводские смены на подтверждение',
       partial:' Часть источников сейчас не прочиталась, поэтому цифра может быть неполной — откройте раздел по кнопке ниже.',
       tail:label=>' Детали и решения — в разделе «'+label+'» по кнопке ниже.'},
      pl:{head:n=>'Na dzwonku jest teraz: '+n+'. Według rodzajów: ',none:'Na dzwonku jest teraz pusto: powiadomień wymagających uwagi nie widzę w żadnym źródle.',
       team:'wiadomości i zawiadomienia gabinetu',message:'wiadomości',absence:'nieobecności',schedule:'grafik',
       joins:'podłączenia pracowników',backdated:'zmiany wsteczne',requests:'zmiany do potwierdzenia',
       receipts:'karty czasu z zakładów',payslips:'rozliczenia wynagrodzeń',applications:'zgłoszenia pracowników',
+      missingNfc:'brak odbicia na koniec zmiany NFC',offlineNfc:'odbicia NFC bez internetu do sprawdzenia',
+      connections:'wnioski o połączenie firm',placements:'pracownicy do zatwierdzenia',
+      review:'zmiany do sprawdzenia przez kierownika',factoryNotices:'zmiany zakładu do potwierdzenia',
       partial:' Część źródeł teraz się nie odczytała, więc liczba może być niepełna — otwórz dział przyciskiem poniżej.',
       tail:label=>' Szczegóły i decyzje — dział „'+label+'” przyciskiem poniżej.'},
      uk:{head:n=>'На дзвіночку зараз: '+n+'. За видами: ',none:'На дзвіночку зараз порожньо: сповіщень, що потребують уваги, я не бачу в жодному джерелі.',
       team:'повідомлення й сповіщення кабінету',message:'повідомлення',absence:'відсутності',schedule:'графік',
       joins:'підключення працівників',backdated:'зміни заднім числом',requests:'зміни на підтвердження',
       receipts:'табелі від виробництв',payslips:'розрахункові листки',applications:'заявки працівників',
+      missingNfc:'немає відмітки про кінець зміни NFC',offlineNfc:'відмітки NFC без інтернету на перевірку',
+      connections:'заявки на підключення компаній',placements:'працівники на підтвердження',
+      review:'зміни на перевірку керівнику',factoryNotices:'заводські зміни на підтвердження',
       partial:' Частина джерел зараз не прочиталася, тому цифра може бути неповною — відкрийте розділ кнопкою нижче.',
       tail:label=>' Деталі й рішення — розділ «'+label+'» кнопкою нижче.'},
      en:{head:n=>'The bell currently shows: '+n+'. By type: ',none:'The bell is currently empty: I see no notifications needing attention in any source.',
       team:'workspace messages and notices',message:'messages',absence:'absences',schedule:'schedule',
       joins:'worker join requests',backdated:'backdated shifts',requests:'shifts awaiting approval',
       receipts:'factory timesheets',payslips:'payslips',applications:'worker applications',
+      missingNfc:'missing NFC clock-outs',offlineNfc:'offline NFC marks awaiting review',
+      connections:'company connection requests',placements:'worker placements awaiting approval',
+      review:'shifts awaiting foreman review',factoryNotices:'factory shifts awaiting confirmation',
       partial:' Some sources could not be read right now, so the number may be incomplete — open the section with the button below.',
       tail:label=>' Details and decisions are in “'+label+'” with the button below.'},
     }[language];
-    const [badge,inbox,pay,applications]=await Promise.all([
+    const admin=['agency_admin','factory_admin'].includes(context.role);
+    const [badge,inbox,pay,applications,missing,offline,connections,factoryNotices]=await Promise.all([
      internal(request,'/api/team/'+organizationId+'/badge'),
      internal(request,'/api/inbox/'+organizationId+'/context'),
      context.role==='worker'&&context.kind!=='factory'
       ?internal(request,'/api/pay-notices/'+organizationId+'/context'):Promise.resolve(null),
      context.role==='agency_admin'
-      ?internal(request,'/api/worker-enrollment/agency/'+organizationId):Promise.resolve(null)]);
+      ?internal(request,'/api/worker-enrollment/agency/'+organizationId):Promise.resolve(null),
+     // Same endpoints the header bell hooks call, same role scope:
+     // missing clock-outs (agency admin / agency worker), offline NFC
+     // review (admins), company connections (admins), factory
+     // review/confirmation notices (foreman / agency worker).
+     context.role==='agency_admin'||context.role==='worker'&&context.kind!=='factory'
+      ?internal(request,'/api/nfc/stationary-clock/missing-end',
+       {organizationId,action:'list',input:{}}):Promise.resolve(null),
+     admin?internal(request,'/api/nfc/stationary-clock/offline/review',
+       {organizationId,action:'list',input:{}}):Promise.resolve(null),
+     admin?internal(request,'/api/factory-setup/company-connection-list',
+       {organizationId}):Promise.resolve(null),
+     context.role==='team_leader'
+      ?internal(request,'/api/factory-timecards/'+organizationId+'/context?foremanNotices=1')
+      :context.role==='worker'&&context.kind!=='factory'
+       ?internal(request,'/api/factory-timecards/'+organizationId+'/context?workerNotices=1')
+       :Promise.resolve(null)]);
     const unavailable=[];
     const badgeUnread=badge?.status===200&&Number.isSafeInteger(badge.value?.unread)?badge.value.unread:null;
     const ctxUnread=Number.isSafeInteger(ctx?.unread)?ctx.unread:null;
@@ -3837,9 +4046,48 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     if(applications){if(applications.status===200&&Array.isArray(applications.value?.applications))
       applicationCount=applications.value.applications.length;
      else if(applications.status!==403&&applications.status!==404)unavailable.push('applications');}
-    const attention=teamUnread+joins+backdated+requests+receipts+payslipNotices+applicationCount;
+    let missingNfc=0,offlineNfc=0,connectionCount=0,placementCount=0,reviewCount=0;
+    const bellSource=(read,name,count)=>{
+     if(!read)return 0;
+     if(read.status===200)return count(read.value);
+     if(read.status!==403&&read.status!==404)unavailable.push(name);
+     return 0;};
+    missingNfc=bellSource(missing,'missing-nfc',value=>
+     context.role==='agency_admin'
+      ?Number.isSafeInteger(value?.pendingCount)?value.pendingCount:0
+      :(Array.isArray(value?.items)?value.items:[])
+       .filter(n=>n?.noticeAt&&['approved','rejected'].includes(n.status)).length);
+    offlineNfc=bellSource(offline,'offline-nfc',value=>
+     Number.isSafeInteger(value?.pendingCount)?value.pendingCount:0);
+    connectionCount=bellSource(connections,'connections',value=>
+     (Array.isArray(value?.offers)?value.offers:[])
+      .filter(o=>o?.incoming===true).length);
+    if(connections?.status===200&&context.role==='factory_admin')
+     placementCount=(Array.isArray(connections.value?.placements)
+      ?connections.value.placements:[]).length;
+    reviewCount=bellSource(factoryNotices,'factory-notices',value=>{
+     const rows=Array.isArray(value?.shifts)?value.shifts:[];
+     if(context.role==='team_leader')
+      return rows.filter(r=>r?.source==='self'&&r.sent===false
+       &&r.state==='needs-review'&&r.reviewRequestDeclined!==true
+       &&!r.data?.nfcForemanProposal&&r.data?.nfcPresence!=='pending'
+       &&(!r.data?.nfcTaps||typeof r.reviewRequest==='string'
+        &&r.reviewRequest.trim().length>=2)).length;
+     const states=inbox?.status===200&&inbox.value?.states
+      &&typeof inbox.value.states==='object'?inbox.value.states:{};
+     const active=anchor=>states[anchor]!=='archived'&&states[anchor]!=='deleted';
+     const presence=(Array.isArray(value?.presenceNotices)?value.presenceNotices:[])
+      .filter(n=>n?.id&&active('factory-presence-'+n.id)).length;
+     const confirm=rows.filter(r=>r?.id&&r.membership_id===context.membershipId
+      &&r.agency_id===organizationId&&r.state==='needs-confirmation'
+      &&r.sent===false&&active('factory-shift-'+r.id)).length;
+     return presence+confirm;});
+    const attention=teamUnread+joins+backdated+requests+receipts+payslipNotices
+     +applicationCount+missingNfc+offlineNfc+connectionCount+placementCount+reviewCount;
     facts.notifications={attention,badge:badgeUnread,teamUnread,byKind,joins,backdated,
-     pendingRequests:requests,receipts,payslipNotices,applications:applicationCount,unavailable};
+     pendingRequests:requests,receipts,payslipNotices,applications:applicationCount,
+     missingNfc,offlineNfc,connections:connectionCount,placements:placementCount,
+     review:reviewCount,unavailable};
     if(!attention&&unavailable.length)
      return {text:(team?.status===403||inbox?.status===403?R.denied(label):R.unavailable(label))+N.partial,
       actions,facts,exact:true};
@@ -3854,22 +4102,39 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     if(receipts)parts.push(N.receipts+' — '+receipts);
     if(payslipNotices)parts.push(N.payslips+' — '+payslipNotices);
     if(applicationCount)parts.push(N.applications+' — '+applicationCount);
+    if(missingNfc)parts.push(N.missingNfc+' — '+missingNfc);
+    if(offlineNfc)parts.push(N.offlineNfc+' — '+offlineNfc);
+    if(connectionCount)parts.push(N.connections+' — '+connectionCount);
+    if(placementCount)parts.push(N.placements+' — '+placementCount);
+    if(reviewCount)parts.push((context.role==='team_leader'?N.review:N.factoryNotices)+' — '+reviewCount);
     return {text:N.head(attention)+parts.join('; ')+'.'+(unavailable.length?N.partial:'')+N.tail(label),
      actions,facts,exact:true};
    }
    if(intent==='workers'){
     if(context.role==='worker')return {text:R.denied(label),actions,facts,exact:true};
     const month=parseMonth(message,new Date(now()));
-    const read=context.kind==='factory'
-     ?await internal(request,'/api/factory-timecards/'+organizationId+'/context')
-     :await internal(request,'/api/timecards/'+organizationId+'/context-live?month='+month);
-    const shifts=Array.isArray(read?.value?.shifts)?read.value.shifts:[];
-    const ids=new Set(shifts.map(x=>x.membershipId??x.membership_id).filter(id=>UUID.test(id??'')));
-    const recipients=Array.isArray(ctx?.recipients)?ctx.recipients.filter(r=>r?.role==='worker').length:0;
-    const count=Math.max(ids.size,recipients);
-    if(read?.status!==200&&!ctx)return {text:read?.status===403?R.denied(label):R.unavailable(label),actions,facts,exact:true};
-    facts.workers={visible:count,month,withShifts:ids.size};
-    return {text:R.workers(count,label),actions,facts,exact:true};
+    // Real roster from the same directory as people-scan: recipients,
+    // member names, assignments/placements and own staff — not only
+    // people who already have shifts this month.
+    const directory=await loadDirectory(month);
+    const roster=directory.people.filter(x=>x.role==='worker');
+    const withShifts=new Set(directory.shifts
+     .filter(r=>r.day.startsWith(month+'-')).map(r=>r.memberId));
+    const own=roster.filter(x=>x.sources?.includes('own')).length;
+    const agency=roster.filter(x=>x.sources?.includes('agency')).length;
+    const anyRead=[directory.reads.team,directory.reads.names,
+     directory.reads.internal,directory.reads.factory,directory.reads.own]
+     .some(status=>status===200);
+    if(!anyRead)return {text:directory.reads.team===403?R.denied(label):R.unavailable(label),actions,facts,exact:true};
+    facts.workers={visible:roster.length,month,
+     withShifts:roster.filter(x=>withShifts.has(x.id)).length,own,agency,
+     reads:directory.reads};
+    const breakdown=context.kind==='factory'&&(own||agency)
+     ?({ru:' Из них свои работники: '+own+', работники агентств: '+agency+'.',
+       pl:' W tym własni pracownicy: '+own+', pracownicy agencji: '+agency+'.',
+       uk:' З них власні працівники: '+own+', працівники агенцій: '+agency+'.',
+       en:' Of those, direct staff: '+own+', agency workers: '+agency+'.'}[language]):'';
+    return {text:R.workers(roster.length,label)+breakdown,actions,facts,exact:true};
    }
    if(intent==='productions'){
     const sites=Array.isArray(ctx?.sites)?ctx.sites:[];
@@ -3877,14 +4142,65 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     facts.productions={sites:sites.length};
     return {text:R.productions(sites.length,label),actions,facts,exact:true};
    }
-   // settings
-   let payslipsEnabled=null;
+   // settings: what the cabinet data actually shows, counts and
+   // switches only — payslips/auto-draft/accountants for an agency,
+   // worksites and planning, absence comments, own rate, language.
+   let payslipsEnabled=null,autoDraft=null,accountants=null;
    if(context.role==='agency_admin'){
     const read=await internal(request,'/api/payslips/'+organizationId+'/context');
-    if(read?.status===200)payslipsEnabled=read.value?.settings?.enabled===true;
+    if(read?.status===200){
+     payslipsEnabled=read.value?.settings?.enabled===true;
+     autoDraft=typeof read.value?.settings?.auto_draft==='boolean'
+      ?read.value.settings.auto_draft:null;
+     accountants=Array.isArray(read.value?.accountants)
+      ?read.value.accountants.length:null;
+    }
    }
-   facts.settings={payslipsEnabled,role:context.role,kind:context.kind};
-   return {text:R.settings(label,payslipsEnabled),actions,facts,exact:true};
+   const sites=Array.isArray(ctx?.sites)?ctx.sites:[];
+   const settingsFacts={payslipsEnabled,autoDraft,accountants,
+    sites:sites.length,planningSites:sites.filter(x=>x?.canPlan).length,
+    absenceComments:typeof ctx?.absenceComments==='boolean'?ctx.absenceComments:null,
+    recipients:Array.isArray(ctx?.recipients)?ctx.recipients.length:null,
+    personalRateSet:context.role==='worker'?Boolean(personalRate):null,
+    language,role:context.role,kind:context.kind};
+   facts.settings=settingsFacts;
+   const detail={
+    ru:[autoDraft===null?null:'Авточерновики расчётных листков: '+(autoDraft?'включены':'выключены'),
+     accountants===null?null:'бухгалтеров с доступом: '+accountants,
+     sites.length?'площадок: '+sites.length+' (с графиком: '+settingsFacts.planningSites+')':null,
+     settingsFacts.absenceComments===null?null:'комментарии к отсутствиям: '+(settingsFacts.absenceComments?'разрешены':'выключены'),
+     settingsFacts.personalRateSet===null?null:'своя ставка: '+(settingsFacts.personalRateSet?'задана':'не задана'),
+     'язык интерфейса: '+LANGUAGE_NAMES[language]],
+    pl:[autoDraft===null?null:'Automatyczne szkice rozliczeń: '+(autoDraft?'włączone':'wyłączone'),
+     accountants===null?null:'księgowych z dostępem: '+accountants,
+     sites.length?'zakładów: '+sites.length+' (z grafikiem: '+settingsFacts.planningSites+')':null,
+     settingsFacts.absenceComments===null?null:'komentarze do nieobecności: '+(settingsFacts.absenceComments?'dozwolone':'wyłączone'),
+     settingsFacts.personalRateSet===null?null:'własna stawka: '+(settingsFacts.personalRateSet?'ustawiona':'nieustawiona'),
+     'język interfejsu: '+LANGUAGE_NAMES[language]],
+    uk:[autoDraft===null?null:'Авточернетки розрахункових листків: '+(autoDraft?'увімкнено':'вимкнено'),
+     accountants===null?null:'бухгалтерів із доступом: '+accountants,
+     sites.length?'майданчиків: '+sites.length+' (із графіком: '+settingsFacts.planningSites+')':null,
+     settingsFacts.absenceComments===null?null:'коментарі до відсутностей: '+(settingsFacts.absenceComments?'дозволені':'вимкнені'),
+     settingsFacts.personalRateSet===null?null:'своя ставка: '+(settingsFacts.personalRateSet?'задана':'не задана'),
+     'мова інтерфейсу: '+LANGUAGE_NAMES[language]],
+    en:[autoDraft===null?null:'Payslip auto-drafts: '+(autoDraft?'on':'off'),
+     accountants===null?null:'accountants with access: '+accountants,
+     sites.length?'worksites: '+sites.length+' (with planning: '+settingsFacts.planningSites+')':null,
+     settingsFacts.absenceComments===null?null:'absence comments: '+(settingsFacts.absenceComments?'allowed':'off'),
+     settingsFacts.personalRateSet===null?null:'own rate: '+(settingsFacts.personalRateSet?'set':'not set'),
+     'interface language: '+LANGUAGE_NAMES[language]],
+   }[language].filter(Boolean);
+   const settingsAdmin=['agency_admin','factory_admin'].includes(context.role);
+   if(!settingsAdmin){
+    // Workers/foremen have no settings section in the menu: point at
+    // home instead of a nonexistent section, state still reported.
+    const navAction=actions.find(a=>a.type==='navigate'&&a.section==='settings');
+    if(navAction){navAction.section='home';
+     navAction.label=sectionLabel(language,'home',context.role,context.kind);}
+   }
+   return {text:R.settings(settingsAdmin?label
+     :sectionLabel(language,'home',context.role,context.kind),payslipsEnabled)
+    +(detail.length?' '+detail.join('; ')+'.':''),actions,facts,exact:true};
   }
   if(intent==='unsupported'||intent==='support-contact'){
    const contact=intent==='support-contact';
@@ -3980,12 +4296,27 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   let body;try{body=JSON.parse(raw)}catch{return reply(400,{error:'invalid'})}
   if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'invalid'});
   const note=typeof body.note==='string'?body.note.slice(0,1000):'';
-  const organizationId=UUID.test(body.organizationId??'')?body.organizationId:null;
+  const claimedOrg=UUID.test(body.organizationId??'')?body.organizationId:null;
   const section=SECTIONS.has(body.section)?body.section:null;
   const reason=['unsupported','unknown','loading','report','contact'].includes(body.reason)?body.reason:'report';
-  const role=['worker','agency_admin','team_leader','factory_admin','accountant'].includes(body.role)?body.role:null;
-  const kind=['agency','factory'].includes(body.kind)?body.kind:null;
   const language=['pl','ru','uk','en'].includes(body.language)?body.language:null;
+  // A ticket cannot be signed with someone else's role/cabinet:
+  // role, kind and organizationId are verified against the session's
+  // workspace access; body.role/body.kind are ignored entirely, and
+  // an organization the session cannot access signs nothing.
+  let organizationId=null,role=null,kind=null;
+  if(claimedOrg){
+   const access=await internal(request,'/api/workspace-access/'+claimedOrg);
+   const accessOrg=access?.value?.organization;
+   if(access?.status===200&&(!accessOrg?.id||accessOrg.id===claimedOrg)
+    &&['worker','agency_admin','team_leader','factory_admin','accountant']
+     .includes(access.value?.membership?.role)
+    &&['agency','factory'].includes(accessOrg?.kind)){
+    organizationId=claimedOrg;
+    role=access.value.membership.role;
+    kind=accessOrg.kind;
+   }
+  }
   // The request lands in the owner admin panel as a support ticket
   // (request text, role, cabinet, time — no extra personal data) and
   // stays in the server log as before.
@@ -4019,6 +4350,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    h&&['user','assistant'].includes(h.role)&&typeof h.text==='string'&&h.text.trim()
     ?[{role:h.role,text:h.text.slice(0,2000)}]:[]):[];
   const diagnostics=sanitizeDiagnostics(body.diagnostics);
+  // Only the user's own earlier messages may go to the model; earlier
+  // assistant answers carry exact names/sums and stay in Timeax.
+  const userHistory=history.filter(h=>h.role==='user');
   let actionPayload=body.action&&typeof body.action==='object'&&!Array.isArray(body.action)
    &&typeof body.action.kind==='string'?body.action:null;
   // Only server-signed state is trusted; unsigned or tampered state is
@@ -4184,8 +4518,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     ?stripMarkdown(value).slice(0,420):null;
    if(actionPayload.kind==='tour'){
     const plan=tourPlan({language,role:context.role,kind:context.kind,menu,mode:tourMode});
-    let intro=plan.intro,texts={},aiUsed=false;
-    if(model){
+    let intro=plan.intro,texts={},aiUsed=false,budgetHit=false;
+    if(model&&!admitModel())budgetHit=true;
+    else if(model){
      try{
       const raw=await model.complete({system:[
        'You are the built-in assistant of Timeax, guiding this exact person through their own cabinet.',
@@ -4207,12 +4542,14 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
      }
     }
     return reply(200,{text:intro,actions:[],quickReplies:[],aiUsed,state:null,
+     ...(budgetHit?{notice:TEXT[language].rateLimited}:{}),
      tour:{intro,steps:plan.steps.map(step=>({...step,...(texts[step.id]?{text:texts[step.id]}:{})}))}});
    }
    const section=SECTIONS.has(actionPayload.section)?actionPayload.section:'home';
    const {step,text:fallback}=tourSectionAnswer({language,role:context.role,kind:context.kind,menu,section,mode:tourMode});
-   let text=fallback,aiUsed=false;
-   if(model){
+   let text=fallback,aiUsed=false,budgetHit=false;
+   if(model&&!admitModel())budgetHit=true;
+   else if(model){
     try{
      const candidate=stripMarkdown(await model.complete({system:[
       'You are the built-in assistant of Timeax. The user paused the guided tour at the section «'+step.title+'» and asks about it.',
@@ -4227,7 +4564,8 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }
    const actions=menu.some(item=>item.section===step.id)
     ?[{type:'navigate',section:step.id,organizationId,label:step.title}]:[];
-   return reply(200,{text,actions,quickReplies:[],aiUsed,state:null});
+   return reply(200,{text,actions,quickReplies:[],aiUsed,state:null,
+    ...(budgetHit?{notice:TEXT[language].rateLimited}:{})});
   }
   // Understanding layer: Gemini reads the capability map, who is asking
   // and the message with slips, and picks one tool from the registry.
@@ -4236,7 +4574,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   // explicit help and plain scenario answers («да», a date, a rate)
   // bypass the router so confirmations can never be reinterpreted.
   // Any model failure falls back to deterministic routing with an
-  // honest notice. The router prompt carries no personal data.
+  // honest notice. The router prompt carries the map, context and the
+  // user's own words only — no names or records from Timeax data, and
+  // never the assistant's earlier exact answers.
   let routerNotice=null,routedByModel=false;
   const plainAnswer=/^(да|так|tak|yes|нет|nie|ні|no|netto|brutto|нетто|брутто)[.!]?$/i.test(message.trim())
    ||/^\d{1,4}([.,]\d{1,2})?\s*(zł|zl)?$/i.test(message.trim())
@@ -4250,6 +4590,9 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   if(!model||!organizationId||actionPayload||explicitHelp||plainAnswer||intent==='unsupported'||intent==='support-contact'){
    routerLog('skipped','reason='+(!model?'no-key':!organizationId?'no-organization'
     :actionPayload?'action-payload':explicitHelp?'explicit-help':intent==='unsupported'||intent==='support-contact'?intent:'plain-answer'));
+  }else if(!admitModel()){
+   routerLog('skipped','reason=global-budget');
+   routerNotice=TEXT[language].rateLimited;
   }else{
    try{
     const raw=await model.complete({system:[
@@ -4266,7 +4609,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
       +', pendingScenario='+(state?.kind??'none')+'.',
      'Extract a named person into params.person and a named worksite/production into params.site exactly as the user wrote them (never invent or complete a name); a stated day into params.date, an absence range end into params.dateTo and its reason into params.reason.',
      'Return ONLY JSON: {"tool":"<tool id>","params":{"month":"YYYY-MM","date":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","person":"...","site":"...","reason":"...","section":"<section id>","rateCents":1234,"basis":"net|gross","startTime":"HH:MM","endTime":"HH:MM","language":"pl|uk|ru|en","topic":"..."}} with only the params that apply, or {"clarify":"<one short question in the user language>"}.',
-    ].join('\n'),messages:[...history,{role:'user',text:message}]});
+    ].join('\n'),messages:[...userHistory,{role:'user',text:message}]});
     const choice=validateModelChoice(raw,{role:context.role});
     if(choice?.invalid){
      routerLog('fallback','reason=invalid-choice detail='+choice.invalid);
@@ -4324,7 +4667,10 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
   const tool=await runTools(request,{intent,message:toolMessage,organizationId,language,diagnostics,context,actionPayload,state,personalRate,explicitHelp,params:modelParams});
   tool.facts.diagnosticsCount=diagnostics.length;
   let text=tool.text,aiUsed=routedByModel,notice=routerNotice;
-  if(model&&!tool.exact&&!routerNotice){
+  if(model&&!tool.exact&&!routerNotice&&!admitModel())
+   notice=TEXT[language].rateLimited;
+  else if(model&&!tool.exact&&!routerNotice){
+   const modelFacts=factsForModel(tool.facts);
    const system=[
     'You are the built-in assistant of Timeax, workforce timekeeping for agencies, factories and workers.',
     'Answer in the user language ('+language+'), briefly and warmly, like a helpful colleague. The user may speak with slips or voice-recognition errors; infer intent.',
@@ -4340,15 +4686,18 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
     'Never say you cannot send messages or cannot act for the user when the action exists in your tools with confirmation: you draft it, show it, and send it yourself after the user confirms. Carry details from earlier messages (dates, times, reasons) into the draft instead of asking again.',
     capabilityMap(language,{role:context.role,kind:context.kind}),
     'Current context: section='+section+', intent='+intent+', role='+(context.role??'unknown')+', cabinet='+(context.kind??'unknown')+', currentMonth='+context.currentMonth+'.',
-    'TOOL_RESULT: '+JSON.stringify(tool.facts),
-    'Deterministic draft answer (keep its facts, you may phrase it better): '+tool.text,
+    'TOOL_RESULT: '+JSON.stringify(modelFacts),
+    // A draft carrying figures is exact data: it is not sent to the
+    // model. Only a figure-free general draft may be rephrased.
+    ...(/\d|zł/.test(tool.text)?[]
+     :['Deterministic draft answer (keep its facts, you may phrase it better): '+tool.text]),
    ].join('\n');
    try{
-    const candidate=stripMarkdown(await model.complete({system,messages:[...history,{role:'user',text:message}]}))||tool.text;
-    // Numbers in the phrasing must come from tool facts or the user's own
-    // words; anything else (e.g. injected through an organisation name)
-    // keeps the deterministic draft with the exact figures.
-    if(modelNumbersOk(candidate,tool.facts,message+' '+history.map(h=>h.text).join(' '))){
+    const candidate=stripMarkdown(await model.complete({system,messages:[...userHistory,{role:'user',text:message}]}))||tool.text;
+    // Numbers in the phrasing must come from the minimised tool facts
+    // or the user's own words; anything else (e.g. injected through an
+    // organisation name) keeps the deterministic draft.
+    if(modelNumbersOk(candidate,modelFacts,message+' '+userHistory.map(h=>h.text).join(' '))){
      text=candidate;aiUsed=true;
     }else console.warn('[timeax-assistant] model numbers rejected, deterministic draft kept');
    }catch(error){

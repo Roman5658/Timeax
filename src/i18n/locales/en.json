@@ -3066,7 +3066,7 @@
     "closingBody": "You can stop using Timeax and ask support to close your account. Closing an account does not release an organization from its record retention obligations."
   },
   "hostedPrivacy": {
-    "recipientsBody": "Supabase provides authentication and application data storage, Render hosts Timeax, and AZ.pl email sends codes to the address you supply.",
+    "recipientsBody": "Supabase provides authentication and application data storage, Render hosts Timeax, and AZ.pl email sends codes to the address you supply. Cloudflare carries network traffic to Timeax (site protection and delivery), so it processes technical connection data such as the IP address and request headers. When you use the Timeax assistant, Google (the Gemini model) processes the text of your assistant request to the extent described in the assistant section below.",
     "recipientsTitle": "Service providers",
     "responsibilityTitle": "Who is responsible for the data",
     "responsibilityBody": "The Timeax operator is responsible for processing email addresses, account details and information needed to protect sign-in where it determines the purposes and means of that processing. A one-time code is for signing in, not for subscribing to marketing.",
@@ -3106,6 +3106,7 @@
   "team": {
     "unavailable": "Could not load this section. Try refreshing.",
     "refreshUnavailable": "Could not refresh. Showing the last loaded data.",
+    "entriesTruncated": "Showing the latest entries. Older history is not loaded here.",
     "workNotifications": "Work notifications",
     "messages": "Messages",
     "schedule": "Schedule",

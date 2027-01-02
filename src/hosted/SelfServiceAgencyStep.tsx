@@ -10,6 +10,9 @@ import {LegalLink,RegistrationProgress} from '../components/PublicExperience';
 import {StagingSessionPanel} from '../modules/auth/pages/StagingSessionPanel';
 import {createWorkingRegistrationClient,validEmail} from '../modules/auth/registration/contract/registration-client';
 import {PASSWORD_RESET_PATH,passwordResetHeading} from './PasswordResetForm';
+import {browserStorage,clearRegistrationDraft,readRegistrationDraft,saveRegistrationDraft} from './registration-help';
+import {registrationHelpCopy,RequirementsNote,SupportLink,WrongRoleLink} from './RegistrationHelp';
+const AGENCY_DRAFT_KEY='timeax-agency-registration-draft-v1';
 
 const organizationId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 const setup='/api/timeax/agency/setup';
@@ -31,7 +34,10 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  const workerPasswordReauth=existing&&loc.state?.workerPasswordReauth===true;
  const preferEmailCode=existing&&new URLSearchParams(loc.search).get('method')==='code';
  const client=useMemo(()=>createWorkingRegistrationClient(location.origin,fetch.bind(window),existing?'existing':'enrollment'),[existing]);
- const [stage,setStage]=useState<Stage>('check'),[needsPassword,setNeedsPassword]=useState(true),[email,setEmail]=useState(''),[name,setName]=useState(''),[nip,setNip]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [stage,setStage]=useState<Stage>('check'),[needsPassword,setNeedsPassword]=useState(true),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [draft]=useState(()=>readRegistrationDraft(browserStorage('session'),AGENCY_DRAFT_KEY));
+ const [email,setEmail]=useState(draft.email??''),[name,setName]=useState(draft.name??''),[nip,setNip]=useState(draft.nip??'');
+ useEffect(()=>{saveRegistrationDraft(browserStorage('session'),AGENCY_DRAFT_KEY,{email:email.trim(),name,nip})},[email,name,nip]);
  const [workerReady,setWorkerReady]=useState(false);
  const [productionDestinations,setProductionDestinations]=useState<Membership[]>([]);
  const [termsAccepted,setTermsAccepted]=useState(false),[showPassword,setShowPassword]=useState(false);
@@ -43,8 +49,9 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
  const [branchAddress,setBranchAddress]=useState<typeof emptyBranchAddress|null>(null);
  const accept=useCallback((v:{state?:unknown;organizationId?:unknown;passwordRequired?:unknown},reopening=false)=>{
   if(v?.state==='ready'&&organizationId(v.organizationId)){
+   clearRegistrationDraft(browserStorage('session'),AGENCY_DRAFT_KEY);
    const home='/workspace/'+v.organizationId;
-   navigate([home+'/workers',home+'/workers?tab=applications'].includes(returnTo)?returnTo:home,{replace:true});return;
+   navigate(returnTo==='/accountant/invitation'||[home+'/workers',home+'/workers?tab=applications'].includes(returnTo)?returnTo:home,{replace:true});return;
   }
   if(v?.state==='details-required'){
    setNeedsPassword(v.passwordRequired===true);setStage(reopening?'resume':'details');return;
@@ -52,6 +59,8 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   throw Error('service-unavailable');
  },[navigate,returnTo]);
  const destinations=useCallback(async(signal:AbortSignal,onlyKnown=false)=>{
+  // An accountant invitation code is waiting on its page; go back to it.
+  if(returnTo==='/accountant/invitation'&&!signal.aborted){navigate(returnTo,{replace:true});return;}
   const scope=await client.context(signal);
   if(signal.aborted)return;
   if(scope?.workerSelfService){
@@ -79,7 +88,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    }catch{if(signal.aborted)return}
   }
   setStage('destinations');
- },[client,navigate,workerPasswordReauth]);
+ },[client,navigate,workerPasswordReauth,returnTo]);
  const refresh=useCallback(async(reopening=false)=>{
   if(controller.current)return;
   const c=new AbortController();controller.current=c;
@@ -108,6 +117,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   if(stage==='password'&&!validEmail(email.trim()))return;
   if(stage==='details'&&!termsAccepted){setError('terms-required');return;}
   const c=new AbortController();controller.current=c;setBusy(true);setError('');
+  let keepPassword=false;
   try{
    const path=stage==='password'?'/api/timeax/auth/public/password':setup;
    const body=stage==='password'?{email:email.trim(),password}:{agencyName:name,nip,termsVersion,...(branchAddress?{locationAddress:branchAddress}:{}),...(needsPassword?{password}:{})};
@@ -119,6 +129,8 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
   }catch(e){
    if(!c.signal.aborted){
     const key=e instanceof Error?e.message:'unavailable';
+    // An error in another field must not wipe the typed password.
+    keepPassword=!['invalid-credentials','invalid-password'].includes(key);
     if(key==='location-address-required'){setBranchAddress(emptyBranchAddress);setNeedsPassword(false);setError('');return;}
     setError(key);
     if(stage==='details'&&!['invalid-name','invalid-nip','invalid-password','terms-required','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'].includes(key)){
@@ -127,7 +139,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    }
   }
   finally{
-   if(!c.signal.aborted){setBusy(false);setPassword('');setShowPassword(false)}
+   if(!c.signal.aborted){setBusy(false);if(!keepPassword){setPassword('');setShowPassword(false)}}
    if(controller.current===c)controller.current=null;
   }
  }
@@ -164,7 +176,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    <button type="button" className="button button--outline button--full" disabled={busy} onClick={()=>void restartRegistration()}>{t('publicSignup.restartAgency')}</button>
   </div>}
   {stage==='code'&&<>
-   {!existing&&<p className="muted-copy">{t('publicSignup.agencyNameAfterCode')}</p>}
+   {!existing&&<><RequirementsNote kind="agency"/><p className="muted-copy">{t('publicSignup.agencyNameAfterCode')}</p></>}
    <StagingSessionPanel guided simple signup={!existing} termsHref={existing?undefined:termsHref} purpose={existing?'existing':'enrollment'} onChanged={()=>void refresh()}/>
   </>}
    {existing&&stage==='destinations'&&<div className="auth-form">{productionDestinations.length>0?productionDestinations.map(m=><Link key={m.membershipId} to={'/workspace/'+m.organizationId}>{m.name} · {t('workspaceRead.'+m.role)}</Link>):<><p role="status">{copy.noWorkspace}</p>
@@ -193,6 +205,7 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
      </button>
     </div>
    </div>}
+   {stage==='details'&&needsPassword&&<p className="muted-copy">{registrationHelpCopy(i18n.resolvedLanguage).passwordHint}</p>}
    {stage==='details'&&<>
     <div className="public-legal-links">
      <LegalLink kind="terms" to={termsHref}/>
@@ -202,11 +215,12 @@ export function SelfServiceAgencyStep({existing}:{existing:boolean}){
    </>}
    <button className="button button--primary button--full" disabled={busy}>{t(stage==='password'?'common.login':'selfService.open')}</button>
   </form>}
-  {error&&<p role="alert" className="registration-error">{t('selfService.'+(errors.includes(error)?error:'service-unavailable'))}</p>}
-  {existing&&(stage==='password'||stage==='code')&&<Link to={PASSWORD_RESET_PATH} state={email.trim()?{email:email.trim()}:undefined}>{passwordResetHeading(i18n.resolvedLanguage??'en')}</Link>}
+  {error&&<><p role="alert" className="registration-error">{t('selfService.'+(errors.includes(error)?error:'service-unavailable'))}</p><SupportLink/></>}
+  {existing&&(stage==='password'||stage==='code'||stage==='unavailable')&&<Link to={PASSWORD_RESET_PATH} state={email.trim()?{email:email.trim()}:undefined}>{passwordResetHeading(i18n.resolvedLanguage??'en')}</Link>}
   {existing&&stage==='password'&&<button type="button" className="button button--outline" disabled={busy} onClick={()=>void switchToCode()}>{copy.otpLogin}</button>}
   {existing&&stage==='code'&&<button type="button" className="button button--outline" onClick={()=>{setStage('password');setError('')}}>{copy.passwordLogin}</button>}
   {existing&&stage!=='destinations'&&<p><Link to="/register">{t('publicExperience.create')}</Link></p>}
   {!existing&&stage!=='details'&&<p><Link to="/login">{t('common.login')}</Link></p>}
+  {!existing&&<WrongRoleLink/>}
  </>;
 }
