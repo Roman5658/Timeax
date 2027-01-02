@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourElementIndex,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,latchTourLoadState,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourElementIndex,tourLoadDisplaySeconds,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
 // A programmatic smooth scroll must yield to the person's own touch:
@@ -379,7 +379,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  const [tourRun,setTourRun]=useState(0);
  const tourNavTokenRef=useRef(0);
  const tourNavPhaseRef=useRef<TourNavPhase>('section');
- const tourStepStartRef=useRef<{key:string;at:number;readyAt:number|null}>({key:'',at:0,readyAt:null});
+ const tourStepStartRef=useRef<{key:string;at:number;readyAt:number|null;empty?:boolean}>({key:'',at:0,readyAt:null});
  // Visible assistant cursor for actions. Visual only (pointer-events:
  // none); the existing handler runs after the press ring, never a DOM
  // click by the cursor itself. Stop/Esc before the press cancels it.
@@ -812,15 +812,24 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const sameRect=(a:TourRect|null,b:TourRect|null)=>
    a===b||Boolean(a&&b&&Math.abs(a.top-b.top)<1&&Math.abs(a.left-b.left)<1
     &&Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1);
-  const measure=()=>{
-   if(cancelled)return;
+  const measure=():SectionLoadState|null=>{
+   if(cancelled)return null;
    closeMenu();
    const {probe,heading}=probeTourStep(step);
    const elapsed=Date.now()-tourStepStartRef.current.at;
-   const assessed=assessSectionLoad(probe,elapsed);
-   if(assessed.state==='ready'&&tourStepStartRef.current.readyAt===null)
+   const probed=assessSectionLoad(probe,elapsed);
+   if(probed.state==='ready'&&tourStepStartRef.current.readyAt===null){
     tourStepStartRef.current.readyAt=Date.now();
-   const seconds=Math.floor(elapsed/1000);
+    tourStepStartRef.current.empty=probed.empty;
+   }
+   // A step that already loaded stays finished: after the guide
+   // closes the rate window itself, its elements leave the screen
+   // and the probe alone would flip the step back to loading and
+   // then to a timeout. No second wait after the drawer closes.
+   const assessed=latchTourLoadState(probed,
+    tourStepStartRef.current.readyAt!==null,
+    tourStepStartRef.current.empty);
+   const seconds=tourLoadDisplaySeconds(elapsed);
    setTourLoad(current=>current.index===tour.index&&current.state===assessed.state
     &&current.seconds===seconds&&Boolean(current.empty)===assessed.empty?current
     :{index:tour.index,state:assessed.state,seconds,epoch:current.epoch,empty:assessed.empty});
@@ -850,9 +859,10 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    }
    if(step.id==='personal-rate'&&assessed.state==='ready'
     &&!tourElementRef.current.frozen&&!tourElementRef.current.closing
-    &&readyFor>=(step.elements?.length??0)*TOUR_ELEMENT_DWELL_MS+500){
-    // Shown the rate field and the netto/brutto choice: now the
-    // guide itself moves to the drawer's ×, presses it visibly and
+    &&readyFor>=Math.max(0,(step.elements?.length??1)-1)*TOUR_ELEMENT_DWELL_MS+1400){
+    // Shown the rate field, then the netto/brutto choice briefly:
+    // now the guide itself moves to the drawer's ×, presses it
+    // visibly and
     // closes the window it opened — the person closes nothing by
     // hand and the tour continues from the home screen. A touch
     // inside the drawer freezes this (they may be typing a rate);
@@ -897,6 +907,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
      window.scrollBy({top:r.top-84,behavior:reduced?'auto':'smooth'});
     }
    }
+   return assessed.state;
   };
   closeMenu();
   measure();
@@ -907,14 +918,19 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;measure()})};
   const pollWhileLoading=()=>{
    if(cancelled)return;
-   measure();
+   const state=measure();
    // Keep re-measuring briefly after ready: the target panel/button
    // may render after the section (templates, absence button), and
    // the element sequence walks one named element at a time.
+   // While still loading, poll until the honest timeout itself —
+   // stopping the poll at 8 s froze the card on «Загружаю… 8 с»
+   // and a much later scroll re-measure then reported 99 s against
+   // the promised 15-second limit (live defect 2027-01-02).
    const sequenceMs=(step.elements?.length??0)*TOUR_ELEMENT_DWELL_MS+3000;
    const readyAt=tourStepStartRef.current.readyAt;
-   if(Date.now()-tourStepStartRef.current.at<8000
-    ||(readyAt!==null&&Date.now()-readyAt<sequenceMs))
+   if(state==='loading'
+    ||(state==='ready'&&(Date.now()-tourStepStartRef.current.at<8000
+     ||(readyAt!==null&&Date.now()-readyAt<sequenceMs))))
     poll=window.setTimeout(pollWhileLoading,400);
   };
   poll=window.setTimeout(pollWhileLoading,400);

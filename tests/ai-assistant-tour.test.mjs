@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourElementIndex,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_RATE_MENU_LABEL,TOUR_ELEMENT_DWELL_MS,TOUR_LOAD_TIMEOUT_MS,TOUR_STEP_ELEMENTS} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,latchTourLoadState,nextCursorPhase,planCursorMove,tourElementIndex,tourLoadDisplaySeconds,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_RATE_MENU_LABEL,TOUR_ELEMENT_DWELL_MS,TOUR_LOAD_TIMEOUT_MS,TOUR_STEP_ELEMENTS} from '../src/hosted/assistant-tour.ts';
 import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
@@ -134,13 +134,35 @@ test('tour waits for the section to really load before explaining it',()=>{
  // Honest timeout instead of inventing content.
  assert.equal(assessSectionLoad(loading,TOUR_LOAD_TIMEOUT_MS).state,'timeout');
  assert.match(TOUR_COPY.ru.loading('График',7),/Загружаю раздел «График»… 7 с/);
- assert.match(TOUR_COPY.ru.loadTimeout('График',25),/не загрузился/);
+ assert.match(TOUR_COPY.ru.loadTimeout('График',15),/не загрузился за 15 с/);
  assert.equal(TOUR_COPY.ru.waitMore,'Подождать ещё');
+ // Shown seconds never run past the promised 15-second limit, even
+ // when a re-measure happens long after the wait ended (live defect:
+ // «не загрузился за 99 с»).
+ assert.equal(tourLoadDisplaySeconds(0),0);
+ assert.equal(tourLoadDisplaySeconds(8400),8);
+ assert.equal(tourLoadDisplaySeconds(TOUR_LOAD_TIMEOUT_MS),15);
+ assert.equal(tourLoadDisplaySeconds(99000),15);
+ // A step that already loaded stays finished: after the guide
+ // closes the rate window itself, the elements leaving the screen
+ // must not flip it back to loading/timeout.
+ const gone={state:'loading',empty:false,reason:'no-content'};
+ assert.equal(latchTourLoadState(gone,true).state,'ready');
+ assert.equal(latchTourLoadState({...gone,state:'timeout'},true,true).empty,true);
+ assert.equal(latchTourLoadState(gone,false).state,'loading');
+ assert.equal(latchTourLoadState({state:'ready',empty:true},false).empty,true);
  // Manual advance only: no auto-advance helper, no progress bar.
  const tourSource=readFileSync(new URL('../src/hosted/assistant-tour.ts',import.meta.url),'utf8');
  assert.doesNotMatch(tourSource,/tourAutoAdvanceMs/);
  const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
  assert.match(assistant,/assessSectionLoad\(probe,elapsed\)/);
+ // Ready is latched, shown seconds are capped at the limit, and
+ // the loading poll runs until the timeout itself instead of
+ // freezing the card at 8 s.
+ assert.match(assistant,/latchTourLoadState\(probed,/);
+ assert.match(assistant,/tourLoadDisplaySeconds\(elapsed\)/);
+ assert.match(assistant,/state==='loading'/);
+ assert.doesNotMatch(assistant,/Math\.floor\(elapsed\/1000\)/);
  assert.match(assistant,/tourCopy\.loading\(step\.title,load\.seconds\)/);
  assert.match(assistant,/tourCopy\.waitMore/);
  assert.match(assistant,/probeTourStep/);
@@ -165,6 +187,11 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.doesNotMatch(css,/-webkit-line-clamp/); // full text, manual next
  assert.match(css,/\.ai-tour-loading\{[^}]*overflow-wrap:normal/);
  assert.match(css,/\.ai-tour-actions\{[^}]*flex-wrap:wrap/);
+ // Button labels wrap inside the button, never clipped at the
+ // edges («Подождать ещё» lost its first/last letters live).
+ assert.match(css,/\.ai-tour-actions button\{[^}]*white-space:normal[^}]*overflow:visible/);
+ assert.doesNotMatch(css,/\.ai-tour-actions button\{[^}]*text-overflow:ellipsis/);
+ assert.match(css,/\.ai-tour-card-head strong\{[^}]*white-space:normal/);
  assert.match(css,/max-height:min\(250px,42dvh\)/);
 });
 
