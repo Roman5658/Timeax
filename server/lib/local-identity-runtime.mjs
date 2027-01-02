@@ -5,6 +5,7 @@ import {isScopedReadQuery} from './scoped-read-query.mjs';
 import {logDenied} from './denied-log.mjs';
 import {ACCOUNT_ADMIN_ROUTE} from './account-admin.mjs';
 import {createOperationalErrorJournal} from './operational-error-journal.mjs';
+import {createSupportRequests} from './support-requests.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {SESSION_RENEWAL_WINDOW_MS,SESSION_TTL_SECONDS} from './web-session-store.mjs';
 import {createPublicEmailRoutes} from './public-email-routes.mjs';
@@ -36,7 +37,7 @@ export function createLocalIdentityRuntime({origin,...options}){
  if(!loopback.test(origin))throw Error('The local listener must use a loopback origin');
  return createEmailIdentityRuntime({origin,...options,localLoopback:true,admitSend:()=>true,signupHook:null});
 }
-export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,billingProfileFactory=null,enterpriseQuoteFactory=null,ownerPromoTestFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now,env=process.env,assistantFetch}){
+export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLength,admitSend,signupHook,onboardingStore=null,locationStore=null,publicNip=null,publicNipManagementFactory=null,branchSignupStore=null,workspaceFactory=null,accountAdminFactory=null,agencyProductionsFactory=null,agencyOperationsFactory=null,sessionStore=null,pushService=null,stationaryCalendarFactory=null,stationaryAgencyFactory=null,incidentStorage=null,supportStorage=null,incidentScopeKey,leaderAccess=null,factoryProfileFactory=null,billingProfileFactory=null,enterpriseQuoteFactory=null,ownerPromoTestFactory=null,localLoopback=false,captureNfcOtpProof=false,now=Date.now,env=process.env,assistantFetch}){
  if(!localLoopback && (!['https://timeax.pl','https://www.timeax.pl'].includes(origin)||typeof signupHook?.handler!=='function'))
   throw Error('HTTPS Timeax signup must use the verified provider hook');
  const name=localLoopback?'timeax-loopback-email-identity':'__Host-timeax-email-identity';
@@ -45,6 +46,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const sessionMaxAge=sessionStore?.maxAge??SESSION_TTL_SECONDS;
  const sessions=new Map(),removedSubjects=new Map(),workerProofs=new Map(),leaderPasswordProofs=new Map(),nfcOtpProofs=new Map(),sessionUpgrades=new Map();
  const incidents=accountAdminFactory?createOperationalErrorJournal({now,scopeKey:incidentScopeKey,storage:incidentStorage}):null;
+ const supportRequests=createSupportRequests({now,storage:supportStorage});
  let journalTimer=null;
  function purge(){
   const current=now();
@@ -169,7 +171,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
  const enterpriseQuote=enterpriseQuoteFactory?.(resolve);
  const ownerPromoTest=!localLoopback?ownerPromoTestFactory?.(resolve):null;
  ops=onboarding&&agencyOperationsFactory?.(resolve);
- const assistant=createAssistantHandler({origin,resolveSession:resolve,env,fetchImpl:assistantFetch,now,
+ const assistant=createAssistantHandler({origin,resolveSession:resolve,env,fetchImpl:assistantFetch,now,supportRequests,
   callInternal:async(request,path,body)=>{
    const target=new URL(path,origin);
    const handler=target.pathname.startsWith('/api/workspace-access/')?workspace:ops?.find(target.pathname);
@@ -191,7 +193,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(operation!=='sessions')removedSubjects.set(subject,now()+ttl*1000);
   for(const [id,proof] of workerProofs)if(proof.credential.subject===subject)workerProofs.delete(id);
   for(const [id,s] of sessions)if(s.issuer===ISSUER&&s.subject===subject)sessions.delete(id);
- },incidents,resolve);
+ },incidents,resolve,supportRequests);
  const push=pushService?.routes(resolve);
  async function promoteWorkerSession(request){
   if(request.method!=='POST')return reply(405,{error:'not-allowed'});
@@ -305,7 +307,7 @@ export function createEmailIdentityRuntime({origin,provider,pendingStore,otpLeng
   if(incidents&&!journalTimer){journalTimer=setInterval(()=>incidents.maintenance(),60*60*1000);journalTimer.unref?.();}
  },
  stopPush(){pushService?.stop();if(journalTimer){clearInterval(journalTimer);journalTimer=null}},
- flushIncidents:()=>incidents?.flush(),
+ flushIncidents:()=>Promise.all([incidents?.flush(),supportRequests.flush()]),
  async handler(request){
   incidents?.begin(request);
   try{

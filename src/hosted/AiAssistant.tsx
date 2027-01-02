@@ -1084,12 +1084,14 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   }finally{setBusy(false);}
  }
 
- async function report(){
+ async function report(action?:Action){
   try{
    const lastUser=[...messages].reverse().find(m=>m.role==='user')?.text??'';
+   const note=typeof action?.payload?.text==='string'?action.payload.text:lastUser;
+   const reason=typeof action?.payload?.reason==='string'?action.payload.reason:'report';
    const response=await fetch('/api/timeax/assistant/report',{method:'POST',credentials:'same-origin',cache:'no-store',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({note:lastUser,organizationId,section,diagnostics:diagnosticSnapshot({section})})});
+    body:JSON.stringify({note,reason,role,kind,language:lang,organizationId,section,diagnostics:diagnosticSnapshot({section})})});
    if(!response.ok)throw Error('report');
    setMessages(prev=>[...prev,{role:'assistant',text:copy.reported}]);
   }catch{
@@ -1109,7 +1111,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     ()=>void send(action.confirmText??action.label,{display:action.label,payload:action.payload}));
    return}
   if(action.type==='report'){
-   void runWithCursor(action.label,buttonRect,()=>void report());return}
+   void runWithCursor(action.label,buttonRect,()=>void report(action));return}
   if(action.type==='reload'||action.type==='refresh'){
    // Soft refresh: the section re-reads its data, the page, chat and
    // diagnostics stay. Never a full window reload.
