@@ -62,7 +62,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   if([config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.accountAdmin?.password,config.agencyProductions?.password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(password))throw Error('Independent session credential required');
   const lane=scoped({host:config.host,ca:config.ca,role,password,namespace:'timeax_api',
    functions:[{signature,owner:'postgres',sha256:sha}],statements:[statement]});
-  await lane.preflight();
+  await lane.preflight({discard:true});
   sessionStore=createWebSessionStore(lane,{persistent});
  }
  let onboardingStore=null,workspaceFactory=null,sharedWorkspaceStore=null,accountAdminFactory=null,agencyProductionsFactory=null;
@@ -78,7 +78,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    password:config.agencyOnboardingPassword,namespace:'timeax_api',functions:[{signature,owner:'postgres',sha256:config.selfService.functionSha}],statements:[statement,createStatement]});
   const workspaces=scoped({host:config.host,ca:config.ca,role:WORKSPACE_ROLE,password:config.workspaceReadPassword,
    namespace:'timeax_api',functions:WORKSPACE_FUNCTIONS,statements:[WORKSPACE_SQL]});
-  await Promise.all([workspaces.preflight(),lane.preflight()]);
+  await Promise.all([workspaces.preflight({discard:true}),lane.preflight({discard:true})]);
   async function read(identity,name=null,nip=null,termsVersion=null){
    const args=[identity.issuer,identity.subject,name,nip];
    const result=await (termsVersion?lane.query(createStatement,[...args,termsVersion]):lane.query(statement,args));
@@ -93,7 +93,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   const {password,functionSha}=config.agencyProductions;
   const lane=scoped({host:config.host,ca:config.ca,role:'timeax_factory_setup_login',password,namespace:'timeax_api',
    functions:[{signature:'timeax_api.factory_setup(text,text,text,jsonb)',owner:'timeax_factory_setup_owner',sha256:functionSha}],statements:[FACTORY_SQL]});
-  if(await lane.preflight().then(()=>true,()=>false))agencyProductionsFactory=resolveSession=>createFactorySetupHandler({origin:config.origin,resolveSession,
+  if(await lane.preflight({discard:true}).then(()=>true,()=>false))agencyProductionsFactory=resolveSession=>createFactorySetupHandler({origin:config.origin,resolveSession,
     store:createFactorySetupStore(lane),productionRoles:true,now});
  }
  let locationStore=null;
@@ -108,7 +108,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   try{
    const lane=scoped({host:config.host,ca:config.ca,role:LOCATION_ROLE,password:locationKey,namespace:'timeax_api',
     functions:[{signature:LOCATION_RPC,owner:'postgres',sha256:locationSha}],statements:[LOCATION_SQL]});
-   await lane.preflight();
+   await lane.preflight({discard:true});
    locationStore=createLocationStore(lane,{mode:locationMode});
   }catch{/* Leave the unconfigured feature off, not ordinary sign-in. */}
  }
@@ -119,7 +119,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
     config.accountAdmin?.support?.password,config.agencyProductions?.password,locationKey,env.TIMEAX_WEB_PUSH_DB,env.TIMEAX_LEADER_ACCESS_DB,
     env.TIMEAX_FACTORY_PROFILE_DB,env.TIMEAX_BRANCH_SELF_SIGNUP_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(nipPassword)){
   try{const lane=scoped({host:config.host,ca:config.ca,role:PUBLIC_NIP_ROLE,password:nipPassword,namespace:'timeax_api',functions:[{signature:PUBLIC_NIP_RPC,owner:'postgres',sha256:nipSha}],statements:[PUBLIC_NIP_SQL]});
-   await lane.preflight();publicNipLane=lane;
+   await lane.preflight({discard:true});publicNipLane=lane;
   }catch{/* public lookup is optional, not part of signup readiness */}
  }
  const publicNip=createPublicNipHandler({origin:config.origin,lane:publicNipLane,now});
@@ -132,7 +132,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    ...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(managePassword)){
   try{const manageLane=scoped({host:config.host,ca:config.ca,role:NIP_MANAGE_ROLE,password:managePassword,namespace:'timeax_api',
    functions:[{signature:NIP_MANAGE_RPC,owner:'postgres',sha256:manageSha}],statements:[NIP_MANAGE_SQL]});
-   await manageLane.preflight();publicNipManagementFactory=resolveSession=>createPublicNipManagementHandler({origin:config.origin,lane:manageLane,resolveSession,now});
+   await manageLane.preflight({discard:true});publicNipManagementFactory=resolveSession=>createPublicNipManagementHandler({origin:config.origin,lane:manageLane,resolveSession,now});
   }catch{/* Management remains unavailable without its own pinned least-privilege lane. */}
  }
  let branchSignupStore=null;
@@ -142,7 +142,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   try{
    const lane=scoped({host:config.host,ca:config.ca,role:BRANCH_SIGNUP_ROLE,password:branchKey,namespace:'timeax_api',
     functions:[{signature:BRANCH_SIGNUP_RPC,owner:'postgres',sha256:branchSha}],statements:[BRANCH_SIGNUP_SQL]});
-   await lane.preflight();
+   await lane.preflight({discard:true});
    branchSignupStore=createBranchSignupStore(lane);
   }catch{/* Leave the authorization-gated feature off. */}
  }
@@ -158,7 +158,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,env.TIMEAX_WEB_PUSH_DB,...Object.values(config.agencyOperations??{}).map(v=>v?.password)].includes(leaderKey)){
   try{
    const db=scoped({host:config.host,ca:config.ca,role:LEADER_ACCESS_ROLE,password:leaderKey,namespace:'timeax_api',functions:[{signature:LEADER_ACCESS_RPC,owner:LEADER_ACCESS_OWNER,sha256:leaderSha}],statements:[LEADER_ACCESS_SQL]});
-   await db.preflight();leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
+   await db.preflight({discard:true});leaderAccess=createLeaderAccess({origin:config.origin,lane:db,pepper:Buffer.from(leaderPepper,'hex'),now});
   }catch{/* Keep existing sign-in and invitations available. */}
  }
  let enterpriseQuotes=null,enterpriseQuoteFactory=null;
@@ -199,7 +199,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   try{
    const lane=scoped({host:config.host,ca:config.ca,role:FACTORY_PROFILE_ROLE,password:factoryProfileKey,namespace:'timeax_api',
     functions:[{signature:FACTORY_PROFILE_RPC,owner:FACTORY_PROFILE_OWNER,sha256:factoryProfileSha}],statements:[FACTORY_PROFILE_SQL]});
-   await lane.preflight();factoryProfileFactory=resolveSession=>createFactoryProfileHandler({origin:config.origin,lane,resolveSession,now});
+   await lane.preflight({discard:true});factoryProfileFactory=resolveSession=>createFactoryProfileHandler({origin:config.origin,lane,resolveSession,now});
   }catch{/* Profile settings stay unavailable until their isolated SQL lane is ready. */}
  }
  const nfcPasswords=[config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.accountAdmin?.password,config.accountAdmin?.support?.password,config.agencyProductions?.password,password,...Object.values(config.agencyOperations??{}).map(v=>v?.password)];
@@ -239,7 +239,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
   const lane=scoped({host:config.host,ca:config.ca,role:ACCOUNT_ADMIN_ROLE,password,namespace:'timeax_api',
    functions:[{signature:ACCOUNT_ADMIN_SIGNATURE,owner:'postgres',sha256:functionSha}],statements:[ACCOUNT_ADMIN_SQL]});
   // A missing admin migration must never take normal login or registration down.
-  if(await lane.preflight().then(()=>true,()=>false)){
+  if(await lane.preflight({discard:true}).then(()=>true,()=>false)){
    let supportLane=null;
    const support=config.accountAdmin.support;
    if(support&&![password,config.password,config.agencyOnboardingPassword,config.workspaceReadPassword,config.webSessions?.password,config.agencyProductions?.password,
@@ -247,7 +247,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
     try{
      const candidate=scoped({host:config.host,ca:config.ca,role:ACCOUNT_SUPPORT_ROLE,password:support.password,namespace:'timeax_api',
       functions:[{signature:ACCOUNT_SUPPORT_SIGNATURE,owner:'postgres',sha256:support.sha}],statements:[ACCOUNT_SUPPORT_SQL]});
-     await candidate.preflight();supportLane=candidate;
+     await candidate.preflight({discard:true});supportLane=candidate;
     }catch{/* keep existing owner admin available if support is not configured */}
    }
    const nfcCancellationFactory=supportLane&&sessionStore&&config.webSessions?.persistent
@@ -271,7 +271,7 @@ export async function assembleHostedEmailAuth(config,{fetchImpl=globalThis.fetch
    pushService=createDeferredPushService({
     recoverable:temporaryAgencyLaneError,
     async initialize(){
-     await db.preflight();
+     await db.preflight({discard:true});
      return createPushService({origin:config.origin,lane:db,publicKey,send,report});
     }
    });

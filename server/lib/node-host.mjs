@@ -87,7 +87,10 @@ export function createDeferredRuntime(assembly){
    :/^\/nfc\/stationary-clock(?:\/|$)/.test(path),
   async preflight(){
    if(!runtime)throw Error('Runtime warming');
-   return runtime.preflight();
+   // The public-email runtime preflights every lane during assembly and
+   // exposes no repeat preflight; assembled means ready. The private
+   // runtime does expose one and keeps its live check.
+   return typeof runtime.preflight==='function'?runtime.preflight():true;
   },
   handler:request=>runtime?runtime.handler(request):Promise.resolve(warming()),
   startPush(){runtime?.startPush?.()},

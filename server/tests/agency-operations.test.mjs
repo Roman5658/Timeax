@@ -45,6 +45,14 @@ test('only the enabled agency-owned contexts and settings are mounted',async()=>
  assert.equal(writes.length,1);
  assert.equal(writes[0].args[2],organization);
 });
+test('a temporary profile-lane startup failure keeps company settings mounted',async()=>{
+ const {module}=fixture({transient:'timeax_agency_profile_login'}),ops=await module;
+ assert.equal(ops.enabled.includes('profile'),true);
+ const own='/api/agency-profile/'+organization+'/settings';
+ const r=await ops.find(own)(request(own,{name:'Recovered Agency'}));
+ assert.equal(r.status,200);
+ assert.equal((await r.json()).name,'Recovered Agency');
+});
 test('unknown role and runtime lane failure cannot enable a section',async()=>{
  const {writes,module}=fixture({role:'worker',failed:'timeax_timecards_login'}),ops=await module;
  assert.equal(ops.enabled.includes('timecards'),false);

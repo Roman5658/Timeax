@@ -65,7 +65,7 @@ test('worker terms recover in the same process after both startup probes timed o
  const {dispatch,ops}=await setup({termsPreflight:async()=>{probes++;throw Error('Query read timeout')},termsQuery:async args=>{
   operations.push(args[0]);if(!available)throw Error('Query read timeout');
  }});
- assert.equal(probes,2);
+ assert.equal(probes,3);
  assert.ok(ops.enabled.includes('workerTerms'));
  assert.equal((await dispatch(terms)).status,503);
  available=true;
@@ -88,8 +88,8 @@ test('worker entry and stored terms recover after Supavisor temporarily blocked 
    if(!restored&&['timeax_worker_enrollment_login',WORKER_TERMS_ROLE].includes(role))throw circuitOpen();
   },
  });
- assert.equal(probes.get('timeax_worker_enrollment_login'),2);
- assert.equal(probes.get(WORKER_TERMS_ROLE),2);
+ assert.equal(probes.get('timeax_worker_enrollment_login'),3);
+ assert.equal(probes.get(WORKER_TERMS_ROLE),3);
  assert.ok(ops.enabled.includes('workerTerms'));
  assert.equal((await dispatch('/api/worker-enrollment/terms')).status,503);
  restored=true;
@@ -104,7 +104,7 @@ test('wrong password or unclassified internal failure does not enable worker ent
   assert.equal(ops.workerPassword,undefined);
  }
 });
-test('worker account, terms and timekeeping are attested before office lanes; only the latter discard warm preflight sessions',async()=>{
+test('worker account, terms and timekeeping are attested before office lanes; every lane discards its preflight session',async()=>{
  const critical=new Set(['timeax_worker_enrollment_login','timeax_account_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE]);
  const offices=new Set(['timeax_member_names_login','timeax_payroll_login','timeax_inbox_login','timeax_team_login']);
  const seen=[],fin=new Set();
@@ -117,7 +117,7 @@ test('worker account, terms and timekeeping are attested before office lanes; on
    officePeak=Math.max(officePeak,++officeInFlight);
    await new Promise(setImmediate);officeInFlight--;
   }else if(critical.has(role)){
-   assert.notEqual(options?.discard,true);
+   assert.equal(options?.discard,true);
    corePeak=Math.max(corePeak,++coreInFlight);
    await new Promise(setImmediate);coreInFlight--;fin.add(role);
   }
@@ -141,7 +141,7 @@ test('configured inbox and both hours routes recover without a restart after sta
   lanePreflight:async role=>{if(Object.values(repairLanes).includes(role)){probes.set(role,(probes.get(role)??0)+1);throw transient()}},
   laneQuery:async(role,args)=>{if(Object.values(repairLanes).includes(role)){accessAttempts.push([role,args[2]]);if(!available)throw transient()}},
  });
- assert.deepEqual(Object.fromEntries(probes),Object.fromEntries(Object.values(repairLanes).map(role=>[role,2])));
+ assert.deepEqual(Object.fromEntries(probes),Object.fromEntries(Object.values(repairLanes).map(role=>[role,3])));
  for(const name of Object.keys(repairLanes)){
   assert.ok(ops.enabled.includes(name),name);
   assert.equal((await dispatch(repairPaths[name])).status,503,name);
