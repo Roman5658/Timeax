@@ -1,8 +1,11 @@
 // Tool registry for the Timeax assistant.
 //
 // The model is the understanding layer: it reads the capability map,
-// who is asking (role/cabinet/language/screen/month) and the message
-// with slips, then picks ONE tool from this registry. Code validates
+// who is asking (role/cabinet/language/screen/month), the safe dialogue
+// context (what it did last, without names/sums) and the message with
+// slips, then picks one tool or a short plan of 2-3 tools from this
+// registry — or offers 2-3 clarify buttons when it truly doubts. Code
+// validates
 // the choice: the tool must exist, parameters must be well-formed, and
 // the tool must be allowed for this role/cabinet. Execution always goes
 // through the same internal handlers as the UI buttons, so rights are
@@ -91,28 +94,11 @@ const realDay=value=>DAY.test(value??'')
  &&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
 const SECTIONS=new Set(['home','setup','workers','timecards','factory-timecards','schedule','messages','notifications','payslips','accountants','subscription','settings','teams','own-workers','timesheets','absence','templates']);
 
-// Validate a model tool choice. Returns {tool,params},
-// {clarify} for a clarifying question, {denied} for a foreign role, or
-// {invalid:reason} when the choice is unusable (caller falls back to
-// deterministic routing and logs the reason, without personal data). Numbers the
-// model invents are dropped unless the user stated them: rate/basis
-// params are accepted only when the user text supports them, checked
-// by the caller through parseRate/parseBasis.
-export function validateModelChoice(raw,{role}={}){
- let parsed=raw;
- if(typeof raw==='string'){
-  try{parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim())}catch{return {invalid:'bad-json'}}
- }
- if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {invalid:'not-object'};
- if(typeof parsed.clarify==='string'&&parsed.clarify.trim()){
-  const text=parsed.clarify.replace(/\s+/g,' ').trim().slice(0,300);
-  return text?{clarify:text}:{invalid:'empty-clarify'};
- }
- const tool=BY_ID.get(parsed.tool);
- if(!tool)return {invalid:'unknown-tool'};
- if(role&&!tool.roles.includes(role))return {denied:tool.id};
- const input=parsed.params&&typeof parsed.params==='object'&&!Array.isArray(parsed.params)
-  ?parsed.params:{};
+// Validate model tool parameters. Person/site/reason are free text the
+// user stated; code only checks they are safe bounded strings, then
+// matches them against real cabinet data. A name that matches nobody is
+// reported honestly, never invented.
+function validateParams(input){
  const params={};
  if(typeof input.month==='string'&&MONTH.test(input.month))params.month=input.month;
  if(realDay(input.date))params.date=input.date;
@@ -133,5 +119,83 @@ export function validateModelChoice(raw,{role}={}){
   params.rateCents=input.rateCents;
  if(typeof input.topic==='string'&&input.topic.trim())
   params.topic=input.topic.replace(/[<>{}[\]\\]/g,'').replace(/\s+/g,' ').trim().slice(0,200);
- return {tool,params};
+ return params;
+}
+const paramsOf=value=>validateParams(
+ value&&typeof value==='object'&&!Array.isArray(value)?value:{});
+// One validated step: {tool,params}, {denied} for a foreign role, or
+// {invalid:reason} when unusable.
+function validateStep(step,role){
+ if(!step||typeof step!=='object'||Array.isArray(step))return {invalid:'not-object'};
+ const tool=BY_ID.get(step.tool);
+ if(!tool)return {invalid:'unknown-tool'};
+ if(role&&!tool.roles.includes(role))return {denied:tool.id};
+ return {tool,params:paramsOf(step.params)};
+}
+// Clarify-button options round-trip through the browser as a confirm
+// payload, so they carry only non-personal parameters: no person/site
+// names, no absence reason, no rate/basis, no message topic. A forged
+// payload can therefore only re-run a role-checked read/navigation the
+// user could ask for in words anyway.
+const OPTION_PARAM_KEYS=['month','date','dateTo','section','scan','language','startTime','endTime'];
+function validateOptions(raw,role){
+ if(!Array.isArray(raw))return [];
+ const options=[];
+ for(const item of raw.slice(0,3)){
+  const step=validateStep(item,role);
+  if(!step.tool)continue;
+  const label=safeText(item.label,80);
+  if(label.length<2)continue;
+  const params={};
+  for(const key of OPTION_PARAM_KEYS)if(step.params[key]!==undefined)params[key]=step.params[key];
+  if(options.some(o=>o.tool.id===step.tool.id
+   &&JSON.stringify(o.params)===JSON.stringify(params)))continue;
+  options.push({label,tool:step.tool,params});
+ }
+ return options.length>=2?options:[];
+}
+
+// Validate a model tool choice. Returns {tool,params} for one tool,
+// {plan:[{tool,params}]} for a compound request (2-3 steps, executed
+// in order by code, stopping before anything that needs confirmation),
+// {clarify,options} for a clarifying question with 2-3 interpretation
+// buttons, {special:'support-contact'|'unsupported'} when the model
+// agrees the request is for the developer or beyond the assistant,
+// {denied} for a foreign role, or {invalid:reason} when the choice is
+// unusable (caller falls back to deterministic routing and logs the
+// reason, without personal data). Numbers the model invents are dropped
+// unless the user stated them: rate/basis params are accepted only when
+// the user text supports them, checked by the caller through
+// parseRate/parseBasis.
+export function validateModelChoice(raw,{role}={}){
+ let parsed=raw;
+ if(typeof raw==='string'){
+  try{parsed=JSON.parse(raw.replace(/^```(?:json)?|```$/gm,'').trim())}catch{return {invalid:'bad-json'}}
+ }
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {invalid:'not-object'};
+ if(typeof parsed.clarify==='string'&&parsed.clarify.trim()){
+  const text=parsed.clarify.replace(/\s+/g,' ').trim().slice(0,300);
+  return text?{clarify:text,options:validateOptions(parsed.options,role)}
+   :{invalid:'empty-clarify'};
+ }
+ if(parsed.tool==='support_contact'||parsed.tool==='support-contact')
+  return {special:'support-contact'};
+ if(parsed.tool==='unsupported')return {special:'unsupported'};
+ if(Array.isArray(parsed.plan)){
+  if(!parsed.plan.length||parsed.plan.length>3)return {invalid:'bad-plan'};
+  const plan=[];
+  for(const item of parsed.plan){
+   if(item?.tool==='support_contact'||item?.tool==='support-contact'
+    ||item?.tool==='unsupported')return {invalid:'special-in-plan'};
+   const step=validateStep(item,role);
+   if(step.invalid)return step;
+   if(step.denied)return step;
+   if(plan.some(s=>s.tool.id===step.tool.id
+    &&JSON.stringify(s.params)===JSON.stringify(step.params)))continue;
+   plan.push(step);
+  }
+  if(!plan.length)return {invalid:'bad-plan'};
+  return plan.length===1?plan[0]:{plan};
+ }
+ return validateStep(parsed,role);
 }

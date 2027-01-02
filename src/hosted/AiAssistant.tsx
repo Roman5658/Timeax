@@ -340,6 +340,10 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  // Opaque pending scenario state (e.g. a message draft) round-trips to the
  // server; it is never rendered in the chat.
  const pendingRef=useRef<unknown>(null);
+ // Opaque signed dialogue context (what the assistant did last, no
+ // names/sums): round-trips so follow-ups like «а за прошлый?» inherit
+ // the previous request. Never rendered.
+ const dialogueRef=useRef<unknown>(null);
  const [tour,setTour]=useState<{steps:TourStep[];index:number}|null>(null);
  const [tourAsk,setTourAsk]=useState('');
  // The hint card can collapse to a small plaque so the highlighted
@@ -1064,10 +1068,12 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({message,language:lang,organizationId,section,history,diagnostics:diagnosticSnapshot({section}),
      ...(personalRate?{personalRate:{basis:personalRate.basis,cents:personalRate.cents}}:{}),
-     ...(options?.payload?{action:options.payload}:{}),state:pendingRef.current})});
+      ...(options?.payload?{action:options.payload}:{}),state:pendingRef.current,
+     dialogue:dialogueRef.current})});
    if(!response.ok)throw Error('assistant');
-   const data=await response.json() as {text:string;actions?:Action[];quickReplies?:string[];notice?:string;state?:unknown};
+   const data=await response.json() as {text:string;actions?:Action[];quickReplies?:string[];notice?:string;state?:unknown;dialogue?:unknown};
    pendingRef.current=data.state??null;
+   if('dialogue' in data)dialogueRef.current=data.dialogue??null;
    // A single language action means the user named the language:
    // switch at once, same as the header switcher. Several language
    // actions are choice buttons and wait for the tap.

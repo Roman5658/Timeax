@@ -10,6 +10,7 @@ import "../styles/theme-turquoise.css";
 import "../styles/theme-pink.css";
 import "../styles/theme-neon.css";
 import "../styles/theme-aurora.css";
+import "../styles/theme-mouse.css";
 import "../styles/agency-registration.css";
 import {ThemeProvider} from "../app/ThemeContext";
 import {HostedApp} from "./HostedApp";

@@ -131,7 +131,10 @@ test('asking to contact the developer asks what to write and honestly reports ad
  const body=await ask({message:'Мне надо связаться с разработчиком',language:'ru',organizationId:org,section:'home'});
  assert.match(body.text,/Что написать разработчику\?/);
  assert.equal(body.actions.length,0);
- assert.equal(modelCalls,0);
+ // The router model now gets its chance first, but an explicit
+ // developer request is never downgraded to navigation/message:
+ // the guard keeps the support flow even when the model says navigate.
+ assert.equal(modelCalls,1);
  assert.equal(supportRequests.counts().open,0);
  const draft=await ask({message:'не открывается календарь смен',language:'ru',organizationId:org,
   section:'home',state:body.state});
