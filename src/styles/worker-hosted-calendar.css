@@ -32,3 +32,11 @@
 .worker-cache-spinner{flex:none;animation:worker-cache-spin .85s linear infinite}
 @keyframes worker-cache-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.worker-cache-spinner{animation:none}}
+
+/* Reserve space while data waves arrive: the page must not jump or
+   double blocks under the finger during loading (live video defect).
+   Calendar grid always fits six week rows plus the weekday row. */
+.worker-hosted-calendar .worker-calendar{grid-template-rows:auto repeat(6,minmax(44px,auto));align-content:start}
+.worker-day-panel{min-height:230px}
+.worker-month-summary__freshness{min-height:2.6em}
+.worker-shortcut-surface .quick-template-list{min-height:52px}

@@ -74,7 +74,7 @@ test('visible Tour button next to the assistant starts the tour directly',()=>{
  assert.equal(TOUR_COPY.uk.tour,'Тур');
  assert.equal(TOUR_COPY.pl.tour,'Tur');
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
- assert.match(css,/\.ai-tour-button\{[^}]*backdrop-filter:blur/); // liquid glass like the FAB
+ assert.doesNotMatch(css,/\.ai-tour-button\{[^}]*backdrop-filter/); // no fixed blur: it stutters scroll on iPhone
  assert.match(css,/\.ai-assistant-dock\{[^}]*max-width:calc\(100vw - 28px\)/);
  assert.match(css,/@media \(max-width:480px\)\{[\s\S]*?\.ai-tour-button\{height:44px/);
 });

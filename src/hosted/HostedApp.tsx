@@ -1,3 +1,4 @@
+import {lockBodyScroll} from '../shared/scroll-lock';
 import {useOfflineNfcSync} from './offline-nfc-sync';
 import {LocationInvitePage} from './CompanyLocations';
 import '../styles/notification-target.css';
@@ -120,10 +121,9 @@ function PublicAuthPanel({pathname,closing,onClosed}:{pathname:string;closing:bo
   const node=dialog.current;
   if(!node)return;
   previous.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  const overflow=document.body.style.overflow;
+  const unlockScroll=lockBodyScroll();
   node.showModal();
-  document.body.style.overflow="hidden";
-  return()=>{node.close();document.body.style.overflow=overflow;previous.current?.focus({preventScroll:true})};
+  return()=>{node.close();unlockScroll();previous.current?.focus({preventScroll:true})};
  },[]);
  useEffect(()=>{
   const node=dialog.current;

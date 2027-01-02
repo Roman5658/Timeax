@@ -1,3 +1,4 @@
+import {lockBodyScroll} from "../shared/scroll-lock";
 import {useLayoutEffect,useEffect,useRef,useState} from "react";
 import {X} from "lucide-react";
 import {useTranslation} from "react-i18next";
@@ -12,11 +13,10 @@ export function HostedLegalSheet({kind,opener,onClosed,centered=false}:{kind:Leg
  useLayoutEffect(()=>{
   const node=dialog.current;
   if(!node)return;
-  const overflow=document.body.style.overflow;
+  const unlockScroll=centered?lockBodyScroll():null;
   node.showModal();
-  if(centered)document.body.style.overflow="hidden";
   heading.current?.focus({preventScroll:true});
-  return()=>{node.close();if(centered)document.body.style.overflow=overflow;if(opener.isConnected)opener.focus({preventScroll:true});};
+  return()=>{node.close();unlockScroll?.();if(opener.isConnected)opener.focus({preventScroll:true});};
  },[opener,centered]);
  function close(){
   if(closing)return;
