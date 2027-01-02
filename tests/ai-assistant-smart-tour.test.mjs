@@ -102,11 +102,13 @@ test('tour highlights the section heading, closes the menu, re-measures',()=>{
  assert.match(assistant,/pollWhileLoading/); // re-probes load, no stale frame, no interval fighting scroll
  assert.match(assistant,/setTourRect\(null\)/); // cleared when tour ends
  assert.doesNotMatch(assistant,/portal-mobile-menu'\]\)/); // never opens menu over the tour
- // data-tour-section is used when present, with real-structure
- // fallbacks (page heading, menu link, key button) when it is absent.
+ // data-tour-section is used when present, with the real page
+ // heading as the only fallback; named elements come from explicit
+ // data-tour-element markers, never a guessed key button.
  assert.match(assistant,/data-tour-section="\$\{step\.target\}"/);
  assert.match(assistant,/\.portal-content \.page-heading/);
- assert.match(assistant,/tourKeyButton/);
+ assert.match(assistant,/tourStepElement/);
+ assert.doesNotMatch(assistant,/tourKeyButton/);
  const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
  assert.match(css,/\.ai-tour\{[^}]*z-index:110/); // above the mobile sidebar (102)
 });

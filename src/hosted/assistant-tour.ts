@@ -3,7 +3,11 @@
 // only highlights and explains; it never changes data.
 export type TourLang='pl'|'ru'|'uk'|'en';
 export type TourMenuItem={section:string;label:string;path:string};
-export type TourStep={id:string;title:string;text:string;target:string;path?:string;menuTarget?:string};
+export type TourStep={id:string;title:string;text:string;target:string;path?:string;menuTarget?:string;
+ // Explicit data-tour-element keys the step text actually talks
+ // about, shown in order inside the step. No key = the section
+ // heading only; a foreign button is never substituted.
+ elements?:string[]};
 
 const HELP=/^(help|show me around|tour|тур|покажи тур|guide me|how does (this|the app) work|помощь|помогите|помоги|pomoc|pomocy|dopomoga|допомога|допоможіть|как пользоваться|как пользоваться приложением|объясни приложение|объясни как пользоваться|покажи приложение|обзор приложения|jak korzystać|jak działa aplikacja|wyjaśnij aplikację|pokaż aplikację|як користуватися|поясни застосунок|покажи застосунок)[\s!.?]*$/i;
 export function isHelpRequest(text:string){return HELP.test(text.trim())}
@@ -182,6 +186,28 @@ const TEMPLATES_TEXT:Record<TourLang,string>={
  en:'These are your shift template buttons. The “+” button creates a template with your own times, for example 7 to 15 — or just tell the assistant “create a template from 7 to 15”. Arrange the buttons on screen with “Arrange templates”: drag a template by its handle, Enter pins it, arrow keys move it, the return arrow puts it back into the list. Whether the button records a shift depends on the worksite mode.',
 };
 
+// Elements each step text names, in the order the guide scrolls to
+// and highlights them inside the step (live defect 2027-01-02: the
+// «Мой кабинет» step talked about the month summary while the cursor
+// stood on the absence button). Only elements carrying the matching
+// data-tour-element marker are ever framed; a missing one (no
+// personal rate yet, so no earnings strip) is skipped, never replaced
+// by another button.
+export const TOUR_STEP_ELEMENTS:Record<string,string[]>={
+ home:['home-hours','home-shifts','home-earnings','home-calendar'],
+ 'personal-rate':['personal-rate-amount','personal-rate-basis'],
+ templates:['templates-panel','templates-add'],
+};
+export const TOUR_ELEMENT_DWELL_MS=2400;
+// Which element of the sequence is shown readyForMs after the section
+// loaded: one at a time, then it stays on the last — the person moves
+// to the next step with «Дальше», there is no step auto-advance.
+export function tourElementIndex(count:number,readyForMs:number,
+ dwellMs:number=TOUR_ELEMENT_DWELL_MS):number{
+ if(count<=0)return -1;
+ return Math.min(count-1,Math.max(0,Math.floor(Math.max(0,readyForMs)/dwellMs)));
+}
+
 export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang:TourLang,options:{personalRate?:TourPersonalRate}={}):TourStep[]{
  // Steps follow the visible menu of this account in menu order, so every
  // section the user can see is explained; sections hidden by cabinet
@@ -204,15 +230,20 @@ export function buildTourSteps(role:string,_kind:string,menu:TourMenuItem[],lang
   const text=ROLE_TEXT[variant]?.[lang]??TEXT[variant]?.[lang]
    ??(lang==='en'?TEXT_EN[variant]??TEXT_EN[id]:undefined)
    ??TEXT[id]?.[lang]??FALLBACK[lang](item.label);
-  steps.push({id,title:item.label,text,target:id,path:item.path});
+  steps.push({id,title:item.label,text,target:id,path:item.path,
+   // The worker home text names the hours/shifts/earnings cards and
+   // the calendar — those, in that order, are what gets highlighted.
+   ...(id==='home'&&role==='worker'?{elements:TOUR_STEP_ELEMENTS.home}:{})});
   if(id==='home'&&role==='worker'&&_kind==='agency'){
    // Personal rate and template buttons live on the worker home/menu,
    // not in the menu list — show them explicitly right after home.
    steps.push({id:'personal-rate',title:TOUR_COPY[lang].rateTitle,
     text:RATE_TEXT[lang](options.personalRate),target:'personal-rate',
-    menuTarget:'personal-rate-menu',path:item.path});
+    menuTarget:'personal-rate-menu',path:item.path,
+    elements:TOUR_STEP_ELEMENTS['personal-rate']});
    steps.push({id:'templates',title:TOUR_COPY[lang].templatesTitle,
-    text:TEMPLATES_TEXT[lang],target:'templates',path:item.path});
+    text:TEMPLATES_TEXT[lang],target:'templates',path:item.path,
+    elements:TOUR_STEP_ELEMENTS.templates});
   }
   if(id==='schedule'&&role==='worker'){
    // Workers report absence from the calendar button / absence section;
@@ -264,7 +295,7 @@ export function applyTourPlan(steps:TourStep[],plan:{intro?:string;steps?:TourPl
   const at=merged.findIndex(step=>step.id==='assistant');
   merged.splice(at>=0?at:merged.length,0,{id,
    title:planned.title??id,text:planned.text??planned.chain??'',
-   target:id,path:home?.path,
+   target:id,path:home?.path,elements:TOUR_STEP_ELEMENTS[id],
    ...(id==='personal-rate'?{menuTarget:'personal-rate-menu'}:{})});
  }
  return merged;

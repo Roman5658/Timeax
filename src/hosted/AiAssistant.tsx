@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourNavigationPhases,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourElementIndex,tourNavigationPhases,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
 // A programmatic smooth scroll must yield to the person's own touch:
@@ -85,7 +85,6 @@ const LOADING_TEXT=/загруз|завантаж|открываем|відкр�
 // that fast instead of loading what does not exist. Access/connection
 // errors are not empty states.
 const EMPTY_TEXT=/пока нет|ещё нет|ничего нет|пока пусто|нет (данных|смен|работников|сообщений|уведомлений|записей|часов|листков|табелей|приглашений|заявок|производств|площадок|команд|руководителей|бухгалтеров|подключений|групп|отделов|результатов|черновиков|записанных|запланированных|активных|новых|доступных|назначенных|подтверждённых)|смен нет|поки немає|ще немає|немає (даних|змін|працівників|повідомлень|сповіщень|записів|годин|листків|табелів|запрошень|заявок|виробництв|майданчиків|команд|керівників|бухгалтерів|підключень|груп|відділів|результатів|чернеток|записаних|запланованих|активних|нових|доступних|призначених)|порожньо|brak (danych|zmian|pracowników|wiadomości|powiadomień|wpisów|godzin|rozliczeń|kart|zaproszeń|zgłoszeń|zakładów|zespołów|brygadzistów|księgowych|połączeń|grup|działów|wyników|szkiców|zapisanych|zaplanowanych|aktywnych|nowych|dostępnych|przypisanych|zatwierdzonych)|nie ma (jeszcze )?(zmian|pracowników|wiadomości|powiadomień|godzin|rozliczeń|zakładów|zaproszeń|zgłoszeń|grup|działów|szkiców|zapisanych|zaplanowanych|aktywnych|nowych|dostępnych|przypisanych)|nic tu nie ma|no (data|shifts|workers|messages|notifications|payslips|records|hours|invitations|requests|productions|worksites|teams|results|drafts) yet|nothing (here|saved|recorded) yet|no recorded|no shifts/i;
-const KEY_BUTTON_SKIP=/обновить|refresh|odśwież|оновити|закрыть|close|zamknij|закрити|назад|back|wstecz|меню|menu|помощь|help|pomoc|допомога/i;
 function elementVisible(el:HTMLElement|null):el is HTMLElement{
  if(!el)return false;
  const rect=el.getBoundingClientRect();
@@ -141,22 +140,22 @@ function tourMenuLink(step:TourStep,any=false):HTMLElement|null{
  }
  return null;
 }
-function tourKeyButton(step:TourStep):HTMLElement|null{
- const marked=document.querySelector<HTMLElement>(
-  `[data-tour-action="${step.target}"],[data-tour="${step.target}-action"]`);
- if(marked&&!marked.closest(TOUR_OWN))
-  return elementVisible(marked)?marked:null;
- const main=document.querySelector<HTMLElement>('.portal-content')??document.querySelector<HTMLElement>('main');
- if(!main)return null;
- const candidates=[...main.querySelectorAll<HTMLElement>('button,a.button')]
-  .filter(el=>elementVisible(el)&&!(el as HTMLButtonElement).disabled
-   &&!el.closest('.ai-tour,.ai-assistant-panel,.page-heading')
-   &&(el.textContent??'').trim().length>=2&&(el.textContent??'').trim().length<=60
-   &&!KEY_BUTTON_SKIP.test((el.textContent??'').trim())
-   &&!KEY_BUTTON_SKIP.test(el.getAttribute('aria-label')??''));
- const verb=/добавить|создать|отправить|сообщить|записать|пригласить|выдать|подготовить|dodaj|utwórz|wyślij|zgłoś|zapisz|zaproś|wydaj|przygotuj|додати|створити|надіслати|повідомити|записати|запросити|видати|підготувати|\b(add|create|send|report|record|invite|issue|prepare)\b/i;
- return candidates.find(el=>/primary/.test(el.className))
-  ??candidates.find(el=>verb.test((el.textContent??'').trim()))??null;
+// Only explicit markers are ever highlighted inside a step: the
+// element the step text names, carrying data-tour-element. There is
+// deliberately no "primary-looking button" fallback — it framed the
+// absence button on the «Мой кабинет» step while the text talked
+// about the month summary (live defect 2027-01-02). A missing marker
+// means honestly no frame for that element, never a foreign button.
+function tourStepElement(key:string):HTMLElement|null{
+ const el=document.querySelector<HTMLElement>(`[data-tour-element="${key}"]`);
+ return el&&!el.closest(TOUR_OWN)&&renderedRect(el)?el:null;
+}
+// The «Рассчитать зарплату» drawer the guide opened for the rate
+// step: its own × button, so the guide can close it visibly instead
+// of leaving it for the person to close by hand mid-tour.
+function rateDrawerCloseButton():HTMLElement|null{
+ const field=document.querySelector<HTMLElement>('[data-tour-section="personal-rate"]');
+ return field?.closest('dialog')?.querySelector<HTMLElement>('header button')??null;
 }
 function probeTourStep(step:TourStep):{probe:SectionLoadProbe;heading:HTMLElement|null;key:HTMLElement|null}{
  // The assistant button is either on screen or not; the section
@@ -332,7 +331,9 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   observer?.observe(el);
   return()=>observer?.disconnect();
  },[tour,tourCardCollapsed,tourAskOpen]);
- const [tourKeyRect,setTourKeyRect]=useState<TourRect|null>(null);
+ // Element sequence inside a step: which named element is shown,
+ // frozen once the person touches the page themselves.
+ const tourElementRef=useRef<{key:string;shown:string;frozen:boolean;closing:boolean}>({key:'',shown:'',frozen:false,closing:false});
  const [tourCursorRect,setTourCursorRect]=useState<TourRect|null>(null);
  // Load state of the current tour step: the card explains a section only
  // after it really loaded; until then it says so, with seconds.
@@ -614,7 +615,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   if(!steps.length)return;
   closePeople();
   setOpen(false);setCollapsed(false);tourStepStartRef.current={key:'',at:0,readyAt:null};
-  setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);
+  setTourRect(null);setTourCursorRect(null);
   setTourNav({index:0,phase:'menu-button'});setTourRun(run=>run+1);
   setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});
   // The server reads the capability map, this role/cabinet and the visible
@@ -670,7 +671,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    for(const phase of phases){
     if(!alive())return;
     if(phase==='menu-button'&&menuButton){
-     setPhase(phase);setTourKeyRect(null);setTourCursorRect(null);
+     setPhase(phase);setTourCursorRect(null);
      setTourRect(rectOf(menuButton));
      const ran=await runWithCursor(
       menuButton.getAttribute('aria-label')||tourCopy.openingMenu,
@@ -699,7 +700,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
       if(step.path&&window.location.pathname!==step.path)navigate(step.path);
       break;
      }
-     setPhase(phase);setTourKeyRect(null);setTourCursorRect(null);
+     setPhase(phase);setTourCursorRect(null);
      setTourRect(rectOf(link));
      const target=link;
      const ran=await runWithCursor(step.title,rectOf(target),
@@ -725,12 +726,12 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[tourRun,tour?.index,tour?.steps[tour.index]?.id]);
  // Probe the opened section: heading + real content and no loading
- // indicator/skeleton means ready. Highlight the heading and, where
- // one exists, the section's key button; the guide cursor glides to
- // the heading first, then to the key button. The mobile menu is
- // closed for section steps — it would cover the section.
+ // indicator/skeleton means ready. Highlight only the elements the
+ // step text names, in order, scrolling to each; steps without named
+ // elements frame the heading. The mobile menu is closed for section
+ // steps — it would cover the section.
  useEffect(()=>{
-  if(!tour){setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);return}
+  if(!tour){setTourRect(null);setTourCursorRect(null);return}
   let cancelled=false;let scrolled=false;
   const step=tour.steps[tour.index];
   if(tourNav.index!==tour.index||tourNav.phase!=='section'){
@@ -763,42 +764,71 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    setTourLoad(current=>current.index===tour.index&&current.state===assessed.state
     &&current.seconds===seconds&&Boolean(current.empty)===assessed.empty?current
     :{index:tour.index,state:assessed.state,seconds,epoch:current.epoch,empty:assessed.empty});
-   const keyRect=assessed.state==='ready'&&step.target!=='assistant'&&step.target!=='absence'
-    ?rectOf(tourKeyButton(step)):null;
-   // Real section element only: heading, else the key button, else
-   // the menu link. Never the tour card itself.
-   const headingRect=rectOf(heading);
-   const primary=headingRect??keyRect??rectOf(tourMenuLink(step));
-   if(!headingRect&&heading&&renderedRect(heading)&&assessed.state==='ready'&&!scrolled){
-    // Target panel/button is rendered below the fold (templates panel
-    // under the calendar): scroll the page to it, then re-measure.
-    scrolled=true;
-    const r=heading.getBoundingClientRect();
-    guardSmoothScroll();
-    window.scrollBy({top:r.top-90,behavior:'smooth'});
-   }
-   const usableKey=keyRect&&primary
-    &&Math.abs(keyRect.top-primary.top)+Math.abs(keyRect.left-primary.left)>4?keyRect:null;
-   setTourRect(current=>sameRect(current,primary)?current:primary);
-   setTourKeyRect(current=>sameRect(current,usableKey)?current:usableKey);
    const readyFor=tourStepStartRef.current.readyAt
     ?Date.now()-tourStepStartRef.current.readyAt:0;
-   const cursorRect=assessed.state==='ready'
-    ?(usableKey&&readyFor>1500?usableKey:primary):null;
-   setTourCursorRect(current=>sameRect(current,cursorRect)?current:cursorRect);
-   if(primary&&assessed.state==='ready'&&!scrolled){
-    scrolled=true;
-    // Scroll the highlighted element into the space the card will not
-    // occupy: on phones the card is a compact bottom sheet, so the
-    // element must end above it, never underneath it.
+   if(tourElementRef.current.key!==key)
+    tourElementRef.current={key,shown:'',frozen:false,closing:false};
+   // Highlight only what the step text talks about: the named
+   // elements in order (worker home: hours card, shifts card,
+   // preliminary net, calendar), scrolling the page to each in turn.
+   // Steps without named elements frame the section heading (or the
+   // absence/assistant button the probe returned). An element that
+   // is not rendered is skipped; nothing foreign is substituted and
+   // a missing target means honestly no frame.
+   let primaryEl:HTMLElement|null=null;let elementKey='';
+   if(assessed.state==='ready'&&step.elements?.length){
+    const found=step.elements
+     .map(name=>({name,el:tourStepElement(name)}))
+     .filter((item):item is {name:string;el:HTMLElement}=>Boolean(item.el));
+    if(found.length){
+     const frozenAt=tourElementRef.current.frozen
+      ?found.findIndex(item=>item.name===tourElementRef.current.shown):-1;
+     const pick=found[frozenAt>=0?frozenAt
+      :tourElementIndex(found.length,readyFor)];
+     primaryEl=pick.el;elementKey=pick.name;
+    }
+   }
+   if(step.id==='personal-rate'&&assessed.state==='ready'
+    &&!tourElementRef.current.frozen&&!tourElementRef.current.closing
+    &&readyFor>=(step.elements?.length??0)*TOUR_ELEMENT_DWELL_MS+500){
+    // Shown the rate field and the netto/brutto choice: now the
+    // guide itself moves to the drawer's ×, presses it visibly and
+    // closes the window it opened — the person closes nothing by
+    // hand and the tour continues from the home screen. A touch
+    // inside the drawer freezes this (they may be typing a rate);
+    // leaving the step then still closes it.
+    const closeButton=rateDrawerCloseButton();
+    if(closeButton&&rectOf(closeButton)){
+     tourElementRef.current.closing=true;
+     setTourCursorRect(null);
+     void runWithCursor(closeButton.getAttribute('aria-label')||tourCopy.close,
+      rectOf(closeButton),()=>closeButton.click());
+    }
+   }
+   if(!primaryEl&&!(step.id==='personal-rate'&&tourElementRef.current.closing
+    &&!tourStepElement('personal-rate-amount')))
+    primaryEl=heading;
+   const primary=assessed.state==='ready'?rectOf(primaryEl):null;
+   setTourRect(current=>sameRect(current,primary)?current:primary);
+   setTourCursorRect(current=>sameRect(current,primary)?current:primary);
+   // Scroll the shown element into the space the card will not
+   // occupy: on phones the card is a compact bottom sheet, so the
+   // element must end above it, never underneath it. Scroll only
+   // when the shown element changes (or once for a heading step) —
+   // never fight the person's own scroll, and a touch freezes the
+   // sequence where it is.
+   const elementChanged=elementKey!==''&&tourElementRef.current.shown!==elementKey;
+   if(elementKey)tourElementRef.current.shown=elementKey;
+   if(primaryEl&&assessed.state==='ready'&&!tourElementRef.current.frozen
+    &&(elementChanged||(!elementKey&&!scrolled))){
+    if(!elementKey)scrolled=true;
+    const r=primaryEl.getBoundingClientRect();
     const reserve=window.innerWidth<=640?(tourCardCollapsed?110:Math.min(260,window.innerHeight*0.42)):90;
     const visibleBottom=window.innerHeight-reserve;
-    if(primary.top+primary.height>visibleBottom){
+    if(r.top<76||r.top+r.height>visibleBottom){
+     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
      guardSmoothScroll();
-     window.scrollBy({top:primary.top+primary.height-visibleBottom+12,behavior:'smooth'});
-    }else if(primary.top<76){
-     guardSmoothScroll();
-     window.scrollBy({top:primary.top-76,behavior:'smooth'});
+     window.scrollBy({top:r.top-84,behavior:reduced?'auto':'smooth'});
     }
    }
   };
@@ -813,19 +843,34 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    if(cancelled)return;
    measure();
    // Keep re-measuring briefly after ready: the target panel/button
-   // may render after the section (templates, absence button).
-   if(Date.now()-tourStepStartRef.current.at<8000)
+   // may render after the section (templates, absence button), and
+   // the element sequence walks one named element at a time.
+   const sequenceMs=(step.elements?.length??0)*TOUR_ELEMENT_DWELL_MS+3000;
+   const readyAt=tourStepStartRef.current.readyAt;
+   if(Date.now()-tourStepStartRef.current.at<8000
+    ||(readyAt!==null&&Date.now()-readyAt<sequenceMs))
     poll=window.setTimeout(pollWhileLoading,400);
   };
   poll=window.setTimeout(pollWhileLoading,400);
   window.addEventListener('resize',schedule);
   window.addEventListener('scroll',schedule,true);
+  const freezeSequence=(event:Event)=>{
+   // Tapping the hint card (collapse, ask, next) is not taking over
+   // the page; touching the section/drawer or scrolling is.
+   const target=event.target as HTMLElement|null;
+   if(target?.closest?.('.ai-tour,.ai-assistant-panel,.ai-assistant-dock'))return;
+   if(tourElementRef.current.key===key)tourElementRef.current.frozen=true;
+  };
+  window.addEventListener('touchstart',freezeSequence,{capture:true,passive:true});
+  window.addEventListener('wheel',freezeSequence,{capture:true,passive:true});
   const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setTour(null)};
   window.addEventListener('keydown',onKey);
   return()=>{cancelled=true;window.clearTimeout(poll);
    if(frame)cancelAnimationFrame(frame);
    window.removeEventListener('resize',schedule);
    window.removeEventListener('scroll',schedule,true);
+   window.removeEventListener('touchstart',freezeSequence,true);
+   window.removeEventListener('wheel',freezeSequence,true);
    window.removeEventListener('keydown',onKey)};
   // tourLoad.epoch restarts the wait on "wait longer"; other tourLoad
   // changes are outputs of this effect, not inputs.
@@ -838,8 +883,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   if((tourWasActiveRef.current&&!active)||(active&&stepId!=='personal-rate')){
    // Leaving the rate step (or the tour) closes the rate drawer the
    // guide opened, so the modal never strands over the next section.
-   const field=document.querySelector<HTMLElement>('[data-tour-section="personal-rate"]');
-   field?.closest('dialog')?.querySelector<HTMLElement>('header button')?.click();
+   rateDrawerCloseButton()?.click();
   }
   tourWasActiveRef.current=active;
  },[tour]);
@@ -918,7 +962,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     const item=menu.find(m=>m.section===sec);
     return {id:sec,title:item?.label??sec,text:walkCopy[i],target:sec,path:item?.path};
    }).filter(step=>step.path);
-   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourRect(null);setTourKeyRect(null);setTourCursorRect(null);setTourNav({index:0,phase:'menu-button'});setTourRun(run=>run+1);setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});}
+   if(steps.length){setOpen(false);tourStepStartRef.current={key:'',at:0,readyAt:null};setTourRect(null);setTourCursorRect(null);setTourNav({index:0,phase:'menu-button'});setTourRun(run=>run+1);setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0});}
   }
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
   // The bubble shows the human label, never a technical payload.
@@ -1053,11 +1097,22 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    &&rect.left<cardRect.left+cardRect.width&&rect.left+rect.width>cardRect.left
    &&rect.top<cardRect.top+cardRect.height&&rect.top+rect.height>cardRect.top);
   const frameRect=underCard(tourRect)?null:tourRect;
-  const keyFrameRect=underCard(tourKeyRect)?null:tourKeyRect;
   const goTo=(index:number)=>{
+   if(step.id==='personal-rate'&&!tourElementRef.current.closing){
+    const closeButton=rateDrawerCloseButton();
+    if(closeButton&&rectOf(closeButton)){
+     // Moving on before the guide closed the drawer itself: press
+     // its × visibly first, then continue the tour.
+     tourElementRef.current.closing=true;
+     void runWithCursor(closeButton.getAttribute('aria-label')||tourCopy.close,
+      rectOf(closeButton),()=>closeButton.click())
+      .then(()=>window.setTimeout(()=>goTo(index),320));
+     return;
+    }
+   }
    tourStepStartRef.current={key:'',at:0,readyAt:null};
    setTourAskOpen(false);
-   setTourKeyRect(null);setTourCursorRect(null);
+   setTourCursorRect(null);
    setTourNav({index,phase:'menu-button'});
    setTourLoad({index,state:'loading',seconds:0,epoch:0});
    setTour({...tour,index});
@@ -1080,9 +1135,6 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   return <div className="ai-tour" role="dialog" aria-modal="true" aria-label={step.title}>
    {frameRect&&<div className="ai-tour-highlight" style={{top:frameRect.top-6,left:frameRect.left-6,
       width:frameRect.width+12,height:frameRect.height+12}}/>}
-   {ready&&keyFrameRect&&keyFrameRect!==frameRect&&<div className="ai-tour-highlight is-key"
-    style={{top:keyFrameRect.top-4,left:keyFrameRect.left-4,
-     width:keyFrameRect.width+8,height:keyFrameRect.height+8}}/>}
    <div ref={tourCardRef} className={'ai-tour-card'+(collapsed?' is-collapsed':'')} style={cardStyle}>
     <div className="ai-tour-card-head">
      <small>{tourCopy.step(tour.index+1,tour.steps.length)}</small>
@@ -1120,7 +1172,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   </div>;
  })():null;
  // One visible pointer: the action cursor wins, otherwise the guide
- // cursor glides between the highlighted heading and key button.
+ // cursor sits on the element the step is currently showing.
  const rawGuidePoint=!cursor&&tour&&tourNav.index===tour.index&&tourNav.phase==='section'&&tourCursorRect?cursorTargetPoint(tourCursorRect):null;
  const guideCardEl=tourCardRef.current;
  const guideCardRect=guideCardEl?.getBoundingClientRect();
