@@ -236,6 +236,25 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    return;
   }
   setDraft('');if(inputRef.current)inputRef.current.style.height='auto';
+  // Payslips under key: walk the screen live while the server checks —
+  // «Учёт времени» (hours, timesheets, rates) then «Расчётные листки»
+  // (drafts, deductions). The card never covers the shown section and
+  // the close button stops the walk; the answer reopens the panel.
+  const payslipWalk=role==='agency_admin'&&!options?.payload
+   &&/(листки|листк|зарплату\s+всем|paski|wynagrodzenia\s+wszystkim|розрахунков|payslips|payroll)/i.test(message)
+   &&/(сделай|подготовь|отправ|рассветн|расч|przygotuj|zrób|wyślij|зроби|підготуй|надішл|prepare|make|send)/i.test(message);
+  if(payslipWalk){
+   const walkCopy={
+    ru:['Проверяю часы, табели и ставки работников.','Считаю черновики и проверяю вычеты.'],
+    pl:['Sprawdzam godziny, karty i stawki pracowników.','Liczę szkice i sprawdzam potrącenia.'],
+    uk:['Перевіряю години, табелі й ставки працівників.','Рахую чернетки й перевіряю вирахування.'],
+    en:['Checking workers’ hours, timesheets and rates.','Calculating drafts and checking deductions.']}[lang];
+   const steps=(['timecards','payslips'] as const).map((sec,i)=>{
+    const item=menu.find(m=>m.section===sec);
+    return {id:sec,title:item?.label??sec,text:walkCopy[i],target:sec,path:item?.path};
+   }).filter(step=>step.path);
+   if(steps.length){setOpen(false);setTour({steps,index:0,paused:false});}
+  }
   const history=messages.slice(-8).map(m=>({role:m.role,text:m.text}));
   // The bubble shows the human label, never a technical payload.
   setMessages(prev=>[...prev,{role:'user',text:visible(options?.display??message)}]);
@@ -259,7 +278,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    setMessages(prev=>[...prev,{role:'assistant',text:data.text,actions:data.actions,quickReplies:data.quickReplies,notice:data.notice}]);
   }catch{
    setMessages(prev=>[...prev,{role:'assistant',text:copy.failed}]);
-  }finally{setBusy(false)}
+  }finally{setBusy(false);
+   if(payslipWalk){setTour(null);setOpen(true);}}
  }
 
  async function report(){

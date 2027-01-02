@@ -274,7 +274,7 @@ const hoursLabel=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padSta
 const INTENTS=[
  ['language',/zmienić język|zmienić jezyk|zmiana języka|przełącz\S*\s+język|ustaw\S*\s+język|język\s+na\s+(polski|ukraiński|rosyjski|angielski)|поменять язык|сменить язык|изменить язык|переключить язык|поставь язык|включи язык|язык на (русский|украинский|польский|английский)|змінити мову|поміняти мову|переключити мову|мова на (українську|російську|польську|англійську)|change (the )?language|switch (the )?language|set (the )?language/i],
  ['loading',/not loading|won't load|stuck on loading|dashes instead|не загрузил|не загружают|часть данных|прочерк|вместо часов|пуст.*вместо|nie wczyta|nie ładuj|część danych|kreski zamiast|puste zamiast|не завантажил|частина даних|прочерки|гальмує|тормоз|лагает|завис|медленно|wolno|błąd ładowania|ошибк.*загруз/i],
- ['payslips',/рас+ч[её]т|рас+ветн\S*\s+лист|лист\S*\s+рас+ветн|(?:скинь|покажи|дай|пришли|отправь|хочу|нужен|где|скиньте|покажите)[^.!?]{0,30}лист|зарплатн\S*\s+лист|лист\S*\s+зарплат|pay\s?slip|pay\s?stub|pasek|paski|odcinek|odcinki|rozliczeni\w*\s+wynagrodzeni|wynagrodzeni\w*\s+rozliczeni|wypłat|розрахунков|розрахун\S*\s+лист|(?:скинь|покажи|дай|надішли|хочу|потрібен|де)[^.!?]{0,30}лист|квитанц/i],
+ ['payslips',/(?:сделай|подготовь|подготовить|сделать|посчитай|рассчитай)[^.!?]{0,40}(?:листки|зарплату\s+всем|зарплату\s+работникам)|(?:przygotuj|zrób|policz)[^.!?]{0,40}(?:paski|wynagrodzenia\s+wszystkim|wypłaty\s+wszystkim)|(?:зроби|підготуй|порахуй)[^.!?]{0,40}(?:листки|зарплату\s+всім|зарплату\s+працівникам)|(?:prepare|make|calculate)[^.!?]{0,40}(?:payslips|payroll)|рас+ч[её]т|рас+ветн\S*\s+лист|лист\S*\s+рас+ветн|(?:скинь|покажи|дай|пришли|отправь|хочу|нужен|где|скиньте|покажите)[^.!?]{0,30}лист|зарплатн\S*\s+лист|лист\S*\s+зарплат|pay\s?slip|pay\s?stub|pasek|paski|odcinek|odcinki|rozliczeni\w*\s+wynagrodzeni|wynagrodzeni\w*\s+rozliczeni|wypłat|розрахунков|розрахун\S*\s+лист|(?:скинь|покажи|дай|надішли|хочу|потрібен|де)[^.!?]{0,30}лист|квитанц/i],
  ['delete-shift',/(delete|cancel|remove)[^.!?]{0,40}shift|shift[^.!?]{0,30}(delete|cancel|remove)|(удали|удалить|отмени|отменить|убери|стереть|usuń|usunąć|anuluj|anulować|видали|видалити|скасуй|скасувати)[^.!?]{0,40}(смен|zmian|змін)|(смен|zmian|змін)[^.!?]{0,30}(удали|удалить|отмени|usuń|anuluj|видали|скасуй)/i],
  ['missed-clock',/forgot to clock|missed clock|phone died|battery died|разрядил|разряжен|разряжена|телефон сел|батарея села|розряджений|rozładowany|не отмети|не отсканировал|забыл\S*\s+(отсканир|отметит)|забыла\s+(отсканир|отметит)|пропустил\s+отмет|нет отметки|не отметился|nie odbił|nie odbiła|zapomniał\S*\s+się odbić|rozładował|telefon\s+.*rozładow|не відмітив|не відмітила|не відсканував|забув\s+відмітит|розрядив|missed clock/i],
  ['template-create',/(?:создай|сделай|добавь|utwórz|utworz|zrób|zrob|dodaj|створи|зроби|додай|create|make|add)[^.!?]{0,40}(?:кнопк|шаблон|szablon|template|button)|(?:шаблон|szablon|template)[^.!?]{0,30}(?:\d{1,2}(?::\d{2})?\s*(?:[-–—]|до|do)\s*\d{1,2})/i],
@@ -444,7 +444,7 @@ const TEXT={
   workerPayslipUnavailable:label=>'Не удалось прочитать ваши расчётные листки сейчас, поэтому сумму не выдумываю. Откройте раздел «'+label+'» по кнопке ниже.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Проверил сам за '+month+' в разделе «'+label+'»: готово к выдаче '+ready+', уже выдано '+issued+(prepared?', только что подготовил и рассчитал черновиков: '+prepared:'')+'. Сумма к выдаче: '+money(total)+' netto.',
   payslipsMissing:'Не готовы:',
-  payslipsReason:r=>({'no-rate':'нет сохранённой ставки — задайте ставку в разделе расчётных листков','accountant':'черновик у бухгалтера','hours-changed':'часы изменились после расчёта — пересчитайте черновик','prepare-failed':'не удалось подготовить автоматически — откройте раздел по кнопке ниже'})[r]??r,
+  payslipsReason:r=>({'no-rate':'нет сохранённой ставки — задайте ставку в разделе расчётных листков','accountant':'черновик у бухгалтера','hours-changed':'часы изменились после расчёта — пересчитайте черновик','prepare-failed':'не удалось подготовить автоматически — откройте раздел по кнопке ниже','no-hours':'нет часов/табеля за месяц — проверьте учёт времени'})[r]??r,
   payslipsConfirmAsk:(n,total)=>'Выдать '+n+' листков работникам на '+money(total)+' netto? Они появятся в кабинетах работников. Без вашего подтверждения я не выдаю.',
   payslipsConfirmButton:n=>'Выдать '+n+' листков',
   payslipsConfirmText:month=>'Подтверждаю выдачу расчётных листков за '+month,
@@ -452,6 +452,14 @@ const TEXT={
   payslipsNothing:(month,label)=>'За '+month+' готовых к выдаче листков нет. Проверьте раздел «'+label+'» по кнопке ниже.',
   payslipsNoSources:(month,timeLabel,label)=>'За '+month+' источников часов для листков нет: табель за этот месяц ещё не сохранён или часов нет. Откройте «'+timeLabel+'» по кнопке ниже, сохраните табель — затем я подготовлю листки в разделе «'+label+'».',
   payslipsDisabled:(month,label)=>'Расчётные листки в этом кабинете выключены в настройках раздела «'+label+'». Включите их там по кнопке ниже, затем я подготовлю черновики сам.',
+  payslipsWalk:(timeLabel,label)=>'Прохожу сам по экрану: сначала «'+timeLabel+'» — проверяю часы, табели и ставки, затем «'+label+'» — считаю черновики и вычеты.',
+  payslipsWarn:'Проверьте, пожалуйста:',
+  payslipsDeductionsWarn:name=>name+': ставка brutto, а вычеты не заполнены — проверьте, нужны ли вычеты',
+  payslipsNoHoursWarn:n=>n+' работников без часов/табеля за этот месяц — проверьте «Учёт времени»',
+  payslipsRecheck:'Проверить снова',
+  payslipsWorkerDetail:(name,month,minutes,gross,deductions,net)=>'Табель и расчёт: '+name+' за '+month+' — '+hoursLabel(minutes)+', brutto '+money(gross)+', вычеты '+(deductions||'нет')+', netto '+money(net)+'.',
+  payslipsFinalAsk:(names,total)=>'Отправить '+names+' их расчётные листки? Я пересчитал: итого '+money(total)+' netto. Нажмите на работника выше, чтобы увидеть его табель. Без вашего подтверждения не отправляю.',
+  payslipsIssuedNames:(names,failed)=>'Готово: отправил листки в кабинеты: '+names+'.'+(failed?' Не удалось: '+failed+' — проверьте раздел расчётных листков.':''),
   cabinetOk:role=>'Ваша сессия и доступ к кабинету в порядке (роль: '+role+'). Если экран завис на загрузке, чаще всего сервер просыпался после паузы: подождите до минуты, приложение само повторит загрузку. Если повторяется — нажмите «Сообщить разработчику».',
   cabinetDenied:'Доступ к этому кабинету не подтвердился. Возможные причины: сессия истекла (войдите заново) или агентство ещё не подтвердило ваше подключение. Если вход не помогает — сообщите разработчику кнопкой ниже.',
   absence:'Подготовил путь: откройте раздел отсутствий, выберите сегодня и отправьте уведомление агентству/бригадиру. Я не отправляю сам — подтверждение за вами, чтобы случайно не сообщить не туда.',
@@ -488,7 +496,7 @@ const TEXT={
   workerPayslipUnavailable:label=>'Nie udało się teraz odczytać Twoich rozliczeń, więc kwoty nie wymyślam. Otwórz sekcję „'+label+'” przyciskiem poniżej.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Sam sprawdziłem za '+month+' w sekcji „'+label+'”: gotowych do wydania '+ready+', już wydanych '+issued+(prepared?', właśnie przygotowałem i wyliczyłem szkiców: '+prepared:'')+'. Suma do wydania: '+money(total)+' netto.',
   payslipsMissing:'Nie są gotowe:',
-  payslipsReason:r=>({'no-rate':'brak zapisanej stawki — ustaw stawkę w sekcji rozliczeń','accountant':'szkic jest u księgowego','hours-changed':'godziny zmieniły się po wyliczeniu — przelicz szkic','prepare-failed':'nie udało się przygotować automatycznie — otwórz sekcję przyciskiem poniżej'})[r]??r,
+  payslipsReason:r=>({'no-rate':'brak zapisanej stawki — ustaw stawkę w sekcji rozliczeń','accountant':'szkic jest u księgowego','hours-changed':'godziny zmieniły się po wyliczeniu — przelicz szkic','prepare-failed':'nie udało się przygotować automatycznie — otwórz sekcję przyciskiem poniżej','no-hours':'brak godzin/karty za miesiąc — sprawdź ewidencję czasu'})[r]??r,
   payslipsConfirmAsk:(n,total)=>'Wydać '+n+' rozliczeń pracownikom na '+money(total)+' netto? Pojawią się w gabinetach pracowników. Bez Twojego potwierdzenia nie wydaję.',
   payslipsConfirmButton:n=>'Wydaj '+n+' rozliczeń',
   payslipsConfirmText:month=>'Potwierdzam wydanie rozliczeń wynagrodzeń za '+month,
@@ -496,6 +504,14 @@ const TEXT={
   payslipsNothing:(month,label)=>'Za '+month+' nie ma rozliczeń gotowych do wydania. Sprawdź sekcję „'+label+'” przyciskiem poniżej.',
   payslipsNoSources:(month,timeLabel,label)=>'Za '+month+' nie ma źródeł godzin do rozliczeń: karta czasu za ten miesiąc nie jest jeszcze zapisana albo nie ma godzin. Otwórz „'+timeLabel+'” przyciskiem poniżej i zapisz kartę — potem przygotuję rozliczenia w sekcji „'+label+'”.',
   payslipsDisabled:(month,label)=>'Rozliczenia wynagrodzeń są w tym gabinecie wyłączone w ustawieniach sekcji „'+label+'”. Włącz je tam przyciskiem poniżej, potem sam przygotuję szkice.',
+  payslipsWalk:(timeLabel,label)=>'Przechodzę sam po ekranie: najpierw „'+timeLabel+'” — sprawdzam godziny, karty i stawki, potem „'+label+'” — liczę szkice i potrącenia.',
+  payslipsWarn:'Sprawdź, proszę:',
+  payslipsDeductionsWarn:name=>name+': stawka brutto, a potrącenia są puste — sprawdź, czy są potrzebne',
+  payslipsNoHoursWarn:n=>n+' pracowników bez godzin/karty za ten miesiąc — sprawdź ewidencję czasu',
+  payslipsRecheck:'Sprawdź ponownie',
+  payslipsWorkerDetail:(name,month,minutes,gross,deductions,net)=>'Karta i rozliczenie: '+name+' za '+month+' — '+hoursLabel(minutes)+', brutto '+money(gross)+', potrącenia '+(deductions||'brak')+', netto '+money(net)+'.',
+  payslipsFinalAsk:(names,total)=>'Wysłać '+names+' ich rozliczenia wynagrodzeń? Przeliczyłem: razem '+money(total)+' netto. Kliknij pracownika powyżej, aby zobaczyć jego kartę. Bez Twojego potwierdzenia nie wysyłam.',
+  payslipsIssuedNames:(names,failed)=>'Gotowe: wysłałem rozliczenia do gabinetów: '+names+'.'+(failed?' Nie udało się: '+failed+' — sprawdź sekcję rozliczeń.':''),
   cabinetOk:role=>'Sesja i dostęp do gabinetu są w porządku (rola: '+role+'). Jeśli ekran zatrzymał się na ładowaniu, serwer najpewniej budził się po przerwie: poczekaj do minuty, aplikacja sama ponowi ładowanie.',
   cabinetDenied:'Nie potwierdzono dostępu do tego gabinetu. Możliwe przyczyny: wygasła sesja (zaloguj się ponownie) albo agencja nie potwierdziła jeszcze połączenia.',
   absence:'Otwórz sekcję nieobecności, wybierz dziś i wyślij zgłoszenie do agencji/brygadzisty. Sam nie wysyłam — potwierdzenie należy do Ciebie.',
@@ -532,7 +548,7 @@ const TEXT={
   workerPayslipUnavailable:label=>'Не вдалося прочитати ваші розрахункові листки зараз, тож суму не вигадую. Відкрийте розділ «'+label+'» кнопкою нижче.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'Перевірив сам за '+month+' у розділі «'+label+'»: готово до видачі '+ready+', уже видано '+issued+(prepared?', щойно підготував і розрахував чернеток: '+prepared:'')+'. Сума до видачі: '+money(total)+' netto.',
   payslipsMissing:'Не готові:',
-  payslipsReason:r=>({'no-rate':'немає збереженої ставки — задайте ставку в розділі розрахункових листків','accountant':'чернетка у бухгалтера','hours-changed':'години змінилися після розрахунку — перерахуйте чернетку','prepare-failed':'не вдалося підготувати автоматично — відкрийте розділ кнопкою нижче'})[r]??r,
+  payslipsReason:r=>({'no-rate':'немає збереженої ставки — задайте ставку в розділі розрахункових листків','accountant':'чернетка у бухгалтера','hours-changed':'години змінилися після розрахунку — перерахуйте чернетку','prepare-failed':'не вдалося підготувати автоматично — відкрийте розділ кнопкою нижче','no-hours':'немає годин/табеля за місяць — перевірте облік часу'})[r]??r,
   payslipsConfirmAsk:(n,total)=>'Видати '+n+' листків працівникам на '+money(total)+' netto? Вони з’являться в кабінетах працівників. Без вашого підтвердження я не видаю.',
   payslipsConfirmButton:n=>'Видати '+n+' листків',
   payslipsConfirmText:month=>'Підтверджую видачу розрахункових листків за '+month,
@@ -540,6 +556,14 @@ const TEXT={
   payslipsNothing:(month,label)=>'За '+month+' готових до видачі листків немає. Перевірте розділ «'+label+'» кнопкою нижче.',
   payslipsNoSources:(month,timeLabel,label)=>'За '+month+' джерел годин для листків немає: табель за цей місяць ще не збережено або годин немає. Відкрийте «'+timeLabel+'» кнопкою нижче, збережіть табель — потім я підготую листки в розділі «'+label+'».',
   payslipsDisabled:(month,label)=>'Розрахункові листки в цьому кабінеті вимкнено в налаштуваннях розділу «'+label+'». Увімкніть їх там кнопкою нижче, потім я підготую чернетки сам.',
+  payslipsWalk:(timeLabel,label)=>'Проходжу сам по екрану: спочатку «'+timeLabel+'» — перевіряю години, табелі й ставки, потім «'+label+'» — рахую чернетки й вирахування.',
+  payslipsWarn:'Перевірте, будь ласка:',
+  payslipsDeductionsWarn:name=>name+': ставка brutto, а вирахування не заповнені — перевірте, чи вони потрібні',
+  payslipsNoHoursWarn:n=>n+' працівників без годин/табеля за цей місяць — перевірте облік часу',
+  payslipsRecheck:'Перевірити знову',
+  payslipsWorkerDetail:(name,month,minutes,gross,deductions,net)=>'Табель і розрахунок: '+name+' за '+month+' — '+hoursLabel(minutes)+', brutto '+money(gross)+', вирахування '+(deductions||'немає')+', netto '+money(net)+'.',
+  payslipsFinalAsk:(names,total)=>'Надіслати '+names+' їхні розрахункові листки? Я перерахував: разом '+money(total)+' netto. Натисніть на працівника вище, щоб побачити його табель. Без вашого підтвердження не надсилаю.',
+  payslipsIssuedNames:(names,failed)=>'Готово: надіслав листки в кабінети: '+names+'.'+(failed?' Не вдалося: '+failed+' — перевірте розділ розрахункових листків.':''),
   cabinetOk:role=>'Сесія і доступ до кабінету в порядку (роль: '+role+'). Якщо екран завис на завантаженні, сервер, найімовірніше, прокидався після паузи: зачекайте до хвилини, застосунок сам повторить завантаження.',
   cabinetDenied:'Доступ до цього кабінету не підтвердився. Можливі причини: сесія закінчилася або агентство ще не підтвердило підключення.',
   absence:'Відкрийте розділ відсутностей, оберіть сьогодні і надішліть повідомлення агентству/бригадиру. Сам я не надсилаю — підтвердження за вами.',
@@ -576,7 +600,7 @@ const TEXT={
   workerPayslipUnavailable:label=>'I could not read your payslips right now, so I will not invent the amount. Open the “'+label+'” section with the button below.',
   payslipsState:(month,ready,issued,prepared,total,label)=>'I checked '+month+' myself in the “'+label+'” section: ready to issue '+ready+', already issued '+issued+(prepared?', just prepared and calculated drafts: '+prepared:'')+'. Total to issue: '+money(total)+' net.',
   payslipsMissing:'Not ready:',
-  payslipsReason:r=>({'no-rate':'no saved rate — set the rate in the payslips section','accountant':'the draft is with the accountant','hours-changed':'hours changed after calculation — recalculate the draft','prepare-failed':'could not prepare automatically — open the section with the button below'})[r]??r,
+  payslipsReason:r=>({'no-rate':'no saved rate — set the rate in the payslips section','accountant':'the draft is with the accountant','hours-changed':'hours changed after calculation — recalculate the draft','prepare-failed':'could not prepare automatically — open the section with the button below','no-hours':'no hours/timesheet for the month — check time tracking'})[r]??r,
   payslipsConfirmAsk:(n,total)=>'Issue '+n+' payslips to workers totalling '+money(total)+' net? They will appear in the workers’ workspaces. I never issue without your confirmation.',
   payslipsConfirmButton:n=>'Issue '+n+' payslips',
   payslipsConfirmText:month=>'I confirm issuing the payslips for '+month,
@@ -584,6 +608,14 @@ const TEXT={
   payslipsNothing:(month,label)=>'There are no payslips ready to issue for '+month+'. Check the “'+label+'” section with the button below.',
   payslipsNoSources:(month,timeLabel,label)=>'There are no hour sources for payslips for '+month+': the timesheet for that month is not saved yet or there are no hours. Open “'+timeLabel+'” with the button below and save the timesheet — then I will prepare the payslips in the “'+label+'” section.',
   payslipsDisabled:(month,label)=>'Payslips are switched off in this workspace in the settings of the “'+label+'” section. Switch them on there with the button below, then I will prepare the drafts myself.',
+  payslipsWalk:(timeLabel,label)=>'I am walking the screen myself: first “'+timeLabel+'” to check hours, timesheets and rates, then “'+label+'” to calculate drafts and deductions.',
+  payslipsWarn:'Please check:',
+  payslipsDeductionsWarn:name=>name+': gross rate with no deductions filled in — check whether deductions are needed',
+  payslipsNoHoursWarn:n=>n+' workers have no hours/timesheet for this month — check time tracking',
+  payslipsRecheck:'Check again',
+  payslipsWorkerDetail:(name,month,minutes,gross,deductions,net)=>'Timesheet and calculation: '+name+' for '+month+' — '+hoursLabel(minutes)+', gross '+money(gross)+', deductions '+(deductions||'none')+', net '+money(net)+'.',
+  payslipsFinalAsk:(names,total)=>'Send '+names+' their payslips? I recalculated: '+money(total)+' net in total. Tap a worker above to see their timesheet. I never send without your confirmation.',
+  payslipsIssuedNames:(names,failed)=>'Done: sent payslips to the workspaces of: '+names+'.'+(failed?' Could not send: '+failed+' — check the payslips section.':''),
   cabinetOk:role=>'Your session and workspace access are fine (role: '+role+'). If the screen stuck on loading, the server was most likely waking up after a pause: wait up to a minute, the app retries loading by itself. If it repeats, use “Report to the developer”.',
   cabinetDenied:'Access to this workspace was not confirmed. Possible reasons: the session expired (sign in again) or the agency has not confirmed your connection yet. If signing in does not help, report it to the developer with the button below.',
   absence:'Open the absence section, choose today and send the warning to the agency/foreman. I do not send it myself — confirmation is yours, so it never goes to the wrong place by accident.',
@@ -867,6 +899,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const L=SECTION_LABELS[language];
    const confirm=actionPayload?.kind==='payslips'&&actionPayload.step==='issue'
     ||/подтверждаю выдачу|potwierdzam wydanie|підтверджую видачу|confirm issuing|confirm.*payslips/i.test(message);
+   const payslipStep=actionPayload?.kind==='payslips'?actionPayload.step:null;
    const read=await internal(request,'/api/payslips/'+organizationId+'/context');
    if(context.role==='worker'){
     // Worker's own payslip: read the published documents the worker
@@ -898,7 +931,7 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const ctx=read.value;
    const allSources=Array.isArray(ctx.sources)?ctx.sources:[];
    const explicitMonth=/прошл|poprzedn|минул|\b20\d{2}-(0[1-9]|1[0-2])\b|январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр|stycz|lut|marz|kwiec|czerw|lip|sierp|wrześ|paździer|listopad|grud|січен|лют|берез|квіт|трав|черв|липн|серп|верес|жовт|груд|last month|january|february|march|april|june|july|august|september|october|november|december/i.test(message);
-   let month=parseMonth(message,new Date(now()));
+   let month=/^\d{4}-(0[1-9]|1[0-2])$/.test(actionPayload?.month??'')?actionPayload.month:parseMonth(message,new Date(now()));
    if(!explicitMonth&&allSources.length){
     const latest=allSources.map(x=>String(x.dateTo??'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort().at(-1);
     if(latest&&latest<=month)month=latest;
@@ -940,13 +973,27 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    const readyCalc=target=>target.draft?.calculation
     &&target.draft.calculation.paidMinutes===target.source.paidMinutes
     &&Number.isSafeInteger(target.draft.calculation.netCents)?target.draft.calculation:null;
+   if(payslipStep==='worker'){
+    const target=targets.find(x=>x.source.workerKey===actionPayload.workerKey
+     &&x.source.sourceId===actionPayload.sourceId&&x.source.kind===actionPayload.sourceKind);
+    nav('payslips');
+    if(!target||!readyCalc(target))return {text:t.payslipsNothing(month,L.payslips),actions,facts,exact:true};
+    const calc=readyCalc(target);
+    const rows=(target.source.rows??[]).slice(0,31).map(r=>'• '+(r.data?.localDate??'')+' '
+     +(r.data?.startTime??'')+'–'+(r.data?.endTime??'')+' · '+hoursLabel(r.data?.paidMinutes??0));
+    const deductions=(calc.deductions??[]).map(d=>d.name+' −'+money(d.cents)).join(', ');
+    facts.payslips={month,worker:target.name,minutes:target.source.paidMinutes,
+     grossCents:calc.grossCents??null,netCents:calc.netCents,deductions:calc.deductions??[]};
+    return {text:t.payslipsWorkerDetail(target.name??'—',month,target.source.paidMinutes,
+     calc.grossCents??calc.netCents,deductions,calc.netCents)+(rows.length?'\n'+rows.join('\n'):''),actions,facts,exact:true};
+   }
    let prepared=0;
    if(!confirm&&ctx.settings?.enabled){
     // Automate preparation: create missing drafts and save calculations
     // from saved rates through the same handlers as the UI buttons.
     // Issue (delivery to workers) never happens here.
     for(const target of targets){
-     if(target.issued||readyCalc(target))continue;
+     if(target.issued||readyCalc(target)||!target.source.paidMinutes)continue;
      if(target.draft?.assignee_id)continue;
      const rates=ratePreview(target.source);
      if(!rates)continue;
@@ -969,39 +1016,65 @@ export function createAssistantHandler({origin,resolveSession,callInternal,env=p
    }
    const ready=targets.filter(x=>!x.issued&&readyCalc(x));
    const notReady=targets.filter(x=>!x.issued&&!readyCalc(x)).map(x=>({
-    name:x.name,reason:x.draft?.assignee_id?'accountant':x.draft?.calculation?'hours-changed':ratePreview(x.source)?'prepare-failed':'no-rate'}));
+    name:x.name,reason:!x.source.paidMinutes?'no-hours':x.draft?.assignee_id?'accountant':x.draft?.calculation?'hours-changed':ratePreview(x.source)?'prepare-failed':'no-rate'}));
+   // Warnings never invent data: gross rate with empty deductions and
+   // workers with no hour source at all are named for a human check.
+   const warnings=ready.filter(x=>{
+     const calc=readyCalc(x);
+     const grossBasis=(calc.rateSnapshot??[]).some(r=>r.basis==='gross')
+      ||(ratePreview(x.source)??[]).some(r=>r.basis==='gross');
+     return grossBasis&&!(calc.deductions??[]).length;
+    }).map(x=>t.payslipsDeductionsWarn(x.name??'—'));
+   const sourceWorkerKeys=new Set(sources.map(x=>x.workerKey));
+   const noSourceWorkers=(ctx.workers??[]).filter(w=>w?.id&&!sourceWorkerKeys.has(w.id)).length;
+   if(noSourceWorkers&&sources.length)warnings.push(t.payslipsNoHoursWarn(noSourceWorkers));
    const alreadyIssued=targets.filter(x=>x.issued).length;
    const totalNet=ready.reduce((n,x)=>n+readyCalc(x).netCents,0);
    facts.payslips={month,settingsEnabled:ctx.settings?.enabled??null,sources:sources.length,
     ready:ready.length,prepared,alreadyIssued,totalNetCents:totalNet,
-    readyWorkers:ready.map(x=>({name:x.name,netCents:readyCalc(x).netCents,minutes:x.source.paidMinutes})),
-    notReady,confirm};
+    readyWorkers:ready.map(x=>({name:x.name,netCents:readyCalc(x).netCents,grossCents:readyCalc(x).grossCents??null,minutes:x.source.paidMinutes})),
+    notReady,warnings,noSourceWorkers,confirm,
+    walkthrough:[{section:'timecards',month},{section:'payslips'}]};
    nav('timecards',null,month);nav('payslips');
    if(confirm){
     if(!ready.length)return {text:t.payslipsNothing(month,L.payslips),actions,facts};
-    let issued=0;const failed=[];
+    const issuedNames=[];const failed=[];
     for(const target of ready){
      const result=await internal(request,'/api/payslips/'+organizationId+'/issue',
       {operationId:randomUUID(),id:target.draft.id,revision:target.draft.revision,confirmed:true});
-     if(result?.status===200&&result.value?.id===target.draft.id)issued++;
-     else failed.push(target.name);
+     if(result?.status===200&&result.value?.id===target.draft.id)issuedNames.push(target.name??'—');
+     else failed.push(target.name??'—');
     }
-    facts.payslips.issuedNow=issued;facts.payslips.issueFailed=failed.length;
-    return {text:t.payslipsIssued(month,issued,failed.length,L.payslips),actions,facts};
+    facts.payslips.issuedNow=issuedNames.length;facts.payslips.issueFailed=failed.length;
+    facts.payslips.issuedNames=issuedNames;facts.payslips.failedNames=failed;
+    return {text:t.payslipsIssuedNames(issuedNames.join(', ')||'—',failed.join(', ')),actions,facts,exact:true};
    }
    if(!sources.length)return {text:t.payslipsNoSources(month,L.timekeeping,L.payslips),actions,facts};
    if(ctx.settings?.enabled!==true)return {text:t.payslipsDisabled(month,L.payslips),actions,facts};
-   const lines=ready.map(x=>'• '+(x.name??'—')+': '+hoursLabel(x.source.paidMinutes)+' → '+money(readyCalc(x).netCents)+' netto');
+   const lines=ready.map(x=>'• '+(x.name??'—')+': '+hoursLabel(x.source.paidMinutes)
+    +' → brutto '+money(readyCalc(x).grossCents??readyCalc(x).netCents)
+    +', netto '+money(readyCalc(x).netCents));
    const missingLines=notReady.map(x=>'• '+(x.name??'—')+': '+t.payslipsReason(x.reason));
-   let text=t.payslipsState(month,ready.length,alreadyIssued,prepared,totalNet,L.payslips);
+   let text=t.payslipsWalk(L.timekeeping,L.payslips)+'\n'
+    +t.payslipsState(month,ready.length,alreadyIssued,prepared,totalNet,L.payslips);
    if(lines.length)text+='\n'+lines.join('\n');
    if(missingLines.length)text+='\n'+t.payslipsMissing+'\n'+missingLines.join('\n');
+   if(warnings.length)text+='\n'+t.payslipsWarn+'\n'+warnings.map(w=>'• '+w).join('\n');
+   // Each ready worker is a button: tap shows that worker's timesheet
+   // and calculation before any sending.
+   for(const x of ready.slice(0,20))
+    actions.push({type:'confirm',label:(x.name??'—')+' · '+money(readyCalc(x).netCents),
+     confirmText:(x.name??'—'),payload:{kind:'payslips',step:'worker',month,
+      workerKey:x.source.workerKey,sourceId:x.source.sourceId,sourceKind:x.source.kind}});
+   if(notReady.length||warnings.length)
+    actions.push({type:'confirm',label:t.payslipsRecheck,confirmText:t.payslipsRecheck,
+     payload:{kind:'payslips',step:'prepare',month}});
    if(ready.length){
-    text+='\n'+t.payslipsConfirmAsk(ready.length,totalNet);
+    text+='\n'+t.payslipsFinalAsk(ready.map(x=>x.name??'—').join(', '),totalNet);
     actions.push({type:'confirm',label:t.payslipsConfirmButton(ready.length),
      confirmText:t.payslipsConfirmText(month),payload:{kind:'payslips',step:'issue',month}});
    }
-   return {text,actions,facts};
+   return {text,actions,facts,exact:true};
   }
   if(intent==='template-create'){
    // Create the worker's own shift template (quick-record button) through
