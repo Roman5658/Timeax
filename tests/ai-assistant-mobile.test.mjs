@@ -75,12 +75,12 @@ test('header buttons are labeled in words, panel collapses, phone keeps calendar
 });
 
 test('tour hint is a compact card or plaque, not half the phone screen',()=>{
- assert.match(css,/\.ai-tour-card\.is-collapsed\{width:min\(320px,calc\(100vw - 16px\)\)/);
+ assert.match(css,/\.ai-tour-card\.is-collapsed\{width:min\(420px,calc\(100vw - 16px\)\)/);
  assert.match(tsx,/ai-tour-collapse/);
  assert.match(tsx,/aria-expanded=\{!collapsed\}/);
- // Expanded card caps at 38dvh on phones; plaque is one head row plus
- // one compact button row (~104px placement height).
+ // Compact plaque caps at 28dvh on phones; collapsed is one head row
+ // plus one compact button row (~88px placement height).
  const phone=css.slice(css.indexOf('@media (max-width:640px){.ai-tour-card'));
- assert.match(phone,/max-height:min\(270px,38dvh\)/);
- assert.match(tsx,/height:104/);
+ assert.match(phone,/max-height:min\(160px,28dvh\)/);
+ assert.match(tsx,/height:88/);
 });

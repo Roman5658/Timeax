@@ -16,26 +16,26 @@ export const TOUR_COPY={
   assistantTitle:'Asystent Timeax',absenceTitle:'Zgłoś nieobecność',
   loading:(title:string,sec:number)=>`Ładuję dział „${title}”… ${sec} s`,loadingWait:'Czekam, aż dział naprawdę się załaduje, i dopiero wtedy go pokażę. Nie opisuję tego, czego jeszcze nie widać.',
   loadTimeout:(title:string,sec:number)=>`Dział „${title}” nie załadował się w ${sec} s. Nie będę zgadywać, co w nim jest. Możesz poczekać jeszcze, pominąć krok albo zamknąć tur.`,
-  waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…'},
+  waitMore:'Poczekaj jeszcze',stop:'Stop',next:'Dalej',askShort:'Pytanie',collapseHint:'Zwiń podpowiedź',expandHint:'Rozwiń podpowiedź',collapseShort:'Zwiń',expandShort:'Rozwiń',cursorMoving:(label:string)=>`Asystent przechodzi do: ${label}`,cursorPress:(label:string)=>`Asystent naciska: ${label}`,cursorStopped:'Zatrzymano — działanie nie zostało wykonane.',refreshing:'Odświeżam dział bez przeładowania strony…'},
  ru:{tour:'Тур',start:'Начать обзор',intro:'Покажу по шагам, что есть в вашем кабинете и как всё связано. Экран затемнится, а я подсвечу каждый раздел.',
   skipStep:'Пропустить шаг',close:'Закрыть',done:'Готово',open:'Открыть раздел',back:'Назад',pause:'Пауза',resume:'Продолжить',ask:'Спросить про раздел',askPlaceholder:'Вопрос про этот раздел…',resumeTour:'Продолжить тур',tourPaused:'Тур на паузе',hideTour:'Скрыть кнопку «Тур»',showTour:'Показать кнопку «Тур»',hideTourShort:'Скрыть тур',showTourShort:'Показать тур',tourHidden:'Кнопка «Тур» скрыта. Напишите help или «тур», чтобы вернуть её.',step:(a:number,b:number)=>`Шаг ${a} из ${b}`,
   assistantTitle:'Помощник Timeax',absenceTitle:'Сообщить об отсутствии',
   loading:(title:string,sec:number)=>`Загружаю раздел «${title}»… ${sec} с`,loadingWait:'Жду, пока раздел действительно загрузится, и только потом покажу его. Не рассказываю о том, чего ещё не видно.',
   loadTimeout:(title:string,sec:number)=>`Раздел «${title}» не загрузился за ${sec} с. Не буду выдумывать, что внутри. Можно подождать ещё, пропустить шаг или закрыть тур.`,
-  waitMore:'Подождать ещё',stop:'Стоп',next:'Далее',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…'},
+  waitMore:'Подождать ещё',stop:'Стоп',next:'Далее',askShort:'Вопрос',collapseHint:'Свернуть подсказку',expandHint:'Развернуть подсказку',collapseShort:'Свернуть',expandShort:'Развернуть',cursorMoving:(label:string)=>`Помощник переходит к: ${label}`,cursorPress:(label:string)=>`Помощник нажимает: ${label}`,cursorStopped:'Остановлено — действие не выполнено.',refreshing:'Обновляю раздел без перезагрузки страницы…'},
  uk:{tour:'Тур',start:'Почати огляд',intro:'Покажу по кроках, що є у вашому кабінеті і як усе пов’язано. Екран затемниться, а я підсвічу кожен розділ.',
   skipStep:'Пропустити крок',close:'Закрити',done:'Готово',open:'Відкрити розділ',back:'Назад',pause:'Пауза',resume:'Продовжити',ask:'Запитати про розділ',askPlaceholder:'Питання про цей розділ…',resumeTour:'Продовжити тур',tourPaused:'Тур на паузі',hideTour:'Сховати кнопку «Тур»',showTour:'Показати кнопку «Тур»',hideTourShort:'Сховати тур',showTourShort:'Показати тур',tourHidden:'Кнопку «Тур» сховано. Напишіть help або «тур», щоб повернути її.',step:(a:number,b:number)=>`Крок ${a} з ${b}`,
   assistantTitle:'Помічник Timeax',absenceTitle:'Повідомити про відсутність',
   loading:(title:string,sec:number)=>`Завантажую розділ «${title}»… ${sec} с`,loadingWait:'Чекаю, поки розділ справді завантажиться, і лише тоді покажу його. Не розповідаю про те, чого ще не видно.',
   loadTimeout:(title:string,sec:number)=>`Розділ «${title}» не завантажився за ${sec} с. Не вигадуватиму, що всередині. Можна почекати ще, пропустити крок або закрити тур.`,
-  waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…'},
+  waitMore:'Почекати ще',stop:'Стоп',next:'Далі',askShort:'Питання',collapseHint:'Згорнути підказку',expandHint:'Розгорнути підказку',collapseShort:'Згорнути',expandShort:'Розгорнути',cursorMoving:(label:string)=>`Помічник переходить до: ${label}`,cursorPress:(label:string)=>`Помічник натискає: ${label}`,cursorStopped:'Зупинено — дію не виконано.',refreshing:'Оновлюю розділ без перезавантаження сторінки…'},
  en:{tour:'Tour',start:'Start the tour',intro:'I will walk through your workspace step by step and show how everything connects. The screen will dim and I will highlight each section.',
   skipStep:'Skip step',close:'Close',done:'Done',open:'Open section',back:'Back',pause:'Pause',resume:'Resume',ask:'Ask about this section',askPlaceholder:'A question about this section…',resumeTour:'Resume the tour',tourPaused:'Tour paused',hideTour:'Hide the Tour button',showTour:'Show the Tour button',hideTourShort:'Hide tour',showTourShort:'Show tour',tourHidden:'The Tour button is hidden. Type help or “tour” to bring it back.',
   step:(a:number,b:number)=>`Step ${a} of ${b}`,
   assistantTitle:'Timeax assistant',absenceTitle:'Report absence',
   loading:(title:string,sec:number)=>`Loading the “${title}” section… ${sec}s`,loadingWait:'Waiting until the section really loads before showing it. I will not describe what is not visible yet.',
   loadTimeout:(title:string,sec:number)=>`The “${title}” section did not load within ${sec}s. I will not invent what is inside. You can wait longer, skip this step, or close the tour.`,
-  waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…'},
+  waitMore:'Wait longer',stop:'Stop',next:'Next',askShort:'Question',collapseHint:'Collapse hint',expandHint:'Expand hint',collapseShort:'Collapse',expandShort:'Expand',cursorMoving:(label:string)=>`Assistant moves to: ${label}`,cursorPress:(label:string)=>`Assistant presses: ${label}`,cursorStopped:'Stopped — the action was not performed.',refreshing:'Refreshing the section without reloading the page…'},
 } as const;
 
 // Plain-language explanations per real menu section. Role variants where the
@@ -264,10 +264,11 @@ export function tourCardPlacement(
 // The tour must not describe a section that is still loading (cold
 // start, slow read, skeleton). The caller probes the DOM and this pure
 // function decides: still loading, ready to explain, or honestly timed
-// out. A heading alone is not readiness — in the cabinet the heading
-// renders before the section content. A bare empty state gets a short
-// grace period (it may be a placeholder) and then counts as ready,
-// because "no data yet" is a real, explainable state.
+// out. Visible content is readiness — a heading alone is not (it can
+// render before the section), and a heading is not required either
+// (worker home is a calendar without one). A bare empty state gets a
+// short grace period (it may be a placeholder) and then counts as
+// ready, because "no data yet" is a real, explainable state.
 export type SectionLoadProbe={
  hasHeading:boolean;
  hasContent:boolean;
@@ -275,21 +276,30 @@ export type SectionLoadProbe={
  hasEmptyState?:boolean;
 };
 export type SectionLoadState='loading'|'ready'|'timeout';
-export const TOUR_LOAD_TIMEOUT_MS=25000;
-export const TOUR_EMPTY_GRACE_MS=2500;
+export const TOUR_LOAD_TIMEOUT_MS=15000;
+export const TOUR_EMPTY_GRACE_MS=1200;
+// Visible content wins over a stuck background spinner: if the person
+// can already see the calendar/table/list, the section is loaded for
+// the tour even if some widget still reports busy (live defect
+// 2027-01-02: calendar visible, tour waited the full timeout).
+export const TOUR_CONTENT_WINS_MS=3500;
 export function assessSectionLoad(
  probe:SectionLoadProbe,
  elapsedMs:number,
  timeoutMs:number=TOUR_LOAD_TIMEOUT_MS,
 ):{state:SectionLoadState;reason:'loading-indicator'|'no-heading'|'no-content'|'empty-grace'|'ready'|'timeout'}{
  const elapsed=Math.max(0,elapsedMs);
- const ready=!probe.hasLoadingIndicator&&probe.hasHeading
-  &&(probe.hasContent||(probe.hasEmptyState===true&&elapsed>=TOUR_EMPTY_GRACE_MS));
+ // A heading is a highlight target, not proof of loading: worker home
+ // shows the calendar without a page heading, and that is ready.
+ const ready=probe.hasContent
+  &&(!probe.hasLoadingIndicator||elapsed>=TOUR_CONTENT_WINS_MS)
+  ||(!probe.hasLoadingIndicator&&probe.hasHeading
+   &&probe.hasEmptyState===true&&elapsed>=TOUR_EMPTY_GRACE_MS);
  if(ready)return {state:'ready',reason:'ready'};
  if(elapsed>=timeoutMs)return {state:'timeout',reason:'timeout'};
  if(probe.hasLoadingIndicator)return {state:'loading',reason:'loading-indicator'};
- if(!probe.hasHeading)return {state:'loading',reason:'no-heading'};
  if(probe.hasEmptyState&&!probe.hasContent)return {state:'loading',reason:'empty-grace'};
+ if(!probe.hasHeading&&!probe.hasContent)return {state:'loading',reason:'no-heading'};
  return {state:'loading',reason:'no-content'};
 }
 // Auto-advance is allowed only for a loaded section, after the reading
@@ -339,3 +349,172 @@ export function nextCursorPhase(
  return phase;
 }
 export function cursorShouldRunHandler(phase:CursorRunPhase){return phase==='done'}
+
+// --- Highlighting named people in an opened section ----------------------
+// The server may answer with a navigate action carrying highlight:[names]
+// and autoOpen:true ("these workers have no rate"). The client opens the
+// section itself, waits for it to load, frames the visible row/card of
+// each named person and walks the guide cursor to them one by one. The
+// selection is pure so it is testable without a browser: the caller
+// collects row/card-like elements (id, text, rect, rendered-or-not) and
+// this function picks, per name, the smallest visible element whose text
+// carries that name — a nested card beats the list around it, and a
+// whole-section container never wins over the person's own row.
+export type PeopleCandidate={
+ id:string;
+ text:string;
+ rect:TourRect;
+ visible:boolean;
+};
+export type PeopleHighlightPick={name:string;id:string;rect:TourRect};
+export const PEOPLE_HIGHLIGHT_LIMIT=5;
+// Diacritic- and case-insensitive comparison: "Łukasz Żak" on screen
+// matches "lukasz zak" from the server and vice versa. ł/đ/ø do not
+// decompose under NFD, so they are mapped by hand.
+export function normalizePeopleName(value:string):string{
+ return value.toLowerCase()
+  .replace(/ł/g,'l').replace(/đ/g,'d').replace(/ø/g,'o').replace(/ß/g,'ss')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/[^a-z0-9а-яёіїєґ]+/gi,' ')
+  .replace(/\s+/g,' ').trim();
+}
+function peopleNameMatches(candidateText:string,name:string):boolean{
+ const text=' '+normalizePeopleName(candidateText)+' ';
+ const wanted=normalizePeopleName(name);
+ if(!wanted)return false;
+ if(text.includes(' '+wanted+' '))return true;
+ // Surname-first rows ("Kowalski Jan") still carry every name token.
+ return wanted.split(' ').every(token=>token.length>1&&text.includes(' '+token+' '));
+}
+export function selectPeopleHighlights(
+ candidates:PeopleCandidate[],
+ names:string[],
+ options:{limit?:number;maxArea?:number}={},
+):{found:PeopleHighlightPick[];missing:string[]}{
+ const limit=Math.max(0,options.limit??PEOPLE_HIGHLIGHT_LIMIT);
+ const wanted:string[]=[];
+ const seenNames=new Set<string>();
+ for(const raw of names){
+  const name=(raw??'').trim();
+  const key=normalizePeopleName(name);
+  if(!name||!key||seenNames.has(key))continue;
+  seenNames.add(key);wanted.push(name);
+ }
+ const usable=candidates.filter(candidate=>candidate.visible
+  &&candidate.rect.width>0&&candidate.rect.height>0
+  &&(options.maxArea===undefined
+   ||candidate.rect.width*candidate.rect.height<=options.maxArea));
+ const found:PeopleHighlightPick[]=[];
+ const missing:string[]=[];
+ const usedIds=new Set<string>();
+ const usedRects=new Set<string>();
+ for(const name of wanted){
+  if(found.length>=limit){missing.push(name);continue}
+  const matches=usable
+   .filter(candidate=>!usedIds.has(candidate.id)
+    &&peopleNameMatches(candidate.text,name))
+   .sort((a,b)=>(a.rect.width*a.rect.height)-(b.rect.width*b.rect.height)
+    ||a.rect.top-b.rect.top||a.rect.left-b.rect.left);
+  // Smallest wins, but never frame the exact same box twice (a card and
+  // its wrapper can share geometry): take the next distinct box.
+  const pick=matches.find(candidate=>{
+   const key=[candidate.rect.top,candidate.rect.left,
+    candidate.rect.width,candidate.rect.height]
+    .map(value=>Math.round(value)).join(':');
+   return !usedRects.has(key);
+  });
+  if(!pick){missing.push(name);continue}
+  usedIds.add(pick.id);
+  usedRects.add([pick.rect.top,pick.rect.left,pick.rect.width,pick.rect.height]
+   .map(value=>Math.round(value)).join(':'));
+  found.push({name,id:pick.id,rect:pick.rect});
+ }
+ return {found,missing};
+}
+
+export const PEOPLE_COPY={
+ pl:{opening:(label:string)=>`Otwieram dział „${label}” i szukam osób…`,
+  showing:(name:string,index:number,total:number)=>`Pokazuję: ${name} (${index} z ${total})`,
+  shown:(names:string)=>`Podświetlono: ${names}`,
+  notFound:(label:string,names:string)=>`Dział „${label}” jest otwarty, ale wiersza na ekranie nie znalazłem: ${names}. Nazwiska są w odpowiedzi asystenta.`,
+  missingSome:(names:string)=>`Nie znalazłem na ekranie: ${names}`,
+  openAssistant:'Otwórz asystenta',closeHighlight:'Zamknij podświetlenie',
+  stopped:'Zatrzymano — podświetlenie zostaje, nic nie zostało wysłane.'},
+ ru:{opening:(label:string)=>`Открываю раздел «${label}» и ищу людей…`,
+  showing:(name:string,index:number,total:number)=>`Показываю: ${name} (${index} из ${total})`,
+  shown:(names:string)=>`Подсвечено: ${names}`,
+  notFound:(label:string,names:string)=>`Раздел «${label}» открыт, но строку на экране не нашёл: ${names}. Имена есть в ответе помощника.`,
+  missingSome:(names:string)=>`Не нашёл на экране: ${names}`,
+  openAssistant:'Открыть помощника',closeHighlight:'Закрыть подсветку',
+  stopped:'Остановлено — подсветка остаётся, ничего не отправлено.'},
+ uk:{opening:(label:string)=>`Відкриваю розділ «${label}» і шукаю людей…`,
+  showing:(name:string,index:number,total:number)=>`Показую: ${name} (${index} з ${total})`,
+  shown:(names:string)=>`Підсвічено: ${names}`,
+  notFound:(label:string,names:string)=>`Розділ «${label}» відкрито, але рядка на екрані не знайшов: ${names}. Імена є у відповіді помічника.`,
+  missingSome:(names:string)=>`Не знайшов на екрані: ${names}`,
+  openAssistant:'Відкрити помічника',closeHighlight:'Закрити підсвітку',
+  stopped:'Зупинено — підсвітка лишається, нічого не надіслано.'},
+ en:{opening:(label:string)=>`Opening the “${label}” section and looking for the people…`,
+  showing:(name:string,index:number,total:number)=>`Showing: ${name} (${index} of ${total})`,
+  shown:(names:string)=>`Highlighted: ${names}`,
+  notFound:(label:string,names:string)=>`The “${label}” section is open, but I did not find the row on screen: ${names}. The names are in the assistant’s reply.`,
+  missingSome:(names:string)=>`Not found on screen: ${names}`,
+  openAssistant:'Open assistant',closeHighlight:'Close highlight',
+  stopped:'Stopped — the highlight stays, nothing was sent.'},
+} as const;
+
+// --- Payslips visible walk ------------------------------------------------
+// Pressing a payslips step button (or typing the rate/deductions the
+// assistant just asked for) walks the screen live while the server
+// checks: «Учёт времени» (hours, timesheets, rates) first, then
+// «Расчётные листки» (drafts, deductions). Stopping the walk sends
+// nothing extra — the step itself was the user's own button press.
+export const PAYSLIP_WALK_STEPS=[
+ 'rate-ask','deductions-ask','prepare','keep-rate','skip-deductions',
+] as const;
+export function isPayslipWalkStep(
+ payload:Record<string,unknown>|null|undefined,
+):boolean{
+ return payload?.kind==='payslips'
+  &&(PAYSLIP_WALK_STEPS as readonly string[]).includes(String(payload.step??''));
+}
+// After such a step the assistant asked for a typed answer: the next
+// free-text message (a rate, deductions) walks the screen the same way.
+export function payslipAskStep(
+ payload:Record<string,unknown>|null|undefined,
+):boolean{
+ return payload?.kind==='payslips'
+  &&(payload.step==='rate-ask'||payload.step==='deductions-ask');
+}
+// Does this reply need the panel back (typed input, a choice, or a
+// confirmation), or may the assistant instead open the section itself
+// and highlight the named people with just a plaque? A lone optional
+// next-step button (prepare / keep-rate / skip-deductions / re-check)
+// does not force the panel: the plaque reopens the assistant, where
+// that button waits.
+export type AssistantReplyAction={
+ type:string;
+ autoOpen?:boolean;
+ payload?:Record<string,unknown>;
+};
+export function replyNeedsPanel(
+ actions:AssistantReplyAction[]|null|undefined,
+ quickReplies?:string[]|null,
+):boolean{
+ if(quickReplies?.length)return true;
+ return (actions??[]).some(action=>{
+  const step=action.payload?.kind==='payslips'
+   ?String(action.payload.step??''):null;
+  // Optional payslips next steps stay behind the plaque even when the
+  // server types them as confirm buttons («Проверить снова» included).
+  if(step!==null&&(PAYSLIP_WALK_STEPS as readonly string[]).includes(step)
+   &&step!=='rate-ask'&&step!=='deductions-ask')return false;
+  return action.type==='confirm'
+   ||(step!==null&&['rate-ask','deductions-ask','worker','issue'].includes(step));
+ });
+}
+export function autoOpenAction<T extends AssistantReplyAction>(
+ actions:T[]|null|undefined,
+):T|null{
+ return (actions??[]).find(action=>action.type==='navigate'&&action.autoOpen)??null;
+}

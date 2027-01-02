@@ -4,10 +4,13 @@ import {useTranslation} from 'react-i18next';
 import {ChevronDown,ChevronUp,Compass,Eye,EyeOff,Mic,MousePointer2,Pause,Play,Send,Sparkles,X} from 'lucide-react';
 import {diagnosticSnapshot,dispatchSoftRefresh,installDiagnostics,setDiagnosticSection} from './assistant-diagnostics';
 import {assistantAnchorPath} from './assistant-anchor';
-import {applyTourPlan,assessSectionLoad,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,nextCursorPhase,planCursorMove,tourAutoAdvanceMs,tourCardPlacement,TOUR_COPY,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourRect,type TourStep} from './assistant-tour';
+import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourAutoAdvanceMs,tourCardPlacement,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
-type Action={type:'navigate'|'report'|'reload'|'refresh'|'confirm'|'tour'|'language';section?:string;organizationId?:string;month?:string;day?:string;language?:string;label:string;confirmText?:string;payload?:Record<string,unknown>};
+// autoOpen+highlight: the assistant itself opens the section, waits for
+// it to load, frames the named people's rows and walks the cursor to
+// them, with only a small plaque instead of the panel.
+type Action={type:'navigate'|'report'|'reload'|'refresh'|'confirm'|'tour'|'language';section?:string;organizationId?:string;month?:string;day?:string;language?:string;label:string;confirmText?:string;payload?:Record<string,unknown>;autoOpen?:boolean;highlight?:string[]};
 // The panel renders plain text; never show raw model markdown marks.
 const visible=(text:string)=>text
  .replace(/\b(?:site|recipient|date)=[0-9a-f-]{36}\b/g,'')
@@ -67,18 +70,35 @@ function rectOf(el:HTMLElement|null):TourRect|null{
  const r=el.getBoundingClientRect();
  return {top:r.top,left:r.left,width:r.width,height:r.height};
 }
+const TOUR_OWN='.ai-tour,.ai-assistant-panel,.ai-people-plaque,.ai-assistant-dock';
 function tourHeading(step:TourStep):HTMLElement|null{
  const marked=document.querySelector<HTMLElement>(`[data-tour-section="${step.target}"]`);
- if(marked)return marked;
+ if(marked&&!marked.closest(TOUR_OWN))return marked;
  if(step.path&&window.location.pathname!==step.path)return null;
- return document.querySelector<HTMLElement>('.portal-content .page-heading')
-  ??document.querySelector<HTMLElement>('.page-heading')
-  ??document.querySelector<HTMLElement>('.portal-content h1')
-  ??document.querySelector<HTMLElement>('main h1');
+ const main=document.querySelector<HTMLElement>('.portal-content')
+  ??document.querySelector<HTMLElement>('main');
+ if(!main)return null;
+ const heading=main.querySelector<HTMLElement>('.page-heading')
+  ??main.querySelector<HTMLElement>('h1');
+ return heading&&!heading.closest(TOUR_OWN)?heading:null;
+}
+// The absence step highlights the real absence button in the section
+// (there is no data-tour marker on it); text match in four languages,
+// never the tour card's own title/buttons.
+const ABSENCE_BUTTON=/сообщить об отсутствии|отсутствие|zgłoś nieobecność|nieobecność|повідомити про відсутність|відсутність|report absence|absence/i;
+function tourAbsenceButton():HTMLElement|null{
+ const main=document.querySelector<HTMLElement>('.portal-content')
+  ??document.querySelector<HTMLElement>('main');
+ if(!main)return null;
+ const candidates=[...main.querySelectorAll<HTMLElement>('button,a')]
+  .filter(el=>elementVisible(el)&&!el.closest(TOUR_OWN)
+   &&ABSENCE_BUTTON.test((el.textContent??'').trim())
+   &&(el.textContent??'').trim().length<=60);
+ return candidates[0]??null;
 }
 function tourMenuLink(step:TourStep):HTMLElement|null{
  const marked=document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
- if(elementVisible(marked))return marked;
+ if(elementVisible(marked)&&!marked.closest(TOUR_OWN))return marked;
  if(step.path){
   const link=[...document.querySelectorAll<HTMLElement>('a.portal-nav-link')]
    .find(el=>{try{return new URL((el as HTMLAnchorElement).href).pathname===step.path}catch{return false}});
@@ -89,7 +109,7 @@ function tourMenuLink(step:TourStep):HTMLElement|null{
 function tourKeyButton(step:TourStep):HTMLElement|null{
  const marked=document.querySelector<HTMLElement>(
   `[data-tour-action="${step.target}"],[data-tour="${step.target}-action"]`);
- if(elementVisible(marked))return marked;
+ if(elementVisible(marked)&&!marked.closest(TOUR_OWN))return marked;
  const main=document.querySelector<HTMLElement>('.portal-content')??document.querySelector<HTMLElement>('main');
  if(!main)return null;
  const candidates=[...main.querySelectorAll<HTMLElement>('button,a.button')]
@@ -103,36 +123,121 @@ function tourKeyButton(step:TourStep):HTMLElement|null{
   ??candidates.find(el=>verb.test((el.textContent??'').trim()))??null;
 }
 function probeTourStep(step:TourStep):{probe:SectionLoadProbe;heading:HTMLElement|null;key:HTMLElement|null}{
- // The assistant / absence buttons are either on screen or not; the
- // section behind them loading does not block explaining the button.
- if(step.target==='assistant'||step.target==='absence'){
-  const button=document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
+ // The assistant button is either on screen or not; the section
+ // behind it loading does not block explaining the button.
+ if(step.target==='assistant'){
+  const button=document.querySelector<HTMLElement>('[data-tour="assistant"]');
   const visible=elementVisible(button);
   return {probe:{hasHeading:visible,hasContent:visible,hasLoadingIndicator:false},
    heading:visible?button:null,key:null};
  }
  const main=document.querySelector<HTMLElement>('.portal-content')??document.querySelector<HTMLElement>('main');
- const heading=tourHeading(step);
  const onPath=!step.path||window.location.pathname===step.path;
  if(!main||!onPath)
   return {probe:{hasHeading:false,hasContent:false,hasLoadingIndicator:true},heading:null,key:null};
- const boot=document.querySelector('.boot-scene[data-active="true"]');
- const indicator=boot??main.querySelector(
-  '[aria-busy="true"],.route-loading,[class*="skeleton" i],[class*="spinner" i]');
- const statusLoading=[...main.querySelectorAll('[role="status"]')]
-  .some(el=>LOADING_TEXT.test(el.textContent??''));
- const text=(main.innerText??'').trim();
+ // Only a VISIBLE spinner/skeleton counts: a hidden busy widget or a
+ // stale status node must not hold the tour while the calendar is
+ // already on screen.
+ const boot=document.querySelector<HTMLElement>('.boot-scene[data-active="true"]');
+ const indicator=[boot,...main.querySelectorAll<HTMLElement>(
+   '[aria-busy="true"],.route-loading,[class*="skeleton" i],[class*="spinner" i]')]
+  .some(el=>el&&elementVisible(el)&&!el.closest(TOUR_OWN));
+ const statusLoading=[...main.querySelectorAll<HTMLElement>('[role="status"]')]
+  .some(el=>elementVisible(el)&&!el.closest(TOUR_OWN)
+   &&LOADING_TEXT.test(el.textContent??''));
+ const heading=tourHeading(step);
  const headingText=(heading?.innerText??'').trim();
- const bodyText=text.replace(headingText,'').trim();
- const contentEls=main.querySelectorAll(
-  'table,li,input,select,textarea,[class*="card"],[class*="panel"],[class*="notice-box"]');
- const hasContent=contentEls.length>0||bodyText.length>60;
- return {probe:{
+ // Visible content: rendered tables/calendars/cards/lists/controls, or
+ // simply enough visible text beyond the heading. The tour card and
+ // panel never count as section content.
+ const contentEls=[...main.querySelectorAll<HTMLElement>(
+   'table,[role="grid"],[class*="calendar" i],li,input,select,textarea,'
+   +'[class*="card"],[class*="panel"],[class*="notice-box"]')]
+  .filter(el=>!el.closest(TOUR_OWN)&&renderedRect(el));
+ const mainText=[...main.querySelectorAll<HTMLElement>('p,td,th,li,span,div')]
+  .filter(el=>!el.closest(TOUR_OWN)&&el.children.length===0)
+  .map(el=>(el.innerText??'').trim()).filter(Boolean).join(' ');
+ const bodyText=mainText.replace(headingText,'').trim();
+ const hasContent=contentEls.length>0||bodyText.length>40;
+ const probe:SectionLoadProbe={
    hasHeading:Boolean(heading&&(headingText.length>0||elementVisible(heading))),
    hasContent,
-   hasLoadingIndicator:Boolean(indicator)||statusLoading,
-   hasEmptyState:EMPTY_TEXT.test(text)&&contentEls.length===0,
-  },heading,key:null};
+   hasLoadingIndicator:indicator||statusLoading,
+   hasEmptyState:EMPTY_TEXT.test(mainText)&&contentEls.length===0,
+  };
+ if(step.target==='absence'){
+  // Highlight the real absence button; if it is not rendered, the
+  // visible section itself is still explainable — never wait forever
+  // for a marker that does not exist.
+  const button=tourAbsenceButton();
+  return {probe:{...probe,hasHeading:probe.hasHeading||Boolean(button)},
+   heading:button??heading,key:null};
+ }
+ return {probe,heading,key:null};
+}
+
+// --- People highlight candidates -----------------------------------------
+// Row/card-like elements of the opened section whose text carries a
+// person's name. Rendered-but-below-the-fold rows count: the cursor
+// scrolls to each one. The assistant's own plaque/panel and the tour
+// never count, and nothing here clicks or edits the page — manual
+// editing in the section keeps working under the frames.
+function renderedRect(el:HTMLElement):TourRect|null{
+ const rect=el.getBoundingClientRect();
+ if(rect.width<40||rect.height<16)return null;
+ const style=window.getComputedStyle(el);
+ if(style.display==='none'||style.visibility==='hidden'||style.opacity==='0')
+  return null;
+ return {top:rect.top,left:rect.left,width:rect.width,height:rect.height};
+}
+function peopleCandidates():{candidates:{id:string;text:string;rect:TourRect;visible:boolean}[];byId:Map<string,HTMLElement>}{
+ const main=document.querySelector<HTMLElement>('.portal-content')
+  ??document.querySelector<HTMLElement>('main');
+ const byId=new Map<string,HTMLElement>();
+ if(!main)return {candidates:[],byId};
+ const collect=(elements:HTMLElement[])=>{
+  const out:{id:string;text:string;rect:TourRect;visible:boolean}[]=[];
+  elements.forEach((el,index)=>{
+   if(el.closest('.ai-assistant-panel,.ai-tour,.ai-people-plaque,.ai-assistant-dock'))return;
+   const rect=renderedRect(el);
+   const text=(el.innerText??el.textContent??'').trim();
+   if(!rect||!text||text.length>900)return;
+   const id='people-'+index+'-'+Math.round(rect.top+window.scrollY)+'-'+Math.round(rect.left);
+   byId.set(id,el);
+   out.push({id,text,rect,visible:true});
+  });
+  return out;
+ };
+ const rows=[...main.querySelectorAll<HTMLElement>(
+  'tr,li,article,[role="row"],[role="listitem"],'
+  +'div[class*="card" i],div[class*="row" i],div[class*="item" i],'
+  +'div[class*="worker" i],div[class*="person" i],div[class*="member" i],'
+  +'section[class*="card" i],button[class*="card" i],a[class*="card" i]')];
+ const candidates=collect(rows);
+ return {candidates,byId};
+}
+// Fallback for sections without row/card markup: the smallest rendered
+// element carrying the name still gets a frame, so the person is shown
+// instead of honestly reporting "not found" while the name is on screen.
+function peopleFallbackCandidates(names:string[]){
+ const main=document.querySelector<HTMLElement>('.portal-content')
+  ??document.querySelector<HTMLElement>('main');
+ if(!main||!names.length)return {candidates:[],byId:new Map<string,HTMLElement>()};
+ const elements=[...main.querySelectorAll<HTMLElement>('*')]
+  .filter(el=>!el.closest('.ai-assistant-panel,.ai-tour,.ai-people-plaque,.ai-assistant-dock'))
+  .slice(0,2500);
+ const byId=new Map<string,HTMLElement>();
+ const candidates:{id:string;text:string;rect:TourRect;visible:boolean}[]=[];
+ elements.forEach((el,index)=>{
+  const text=(el.innerText??el.textContent??'').trim();
+  if(!text||text.length>300)return;
+  const rect=renderedRect(el);
+  if(!rect||rect.height>360)return;
+  const id='people-fallback-'+index;
+  byId.set(id,el);
+  candidates.push({id,text,rect,visible:true});
+ });
+ return {candidates,byId};
 }
 
 export function AiAssistant({organizationId,section,role='worker',kind='agency',menu=[],personalRate}:{organizationId:string;section:string;role?:string;kind?:string;menu?:TourMenuItem[];personalRate?:{basis:'gross'|'net';cents:number}}){
@@ -168,6 +273,23 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    else window.localStorage.removeItem('timeax-tour-hidden')}catch{/* private mode */}
  }
  const [tourRect,setTourRect]=useState<TourRect|null>(null);
+ // Real measured card size: placement must use the card as rendered,
+ // not a guess — a taller-than-guessed card slid over the highlight.
+ const tourCardRef=useRef<HTMLDivElement|null>(null);
+ const [tourCardSize,setTourCardSize]=useState<{width:number;height:number}|null>(null);
+ useEffect(()=>{
+  const el=tourCardRef.current;
+  if(!tour||!el)return;
+  const measure=()=>{
+   const r=el.getBoundingClientRect();
+   setTourCardSize(current=>current&&Math.abs(current.width-r.width)<2
+    &&Math.abs(current.height-r.height)<2?current:{width:r.width,height:r.height});
+  };
+  measure();
+  const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
+  observer?.observe(el);
+  return()=>observer?.disconnect();
+ },[tour,tourCardCollapsed,tourAskOpen]);
  const [tourKeyRect,setTourKeyRect]=useState<TourRect|null>(null);
  const [tourCursorRect,setTourCursorRect]=useState<TourRect|null>(null);
  // Load state of the current tour step: the card explains a section only
@@ -187,6 +309,24 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  const cursorResolveRef=useRef<((ran:boolean)=>void)|null>(null);
  const cursorPosRef=useRef<{x:number;y:number}|null>(null);
  const cursorFollowRef=useRef(0);
+ // People highlight: the assistant opened a section itself and frames
+ // the named people's rows; the guide cursor visits them one by one
+ // (at most PEOPLE_HIGHLIGHT_LIMIT), the plaque can stop/close it and
+ // reopen the panel. Frames are visual only — the section underneath
+ // stays fully editable by hand.
+ type PeopleState={label:string;section:string;path:string;names:string[];
+  phase:'loading'|'showing'|'done'|'not-found';current:number;stopped:boolean};
+ const [people,setPeople]=useState<PeopleState|null>(null);
+ const [peopleFound,setPeopleFound]=useState<{name:string;rect:TourRect}[]>([]);
+ const [peopleMissing,setPeopleMissing]=useState<string[]>([]);
+ const [peopleCursor,setPeopleCursor]=useState<CursorPoint|null>(null);
+ const peopleElsRef=useRef<Map<string,HTMLElement>>(new Map());
+ const peopleFoundRef=useRef<{name:string;rect:TourRect}[]>([]);
+ const peopleMissingRef=useRef<string[]>([]);
+ const peopleFallbackAtRef=useRef(0);
+ // The assistant asked for a typed rate/deductions: the next free-text
+ // answer walks the screen like a payslips step button does.
+ const payslipAwaitRef=useRef(false);
  function stopCursor(){
   cursorFollowRef.current++;
   setCursorWaiting(false);
@@ -260,9 +400,154 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[cursor,cursorWaiting]);
  const tourCopy=TOUR_COPY[lang];
+ const peopleCopy=PEOPLE_COPY[lang];
+ function findPeople(names:string[],allowFallback:boolean){
+  const maxArea=window.innerWidth*window.innerHeight*0.75;
+  const first=peopleCandidates();
+  let picked=selectPeopleHighlights(first.candidates,names,
+    {maxArea,limit:names.length});
+  let byId=first.byId;
+  if(picked.missing.length&&allowFallback){
+   peopleFallbackAtRef.current=Date.now();
+   const fallback=peopleFallbackCandidates(picked.missing);
+   const extra=selectPeopleHighlights(fallback.candidates,picked.missing,
+    {maxArea,limit:Math.max(0,names.length-picked.found.length)});
+   if(extra.found.length){
+    picked={found:[...picked.found,...extra.found],missing:extra.missing};
+    byId=new Map([...byId,...fallback.byId]);
+   }
+  }
+  const order=new Map(names.map((name,index)=>[name,index]));
+  picked.found.sort((a,b)=>(order.get(a.name)??0)-(order.get(b.name)??0));
+  return {found:picked.found.map(pick=>({...pick,el:byId.get(pick.id)??null})),
+   missing:picked.missing};
+ }
+ function applyPeopleFind(names:string[],allowFallback:boolean){
+  const result=findPeople(names,allowFallback);
+  peopleElsRef.current=new Map(result.found
+   .filter(pick=>pick.el).map(pick=>[pick.name,pick.el as HTMLElement]));
+  const found=result.found.map(pick=>({name:pick.name,rect:pick.rect}));
+  if(JSON.stringify(found)!==JSON.stringify(peopleFoundRef.current)){
+   peopleFoundRef.current=found;setPeopleFound(found);
+  }
+  if(JSON.stringify(result.missing)!==JSON.stringify(peopleMissingRef.current)){
+   peopleMissingRef.current=result.missing;setPeopleMissing(result.missing);
+  }
+  return result;
+ }
+ // autoOpen navigate: collapse/close the panel, open the section, then
+ // (effects below) wait for the load and frame the named people.
+ function showPeople(action:Action):boolean{
+  const path=assistantAnchorPath(action,organizationId);
+  if(!path)return false;
+  const names=(action.highlight??[]).map(name=>name.trim()).filter(Boolean).slice(0,12);
+  stopCursor();setTour(null);setOpen(false);setCollapsed(false);
+  peopleFoundRef.current=[];setPeopleFound([]);
+  peopleMissingRef.current=[];setPeopleMissing([]);setPeopleCursor(null);
+  navigate(path);
+  requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
+  setPeople({label:action.label,section:action.section??'',
+   path:path.split('?')[0],names,phase:'loading',current:0,stopped:false});
+  return true;
+ }
+ function stopPeople(){
+  setPeople(current=>current?{...current,stopped:true}:current);
+  setPeopleCursor(null);
+ }
+ function closePeople(){
+  setPeople(null);peopleFoundRef.current=[];setPeopleFound([]);
+  peopleMissingRef.current=[];setPeopleMissing([]);
+  setPeopleCursor(null);peopleElsRef.current.clear();
+ }
+ // Wait for the opened section to really load (same probe as the tour),
+ // then look for the rows. A load that never settles still gets one
+ // honest look after the timeout instead of spinning forever.
+ useEffect(()=>{
+  if(!people||people.phase!=='loading')return;
+  let cancelled=false;let timer=0;
+  const started=Date.now();
+  const check=()=>{
+   if(cancelled)return;
+   const onPath=window.location.pathname===people.path;
+   const probe=onPath?probeTourStep({id:people.section,title:people.label,
+     text:'',target:people.section,path:people.path}).probe
+    :{hasHeading:false,hasContent:false,hasLoadingIndicator:true};
+   const assessed=assessSectionLoad(probe,Date.now()-started);
+   if(onPath&&(assessed.state==='ready'||Date.now()-started>12000)){
+    if(!people.names.length){
+     setPeople(current=>current?{...current,phase:'done'}:current);return;
+    }
+    const result=applyPeopleFind(people.names,true);
+    setPeople(current=>current
+     ?{...current,phase:result.found.length?'showing':'not-found',current:0}
+     :current);
+    return;
+   }
+   timer=window.setTimeout(check,300);
+  };
+  timer=window.setTimeout(check,250);
+  return()=>{cancelled=true;window.clearTimeout(timer)};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[people?.phase,people?.path]);
+ // Frames track scrolling, resizing and late/manual edits in the
+ // section: re-find on a slow tick, never restart the cursor walk.
+ useEffect(()=>{
+  if(!people||people.phase==='loading')return;
+  const measure=()=>{
+   if(window.location.pathname!==people.path)return;
+   applyPeopleFind(people.names,Date.now()-peopleFallbackAtRef.current>2000);
+  };
+  const interval=window.setInterval(measure,400);
+  window.addEventListener('resize',measure);
+  window.addEventListener('scroll',measure,true);
+  return()=>{window.clearInterval(interval);
+   window.removeEventListener('resize',measure);
+   window.removeEventListener('scroll',measure,true)};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[people?.phase,people?.path]);
+ // The visible cursor visits the framed people in order, scrolling
+ // each row into view first. Stop/Esc ends the walk; frames stay.
+ useEffect(()=>{
+  if(!people||people.phase!=='showing'||people.stopped)return;
+  const found=peopleFoundRef.current;
+  if(people.current>=Math.min(PEOPLE_HIGHLIGHT_LIMIT,found.length)){
+   setPeople(current=>current&&current.phase==='showing'
+    ?{...current,phase:'done'}:current);
+   const timer=window.setTimeout(()=>setPeopleCursor(null),900);
+   return()=>window.clearTimeout(timer);
+  }
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pick=found[people.current];
+  const el=peopleElsRef.current.get(pick.name);
+  el?.scrollIntoView({block:'center',behavior:reduced?'auto':'smooth'});
+  const timers=[
+   window.setTimeout(()=>{
+    const rect=(el?renderedRect(el):null)??pick.rect;
+    setPeopleCursor(cursorTargetPoint(rect));
+   },reduced?60:550),
+   window.setTimeout(()=>{
+    setPeople(current=>current&&current.phase==='showing'&&!current.stopped
+     ?{...current,current:current.current+1}:current);
+   },reduced?700:1650),
+  ];
+  return()=>timers.forEach(timer=>window.clearTimeout(timer));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[people?.phase,people?.current,people?.stopped]);
+ useEffect(()=>{
+  if(!people)return;
+  const onKey=(e:KeyboardEvent)=>{
+   if(e.key!=='Escape')return;
+   if(people.phase==='showing'&&!people.stopped)stopPeople();
+   else closePeople();
+  };
+  window.addEventListener('keydown',onKey);
+  return()=>window.removeEventListener('keydown',onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[people]);
  function startTour(){
   const steps=buildTourSteps(role,kind,menu,lang);
   if(!steps.length)return;
+  closePeople();
   setOpen(false);setCollapsed(false);tourStepStartRef.current={key:'',at:0,readyAt:null};
   setTourLoad({index:0,state:'loading',seconds:0,epoch:0});setTour({steps,index:0,paused:false});
   // The server reads the capability map, this role/cabinet and the visible
@@ -341,9 +626,11 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    setTourLoad(current=>current.index===tour.index&&current.state===assessed.state
     &&current.seconds===seconds?current
     :{index:tour.index,state:assessed.state,seconds,epoch:current.epoch});
-   const primary=rectOf(heading)??rectOf(tourMenuLink(step));
    const keyRect=assessed.state==='ready'&&step.target!=='assistant'&&step.target!=='absence'
     ?rectOf(tourKeyButton(step)):null;
+   // Real section element only: heading, else the key button, else
+   // the menu link. Never the tour card itself.
+   const primary=rectOf(heading)??keyRect??rectOf(tourMenuLink(step));
    const usableKey=keyRect&&primary
     &&Math.abs(keyRect.top-primary.top)+Math.abs(keyRect.left-primary.left)>4?keyRect:null;
    setTourRect(current=>sameRect(current,primary)?current:primary);
@@ -358,7 +645,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     // Scroll the highlighted element into the space the card will not
     // occupy: on phones the card is a compact bottom sheet, so the
     // element must end above it, never underneath it.
-    const reserve=window.innerWidth<=640?(tourCardCollapsed?150:Math.min(270,window.innerHeight*0.38)):90;
+    const reserve=window.innerWidth<=640?(tourCardCollapsed?110:Math.min(210,window.innerHeight*0.3)):90;
     const visibleBottom=window.innerHeight-reserve;
     if(primary.top+primary.height>visibleBottom)
      window.scrollBy({top:primary.top+primary.height-visibleBottom+12,behavior:'smooth'});
@@ -436,11 +723,19 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   setDraft('');if(inputRef.current)inputRef.current.style.height='auto';
   // Payslips under key: walk the screen live while the server checks —
   // «Учёт времени» (hours, timesheets, rates) then «Расчётные листки»
-  // (drafts, deductions). The card never covers the shown section and
-  // the close button stops the walk; the answer reopens the panel.
-  const payslipWalk=role==='agency_admin'&&!options?.payload
-   &&/(листки|листк|зарплату\s+всем|paski|wynagrodzenia\s+wszystkim|розрахунков|payslips|payroll)/i.test(message)
-   &&/(сделай|подготовь|отправ|рассветн|расч|przygotuj|zrób|wyślij|зроби|підготуй|надішл|prepare|make|send)/i.test(message);
+  // (drafts, deductions). The card never covers the shown section, the
+  // section stays editable by hand, and stopping the walk (close/Esc)
+  // sends nothing extra. The walk runs for the opening request, for
+  // every payslips step button (rate-ask/deductions-ask/prepare/
+  // keep-rate/skip-deductions) and for the typed rate/deductions the
+  // assistant just asked for.
+  const payslipWalk=role==='agency_admin'&&(
+   isPayslipWalkStep(options?.payload)
+   ||(!options?.payload&&payslipAwaitRef.current)
+   ||(!options?.payload
+    &&/(листки|листк|зарплату\s+всем|paski|wynagrodzenia\s+wszystkim|розрахунков|payslips|payroll)/i.test(message)
+    &&/(сделай|подготовь|отправ|рассветн|расч|przygotuj|zrób|wyślij|зроби|підготуй|надішл|prepare|make|send)/i.test(message)));
+  if(!options?.payload)payslipAwaitRef.current=false;
   if(payslipWalk){
    const walkCopy={
     ru:['Проверяю часы, табели и ставки работников.','Считаю черновики и проверяю вычеты.'],
@@ -474,10 +769,21 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     &&(['pl','uk','ru','en'] as const).includes(languageActions[0].language as Lang))
     void i18n.changeLanguage(languageActions[0].language);
    setMessages(prev=>[...prev,{role:'assistant',text:data.text,actions:data.actions,quickReplies:data.quickReplies,notice:data.notice}]);
+   payslipAwaitRef.current=(data.actions??[])
+    .some(action=>payslipAskStep(action.payload));
+   // The panel comes back only when the reply needs typed input, a
+   // choice or a confirmation. Otherwise an autoOpen navigate opens
+   // the section itself and highlights the named people behind a
+   // small plaque; the answer text and its buttons (e.g. «Проверить
+   // снова») wait in the panel the plaque reopens.
+   const auto=autoOpenAction(data.actions);
+   if(auto&&!replyNeedsPanel(data.actions,data.quickReplies)&&showPeople(auto)){
+    if(payslipWalk)setTour(null);
+   }else if(payslipWalk){setTour(null);setOpen(true);setCollapsed(false);}
   }catch{
    setMessages(prev=>[...prev,{role:'assistant',text:copy.failed}]);
-  }finally{setBusy(false);
-   if(payslipWalk){setTour(null);setOpen(true);}}
+   if(payslipWalk){setTour(null);setOpen(true);setCollapsed(false);}
+  }finally{setBusy(false);}
  }
 
  async function report(){
@@ -524,6 +830,9 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    const menuRect=rectOf(tourMenuLink({id:action.section??'',title:action.label,
     text:'',target:action.section??'',path}));
    void runWithCursor(action.label,menuRect??buttonRect,()=>{
+    // A navigate carrying people shows the people, not just the
+    // section heading — same flow as the server's autoOpen.
+    if(action.highlight?.length&&showPeople(action))return;
     navigate(path);
     setOpen(false);setCollapsed(false);
     requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
@@ -548,9 +857,19 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // collapsed plaque is small, so the section and cursor stay visible.
   const placement=tourCardPlacement(tourRect,
    {width:window.innerWidth,height:window.innerHeight},
-   collapsed?{width:Math.min(320,window.innerWidth-16),height:104}
-    :window.innerWidth<=640?{width:window.innerWidth-16,height:270}:{width:320,height:300});
+   tourCardSize??(collapsed?{width:Math.min(420,window.innerWidth-16),height:88}
+    :window.innerWidth<=640?{width:window.innerWidth-16,height:160}:{width:420,height:180}));
   const cardStyle={top:placement.top,left:placement.left};
+  // Frame and cursor belong to the section element only: if the card
+  // would sit over that element, hide frame/cursor for this tick
+  // instead of drawing them on the card text.
+  const cardRect=tourCardSize?{top:placement.top,left:placement.left,
+   width:tourCardSize.width,height:tourCardSize.height}:null;
+  const underCard=(rect:TourRect|null)=>Boolean(rect&&cardRect
+   &&rect.left<cardRect.left+cardRect.width&&rect.left+rect.width>cardRect.left
+   &&rect.top<cardRect.top+cardRect.height&&rect.top+rect.height>cardRect.top);
+  const frameRect=underCard(tourRect)?null:tourRect;
+  const keyFrameRect=underCard(tourKeyRect)?null:tourKeyRect;
   const goTo=(index:number)=>{
    tourStepStartRef.current={key:'',at:0,readyAt:null};
    setTourAskOpen(false);
@@ -558,6 +877,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
    setTour({...tour,index});
   };
   const actions=<div className="ai-tour-actions">
+   {ready&&!collapsed&&!tourAskOpen&&<button type="button" aria-expanded={false}
+    onClick={()=>setTourAskOpen(true)}>{tourCopy.askShort}</button>}
    <button type="button" disabled={tour.index===0}
     onClick={()=>goTo(Math.max(0,tour.index-1))}>{tourCopy.back}</button>
    {ready&&<button type="button" aria-pressed={tour.paused}
@@ -573,23 +894,24 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     onClick={()=>setTour(null)}>{tourCopy.close}</button>
   </div>;
   return <div className="ai-tour" role="dialog" aria-modal="true" aria-label={step.title}>
-   {tourRect
-    ?<div className="ai-tour-highlight" style={{top:tourRect.top-6,left:tourRect.left-6,
-      width:tourRect.width+12,height:tourRect.height+12}}/>
-    :<div className="ai-tour-dim" onClick={()=>setTour(null)}/>}
-   {ready&&tourKeyRect&&<div className="ai-tour-highlight is-key"
-    style={{top:tourKeyRect.top-4,left:tourKeyRect.left-4,
-     width:tourKeyRect.width+8,height:tourKeyRect.height+8}}/>}
-   <div className={'ai-tour-card'+(collapsed?' is-collapsed':'')} style={cardStyle}>
+   {frameRect&&<div className="ai-tour-highlight" style={{top:frameRect.top-6,left:frameRect.left-6,
+      width:frameRect.width+12,height:frameRect.height+12}}/>}
+   {ready&&keyFrameRect&&keyFrameRect!==frameRect&&<div className="ai-tour-highlight is-key"
+    style={{top:keyFrameRect.top-4,left:keyFrameRect.left-4,
+     width:keyFrameRect.width+8,height:keyFrameRect.height+8}}/>}
+   <div ref={tourCardRef} className={'ai-tour-card'+(collapsed?' is-collapsed':'')} style={cardStyle}>
     <div className="ai-tour-card-head">
      <small>{tourCopy.step(tour.index+1,tour.steps.length)}</small>
-     <strong>{ready||load.state==='timeout'?step.title
-      :<span role="status"><span className="ai-tour-spinner" aria-hidden="true"/> {tourCopy.loading(step.title,load.seconds)}</span>}</strong>
+     <strong>{step.title}</strong>
      <button type="button" className="ai-tour-collapse" aria-expanded={!collapsed}
+      aria-label={collapsed?tourCopy.expandHint:tourCopy.collapseHint}
+      title={collapsed?tourCopy.expandHint:tourCopy.collapseHint}
       onClick={()=>setTourCardCollapsed(!collapsed)}>
       {collapsed?<ChevronUp size={13}/>:<ChevronDown size={13}/>}
-      {collapsed?tourCopy.expandHint:tourCopy.collapseHint}</button>
+      {collapsed?tourCopy.expandShort:tourCopy.collapseShort}</button>
     </div>
+    {!ready&&load.state!=='timeout'&&<p className="ai-tour-loading" role="status">
+     <span className="ai-tour-spinner" aria-hidden="true"/> {tourCopy.loading(step.title,load.seconds)}</p>}
     {!collapsed&&<>
      {ready?<>
       <p>{step.text}</p>
@@ -602,8 +924,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
           placeholder={tourCopy.askPlaceholder} aria-label={tourCopy.ask} maxLength={500}/>
          <button type="submit" disabled={!tourAsk.trim()}>{tourCopy.askShort}</button>
         </form>
-       :<button type="button" className="ai-tour-ask-toggle" aria-expanded={false}
-         onClick={()=>setTourAskOpen(true)}>{tourCopy.ask}</button>}
+       :null}
      </>:load.state==='loading'
       ?<p>{tourCopy.loadingWait}</p>
       :<p role="status">{tourCopy.loadTimeout(step.title,load.seconds)}</p>}
@@ -614,7 +935,13 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
  })():null;
  // One visible pointer: the action cursor wins, otherwise the guide
  // cursor glides between the highlighted heading and key button.
- const guidePoint=!cursor&&tour&&tourCursorRect?cursorTargetPoint(tourCursorRect):null;
+ const rawGuidePoint=!cursor&&tour&&tourCursorRect?cursorTargetPoint(tourCursorRect):null;
+ const guideCardEl=tourCardRef.current;
+ const guideCardRect=guideCardEl?.getBoundingClientRect();
+ const guidePoint=rawGuidePoint&&guideCardRect
+  &&rawGuidePoint.x>guideCardRect.left&&rawGuidePoint.x<guideCardRect.right
+  &&rawGuidePoint.y>guideCardRect.top&&rawGuidePoint.y<guideCardRect.bottom
+  ?null:rawGuidePoint;
  const cursorOverlay=<>
   {guidePoint&&<div className="ai-cursor is-guide" aria-hidden="true"
    style={{transform:`translate(${guidePoint.x}px,${guidePoint.y}px)`}}>
@@ -629,12 +956,49 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   </div>}
   <div className="ai-cursor-live" aria-live="polite">{cursorStatus}</div>
  </>;
+ const peopleOverlay=people?(()=>{
+  const foundNames=peopleFound.map(pick=>pick.name).join(', ');
+  const text=people.phase==='loading'?peopleCopy.opening(people.label)
+   :people.phase==='not-found'
+    ?peopleCopy.notFound(people.label,peopleMissing.join(', ')||people.names.join(', '))
+   :people.stopped
+    ?peopleCopy.stopped+(foundNames?' '+peopleCopy.shown(foundNames):'')
+   :people.phase==='showing'&&peopleFound.length
+    ?peopleCopy.showing(
+      peopleFound[Math.min(people.current,peopleFound.length-1)].name,
+      Math.min(people.current+1,PEOPLE_HIGHLIGHT_LIMIT,peopleFound.length),
+      Math.min(PEOPLE_HIGHLIGHT_LIMIT,peopleFound.length))
+   :foundNames?peopleCopy.shown(foundNames):people.label;
+  return <>
+   {peopleFound.map((pick,index)=><div key={pick.name}
+    className={'ai-people-frame'
+     +(people.phase==='showing'&&index===people.current?' is-current':'')}
+    style={{top:pick.rect.top-4,left:pick.rect.left-4,
+     width:pick.rect.width+8,height:pick.rect.height+8}}>
+    <span>{pick.name}</span></div>)}
+   {peopleCursor&&<div className="ai-cursor is-guide" aria-hidden="true"
+    style={{transform:`translate(${peopleCursor.x}px,${peopleCursor.y}px)`}}>
+    <MousePointer2 size={26}/></div>}
+   {!open&&<div className="ai-people-plaque" role="status">
+    <span aria-live="polite">{text}
+     {people.phase!=='not-found'&&people.phase!=='loading'&&peopleMissing.length>0
+      &&<> {peopleCopy.missingSome(peopleMissing.join(', '))}</>}</span>
+    <span className="ai-people-plaque-actions">
+     {people.phase==='showing'&&!people.stopped
+      &&<button type="button" onClick={stopPeople}>{tourCopy.stop}</button>}
+     <button type="button" onClick={()=>{setOpen(true);setCollapsed(false)}}>
+      {peopleCopy.openAssistant}</button>
+     <button type="button" onClick={closePeople}>{peopleCopy.closeHighlight}</button>
+    </span>
+   </div>}
+  </>;
+ })():null;
  if(!open)return <><div className="ai-assistant-dock">
   {!tour&&!tourHidden&&<button type="button" className="ai-tour-button" aria-label={tourCopy.start} title={tourCopy.start} onClick={startTour}>
    <Compass size={17}/><span>{tourCopy.tour}</span></button>}
   <button type="button" data-tour="assistant" className="ai-assistant-fab" aria-label={copy.title} title={copy.title}
    onClick={()=>{setOpen(true);setCollapsed(false)}}>
-   <Sparkles size={24}/></button></div>{tourOverlay}{cursorOverlay}</>;
+   <Sparkles size={24}/></button></div>{tourOverlay}{cursorOverlay}{peopleOverlay}</>;
  return <><section className={'ai-assistant-panel'+(collapsed?' is-collapsed':'')} aria-label={copy.title}>
   <header><strong><Sparkles size={17}/> {copy.title}</strong>
    <span className="ai-assistant-header-actions">
@@ -689,5 +1053,5 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     disabled={busy||!draft.trim()}><Send size={18}/></button>
   </form>
   </>}
- </section>{cursorOverlay}</>;
+ </section>{cursorOverlay}{peopleOverlay}</>;
 }

@@ -106,7 +106,12 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.equal(assessSectionLoad(loading,1000).state,'loading');
  // Heading alone (cabinet renders it before content) is not ready.
  assert.equal(assessSectionLoad({hasHeading:true,hasContent:false,hasLoadingIndicator:false},1000).state,'loading');
- assert.equal(assessSectionLoad({hasHeading:false,hasContent:true,hasLoadingIndicator:false},1000).state,'loading');
+ // Visible content without a page heading (worker calendar) is ready:
+ // live defect 2027-01-02 waited 25 s over an already-loaded calendar.
+ assert.equal(assessSectionLoad({hasHeading:false,hasContent:true,hasLoadingIndicator:false},1000).state,'ready');
+ // Visible content wins over a stuck background spinner after a grace.
+ assert.equal(assessSectionLoad({hasHeading:false,hasContent:true,hasLoadingIndicator:true},1000).state,'loading');
+ assert.equal(assessSectionLoad({hasHeading:false,hasContent:true,hasLoadingIndicator:true},4000).state,'ready');
  assert.equal(assessSectionLoad({hasHeading:true,hasContent:true,hasLoadingIndicator:false},1000).state,'ready');
  // A bare empty state gets a grace period, then is a real state.
  const empty={hasHeading:true,hasContent:false,hasLoadingIndicator:false,hasEmptyState:true};
@@ -131,6 +136,21 @@ test('tour waits for the section to really load before explaining it',()=>{
  assert.match(assistant,/ai-tour-highlight is-key/);
  assert.match(assistant,/tourKeyButton/);
  assert.match(assistant,/ai-cursor is-guide/);
+ // Frame/cursor only on real section elements, never on the card:
+ // targets exclude the tour's own DOM, placement uses the measured
+ // card size, and a frame under the card is hidden, not drawn on it.
+ assert.match(assistant,/TOUR_OWN/);
+ assert.match(assistant,/tourAbsenceButton/);
+ assert.match(assistant,/tourCardSize/);
+ assert.match(assistant,/underCard\(tourRect\)/);
+ assert.doesNotMatch(assistant,/ai-tour-dim/);
+ const css=readFileSync(new URL('../src/styles/ai-assistant.css',import.meta.url),'utf8');
+ // Compact plaque: clamped text, one button row, loading text wraps
+ // normally across the full card width (no narrow word column).
+ assert.match(css,/-webkit-line-clamp:2/);
+ assert.match(css,/\.ai-tour-loading\{[^}]*overflow-wrap:normal/);
+ assert.match(css,/\.ai-tour-actions\{[^}]*flex-wrap:nowrap/);
+ assert.match(css,/max-height:min\(160px,28dvh\)/);
 });
 
 test('visible cursor: plan, press, stop and reduced motion',()=>{
