@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourElementIndex,tourNavigationPhases,TOUR_COPY,TOUR_ELEMENT_DWELL_MS,TOUR_LOAD_TIMEOUT_MS,TOUR_STEP_ELEMENTS} from '../src/hosted/assistant-tour.ts';
+import {assessSectionLoad,buildTourSteps,cursorShouldRunHandler,isHelpRequest,nextCursorPhase,planCursorMove,tourElementIndex,tourNavigationPhases,tourStepUsesHeading,TOUR_COPY,TOUR_RATE_MENU_LABEL,TOUR_ELEMENT_DWELL_MS,TOUR_LOAD_TIMEOUT_MS,TOUR_STEP_ELEMENTS} from '../src/hosted/assistant-tour.ts';
 import {diagnosticSnapshot,dispatchSoftRefresh,recordDiagnostic,setDiagnosticSection,SOFT_REFRESH_EVENTS} from '../src/hosted/assistant-diagnostics.ts';
 
 const menu=(sections)=>sections.map(section=>({section,label:'Label '+section,path:'/workspace/org/'+section}));
@@ -238,7 +238,7 @@ test('tour shows the visible path: menu, menu item, opened section',()=>{
  assert.match(assistant,/tourNavigationPhases\(step,/);
  assert.match(assistant,/menuButton\.click\(\)/);
  assert.match(assistant,/target\.click\(\)/);
- assert.match(assistant,/tourCopy\.openingSection\(step\.title\)/);
+ assert.match(assistant,/tourCopy\.openingSection\(step\.menuLabel\?\?step\.title\)/);
  // While walking the menu path the guide neither closes the menu nor
  // explains the previous section; load clock starts at the section.
  assert.match(assistant,/tourNav\.phase!=='section'/);
@@ -359,4 +359,45 @@ test('step highlights only the elements its text names, in order',()=>{
  assert.match(assistant,/step\.id==='personal-rate'[\s\S]*?runWithCursor\(closeButton\.getAttribute\('aria-label'\)/);
  assert.match(assistant,/Moving on before the guide closed the drawer itself/);
  assert.match(assistant,/closest\?\.\('\.ai-tour,\.ai-assistant-panel,\.ai-assistant-dock'\)/);
+});
+
+test('rate step presses the real menu item, heading only for section steps',()=>{
+ const worker=buildTourSteps('worker','agency',
+  menu(['home','timecards','schedule','messages','notifications','payslips']),'ru');
+ const rate=worker.find(s=>s.id==='personal-rate');
+ // Visible path presses «Рассчитать зарплату», and says so.
+ assert.equal(rate.menuTarget,'personal-rate-menu');
+ assert.equal(rate.menuLabel,'Рассчитать зарплату');
+ assert.equal(TOUR_RATE_MENU_LABEL.pl,'Oblicz wynagrodzenie');
+ assert.equal(TOUR_RATE_MENU_LABEL.uk,'Розрахувати зарплату');
+ assert.equal(TOUR_RATE_MENU_LABEL.en,'Calculate pay');
+ // Templates/absence live on the home screen: the path presses the
+ // home item and is labelled with its real label, not the step title.
+ assert.equal(worker.find(s=>s.id==='templates').menuLabel,'Label home');
+ assert.equal(worker.find(s=>s.id==='absence').menuLabel,'Label home');
+ // Heading is a target only when the step is about the section
+ // itself; element/button steps frame what their text names.
+ for(const id of ['home','personal-rate','templates','absence','assistant'])
+  assert.equal(tourStepUsesHeading(worker.find(s=>s.id===id)),false,id);
+ for(const id of ['timecards','schedule','messages','notifications','payslips','return-home'])
+  assert.equal(tourStepUsesHeading(worker.find(s=>s.id===id)),true,id);
+ const agency=buildTourSteps('agency_admin','agency',menu(['home','workers']),'ru');
+ assert.equal(tourStepUsesHeading(agency.find(s=>s.id==='home')),true);
+ const assistant=readFileSync(new URL('../src/hosted/AiAssistant.tsx',import.meta.url),'utf8');
+ // The named menu item never falls through to the home link: the
+ // rate item below the menu fold was replaced by «Мой кабинет» and
+ // the rate window never opened (live defect 2027-01-02).
+ assert.match(assistant,/never fall through to/);
+ assert.match(assistant,/tourMenuLink\(step,true\)/);
+ assert.match(assistant,/scroll it into the menu's/);
+ assert.match(assistant,/press the\s*\n?\s*\/\/ real item itself/);
+ assert.match(assistant,/openingSection\(step\.menuLabel\?\?step\.title\)/);
+ // Element steps are ready by their named elements (rate window
+ // open), with no heading target; absence frames its button only.
+ assert.match(assistant,/step\.elements\.filter\(name=>tourStepElement\(name\)\)/);
+ assert.match(assistant,/heading:button,key:null/);
+ assert.doesNotMatch(assistant,/heading:button\?\?heading/);
+ assert.match(assistant,/tourStepUsesHeading\(step\)\s*\n?\s*\|\|step\.id==='absence'/);
+ // The 38px templates «+» button is highlightable too.
+ assert.match(assistant,/templates\s*\n?\s*\/\/ «\+» button is 38px/);
 });
