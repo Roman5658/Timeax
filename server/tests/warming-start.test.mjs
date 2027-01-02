@@ -58,6 +58,15 @@ test('landing serves while lanes warm up; API answers honest 503 warming, then w
  assert.equal((await get('/readyz')).status,200);
 });
 
+test('assembled public-email runtime without a repeat preflight is ready, not closed',async t=>{
+ const runtime=createDeferredRuntime(Promise.resolve({state:'public-email-auth',
+  publicRegistrationEnabled:true,handler:async()=>Response.json({ok:true})}));
+ const {get}=await fixture(t,runtime);
+ await runtime.ready;
+ assert.equal((await get('/readyz')).status,200);
+ assert.equal(JSON.parse((await get('/healthz')).body.toString()).status,'public-email-auth');
+});
+
 test('failed assembly stays closed instead of pretending to warm forever',async()=>{
  const runtime=createDeferredRuntime(Promise.reject(Error('DB role preflight denied')));
  await assert.rejects(runtime.ready,/preflight/);

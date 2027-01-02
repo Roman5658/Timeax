@@ -24,7 +24,14 @@ BEGIN
    ('timeax_timecards_login',6),
    ('timeax_factory_timecards_login',6),
    ('timeax_member_names_login',6),
-   ('timeax_worker_terms_login',6)
+   ('timeax_worker_terms_login',6),
+   ('timeax_agency_profile_login',6),
+   ('timeax_pay_notice_login',6),
+   ('timeax_pay_estimate_login',6),
+   ('timeax_inbox_login',6),
+   ('timeax_web_push_login',6),
+   ('timeax_web_session_login',10),
+   ('timeax_device_session_login',10)
   ) AS v(role_name,connection_limit)
  LOOP
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname=entry.role_name) THEN

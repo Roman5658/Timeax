@@ -103,12 +103,25 @@ export function temporaryAgencyLaneError(error){
   ||/^(Query read timeout|Connection terminated(?: due to connection timeout| unexpectedly)?|timeout exceeded when trying to connect)$/i.test(message);
 }
 async function preflightAgencyLane(db,options){
- try{await db.preflight(options)}catch(error){
-  if(!temporaryAgencyLaneError(error))throw error;
-  await new Promise(resolve=>setTimeout(resolve,650));
-  await db.preflight(options);
+ // Assembly runs while other lanes still hold pooler connections, so a
+ // temporary failure gets a few spaced retries before the lane is kept
+ // in recoverable mode below.
+ for(let attempt=0;;attempt++){
+  try{await db.preflight(options);return}catch(error){
+   if(!temporaryAgencyLaneError(error)||attempt>=2)throw error;
+   await new Promise(resolve=>setTimeout(resolve,650*(attempt+1)));
+  }
  }
 }
+const safeLaneFailure=error=>{
+ const code=error?.code??'';
+ if(/^[0-9A-Z]{5}$/.test(code))return 'db-'+code;
+ if(['ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE','ENOTFOUND'].includes(code))return code;
+ return ['DB TLS identity not verified','DB role preflight denied','RPC definition missing',
+  'RPC fingerprint preflight denied','Approved RPC fingerprint missing','DB lane configuration denied',
+  'DB CA invalid','Query read timeout','timeout exceeded when trying to connect'].includes(error?.message)
+  ?error.message:'unclassified';
+};
 export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedWorkspaceStore=null,sharedNfcSha,factoryOwnNfc=false}={}){
  if(!config.agencyOperations||!config.selfService)return null;
  const common={host:config.host,ca:config.ca,namespace:'timeax_api'};
@@ -116,7 +129,11 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
  // These configured routes can recover after a temporary deployment collision.
  // Their scoped DB operation repeats the exact TLS, role, grant and RPC
  // fingerprint checks before each read or write. All permanent denials stay closed.
- const recoverableLanes=new Set(['inbox','timecards','factoryTimecards','worker','team']);
+ // Every lane recovers from a temporary startup failure: its guarded
+ // queries repeat the full TLS/role/RPC attestation, so keeping the
+ // handler cannot weaken checks, while dropping the lane would disable
+ // a whole section (company settings, payslips) until the next deploy.
+ const recoverableLanes=new Set(lanes.map(l=>l.id));
  // Confirm access to the worker account and attendance lanes first. Office
  // features remain available once attested, but don't compete with this boot phase.
  const essentialLanes=new Set(['worker','timecards','factoryTimecards','account']);
@@ -127,12 +144,15 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
    ||l.id==='team'&&(!key(entry.inviteKey)||entry.inviteKey===entry.password)||!l.functions.every(fn=>entry.hashes&&sha(entry.hashes[fn.signature])))return null;
   try{
    const db=lane({...common,role:l.role,password:entry.password,...(l.id==='timecards'&&sharedNfcSha?{sharedNfcSha}:{}),functions:l.functions.map(fn=>({...fn,sha256:entry.hashes[fn.signature]})),statements:l.statements});
-   try{await preflightAgencyLane(db,{discard:!essentialLanes.has(l.id)})}catch(error){
+   try{await preflightAgencyLane(db,{discard:true})}catch(error){
     if(!recoverableLanes.has(l.id)||!temporaryAgencyLaneError(error))throw error;
     console.warn('[timeax-agency-ops] '+l.id+' temporarily unavailable at startup; guarded requests can recover');
    }
    return [l.id,l.create(db),entry.inviteKey,db.sharedNfc];
-  }catch{return null}
+  }catch(error){
+   console.warn('[timeax-agency-ops] '+l.id+' unavailable at startup reason='+safeLaneFailure(error));
+   return null;
+  }
  };
  async function bootPhase(jobs,max){
   const results=new Array(jobs.length);
@@ -150,7 +170,7 @@ export async function assembleAgencyOperations(config,lane,{now=Date.now,sharedW
   try{
    const db=lane({...common,role:WORKER_TERMS_ROLE,password:terms.password,
     functions:[{signature:WORKER_TERMS_SIGNATURE,owner:'postgres',sha256:terms.sha}],statements:[WORKER_TERMS_SQL]});
-   try{await preflightAgencyLane(db)}catch(error){
+   try{await preflightAgencyLane(db,{discard:true})}catch(error){
     if(!temporaryAgencyLaneError(error))throw error;
     // Do not disable worker sign-in for the lifetime of a process after a
     // startup timeout. Every ensuing query still performs the full role and

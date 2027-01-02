@@ -61,10 +61,10 @@ test('workspace gate pools four verified connections so one slow read cannot ser
  assert.deepEqual(calls,[PREFLIGHT_SQL,WORKSPACE_SQL,PREFLIGHT_SQL,WORKSPACE_SQL]);
 });
 
-for(const [role,fn,statement,max,idle=30000] of [
+for(const [role,fn,statement,max,idle=3000] of [
  ['timeax_team_login',(await import('../lib/team-workflow.server.mjs')).TEAM_FUNCTION,(await import('../lib/team-workflow.server.mjs')).TEAM_SQL,4],
  [(await import('../lib/inbox.server.mjs')).INBOX_ROLE,{signature:(await import('../lib/inbox.server.mjs')).INBOX_SIGNATURE,owner:'postgres'},(await import('../lib/inbox.server.mjs')).INBOX_SQL,2],
- ...INTEGRATED_LANES.filter(lane=>['names','timecards','factoryTimecards'].includes(lane.id)).map(lane=>[lane.role,lane.functions[0],lane.statements[0],2,15000]),
+ ...INTEGRATED_LANES.filter(lane=>['names','timecards','factoryTimecards'].includes(lane.id)).map(lane=>[lane.role,lane.functions[0],lane.statements[0],2,3000]),
 ])test(role+' pools within its role limit and still checks fresh RPC authority',async()=>{
  let opened=0,rpcCalls=0,checks=0,allowed=true;
  class FixtureClient{

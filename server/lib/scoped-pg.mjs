@@ -449,7 +449,11 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  // concurrent demand and idle connections are released after 15-30s, so
  // steady state is far lower. Do not raise these without checking the
  // Supabase compute connection budget (pooler session mode holds one
- // server connection per connected client).
+ // server connection per connected client). Idle pooled connections are
+ // released after 3s for the same reason: with ~35 lanes, holding every
+ // lane's preflight connection for 15-30s exhausted the pooler during
+ // assembly and later lanes (profile, payroll) timed out and were
+ // dropped for the life of the process.
  // Role CONNECTION LIMITs must leave room for an overlapping deploy (old
  // plus new process): see server/operator/pool-connection-limits.sql,
  // which raises workspace/team to 10 and the pool-2 entry lanes to 6.
@@ -462,7 +466,7 @@ export function createScopedPgLane({host,role,password,ca,namespace,functions,st
  }
  const interactiveLane=['timeax_member_names_login','timeax_timecards_login','timeax_factory_timecards_login',WORKER_TERMS_ROLE].includes(role);
  const maxPool=scopedPoolSize(role);
- const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:interactiveLane?15000:30000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
+ const pool=maxPool?new Pool({...options(()=>{}),Client:ScopedSessionClient,max:maxPool,idleTimeoutMillis:3000,maxLifetimeSeconds:60,allowExitOnIdle:true}):null;
  pool?.on('error',()=>{});
  let lastSlowLog=-Infinity;
  async function connectAndRun(operation,needsBridge=false,discard=false){

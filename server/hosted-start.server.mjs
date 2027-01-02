@@ -51,12 +51,21 @@ try{
   publicSource:createHostedPublicSource(process.env),deferCompression:true});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,bind,resolve)});
  console.log(JSON.stringify({state:'warming',port:server.address().port,targetNode:targetNode(process.versions.node)}));
+ // A warming API must never be silent: name the wait in the logs every
+ // 20s so a stuck assembly is diagnosable from one line.
+ const warmingSince=Date.now();
+ const warmingWatchdog=setInterval(()=>console.warn(JSON.stringify(
+  {state:'warming',waitingSeconds:Math.round((Date.now()-warmingSince)/1000),
+   detail:'lane assembly still running; API answers 503 warming'})),20000);
+ warmingWatchdog.unref();
  let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(closing)return;closing=true;runtime.stopPush();server.close(()=>{void Promise.resolve(runtime.flushIncidents()).catch(()=>{}).finally(()=>process.exit(0))});server.closeAllConnections()});
  runtime.ready.then(ready=>{
+  clearInterval(warmingWatchdog);
   if(closing)return;
   ready.startPush?.();
   console.log(JSON.stringify({state:ready.state,port:server.address().port,targetNode:targetNode(process.versions.node),publicRegistrationEnabled:ready.publicRegistrationEnabled===true}));
  },error=>{
+  clearInterval(warmingWatchdog);
   // Assembly failure keeps the old fail-closed semantics: log the safe
   // reason and exit so the platform restarts/rolls back instead of serving
   // a landing page with a permanently unavailable API.
