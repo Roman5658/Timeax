@@ -4,7 +4,7 @@ import {normalizePublicEmail,validNewPassword} from './public-email-provider.mjs
 export const LOCATION_ROLE='timeax_location_cabinet_login',LOCATION_RPC='timeax_api.company_location_invitation(text,text,text,jsonb)';
 export const LOCATION_SQL='SELECT timeax_api.company_location_invitation($1::text,$2::text,$3::text,$4::jsonb) AS result';
 export const LOCATION_PATH='/api/timeax/company/locations';
-export const LOCATION_TERMS_VERSION='2026-11-27';
+export const LOCATION_TERMS_VERSION='2027-01-02';
 export const CABINET_ONLY_MODE='cabinet-only', CABINET_ONLY_SHA='156e94e259159aaf4a4b0a910d5c7f705240162c7fed32531566608b82360a6d';
 export const CABINET_SITE_MODE='cabinet-sites', CABINET_SITE_SHA='ea4b397f18b97d944360453e831b7a38e9be6c8e9feb2bbb6ac0c74eeb2e1fb3';
 const inviteOnly=new Set(['list','invite','preview','claim','revoke']);

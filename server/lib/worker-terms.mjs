@@ -1,6 +1,6 @@
 const dateVersion=/^\d{4}-\d{2}-\d{2}$/;
-export const WORKER_TERMS_VERSION='2026-11-27';
-export const WORKER_TERMS_SHA256='fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e';
+export const WORKER_TERMS_VERSION='2027-01-02';
+export const WORKER_TERMS_SHA256='c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4';
 export const WORKER_TERMS_ROLE='timeax_worker_terms_login';
 export const WORKER_TERMS_SIGNATURE='timeax_api.worker_terms(text,text,text,text)';
 export const WORKER_TERMS_SQL='SELECT timeax_api.worker_terms($1::text,$2::text,$3::text,$4::text) AS value';

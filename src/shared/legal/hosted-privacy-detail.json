@@ -2,149 +2,189 @@
   "pl": [
     [
       "basis",
-      "Po co używamy danych",
-      "Adres e-mail i dane niezbędne do logowania służą do utworzenia i obsługi konta. Bez adresu nie możemy zweryfikować dostępu. Dane o godzinach i dokumentach pracowniczych mogą pochodzić od Ciebie lub od organizacji, z którą pracujesz. Organizacja wyjaśnia podstawę przetwarzania tych danych, czy ich podanie jest wymagane i jakie są skutki ich niepodania."
+      "Po co używamy danych i na jakiej podstawie",
+      "Adres e-mail i dane niezbędne do logowania służą do utworzenia i obsługi konta (wykonanie umowy o korzystanie z Timeax); bez adresu nie możemy zweryfikować dostępu. Dane techniczne połączenia i logi służą bezpieczeństwu i usuwaniu awarii (prawnie uzasadniony interes operatora). Dane o godzinach, grafikach, stawkach, potrąceniach, nieobecnościach i dokumentach pracowniczych mogą pochodzić od Ciebie lub od organizacji, z którą pracujesz; organizacja wyjaśnia podstawę przetwarzania tych danych, czy ich podanie jest wymagane i jakie są skutki ich niepodania. Przyczyna nieobecności „choroba” jest zapisywana bez diagnozy; nie wpisuj diagnoz ani informacji o leczeniu."
     ],
     [
       "invitation",
       "Dane z zaproszenia",
-      "Jeśli otrzymasz zaproszenie do Timeax, dane w zaproszeniu, w tym imię, nazwisko i adres e-mail, przekazuje zapraszająca agencja. Adres służy do dostarczenia zaproszenia i powiązania go ze zweryfikowanym kontem. Jeśli zaproszenie jest błędne, nie potwierdzaj go i skontaktuj się z agencją lub z Timeax."
+      "Jeśli otrzymasz zaproszenie do Timeax, dane w zaproszeniu, w tym imię, nazwisko i adres e-mail, przekazuje zapraszająca agencja — to ona jest źródłem tych danych. Adres służy do dostarczenia zaproszenia (wysyłka przez Resend) i powiązania go ze zweryfikowanym kontem. Informację o przetwarzaniu otrzymujesz najpóźniej przy pierwszym kontakcie, czyli w zaproszeniu i na ekranie rejestracji. Jeśli zaproszenie jest błędne, nie potwierdzaj go i skontaktuj się z agencją lub z Timeax."
     ],
     [
       "rights",
-      "Twoje prawa",
-      "Możesz poprosić o dostęp do danych i ich kopię, sprostowanie, usunięcie lub ograniczenie przetwarzania. Możesz wnieść sprzeciw wobec przetwarzania opartego na prawnie uzasadnionym interesie. Prawo do przenoszenia dotyczy danych dostarczonych przez Ciebie, gdy są przetwarzane automatycznie na podstawie umowy lub zgody. Jeżeli przetwarzanie opiera się na zgodzie, możesz ją wycofać bez wpływu na wcześniejsze przetwarzanie. Zakres poszczególnych praw zależy od podstawy i okoliczności przetwarzania."
+      "Twoje prawa i jak z nich skorzystać",
+      "Możesz poprosić o dostęp do danych i ich kopię, sprostowanie, usunięcie lub ograniczenie przetwarzania. Możesz wnieść sprzeciw wobec przetwarzania opartego na prawnie uzasadnionym interesie. Prawo do przenoszenia dotyczy danych dostarczonych przez Ciebie, gdy są przetwarzane automatycznie na podstawie umowy lub zgody. Jeżeli przetwarzanie opiera się na zgodzie, możesz ją wycofać bez wpływu na wcześniejsze przetwarzanie. Zakres poszczególnych praw zależy od podstawy i okoliczności przetwarzania. Wniosek złóż do operatora (dane konta) albo do organizacji prowadzącej ewidencję (godziny i dokumenty) — adres kontaktowy jest w sekcji o wnioskach powyżej. Odpowiadamy bez zbędnej zwłoki, co do zasady w ciągu miesiąca; możemy poprosić o potwierdzenie tożsamości. Samodzielnego usuwania konta i eksportu danych w aplikacji jeszcze nie ma: zamknięcie konta i kopię danych załatwisz przez wsparcie, a agencja i zakład mogą wyeksportować zestawienia godzin do pliku Excel."
     ],
     [
       "device",
       "Co pozostaje na Twoim urządzeniu",
-      "Przeglądarka przechowuje identyfikator sesji potrzebny do logowania. Może też zapamiętać wybrany język, ustawienia wyglądu i położenie skrótów. Przy ponownym otwarciu zainstalowanej aplikacji Timeax może użyć wskazówki o ostatnim obszarze roboczym zapisanej na czas sesji przeglądarki. To nie zastępuje sprawdzenia uprawnień. Ustawienia zapisane lokalnie możesz usunąć w ustawieniach przeglądarki."
+      "Przeglądarka przechowuje identyfikator sesji potrzebny do logowania (sesja do 90 dni bez używania, przedłużana przy aktywności). Może też zapamiętać wybrany język, ustawienia wyglądu, położenie skrótów, szablony eksportu Excel i Twoją osobistą stawkę godzinową. Timeax może trzymać na urządzeniu kopię Twoich godzin za bieżący miesiąc (do 24 godzin) oraz kolejkę oznaczeń NFC oczekujących na wysyłkę. Przy ponownym otwarciu zainstalowanej aplikacji Timeax może użyć wskazówki o ostatnim obszarze roboczym zapisanej na czas sesji przeglądarki. To nie zastępuje sprawdzenia uprawnień. Dane zapisane lokalnie możesz usunąć w ustawieniach przeglądarki; na wspólnym urządzeniu wyloguj się po pracy."
     ],
     [
       "retention",
       "Jak długo przechowujemy dane",
-      "Zaproszenie przesłane na adres e-mail co do zasady wygasa po 30 dniach. Wygaśnięcie nie oznacza, że dane zaproszenia zostaną usunięte tego samego dnia. Sposób postępowania z ewidencją pracy i dokumentami zależy od organizacji odpowiedzialnej za te dane i od obowiązków, które jej dotyczą."
+      "Zaproszenie przesłane na adres e-mail co do zasady wygasa po 30 dniach; wygaśnięcie nie oznacza, że dane zaproszenia zostaną usunięte tego samego dnia. Link dla księgowego działa do 30 dni, chyba że agencja odwoła go wcześniej. Zgłoszenia do wsparcia wraz z diagnostyką przechowujemy przez czas potrzebny do rozwiązania sprawy i obrony przed roszczeniami [DO POTWIERDZENIA PRZEZ PRAWNIKA: konkretny okres, np. 12 miesięcy od zamknięcia zgłoszenia]. Dziennik błędów technicznych przechowujemy co do zasady 30 dni. Subskrypcja push jest przechowywana do czasu jej wyłączenia lub wygaśnięcia. Dowody akceptacji regulaminu przechowujemy przez okres potrzebny do wykazania akceptacji i obrony przed roszczeniami [DO POTWIERDZENIA PRZEZ PRAWNIKA: okres po usunięciu konta]. Sposób postępowania z ewidencją pracy i dokumentami zależy od organizacji odpowiedzialnej za te dane i od obowiązków, które jej dotyczą (w tym okresów przechowywania dokumentacji pracowniczej); po zakończeniu współpracy dane zwracamy lub usuwamy zgodnie z umową powierzenia."
     ],
     [
       "help",
-      "Jak zgłosić problem lub złożyć wniosek",
-      "Opisz krótko sprawę i wskaż, czego oczekujesz. W sprawie konta lub działania Timeax skontaktuj się z operatorem. W sprawie godzin, dokumentów lub danych przekazanych w zaproszeniu skontaktuj się z organizacją, która je prowadzi lub przesłała. Nie wpisuj haseł, kodów logowania ani diagnoz. Może być potrzebne potwierdzenie tożsamości przed ujawnieniem danych lub zmianą konta."
+      "Zgłoszenia do wsparcia i diagnostyka",
+      "Gdy zgłaszasz problem — także przez asystenta — treść zgłoszenia, Twoja rola, panel, bieżący ekran, język, czas zgłoszenia i dane diagnostyczne o ładowaniu aplikacji (błędy, czasy odpowiedzi, rodzaj urządzenia i przeglądarki) są zapisywane w panelu administracyjnym Timeax i mogą zostać przesłane pocztą (Resend) do operatora. Służą wyłącznie obsłudze zgłoszenia i usuwaniu awarii. Operator może w ramach wsparcia zajrzeć do danych panelu w zakresie potrzebnym do rozwiązania problemu; nie widzi haseł. Opisz krótko sprawę i wskaż, czego oczekujesz. W sprawie konta lub działania Timeax skontaktuj się z operatorem. W sprawie godzin, dokumentów lub danych przekazanych w zaproszeniu skontaktuj się z organizacją, która je prowadzi lub przesłała. Nie wpisuj haseł, kodów logowania ani diagnoz. Może być potrzebne potwierdzenie tożsamości przed ujawnieniem danych lub zmianą konta."
+    ],
+    [
+      "accountant",
+      "Księgowy agencji (link bez konta)",
+      "Agencja może udostępnić swojemu księgowemu link, który bez zakładania konta pokazuje paski wynagrodzeń i powiązaną korespondencję. Link działa do 30 dni i agencja może go odwołać. To agencja decyduje, komu link przekazuje, i odpowiada za to, że księgowy ma prawo widzieć te dane; księgowy jest odrębnym odbiorcą danych. Jeśli uważasz, że link trafił do niewłaściwej osoby, zgłoś to agencji."
+    ],
+    [
+      "push",
+      "Powiadomienia push",
+      "Jeśli włączysz powiadomienia, Timeax zapisuje subskrypcję push Twojej przeglądarki i wysyła powiadomienia przez usługi Google (FCM), Apple albo Mozilla. Powiadomienie może dotyczyć np. nowego paska wynagrodzenia, zmiany grafiku lub wiadomości i może być widoczne na ekranie blokady. Powiadomienia wyłączysz w ustawieniach przeglądarki lub urządzenia; po wyłączeniu subskrypcja przestaje być używana."
     ],
     [
       "assistant",
       "Asystent Timeax i Google Gemini",
-      "Gdy piszesz do asystenta w panelu, treść Twojej wiadomości (i Twoje wcześniejsze wiadomości z tej rozmowy), język, rola i rodzaj panelu, bieżący ekran i miesiąc oraz opis działów aplikacji są wysyłane do Google (model Gemini), aby zrozumieć zapytanie i czasem sformułować odpowiedź. Jeśli w wiadomości sam podasz imię, nazwę zakładu, powód nieobecności albo stawkę, ta treść też trafia do modelu. Godziny, kwoty, stawki, potrącenia, nazwiska i powody nieobecności z danych panelu liczy i wstawia do odpowiedzi kod Timeax: dokładne odpowiedzi z tymi danymi nie są wysyłane do modelu do przeredagowania, a gdy model formułuje odpowiedź ogólną, dostaje tylko zagregowane liczby (np. ile osób lub zmian), bez nazwisk, dokładnych kwot, stawek, potrąceń i powodów nieobecności. Asystent działa bez modelu w scenariuszach wbudowanych; nie podawaj mu haseł ani kodów logowania — nigdy o nie nie pyta."
+      "Rozmawiasz z asystentem opartym na sztucznej inteligencji; może się mylić, a ważne działania (wysyłka, zmiana godzin, wydanie pasków) wymagają Twojego potwierdzenia. Gdy piszesz do asystenta w panelu, treść Twojej wiadomości (i Twoje wcześniejsze wiadomości z tej rozmowy), język, rola i rodzaj panelu, bieżący ekran i miesiąc oraz opis działów aplikacji są wysyłane do Google (model Gemini), aby zrozumieć zapytanie i czasem sformułować odpowiedź. Jeśli w wiadomości sam podasz imię, nazwę zakładu, powód nieobecności albo stawkę, ta treść też trafia do modelu. Godziny, kwoty, stawki, potrącenia, nazwiska i powody nieobecności z danych panelu liczy i wstawia do odpowiedzi kod Timeax: dokładne odpowiedzi z tymi danymi nie są wysyłane do modelu do przeredagowania, a gdy model formułuje odpowiedź ogólną, dostaje tylko zagregowane liczby (np. ile osób lub zmian), bez nazwisk, dokładnych kwot, stawek, potrąceń i powodów nieobecności. Twoja osobista stawka godzinowa jest zapisana w przeglądarce, ale przy wysyłaniu wiadomości do asystenta jest przekazywana na serwer Timeax, aby policzyć odpowiedź; do modelu nie trafia. Jeśli używasz wprowadzania głosowego, rozpoznawanie mowy wykonuje przeglądarka — w Chrome zwykle na serwerach Google — więc nagranie głosu trafia do dostawcy przeglądarki, a do Timeax dociera rozpoznany tekst. Asystent działa bez modelu w scenariuszach wbudowanych; nie podawaj mu haseł ani kodów logowania — nigdy o nie nie pyta."
     ]
   ],
   "en": [
     [
       "basis",
-      "Why we use the data",
-      "Your email and necessary sign-in details let us create and run your account. Without an email address we cannot verify your access. Work hours and employment documents can come from you or from the organization you work with. That organization explains its legal basis, whether these data are required and what happens if they are not provided."
+      "Why we use data and on what basis",
+      "Your e-mail address and the data needed to sign in are used to create and run your account (performance of the Timeax contract); without an address we cannot verify access. Technical connection data and logs serve security and troubleshooting (the operator's legitimate interest). Data about hours, schedules, rates, deductions, absences and employee documents may come from you or from the organisation you work with; that organisation explains the basis for processing this data, whether providing it is required and the consequences of not providing it. The absence reason “illness” is recorded without a diagnosis; do not enter diagnoses or treatment information."
     ],
     [
       "invitation",
-      "Data in an invitation",
-      "If you receive a Timeax invitation, the inviting agency provides the invitation data, including your name and email address. We use the address to deliver the invitation and match it to your verified account. If it was sent in error, do not accept it. Contact the agency or Timeax."
+      "Invitation data",
+      "If you receive a Timeax invitation, the data in it, including your name and e-mail address, comes from the inviting agency — it is the source of this data. The address is used to deliver the invitation (sent via Resend) and link it to your verified account. You receive this information at the first contact at the latest, in the invitation and on the registration screen. If an invitation is wrong, do not confirm it; contact the agency or Timeax."
     ],
     [
       "rights",
-      "Your rights",
-      "You can request access and a copy of your data, correction, erasure or restriction of processing. You can object to processing based on legitimate interests. Portability applies to data you provided that are processed automatically based on a contract or consent. Where we rely on consent, you can withdraw it without affecting earlier processing. Each right applies according to the basis and circumstances of processing."
+      "Your rights and how to use them",
+      "You may request access to your data and a copy, rectification, erasure or restriction of processing. You may object to processing based on legitimate interest. Portability applies to data you provided where processing is automated and based on contract or consent. Where processing is based on consent, you may withdraw it without affecting earlier processing. The scope of each right depends on the basis and circumstances. Send your request to the operator (account data) or to the organisation keeping the records (hours and documents) — the contact address is in the requests section above. We reply without undue delay, normally within one month; we may ask you to confirm your identity. There is no self-service account deletion or data export in the app yet: account closure and a copy of your data are handled via support, and agencies and factories can export hour summaries to Excel."
     ],
     [
       "device",
       "What stays on your device",
-      "Your browser stores a session identifier needed for sign-in. It may also remember your language, appearance settings and shortcut positions. On reopening the installed app, Timeax may use a hint about your last workspace stored for the browser session. It does not replace access checks. You can clear locally saved settings in your browser."
+      "The browser stores a session identifier needed for sign-in (a session lasts up to 90 days without use and is extended when you are active). It may also remember your language, appearance settings, shortcut positions, Excel export templates and your personal hourly rate. Timeax may keep a copy of your current month's hours on the device (up to 24 hours) and a queue of NFC marks waiting to be sent. When you reopen the installed app, Timeax may use a hint about your last workspace stored for the browser session. This does not replace permission checks. You can delete locally stored data in browser settings; on a shared device, sign out after work."
     ],
     [
       "retention",
       "How long we keep data",
-      "An email invitation generally expires after 30 days. Expiration does not mean the invitation data are deleted that day. How work records and documents are retained depends on the responsible organization and its obligations."
+      "An e-mail invitation normally expires after 30 days; expiry does not mean the invitation data is deleted the same day. An accountant link works for up to 30 days unless the agency revokes it earlier. Support requests with diagnostics are kept for the time needed to resolve the matter and defend against claims [TO BE CONFIRMED BY A LAWYER: a specific period, e.g. 12 months after the request is closed]. The technical error journal is normally kept for 30 days. A push subscription is kept until it is switched off or expires. Evidence of terms acceptance is kept for the period needed to prove acceptance and defend against claims [TO BE CONFIRMED BY A LAWYER: the period after account deletion]. How working-time records and documents are handled depends on the organisation responsible for them and its obligations (including employee-documentation retention periods); after cooperation ends, data is returned or deleted under the data-processing agreement."
     ],
     [
       "help",
-      "How to report a problem or make a request",
-      "Briefly describe the issue and the outcome you want. Contact the operator about your account or the way Timeax works. Contact the organization responsible for your hours or documents, or the organization that sent your invitation, about those data. Do not send passwords, sign-in codes or diagnoses. We may need to verify your identity before disclosing data or changing your account."
+      "Support requests and diagnostics",
+      "When you report a problem — including through the assistant — the request text, your role, cabinet, current screen, language, time of the request and loading diagnostics (errors, response times, device and browser type) are stored in the Timeax admin panel and may be e-mailed (via Resend) to the operator. They are used only to handle the request and fix faults. For support, the operator may look at cabinet data to the extent needed to solve the problem; the operator cannot see passwords. Briefly describe the matter and what you expect. For account or Timeax-operation issues, contact the operator. For hours, documents or invitation data, contact the organisation that keeps or sent them. Do not enter passwords, sign-in codes or diagnoses. Identity confirmation may be needed before data is disclosed or an account changed."
+    ],
+    [
+      "accountant",
+      "Agency accountant (link without an account)",
+      "An agency may share a link with its accountant that shows payslips and related correspondence without creating an account. The link works for up to 30 days and the agency can revoke it. The agency decides who receives the link and is responsible for the accountant being entitled to see this data; the accountant is a separate data recipient. If you believe a link reached the wrong person, tell the agency."
+    ],
+    [
+      "push",
+      "Push notifications",
+      "If you enable notifications, Timeax stores your browser's push subscription and sends notifications via Google (FCM), Apple or Mozilla services. A notification may concern e.g. a new payslip, a schedule change or a message, and may be visible on your lock screen. You can switch notifications off in your browser or device settings; the subscription then stops being used."
     ],
     [
       "assistant",
-      "The Timeax assistant and Google Gemini",
-      "When you write to the assistant in your workspace, the text of your message (and your earlier messages in that conversation), the language, your role and workspace kind, the current screen and month, and a description of the app sections are sent to Google (the Gemini model) to understand the request and sometimes to phrase the answer. If you yourself put a name, a worksite, an absence reason or a rate in the message, that text reaches the model too. Hours, amounts, rates, deductions, names and absence reasons from workspace data are calculated and inserted into answers by Timeax code: exact answers carrying such data are not sent to the model for rephrasing, and when the model phrases a general answer it receives only aggregated counts (for example how many people or shifts), without names, exact amounts, rates, deductions or absence reasons. The assistant also works without the model in its built-in scenarios; never give it passwords or sign-in codes — it never asks for them."
+      "Timeax assistant and Google Gemini",
+      "You are talking to an AI-based assistant; it can make mistakes, and important actions (sending, changing hours, issuing payslips) require your confirmation. When you write to the assistant in the cabinet, your message (and your earlier messages in this conversation), language, role and cabinet type, current screen and month, and a description of the app sections are sent to Google (the Gemini model) to understand the query and sometimes phrase the reply. If you yourself include a name, factory name, absence reason or rate in the message, that content also reaches the model. Hours, amounts, rates, deductions, names and absence reasons from cabinet data are calculated and inserted by Timeax code: exact answers containing them are not sent to the model for rephrasing, and when the model phrases a general answer it receives only aggregated counts (e.g. how many people or shifts), without names, exact amounts, rates, deductions or absence reasons. Your personal hourly rate is stored in your browser, but when you send a message to the assistant it is passed to the Timeax server to calculate the reply; it does not go to the model. If you use voice input, speech recognition is performed by your browser — in Chrome usually on Google servers — so the voice recording goes to the browser provider and Timeax receives the recognised text. The assistant works without the model in built-in scenarios; never give it passwords or sign-in codes — it never asks for them."
     ]
   ],
   "ru": [
     [
       "basis",
-      "Зачем нужны данные",
-      "Email и сведения для входа нужны, чтобы создать аккаунт и пользоваться им. Без email нельзя подтвердить доступ. Данные о часах и рабочих документах могут поступать от вас или от организации, с которой вы работаете. Эта организация объясняет основание обработки, обязательность предоставления этих данных и последствия отказа."
+      "Зачем мы используем данные и на каком основании",
+      "Адрес e-mail и данные, нужные для входа, служат созданию и обслуживанию аккаунта (исполнение договора о пользовании Timeax); без адреса мы не можем подтвердить доступ. Технические данные соединения и логи служат безопасности и устранению сбоев (законный интерес оператора). Данные о часах, графиках, ставках, вычетах, отсутствиях и документах работников могут поступать от вас или от организации, с которой вы работаете; организация объясняет основание обработки этих данных, обязательно ли их предоставлять и последствия непредоставления. Причина отсутствия «болезнь» записывается без диагноза; не вписывайте диагнозы и сведения о лечении."
     ],
     [
       "invitation",
       "Данные из приглашения",
-      "Если вы получили приглашение в Timeax, данные для приглашения, в том числе имя, фамилию и email, передаёт приглашающее агентство. Email нужен для доставки приглашения и его привязки к подтверждённому аккаунту. Если приглашение ошибочное, не принимайте его. Обратитесь в агентство или в Timeax."
+      "Если вы получили приглашение в Timeax, данные в нём, включая имя, фамилию и адрес e-mail, передаёт приглашающее агентство — оно источник этих данных. Адрес нужен для доставки приглашения (отправка через Resend) и привязки его к подтверждённому аккаунту. Информацию об обработке вы получаете не позднее первого контакта — в приглашении и на экране регистрации. Если приглашение ошибочно, не подтверждайте его и свяжитесь с агентством или Timeax."
     ],
     [
       "rights",
-      "Ваши права",
-      "Вы можете запросить доступ к данным и их копию, исправление, удаление или ограничение обработки. Можно возразить против обработки на основании законного интереса. Право на переносимость относится к предоставленным вами данным, которые обрабатываются автоматически на основании договора или согласия. Если основание обработки — согласие, его можно отозвать без ущерба для предыдущей обработки. Применимость каждого права зависит от основания и обстоятельств обработки."
+      "Ваши права и как ими воспользоваться",
+      "Вы можете попросить доступ к данным и их копию, исправление, удаление или ограничение обработки. Можете возразить против обработки на основании законного интереса. Право на переносимость касается данных, предоставленных вами, при автоматической обработке на основании договора или согласия. Если обработка основана на согласии, его можно отозвать без влияния на прежнюю обработку. Объём каждого права зависит от основания и обстоятельств. Запрос направляйте оператору (данные аккаунта) или организации, ведущей учёт (часы и документы), — контактный адрес в разделе о запросах выше. Отвечаем без необоснованной задержки, как правило в течение месяца; можем попросить подтвердить личность. Самостоятельного удаления аккаунта и экспорта данных в приложении пока нет: закрытие аккаунта и копию данных оформляет поддержка, а агентство и фабрика могут экспортировать сводки часов в Excel."
     ],
     [
       "device",
-      "Что остаётся на устройстве",
-      "Браузер хранит идентификатор сеанса для входа. Он может запомнить язык, настройки внешнего вида и положение ярлыков. При повторном открытии установленного приложения Timeax может использовать подсказку о последнем рабочем кабинете, сохранённую на время сеанса браузера. Она не заменяет проверку доступа. Локальные настройки можно удалить в браузере."
+      "Что остаётся на вашем устройстве",
+      "Браузер хранит идентификатор сессии, нужный для входа (сессия до 90 дней без использования, продлевается при активности). Может также запоминать выбранный язык, настройки внешнего вида, положение ярлыков, шаблоны экспорта Excel и вашу личную часовую ставку. Timeax может хранить на устройстве копию ваших часов за текущий месяц (до 24 часов) и очередь отметок NFC, ожидающих отправки. При повторном открытии установленного приложения Timeax может использовать подсказку о последнем кабинете, сохранённую на время сессии браузера. Это не заменяет проверку прав. Локально сохранённые данные можно удалить в настройках браузера; на общем устройстве выходите из аккаунта после работы."
     ],
     [
       "retention",
-      "Как долго хранятся данные",
-      "Приглашение по email обычно действует 30 дней. Истечение срока не означает, что данные приглашения удаляются в тот же день. Хранение рабочих записей и документов зависит от ответственной организации и её обязанностей."
+      "Как долго мы храним данные",
+      "Приглашение по e-mail обычно истекает через 30 дней; истечение не означает, что данные приглашения удалят в тот же день. Ссылка для бухгалтера действует до 30 дней, если агентство не отзовёт её раньше. Обращения в поддержку с диагностикой храним столько, сколько нужно для решения вопроса и защиты от претензий [ПОДТВЕРДИТЬ У ЮРИСТА: конкретный срок, например 12 месяцев после закрытия обращения]. Журнал технических ошибок храним, как правило, 30 дней. Push-подписка хранится до её отключения или истечения. Доказательства принятия условий храним срок, нужный для подтверждения принятия и защиты от претензий [ПОДТВЕРДИТЬ У ЮРИСТА: срок после удаления аккаунта]. Порядок обращения с учётом рабочего времени и документами зависит от организации, ответственной за эти данные, и её обязанностей (включая сроки хранения трудовой документации); после окончания сотрудничества данные возвращаем или удаляем по договору поручения обработки."
     ],
     [
       "help",
-      "Как сообщить о проблеме или подать запрос",
-      "Кратко опишите, что произошло и чего вы хотите. По вопросам аккаунта и работы Timeax обращайтесь к оператору. По вопросам рабочих часов, документов или данных из приглашения обращайтесь в организацию, которая ведёт эти записи или прислала приглашение. Не присылайте пароли, коды входа или диагнозы. Перед раскрытием данных или изменением аккаунта может потребоваться подтверждение личности."
+      "Обращения в поддержку и диагностика",
+      "Когда вы сообщаете о проблеме — в том числе через помощника, — текст обращения, ваша роль, кабинет, текущий экран, язык, время обращения и диагностика загрузки (ошибки, время ответов, тип устройства и браузера) сохраняются в админ-панели Timeax и могут отправляться письмом (через Resend) оператору. Они служат только обработке обращения и устранению сбоев. Оператор в рамках поддержки может посмотреть данные кабинета в объёме, нужном для решения проблемы; паролей он не видит. Кратко опишите вопрос и что вы ожидаете. По аккаунту или работе Timeax обращайтесь к оператору. По часам, документам или данным приглашения — в организацию, которая их ведёт или отправила. Не вписывайте пароли, коды входа и диагнозы. Перед раскрытием данных или изменением аккаунта может понадобиться подтверждение личности."
+    ],
+    [
+      "accountant",
+      "Бухгалтер агентства (ссылка без аккаунта)",
+      "Агентство может дать своему бухгалтеру ссылку, которая без создания аккаунта показывает расчётные листки и связанную переписку. Ссылка действует до 30 дней, агентство может её отозвать. Агентство решает, кому передать ссылку, и отвечает за то, что бухгалтер вправе видеть эти данные; бухгалтер — отдельный получатель данных. Если считаете, что ссылка попала не тому человеку, сообщите агентству."
+    ],
+    [
+      "push",
+      "Push-уведомления",
+      "Если включите уведомления, Timeax сохраняет push-подписку вашего браузера и отправляет уведомления через сервисы Google (FCM), Apple или Mozilla. Уведомление может касаться, например, нового расчётного листка, изменения графика или сообщения и может быть видно на экране блокировки. Уведомления отключаются в настройках браузера или устройства; после отключения подписка перестаёт использоваться."
     ],
     [
       "assistant",
       "Помощник Timeax и Google Gemini",
-      "Когда вы пишете помощнику в кабинете, текст вашего сообщения (и ваши более ранние сообщения из этого разговора), язык, роль и вид кабинета, текущий экран и месяц, а также описание разделов приложения отправляются в Google (модель Gemini), чтобы понять запрос и иногда сформулировать ответ. Если вы сами написали в сообщении имя, название площадки, причину отсутствия или ставку, этот текст тоже попадает в модель. Часы, суммы, ставки, вычеты, имена и причины отсутствий из данных кабинета считает и вставляет в ответы код Timeax: точные ответы с такими данными не отправляются модели на переформулировку, а когда модель формулирует общий ответ, она получает только агрегированные счётчики (например, сколько людей или смен), без имён, точных сумм, ставок, вычетов и причин отсутствий. Помощник работает и без модели по встроенным сценариям; не сообщайте ему пароли и коды входа — он их никогда не спрашивает."
+      "Вы общаетесь с помощником на основе искусственного интеллекта; он может ошибаться, а важные действия (отправка, изменение часов, выдача листков) требуют вашего подтверждения. Когда вы пишете помощнику в кабинете, текст вашего сообщения (и ваши более ранние сообщения этой беседы), язык, роль и вид кабинета, текущий экран и месяц, а также описание разделов приложения отправляются в Google (модель Gemini), чтобы понять запрос и иногда сформулировать ответ. Если вы сами укажете в сообщении имя, название фабрики, причину отсутствия или ставку, это содержание тоже попадёт в модель. Часы, суммы, ставки, вычеты, фамилии и причины отсутствий из данных кабинета считает и вставляет в ответ код Timeax: точные ответы с этими данными не отправляются в модель для переформулирования, а когда модель формулирует общий ответ, она получает только агрегированные числа (например, сколько людей или смен), без фамилий, точных сумм, ставок, вычетов и причин отсутствий. Ваша личная часовая ставка сохранена в браузере, но при отправке сообщения помощнику передаётся на сервер Timeax для расчёта ответа; в модель она не попадает. Если используете голосовой ввод, распознавание речи выполняет браузер — в Chrome обычно на серверах Google, — поэтому запись голоса уходит провайдеру браузера, а в Timeax поступает распознанный текст. Помощник работает без модели во встроенных сценариях; не давайте ему пароли и коды входа — он никогда их не спрашивает."
     ]
   ],
   "uk": [
     [
       "basis",
-      "Навіщо потрібні дані",
-      "Електронна адреса й дані для входу потрібні, щоб створити обліковий запис і користуватися ним. Без адреси не можна підтвердити доступ. Дані про години та робочі документи можуть надходити від вас або від організації, з якою ви працюєте. Ця організація пояснює підставу обробки, обов’язковість надання даних і наслідки відмови."
+      "Навіщо ми використовуємо дані й на якій підставі",
+      "Адреса e-mail і дані, потрібні для входу, слугують створенню й обслуговуванню облікового запису (виконання договору про користування Timeax); без адреси ми не можемо підтвердити доступ. Технічні дані з'єднання та логи слугують безпеці й усуненню збоїв (законний інтерес оператора). Дані про години, графіки, ставки, відрахування, відсутності й документи працівників можуть надходити від вас або від організації, з якою ви працюєте; організація пояснює підставу обробки цих даних, чи обов'язково їх надавати та наслідки ненадання. Причина відсутності «хвороба» записується без діагнозу; не вписуйте діагнози й відомості про лікування."
     ],
     [
       "invitation",
       "Дані із запрошення",
-      "Якщо ви отримали запрошення в Timeax, дані для запрошення, зокрема ім’я, прізвище й електронну адресу, надає агенція, що запрошує. Адреса потрібна для доставки запрошення та його прив’язки до підтвердженого облікового запису. Якщо запрошення помилкове, не приймайте його. Зверніться до агенції або до Timeax."
+      "Якщо ви отримали запрошення до Timeax, дані в ньому, включно з ім'ям, прізвищем і адресою e-mail, передає агентство, що запрошує, — воно джерело цих даних. Адреса потрібна для доставки запрошення (надсилання через Resend) і прив'язки його до підтвердженого облікового запису. Інформацію про обробку ви отримуєте не пізніше першого контакту — у запрошенні й на екрані реєстрації. Якщо запрошення помилкове, не підтверджуйте його та зв'яжіться з агентством або Timeax."
     ],
     [
       "rights",
-      "Ваші права",
-      "Ви можете запросити доступ до даних і їх копію, виправлення, видалення або обмеження обробки. Можна заперечити проти обробки на підставі законного інтересу. Право на перенесення стосується наданих вами даних, які обробляються автоматично на підставі договору або згоди. Якщо обробка ґрунтується на згоді, її можна відкликати без впливу на попередню обробку. Застосовність кожного права залежить від підстави й обставин обробки."
+      "Ваші права і як ними скористатися",
+      "Ви можете попросити доступ до даних та їх копію, виправлення, видалення або обмеження обробки. Можете заперечити проти обробки на підставі законного інтересу. Право на перенесення стосується даних, наданих вами, за автоматичної обробки на підставі договору чи згоди. Якщо обробка ґрунтується на згоді, її можна відкликати без впливу на попередню обробку. Обсяг кожного права залежить від підстави й обставин. Запит надсилайте оператору (дані облікового запису) або організації, що веде облік (години й документи), — контактна адреса в розділі про запити вище. Відповідаємо без необґрунтованої затримки, зазвичай протягом місяця; можемо попросити підтвердити особу. Самостійного видалення облікового запису й експорту даних у застосунку поки немає: закриття облікового запису та копію даних оформлює підтримка, а агентство й фабрика можуть експортувати зведення годин в Excel."
     ],
     [
       "device",
-      "Що залишається на пристрої",
-      "Браузер зберігає ідентифікатор сеансу для входу. Він може запам’ятати мову, налаштування вигляду й розташування ярликів. Під час повторного відкриття встановленого застосунку Timeax може використати підказку про останній робочий кабінет, збережену на час сеансу браузера. Вона не замінює перевірку доступу. Локальні налаштування можна видалити в браузері."
+      "Що лишається на вашому пристрої",
+      "Браузер зберігає ідентифікатор сесії, потрібний для входу (сесія до 90 днів без використання, продовжується за активності). Може також запам'ятовувати обрану мову, налаштування зовнішнього вигляду, розташування ярликів, шаблони експорту Excel і вашу особисту годинну ставку. Timeax може тримати на пристрої копію ваших годин за поточний місяць (до 24 годин) і чергу позначок NFC, що чекають на надсилання. Під час повторного відкриття встановленого застосунку Timeax може використати підказку про останній кабінет, збережену на час сесії браузера. Це не замінює перевірку прав. Локально збережені дані можна видалити в налаштуваннях браузера; на спільному пристрої виходьте з облікового запису після роботи."
     ],
     [
       "retention",
-      "Як довго зберігаються дані",
-      "Запрошення електронною поштою зазвичай діє 30 днів. Закінчення цього терміну не означає, що дані запрошення видалять того самого дня. Зберігання робочих записів і документів залежить від відповідальної організації та її обов’язків."
+      "Як довго ми зберігаємо дані",
+      "Запрошення електронною поштою зазвичай спливає через 30 днів; сплив не означає, що дані запрошення видалять того ж дня. Посилання для бухгалтера діє до 30 днів, якщо агентство не відкличе його раніше. Звернення до підтримки з діагностикою зберігаємо стільки, скільки треба для вирішення питання й захисту від претензій [ПІДТВЕРДИТИ У ЮРИСТА: конкретний строк, наприклад 12 місяців після закриття звернення]. Журнал технічних помилок зберігаємо, як правило, 30 днів. Push-підписка зберігається до її вимкнення чи спливу. Докази прийняття умов зберігаємо строк, потрібний для підтвердження прийняття й захисту від претензій [ПІДТВЕРДИТИ У ЮРИСТА: строк після видалення облікового запису]. Порядок поводження з обліком робочого часу й документами залежить від організації, відповідальної за ці дані, та її обов'язків (включно зі строками зберігання трудової документації); після завершення співпраці дані повертаємо або видаляємо за договором доручення обробки."
     ],
     [
       "help",
-      "Як повідомити про проблему або подати запит",
-      "Стисло опишіть проблему й бажаний результат. З питань облікового запису або роботи Timeax звертайтеся до оператора. З питань робочого часу, документів або даних із запрошення звертайтеся до організації, яка веде ці записи або надіслала запрошення. Не надсилайте паролі, коди входу чи діагнози. Перед розкриттям даних або зміною облікового запису може знадобитися підтвердження особи."
+      "Звернення до підтримки й діагностика",
+      "Коли ви повідомляєте про проблему — зокрема через помічника, — текст звернення, ваша роль, кабінет, поточний екран, мова, час звернення й діагностика завантаження (помилки, час відповідей, тип пристрою та браузера) зберігаються в адмін-панелі Timeax і можуть надсилатися листом (через Resend) оператору. Вони слугують лише обробці звернення й усуненню збоїв. Оператор у межах підтримки може переглянути дані кабінету в обсязі, потрібному для вирішення проблеми; паролів він не бачить. Коротко опишіть питання і що ви очікуєте. Щодо облікового запису чи роботи Timeax звертайтеся до оператора. Щодо годин, документів чи даних запрошення — до організації, яка їх веде або надіслала. Не вписуйте паролі, коди входу й діагнози. Перед розкриттям даних або зміною облікового запису може знадобитися підтвердження особи."
+    ],
+    [
+      "accountant",
+      "Бухгалтер агентства (посилання без облікового запису)",
+      "Агентство може дати своєму бухгалтеру посилання, яке без створення облікового запису показує розрахункові листки й пов'язане листування. Посилання діє до 30 днів, агентство може його відкликати. Агентство вирішує, кому передати посилання, і відповідає за те, що бухгалтер має право бачити ці дані; бухгалтер — окремий отримувач даних. Якщо вважаєте, що посилання потрапило не тій людині, повідомте агентство."
+    ],
+    [
+      "push",
+      "Push-сповіщення",
+      "Якщо увімкнете сповіщення, Timeax зберігає push-підписку вашого браузера й надсилає сповіщення через сервіси Google (FCM), Apple або Mozilla. Сповіщення може стосуватися, наприклад, нового розрахункового листка, зміни графіка чи повідомлення й може бути видимим на екрані блокування. Сповіщення вимикаються в налаштуваннях браузера чи пристрою; після вимкнення підписка перестає використовуватися."
     ],
     [
       "assistant",
       "Помічник Timeax і Google Gemini",
-      "Коли ви пишете помічнику в кабінеті, текст вашого повідомлення (і ваші раніші повідомлення з цієї розмови), мова, роль і вид кабінету, поточний екран і місяць, а також опис розділів застосунку надсилаються в Google (модель Gemini), щоб зрозуміти запит і іноді сформулювати відповідь. Якщо ви самі написали в повідомленні ім’я, назву майданчика, причину відсутності або ставку, цей текст теж потрапляє в модель. Години, суми, ставки, вирахування, імена й причини відсутностей із даних кабінету рахує і вставляє у відповіді код Timeax: точні відповіді з такими даними не надсилаються моделі на переформулювання, а коли модель формулює загальну відповідь, вона отримує лише агреговані лічильники (наприклад, скільки людей або змін), без імен, точних сум, ставок, вирахувань і причин відсутностей. Помічник працює і без моделі за вбудованими сценаріями; не повідомляйте йому паролі й коди входу — він їх ніколи не питає."
+      "Ви спілкуєтеся з помічником на основі штучного інтелекту; він може помилятися, а важливі дії (надсилання, зміна годин, видача листків) потребують вашого підтвердження. Коли ви пишете помічнику в кабінеті, текст вашого повідомлення (і ваші раніші повідомлення цієї бесіди), мова, роль і вид кабінету, поточний екран і місяць, а також опис розділів застосунку надсилаються до Google (модель Gemini), щоб зрозуміти запит і часом сформулювати відповідь. Якщо ви самі вкажете в повідомленні ім'я, назву фабрики, причину відсутності чи ставку, цей вміст теж потрапить до моделі. Години, суми, ставки, відрахування, прізвища й причини відсутності з даних кабінету рахує та вставляє у відповідь код Timeax: точні відповіді з цими даними не надсилаються до моделі для переформулювання, а коли модель формулює загальну відповідь, вона отримує лише агреговані числа (наприклад, скільки людей чи змін), без прізвищ, точних сум, ставок, відрахувань і причин відсутності. Ваша особиста годинна ставка збережена в браузері, але під час надсилання повідомлення помічнику передається на сервер Timeax для розрахунку відповіді; до моделі вона не потрапляє. Якщо користуєтеся голосовим введенням, розпізнавання мови виконує браузер — у Chrome зазвичай на серверах Google, — тож запис голосу йде провайдеру браузера, а до Timeax надходить розпізнаний текст. Помічник працює без моделі у вбудованих сценаріях; не давайте йому паролі й коди входу — він ніколи їх не питає."
     ]
   ]
 }

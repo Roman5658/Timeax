@@ -13,7 +13,7 @@ const req=(body)=>new Request(root,body===undefined?{}:{method:'POST',headers:{o
 const projection=accepted=>({accepted,acceptedAt:accepted?acceptedAt:null,version:WORKER_TERMS_VERSION,documentSha256:WORKER_TERMS_SHA256});
 
 test('the archived legal pages, server receipt and both private SQL pins describe the same frozen document',async()=>{
- const archived=JSON.parse(await readFile(new URL('../../src/shared/legal/hosted-terms-2026-11-27.json',import.meta.url),'utf8'));
+ const archived=JSON.parse(await readFile(new URL('../../src/shared/legal/hosted-terms-2027-01-02.json',import.meta.url),'utf8'));
  const sql=await readFile(new URL('../operator/worker-terms.sql',import.meta.url),'utf8');
  assert.equal(createHash('sha256').update(JSON.stringify(archived.document)).digest('hex'),WORKER_TERMS_SHA256);
  assert.equal(archived.sha256,WORKER_TERMS_SHA256);
@@ -21,7 +21,7 @@ test('the archived legal pages, server receipt and both private SQL pins describ
  assert.equal(sql.split(WORKER_TERMS_SHA256).length-1,2);
  for(const language of ['pl','uk','ru','en']){
   assert.ok(archived.document.locales[language]?.title);
-  assert.equal(archived.document.locales[language].sections.length,5);
+  assert.equal(archived.document.locales[language].sections.length,11);
  }
 });
 

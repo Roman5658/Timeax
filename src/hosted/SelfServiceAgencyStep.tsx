@@ -16,7 +16,7 @@ const AGENCY_DRAFT_KEY='timeax-agency-registration-draft-v1';
 
 const organizationId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 const setup='/api/timeax/agency/setup';
-const termsVersion='2026-11-27';
+const termsVersion='2027-01-02';
 async function call(path:string,signal:AbortSignal,body?:object){
  const response=await fetch(path,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',redirect:'error',
   signal,headers:body?{'Content-Type':'application/json',Accept:'application/json'}:{Accept:'application/json'},...(body?{body:JSON.stringify(body)}:{})});

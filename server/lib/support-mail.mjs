@@ -1,8 +1,9 @@
 // Duplicate of an assistant support request to the developer mailbox.
 //
-// The public Timeax documents currently publish no-reply@timeax.pl as
-// the support contact (hosted-operator.json is not confirmed yet), so
-// that is the default recipient. TIMEAX_SUPPORT_EMAIL overrides it with
+// The public Timeax documents no longer publish no-reply@timeax.pl as
+// the support contact (operator details are still to be completed), but
+// it remains the internal default recipient until TIMEAX_SUPPORT_EMAIL
+// names the monitored mailbox. TIMEAX_SUPPORT_EMAIL overrides it with
 // the monitored mailbox Roman actually reads. Sending reuses the
 // existing Resend mechanism of the worker-invitation mail: the same
 // API key and verified timeax.pl sender work, with support-specific

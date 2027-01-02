@@ -1,0 +1,249 @@
+{
+  "sha256": "c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4",
+  "document": {
+    "version": "2027-01-02",
+    "contact": "[DO UZUPEŁNIENIA: adres e-mail wsparcia i reklamacji]",
+    "locales": {
+      "pl": {
+        "title": "Regulamin korzystania z Timeax",
+        "sections": [
+          {
+            "id": "operator",
+            "title": "Usługodawca",
+            "body": "[DO UZUPEŁNIENIA: nazwa usługodawcy, adres, NIP/REGON/KRS (jeśli dotyczy) oraz adres e-mail do kontaktu, reklamacji i wniosków o prawa z RODO — adres musi być faktycznie obsługiwany]. Do czasu uzupełnienia tych danych Timeax jest udostępniany w ramach preinkubacji Wybieram Toruń, a kontakt w sprawach konta odbywa się przez wsparcie w aplikacji. Planowane jest, że docelowym usługodawcą będzie Xoven Technology (firma w organizacji); o zmianie usługodawcy poinformujemy z wyprzedzeniem, a prawa użytkowników nie ulegną pogorszeniu. [DO POTWIERDZENIA PRZEZ PRAWNIKA I INKUBATOR: kto jest administratorem danych i podmiotem przetwarzającym w okresie przejściowym oraz jak dokumenty przejdą na Xoven Technology po jej otwarciu.]"
+          },
+          {
+            "id": "service",
+            "title": "Przeznaczenie Timeax",
+            "body": "Timeax pomaga ewidencjonować czas pracy i wymieniać zestawienia godzin. Dostępne funkcje zależą od roli i ustawień organizacji. Rejestracja nie uruchamia płatnej subskrypcji. Cennik pakietów widoczny w panelu ma charakter informacyjny i nie jest ofertą: płatne pakiety nie są jeszcze sprzedawane, a ich uruchomienie wymaga odrębnego regulaminu sprzedaży i Twojej wyraźnej zgody."
+          },
+          {
+            "id": "account",
+            "title": "Konto",
+            "body": "Podaj działający adres e-mail i nie udostępniaj innym hasła ani kodów. Korzystaj z aktualnej przeglądarki z włączonym JavaScriptem i niezbędnymi plikami cookie. Konto pracownika jest bezpłatne."
+          },
+          {
+            "id": "organization",
+            "title": "Panel organizacji",
+            "body": "Jeśli tworzysz panel w imieniu organizacji, upewnij się, że masz do tego uprawnienia. Potwierdzenie adresu e-mail nie daje uprawnień do istniejącej organizacji. Dodawaj wyłącznie dane, które masz prawo przetwarzać. Organizacja odpowiada za to, komu udostępnia dane pracowników, w tym za link dla księgowego, oraz za poinformowanie pracowników o zasadach ewidencji czasu pracy."
+          },
+          {
+            "id": "calculations",
+            "title": "Rozliczenia i paski wynagrodzeń",
+            "body": "Timeax jest narzędziem pomocniczym do ewidencji i obliczeń, a nie usługą księgową ani płacową. Kwoty wstępne i paski wynagrodzeń są obliczane na podstawie godzin, stawek i potrąceń wprowadzonych w panelu. Organizacja ma obowiązek zweryfikować godziny, stawki i potrącenia przed wydaniem paska i wypłatą; to organizacja odpowiada za prawidłowość wynagrodzenia. Błąd w obliczeniach zgłoś przez wsparcie; wydany pasek można poprawić przez wystawienie korekty w panelu. Odpowiedzialność usługodawcy za szkody związane z obliczeniami jest ograniczona do zakresu dopuszczalnego prawem [DO POTWIERDZENIA PRZEZ PRAWNIKA: granice ograniczenia w B2B]."
+          },
+          {
+            "id": "content",
+            "title": "Wiadomości i treści niedozwolone",
+            "body": "Wiadomości w Timeax służą organizacji pracy. Nie wysyłaj treści bezprawnych, obraźliwych ani danych, których nie masz prawa udostępniać (w szczególności diagnoz, numerów dokumentów i haseł). Usługodawca może ograniczyć dostęp do konta, które narusza regulamin lub bezpieczeństwo innych użytkowników, po uprzednim wezwaniu, chyba że naruszenie wymaga natychmiastowej reakcji."
+          },
+          {
+            "id": "assistant",
+            "title": "Asystent AI",
+            "body": "Asystent w panelu jest oparty na sztucznej inteligencji i może się mylić. Przygotowuje odpowiedzi i działania, ale wysyłka wiadomości, zmiana godzin i wydanie pasków wynagrodzeń wymagają potwierdzenia człowieka. Kwoty liczy kod Timeax, a nie model językowy."
+          },
+          {
+            "id": "help",
+            "title": "Wsparcie i reklamacje",
+            "body": "Problemy z dostępem, błędy i reklamacje zgłoś przez wsparcie w aplikacji albo na adres: [DO UZUPEŁNIENIA: adres e-mail wsparcia i reklamacji]. Opisz problem, ale nie przesyłaj hasła, kodu ani dokumentów pracowników. Reklamację rozpatrujemy bez zbędnej zwłoki, co do zasady w ciągu 14 dni, i informujemy o wyniku tą samą drogą, którą wpłynęła [DO POTWIERDZENIA PRZEZ PRAWNIKA: termin i forma odpowiedzi]."
+          },
+          {
+            "id": "changes",
+            "title": "Zmiana regulaminu",
+            "body": "O zmianie regulaminu informujemy w aplikacji lub pocztą co najmniej 14 dni przed wejściem zmiany w życie, chyba że zmiana wynika z przepisów prawa lub bezpieczeństwa. Przy istotnej zmianie możemy poprosić o ponowną akceptację; brak akceptacji oznacza możliwość zakończenia korzystania i eksportu danych zgodnie z sekcją o zakończeniu."
+          },
+          {
+            "id": "closing",
+            "title": "Zakończenie korzystania i eksport danych",
+            "body": "Możesz przestać korzystać z Timeax i poprosić wsparcie o zamknięcie konta. Organizacja może przed zamknięciem panelu wyeksportować zestawienia godzin do pliku Excel; po zamknięciu dane zwracamy lub usuwamy zgodnie z umową powierzenia przetwarzania danych i obowiązkami organizacji. Zamknięcie konta nie zwalnia organizacji z obowiązków dotyczących przechowywania dokumentacji pracowniczej."
+          },
+          {
+            "id": "final",
+            "title": "Postanowienia końcowe",
+            "body": "Do regulaminu stosuje się prawo polskie. Zasady przetwarzania danych osobowych opisuje polityka prywatności, a przetwarzanie danych pracowniczych na polecenie organizacji — umowa powierzenia przetwarzania danych. Jeśli któreś postanowienie okaże się nieważne, pozostałe pozostają w mocy."
+          }
+        ]
+      },
+      "en": {
+        "title": "Timeax Terms of Use",
+        "sections": [
+          {
+            "id": "operator",
+            "title": "Service provider",
+            "body": "[TO BE COMPLETED: service provider name, address, NIP/REGON/KRS (if applicable) and e-mail address for contact, complaints and GDPR rights requests — the mailbox must actually be monitored]. Until these details are completed, Timeax is provided within the Wybieram Toruń pre-incubation programme and account contact is via in-app support. The intended future provider is Xoven Technology (a company being set up); we will announce any change of provider in advance and users' rights will not worsen. [TO BE CONFIRMED BY A LAWYER AND THE INCUBATOR: who is the data controller and processor during the transition period and how the documents will pass to Xoven Technology once it is opened.]"
+          },
+          {
+            "id": "service",
+            "title": "Purpose of Timeax",
+            "body": "Timeax helps record working time and exchange hour summaries. Available features depend on your role and organisation settings. Registration does not start a paid subscription. The package price list shown in the cabinet is informational and is not an offer: paid packages are not sold yet, and launching them requires separate sales terms and your explicit consent."
+          },
+          {
+            "id": "account",
+            "title": "Account",
+            "body": "Provide a working e-mail address and do not share your password or codes. Use a current browser with JavaScript and necessary cookies enabled. A worker account is free of charge."
+          },
+          {
+            "id": "organization",
+            "title": "Organisation cabinet",
+            "body": "If you create a cabinet on behalf of an organisation, make sure you are authorised to do so. Confirming an e-mail address does not grant rights to an existing organisation. Add only data you are entitled to process. The organisation is responsible for whom it shares employee data with, including the accountant link, and for informing workers about working-time recording rules."
+          },
+          {
+            "id": "calculations",
+            "title": "Settlements and payslips",
+            "body": "Timeax is a supporting tool for records and calculations, not an accounting or payroll service. Preliminary amounts and payslips are calculated from the hours, rates and deductions entered in the cabinet. The organisation must verify hours, rates and deductions before issuing a payslip and paying; the organisation is responsible for correct pay. Report calculation errors via support; an issued payslip can be corrected in the cabinet. The provider's liability for calculation-related damage is limited to the extent permitted by law [TO BE CONFIRMED BY A LAWYER: limits of B2B liability limitation]."
+          },
+          {
+            "id": "content",
+            "title": "Messages and prohibited content",
+            "body": "Messages in Timeax serve work organisation. Do not send unlawful or offensive content or data you are not entitled to share (in particular diagnoses, document numbers and passwords). The provider may restrict access to an account that breaches these terms or other users' security, after a warning unless the breach requires immediate action."
+          },
+          {
+            "id": "assistant",
+            "title": "AI assistant",
+            "body": "The in-cabinet assistant is AI-based and can make mistakes. It prepares answers and actions, but sending messages, changing hours and issuing payslips require human confirmation. Amounts are calculated by Timeax code, not by a language model."
+          },
+          {
+            "id": "help",
+            "title": "Support and complaints",
+            "body": "Report access problems, errors and complaints via in-app support or to: [TO BE COMPLETED: support and complaints e-mail address]. Describe the problem, but do not send passwords, codes or employee documents. We handle complaints without undue delay, normally within 14 days, and reply through the same channel [TO BE CONFIRMED BY A LAWYER: response deadline and form]."
+          },
+          {
+            "id": "changes",
+            "title": "Changes to these terms",
+            "body": "We announce changes to these terms in the app or by e-mail at least 14 days before they take effect, unless a change follows from law or security. For a material change we may ask you to accept again; if you do not accept, you may stop using Timeax and export data as described in the closing section."
+          },
+          {
+            "id": "closing",
+            "title": "Ending use and data export",
+            "body": "You may stop using Timeax and ask support to close your account. Before closing a cabinet, the organisation can export hour summaries to Excel; after closure, data is returned or deleted under the data-processing agreement and the organisation's obligations. Closing an account does not release the organisation from employee-documentation retention duties."
+          },
+          {
+            "id": "final",
+            "title": "Final provisions",
+            "body": "Polish law applies to these terms. Personal-data processing is described in the privacy policy, and processing of employee data on an organisation's instructions in the data-processing agreement. If any provision proves invalid, the rest remains in force."
+          }
+        ]
+      },
+      "ru": {
+        "title": "Условия использования Timeax",
+        "sections": [
+          {
+            "id": "operator",
+            "title": "Поставщик услуги",
+            "body": "[ЗАПОЛНИТЬ: название поставщика услуги, адрес, NIP/REGON/KRS (если применимо) и адрес e-mail для контакта, рекламаций и запросов о правах по RODO — ящик должен реально читаться]. До заполнения этих данных Timeax предоставляется в рамках преинкубации Wybieram Toruń, а контакт по аккаунту — через поддержку в приложении. Планируется, что целевым поставщиком услуги станет Xoven Technology (фирма в процессе открытия); о смене поставщика сообщим заранее, права пользователей не ухудшатся. [ПОДТВЕРДИТЬ У ЮРИСТА И ИНКУБАТОРА: кто administrator данных и podmiot przetwarzający в переходный период и как документы перейдут на Xoven Technology после её открытия.]"
+          },
+          {
+            "id": "service",
+            "title": "Назначение Timeax",
+            "body": "Timeax помогает учитывать рабочее время и обмениваться табелями. Доступные функции зависят от роли и настроек организации. Регистрация не оформляет платную подписку. Цены пакетов, видимые в кабинете, носят информационный характер и не являются офертой: платные пакеты пока не продаются, а их запуск требует отдельного regulaminu sprzedaży и вашего явного согласия."
+          },
+          {
+            "id": "account",
+            "title": "Учётная запись",
+            "body": "Укажите действующий email и не передавайте другим пароль и коды. Пользуйтесь актуальным браузером с включённым JavaScript и необходимыми файлами cookie. Аккаунт работника бесплатный."
+          },
+          {
+            "id": "organization",
+            "title": "Кабинет организации",
+            "body": "Если создаёте кабинет от имени организации, убедитесь, что имеете на это право. Подтверждение адреса e-mail не даёт прав на существующую организацию. Добавляйте только данные, которые вправе обрабатывать. Организация отвечает за то, кому передаёт данные работников, включая ссылку для бухгалтера, и за информирование работников о правилах учёта рабочего времени."
+          },
+          {
+            "id": "calculations",
+            "title": "Расчёты и расчётные листки",
+            "body": "Timeax — вспомогательный инструмент учёта и расчётов, а не бухгалтерская или зарплатная услуга. Предварительные суммы и расчётные листки считаются по часам, ставкам и вычетам, введённым в кабинете. Организация обязана проверить часы, ставки и вычеты перед выдачей листка и выплатой; за правильность зарплаты отвечает организация. Об ошибке в расчётах сообщите через поддержку; выданный листок можно исправить в кабинете. Ответственность поставщика услуги за ущерб, связанный с расчётами, ограничена в допустимых законом пределах [ПОДТВЕРДИТЬ У ЮРИСТА: границы ограничения в B2B]."
+          },
+          {
+            "id": "content",
+            "title": "Сообщения и запрещённый контент",
+            "body": "Сообщения в Timeax служат организации работы. Не отправляйте незаконный или оскорбительный контент и данные, которые не вправе передавать (в частности диагнозы, номера документов и пароли). Поставщик услуги может ограничить доступ к аккаунту, нарушающему условия или безопасность других пользователей, после предупреждения, если нарушение не требует немедленной реакции."
+          },
+          {
+            "id": "assistant",
+            "title": "ИИ-помощник",
+            "body": "Помощник в кабинете основан на искусственном интеллекте и может ошибаться. Он готовит ответы и действия, но отправка сообщений, изменение часов и выдача расчётных листков требуют подтверждения человека. Суммы считает код Timeax, а не языковая модель."
+          },
+          {
+            "id": "help",
+            "title": "Поддержка и рекламации",
+            "body": "Проблемы с доступом, ошибки и рекламации сообщайте через поддержку в приложении или на адрес: [ЗАПОЛНИТЬ: адрес e-mail поддержки и рекламаций]. Опишите проблему, но не присылайте пароль, код и документы работников. Рекламацию рассматриваем без необоснованной задержки, как правило в течение 14 дней, и отвечаем тем же каналом [ПОДТВЕРДИТЬ У ЮРИСТА: срок и форма ответа]."
+          },
+          {
+            "id": "changes",
+            "title": "Изменение условий",
+            "body": "Об изменении условий сообщаем в приложении или по почте не менее чем за 14 дней до вступления изменения в силу, если изменение не вытекает из закона или безопасности. При существенном изменении можем попросить принять условия заново; непринятие означает возможность прекратить пользование и экспортировать данные по разделу о завершении."
+          },
+          {
+            "id": "closing",
+            "title": "Прекращение пользования и экспорт данных",
+            "body": "Вы можете прекратить пользование Timeax и попросить поддержку закрыть аккаунт. Организация перед закрытием кабинета может экспортировать сводки часов в Excel; после закрытия данные возвращаем или удаляем по договору поручения обработки и обязанностям организации. Закрытие аккаунта не освобождает организацию от обязанностей по хранению трудовой документации."
+          },
+          {
+            "id": "final",
+            "title": "Заключительные положения",
+            "body": "К условиям применяется польское право. Обработку персональных данных описывает политика конфиденциальности, а обработку данных работников по поручению организации — договор поручения обработки данных. Если какое-либо положение окажется недействительным, остальные остаются в силе."
+          }
+        ]
+      },
+      "uk": {
+        "title": "Умови користування Timeax",
+        "sections": [
+          {
+            "id": "operator",
+            "title": "Постачальник послуги",
+            "body": "[ЗАПОВНИТИ: назва постачальника послуги, адреса, NIP/REGON/KRS (якщо застосовно) та адреса e-mail для контакту, рекламацій і запитів про права за RODO — скринька має реально читатися]. До заповнення цих даних Timeax надається в межах преінкубації Wybieram Toruń, а контакт щодо облікового запису — через підтримку в застосунку. Планується, що цільовим постачальником послуги стане Xoven Technology (фірма в процесі відкриття); про зміну постачальника повідомимо заздалегідь, права користувачів не погіршаться. [ПІДТВЕРДИТИ У ЮРИСТА Й ІНКУБАТОРА: хто administrator даних і podmiot przetwarzający в перехідний період і як документи перейдуть на Xoven Technology після її відкриття.]"
+          },
+          {
+            "id": "service",
+            "title": "Призначення Timeax",
+            "body": "Timeax допомагає обліковувати робочий час та обмінюватися табелями. Доступні можливості залежать від ролі й налаштувань організації. Реєстрація не активує платну підписку. Ціни пакетів, видимі в кабінеті, мають інформаційний характер і не є офертою: платні пакети поки не продаються, а їх запуск потребує окремого regulaminu sprzedaży та вашої явної згоди."
+          },
+          {
+            "id": "account",
+            "title": "Обліковий запис",
+            "body": "Вкажіть чинну електронну адресу та не передавайте пароль чи коди іншим. Користуйтеся актуальним браузером з увімкненим JavaScript і необхідними файлами cookie. Обліковий запис працівника безкоштовний."
+          },
+          {
+            "id": "organization",
+            "title": "Кабінет організації",
+            "body": "Якщо створюєте кабінет від імені організації, переконайтеся, що маєте на це право. Підтвердження адреси e-mail не надає прав на наявну організацію. Додавайте лише дані, які маєте право обробляти. Організація відповідає за те, кому передає дані працівників, включно з посиланням для бухгалтера, та за інформування працівників про правила обліку робочого часу."
+          },
+          {
+            "id": "calculations",
+            "title": "Розрахунки й розрахункові листки",
+            "body": "Timeax — допоміжний інструмент обліку й розрахунків, а не бухгалтерська чи зарплатна послуга. Попередні суми й розрахункові листки рахуються за годинами, ставками та відрахуваннями, введеними в кабінеті. Організація зобов'язана перевірити години, ставки й відрахування перед видачею листка та виплатою; за правильність зарплати відповідає організація. Про помилку в розрахунках повідомте через підтримку; виданий листок можна виправити в кабінеті. Відповідальність постачальника послуги за шкоду, пов'язану з розрахунками, обмежена в допустимих законом межах [ПІДТВЕРДИТИ У ЮРИСТА: межі обмеження в B2B]."
+          },
+          {
+            "id": "content",
+            "title": "Повідомлення й заборонений контент",
+            "body": "Повідомлення в Timeax слугують організації роботи. Не надсилайте незаконний чи образливий контент і дані, які не маєте права передавати (зокрема діагнози, номери документів і паролі). Постачальник послуги може обмежити доступ до облікового запису, що порушує умови чи безпеку інших користувачів, після попередження, якщо порушення не потребує негайної реакції."
+          },
+          {
+            "id": "assistant",
+            "title": "ШІ-помічник",
+            "body": "Помічник у кабінеті ґрунтується на штучному інтелекті й може помилятися. Він готує відповіді та дії, але надсилання повідомлень, зміна годин і видача розрахункових листків потребують підтвердження людини. Суми рахує код Timeax, а не мовна модель."
+          },
+          {
+            "id": "help",
+            "title": "Підтримка та скарги",
+            "body": "Проблеми з доступом, помилки й скарги повідомляйте через підтримку в застосунку або на адресу: [ЗАПОВНИТИ: адреса e-mail підтримки та скарг]. Опишіть проблему, але не надсилайте пароль, код і документи працівників. Скаргу розглядаємо без необґрунтованої затримки, зазвичай протягом 14 днів, і відповідаємо тим самим каналом [ПІДТВЕРДИТИ У ЮРИСТА: строк і форма відповіді]."
+          },
+          {
+            "id": "changes",
+            "title": "Зміна умов",
+            "body": "Про зміну умов повідомляємо в застосунку або поштою щонайменше за 14 днів до набрання зміною чинності, якщо зміна не випливає із закону чи безпеки. За істотної зміни можемо попросити прийняти умови заново; неприйняття означає можливість припинити користування й експортувати дані за розділом про завершення."
+          },
+          {
+            "id": "closing",
+            "title": "Припинення користування й експорт даних",
+            "body": "Ви можете припинити користування Timeax і попросити підтримку закрити обліковий запис. Організація перед закриттям кабінету може експортувати зведення годин в Excel; після закриття дані повертаємо або видаляємо за договором доручення обробки та обов'язками організації. Закриття облікового запису не звільняє організацію від обов'язків щодо зберігання трудової документації."
+          },
+          {
+            "id": "final",
+            "title": "Прикінцеві положення",
+            "body": "До умов застосовується польське право. Обробку персональних даних описує політика конфіденційності, а обробку даних працівників за дорученням організації — договір доручення обробки даних. Якщо якесь положення виявиться недійсним, решта лишається чинною."
+          }
+        ]
+      }
+    }
+  }
+}

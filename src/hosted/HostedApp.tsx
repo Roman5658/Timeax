@@ -212,7 +212,7 @@ function HostedRoutes(){
  if(['/account','/account/settings','/account/recovery','/account/reauth'].includes(loc.pathname))return <WorkerAccountPage/>;
  if(["/super-admin","/super-admin/","/super-admin/accounts","/super-admin/accounts/"].includes(loc.pathname))return <AccountAdminPage/>;
  if(loc.pathname==="/super-admin/qa")return <OwnerQaPage/>;
- if(loc.pathname==="/terms"||loc.pathname==="/terms/2026-11-27")return <HostedTermsPage/>;
+ if(loc.pathname==="/terms"||loc.pathname==="/terms/2026-11-27"||loc.pathname==="/terms/2027-01-02")return <HostedTermsPage/>;
  if(loc.pathname==="/privacy"||loc.pathname==="/privacy/")return <HostedPrivacyPage/>;
  if(loc.pathname==="/support"||loc.pathname==="/support/")return <HostedSupportPage/>;
  if(["/","/register","/register/agency","/login"].includes(loc.pathname)||isEmailIdentityOrigin(location.origin)&&(publicWorkerPaths.includes(loc.pathname)||loc.pathname===PASSWORD_RESET_PATH))return <PublicLanding pathname={loc.pathname}/>;

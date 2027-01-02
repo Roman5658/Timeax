@@ -29,7 +29,7 @@ BEGIN
      OR jsonb_typeof(p_input->'name') IS DISTINCT FROM 'string'
      OR jsonb_typeof(p_input->'siteName') IS DISTINCT FROM 'string'
      OR jsonb_typeof(p_input->'nip') IS DISTINCT FROM 'string'
-     OR p_input->'termsVersion' IS DISTINCT FROM '"2026-11-27"'::jsonb
+     OR p_input->'termsVersion' IS DISTINCT FROM '"2027-01-02"'::jsonb
      OR length(btrim(p_input->>'name')) NOT BETWEEN 2 AND 120 OR (p_input->>'name') ~ '[[:cntrl:]]'
      OR length(btrim(p_input->>'siteName')) NOT BETWEEN 2 AND 120 OR (p_input->>'siteName') ~ '[[:cntrl:]]'
      OR NOT COALESCE((p_input->>'nip') ~ '^[0-9]{10}$',false)

@@ -197,8 +197,8 @@ BEGIN
  JOIN timeax_core.web_sessions ws ON ws.subject=p_subject AND ws.token_digest=p_session
  WHERE i.issuer=p_issuer AND i.subject=p_subject::text AND i.active AND ii.active AND ws.expires_at>at_time FOR SHARE OF i,ii,ws;
  IF NOT FOUND THEN RETURN NULL; END IF;
- PERFORM 1 FROM timeax_core.worker_terms_receipts r WHERE r.user_id=p_subject AND r.document_version='2026-11-27'
- AND r.document_sha256='fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e' FOR SHARE;
+ PERFORM 1 FROM timeax_core.worker_terms_receipts r WHERE r.user_id=p_subject AND r.document_version='2027-01-02'
+ AND r.document_sha256='c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4' FOR SHARE;
  IF NOT FOUND THEN RETURN NULL; END IF;
  IF p_cmd='prepare' THEN
   IF p_input<>'{}'::jsonb THEN RETURN NULL; END IF;

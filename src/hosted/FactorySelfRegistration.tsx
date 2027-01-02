@@ -9,7 +9,7 @@ import {browserStorage,clearRegistrationDraft,readRegistrationDraft,saveRegistra
 import {registrationHelpCopy,SupportLink} from './RegistrationHelp';
 const FACTORY_DRAFT_KEY='timeax-factory-registration-draft-v1';
 
-const route='/api/timeax/factory/setup',termsVersion='2026-11-27';
+const route='/api/timeax/factory/setup',termsVersion='2027-01-02';
 const known=['invalid-name','invalid-nip','invalid-password','terms-required','password-not-set','try-later','location-address-already-registered','location-invalid-address','location-unavailable','nip-already-registered'];
 async function setup(signal:AbortSignal,body?:object){
  const response=await fetch(route,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',redirect:'error',signal,

@@ -144,7 +144,7 @@ BEGIN
   RETURN jsonb_build_object('state','pending','id',inv.id,'expiresAt',inv.expires_at);
  END IF;
 
- IF p_action='claim' AND p_input->'termsVersion' IS DISTINCT FROM '"2026-11-27"'::jsonb THEN
+ IF p_action='claim' AND p_input->'termsVersion' IS DISTINCT FROM '"2027-01-02"'::jsonb THEN
   RAISE EXCEPTION 'Location terms required' USING ERRCODE='22023';
  END IF;
  -- Serialize with both public company signup paths before taking identity locks.

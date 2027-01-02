@@ -5,7 +5,7 @@ import {readBody} from './session-router.mjs';
 import {LOCATION_PATH,locationAction} from './company-location.server.mjs';
 
 const login='/api/timeax/auth/public/password',setup='/api/timeax/agency/setup',factorySetup='/api/timeax/factory/setup';
-const registrationTermsVersion='2026-11-27';
+const registrationTermsVersion='2027-01-02';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const validId=id=>typeof id==='string'&&uuid.test(id)&&id!=='00000000-0000-0000-0000-000000000000';
 const weights=[6,5,7,2,3,4,5,6,7];

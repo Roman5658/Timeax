@@ -164,7 +164,7 @@ async function init(db,full){
  INSERT INTO timeax_core.identities VALUES ('${aIdent}','${issuer}','${admin}',true),('${oIdent}','${issuer}','${outsider}',true),
   ('${wIdent}','${issuer}','${worker}',true),('${owIdent}','${issuer}','${otherWorker}',true);
  INSERT INTO timeax_core.web_sessions VALUES ${[admin,outsider,worker,otherWorker].map(a=>`('${sessionFor(a)}','${a}',clock_timestamp()+interval '1 hour')`).join(',')};
- INSERT INTO timeax_core.worker_terms_receipts VALUES ${[worker,otherWorker].map(a=>`('${a}','2026-11-27','fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e')`).join(',')};
+ INSERT INTO timeax_core.worker_terms_receipts VALUES ${[worker,otherWorker].map(a=>`('${a}','2027-01-02','c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4')`).join(',')};
  INSERT INTO timeax_core.organizations VALUES ('${org}','agency','active'),('${other}','agency','active'),('${factory}','factory','active');
  INSERT INTO timeax_core.memberships VALUES ('${item(31)}','${org}','${aIdent}','agency_admin','active'),('${item(32)}','${other}','${oIdent}','agency_admin','active'),
   ('${wMember}','${org}','${wIdent}','worker','active'),('${owMember}','${other}','${owIdent}','worker','active');
@@ -536,7 +536,7 @@ test('own factory tag pairs in owner cabinet, accepts only direct staff, and wri
  await db.query("INSERT INTO timeax_core.memberships(id,organization_id,identity_id,role,state) VALUES($1,$2,$3,'factory_admin','active')",[adminMember,factory,oIdent]);
  await db.query('INSERT INTO timeax_core.identities(id,issuer,subject,active) VALUES($1,$2,$3,true)',[directIdentity,issuer,directSubject]);
  await db.query("INSERT INTO timeax_core.web_sessions VALUES($1,$2,clock_timestamp()+interval '1 hour')",[session,directSubject]);
- await db.query("INSERT INTO timeax_core.worker_terms_receipts VALUES($1,'2026-11-27','fb3399d1d8a5a9334310091bc247b810e189bbd92a7b2b682be890c099f2559e')",[directSubject]);
+ await db.query("INSERT INTO timeax_core.worker_terms_receipts VALUES($1,'2027-01-02','c8a9b2dfd4be06b12fb1b64f01488677a2aec81c74a5fa140942676b091ab7f4')",[directSubject]);
  await db.query("INSERT INTO timeax_core.memberships VALUES($1,$2,$3,'worker','active','factory')",[directMember,factory,directIdentity]);
  await db.query("INSERT INTO timeax_core.worksite_membership_grants VALUES($1,$2,$3,'active',clock_timestamp()-interval '2 hours',NULL)",[factory,site,directMember]);
 

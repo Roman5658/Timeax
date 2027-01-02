@@ -47,16 +47,16 @@ const plain=(text:string)=>visible(text).replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
 type Message={role:'user'|'assistant';text:string;actions?:Action[];quickReplies?:string[];notice?:string};
 
 const COPY={
- pl:{title:'Asystent Timeax',placeholder:'Zapytaj swoimi słowami…',send:'Wyślij',voice:'Mów',listening:'Słucham…',close:'Zamknij',collapse:'Zwiń',expand:'Rozwiń',
+ pl:{title:'Asystent Timeax',aiNote:'Rozmawiasz z asystentem AI — może się mylić. Ważne działania potwierdzasz Ty.',placeholder:'Zapytaj swoimi słowami…',send:'Wyślij',voice:'Mów',listening:'Słucham…',close:'Zamknij',collapse:'Zwiń',expand:'Rozwiń',
   greeting:'Cześć! Zapytaj o godziny, wynagrodzenie, paski wypłat albo dlaczego gabinet się nie otwiera. Możesz mówić głosem. Napisz help, a pokażę panel krok po kroku.',
   failed:'Nie udało się połączyć z asystentem. Spróbuj ponownie za chwilę.',thinking:'Myślę…'},
- ru:{title:'Помощник Timeax',placeholder:'Спросите своими словами…',send:'Отправить',voice:'Голосом',listening:'Слушаю…',close:'Закрыть',collapse:'Свернуть',expand:'Развернуть',
+ ru:{title:'Помощник Timeax',aiNote:'Вы общаетесь с ИИ-помощником — он может ошибаться. Важные действия подтверждаете вы.',placeholder:'Спросите своими словами…',send:'Отправить',voice:'Голосом',listening:'Слушаю…',close:'Закрыть',collapse:'Свернуть',expand:'Развернуть',
   greeting:'Здравствуйте! Спросите про часы, зарплату, расчётные листки или почему не открылся кабинет. Можно голосом. Напишите help — покажу кабинет по шагам.',
   failed:'Не удалось связаться с помощником. Попробуйте ещё раз через минуту.',thinking:'Думаю…'},
- uk:{title:'Помічник Timeax',placeholder:'Запитайте своїми словами…',send:'Надіслати',voice:'Голосом',listening:'Слухаю…',close:'Закрити',collapse:'Згорнути',expand:'Розгорнути',
+ uk:{title:'Помічник Timeax',aiNote:'Ви спілкуєтеся з ШІ-помічником — він може помилятися. Важливі дії підтверджуєте ви.',placeholder:'Запитайте своїми словами…',send:'Надіслати',voice:'Голосом',listening:'Слухаю…',close:'Закрити',collapse:'Згорнути',expand:'Розгорнути',
   greeting:'Вітаю! Запитайте про години, зарплату, розрахункові листки або чому не відкрився кабінет. Можна голосом. Напишіть help — покажу кабінет по кроках.',
   failed:'Не вдалося зв’язатися з помічником. Спробуйте ще раз за хвилину.',thinking:'Думаю…'},
- en:{title:'Timeax assistant',placeholder:'Ask in your own words…',send:'Send',voice:'Voice',listening:'Listening…',close:'Close',collapse:'Collapse',expand:'Expand',
+ en:{title:'Timeax assistant',aiNote:'You are talking to an AI assistant — it can make mistakes. You confirm important actions.',placeholder:'Ask in your own words…',send:'Send',voice:'Voice',listening:'Listening…',close:'Close',collapse:'Collapse',expand:'Expand',
   greeting:'Hello! Ask about hours, salary, payslips or why your workspace did not open. You can speak by voice. Type help and I will walk you through the workspace step by step.',
   failed:'Could not reach the assistant. Please try again in a minute.',thinking:'Thinking…'},
 } as const;
@@ -1349,6 +1349,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
      <X size={15}/> {copy.close}</button>
    </span></header>
   {!collapsed&&<>
+  <p className="ai-assistant-ai-note">{copy.aiNote}</p>
   {tour&&<div className="ai-tour-resume">
    <span>{tourCopy.tourPaused}: {tour.steps[tour.index].title}</span>
    <button type="button" onClick={()=>setOpen(false)}>{tourCopy.resumeTour}</button>
