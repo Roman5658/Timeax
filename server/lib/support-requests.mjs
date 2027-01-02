@@ -13,7 +13,8 @@ const KINDS=new Set(['agency','factory']);
 const LANGS=new Set(['pl','ru','uk','en']);
 const REASONS=new Set(['unsupported','unknown','loading','report','contact']);
 const STATES=new Set(['open','resolved']);
-const cleanText=v=>typeof v==='string'?v.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/g,' ').trim().slice(0,1000):'';
+const cleanText=v=>typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[^\S\n]+/g,' ')
+ .replace(/[\p{Cc}\p{Cf}]/gu,ch=>ch==='\n'?ch:' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,1000):'';
 const timestamp=x=>Number.isSafeInteger(x)&&x>=0&&x<=8.64e15;
 function parseEntry(e){
  if(!e||!UUID.test(e.id??'')||!timestamp(e.at)||!REASONS.has(e.reason)||!STATES.has(e.state)

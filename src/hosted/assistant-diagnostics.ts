@@ -72,6 +72,20 @@ export function diagnosticContextSnapshot(context:DiagnosticContext={}){
   events:[...events],
  };
 }
+// Coarse device/browser category for support requests (e.g.
+// device.iphone.safari): enough for the developer to reproduce, never
+// the raw user-agent string or any identifier.
+export function deviceLabel():string|null{
+ if(typeof navigator==='undefined')return null;
+ const ua=navigator.userAgent??'';
+ const device=/iPhone/i.test(ua)?'iphone':/iPad/i.test(ua)?'ipad'
+  :/Android/i.test(ua)?'android':/Windows/i.test(ua)?'windows'
+  :/Macintosh|Mac OS/i.test(ua)?'mac':/Linux/i.test(ua)?'linux':'other';
+ const browser=/Edg\//i.test(ua)?'edge':/OPR\//i.test(ua)?'opera'
+  :/CriOS|Chrome\//i.test(ua)?'chrome':/FxiOS|Firefox\//i.test(ua)?'firefox'
+  :/Safari\//i.test(ua)?'safari':'other';
+ return 'device.'+device+'.'+browser;
+}
 export function diagnosticSnapshot(context:DiagnosticContext={}):DiagnosticEvent[]{
  const snapshot=diagnosticContextSnapshot(context);
  const at=new Date().toISOString();
@@ -84,6 +98,9 @@ export function diagnosticSnapshot(context:DiagnosticContext={}):DiagnosticEvent
   head.push({kind:'info',label:'cache.age',ms:snapshot.cacheAgeMs,at,
    ...(snapshot.section?{section:snapshot.section}:{})});
  // Context first, then the newest real events that still fit the bound.
+ const device=deviceLabel();
+ if(device)head.push({kind:'info',label:device,ms:null,at,
+  ...(snapshot.section?{section:snapshot.section}:{})});
  return [...head,...snapshot.events.slice(-(LIMIT-head.length))];
 }
 
