@@ -58,9 +58,6 @@
 * { box-sizing: border-box; }
 html { min-width: 320px; scrollbar-gutter: stable; }
 body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--page); color: var(--ink); }
-/* optimizeLegibility kerning/ligatures make iOS Safari repaint text
-   slowly enough to ghost while scrolling; phones get plain rendering. */
-@media (max-width:850px){ :root{ text-rendering:auto; } }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }
@@ -1705,7 +1702,12 @@ a.dashboard-panel:hover { border-color: var(--line-strong); transform: translate
 }
 
 @media (max-width: 650px) {
-  html, body, #root { width: 100%; min-width: 0; overflow-x: hidden; }
+  /* overflow-x:hidden on html/body turns body into its own scroll
+     container (overflow-y computes to auto): iOS Safari then eats the
+     gesture at the top/bottom edge and scrolling back the other way
+     fails on the first swipe (live test 2027-01-02). clip trims the
+     same horizontal overflow without creating a scroll container. */
+  html, body, #root { width: 100%; min-width: 0; overflow-x: hidden; overflow-x: clip; }
   .portal-content, .portal-content > *, .portal-content :is(.dashboard-panel, .worker-overview-grid, .worker-history-layout, .worker-overview-templates, .worker-calendar, .worker-selected-day, .worker-month-list, .shift-record-list, .shift-record, .workflow-form, .right-drawer, .right-drawer-content) { min-width: 0; max-width: 100%; }
   .portal-content { overflow-x: clip; overflow-wrap: anywhere; word-break: normal; }
   .portal-content :is(p, a, strong, span, small, h1, h2, h3, h4, label, summary, button) { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
