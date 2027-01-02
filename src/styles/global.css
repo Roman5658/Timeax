@@ -56,7 +56,7 @@
 }
 
 * { box-sizing: border-box; }
-html { min-width: 320px; scroll-behavior: smooth; }
+html { min-width: 320px; scrollbar-gutter: stable; }
 body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--page); color: var(--ink); }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }

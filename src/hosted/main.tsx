@@ -3,6 +3,8 @@ import {StrictMode} from "react";
 import {createRoot} from "react-dom/client";
 import {BrowserRouter} from "react-router-dom";
 import "../styles/global.css";
+import {installSmoothAnchorScroll} from "../shared/smooth-anchor-scroll";
+installSmoothAnchorScroll();
 import "../styles/theme-mint.css";
 import "../styles/theme-turquoise.css";
 import "../styles/theme-pink.css";

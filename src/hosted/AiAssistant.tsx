@@ -7,6 +7,31 @@ import {assistantAnchorPath} from './assistant-anchor';
 import {applyTourPlan,assessSectionLoad,autoOpenAction,buildTourSteps,cursorTargetPoint,isHelpRequest,isHideTourRequest,isPayslipWalkStep,nextCursorPhase,payslipAskStep,PEOPLE_COPY,PEOPLE_HIGHLIGHT_LIMIT,planCursorMove,replyNeedsPanel,selectPeopleHighlights,tourCardPlacement,tourNavigationPhases,TOUR_COPY,type CursorPoint,type CursorRunPhase,type SectionLoadProbe,type SectionLoadState,type TourMenuItem,type TourNavPhase,type TourRect,type TourStep} from './assistant-tour';
 import '../styles/ai-assistant.css';
 
+// A programmatic smooth scroll must yield to the person's own touch:
+// without this the page feels held for a couple of seconds while the
+// animation and the finger fight. One short-lived listener per glide;
+// the first touch/wheel stops the animation where it is.
+let smoothScrollGuardUntil=0;
+function guardSmoothScroll(){
+ const until=Date.now()+1200;
+ if(until<=smoothScrollGuardUntil)return;
+ smoothScrollGuardUntil=until;
+ const cancel=()=>{
+  window.removeEventListener('touchstart',cancel,true);
+  window.removeEventListener('wheel',cancel,true);
+  if(Date.now()<smoothScrollGuardUntil)
+   window.scrollTo({top:window.scrollY,behavior:'instant' as ScrollBehavior});
+ };
+ window.addEventListener('touchstart',cancel,{capture:true,passive:true});
+ window.addEventListener('wheel',cancel,{capture:true,passive:true});
+ window.setTimeout(cancel,1250);
+}
+function smoothScrollToTop(){
+ guardSmoothScroll();
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+
+
 // autoOpen+highlight: the assistant itself opens the section, waits for
 // it to load, frames the named people's rows and walks the cursor to
 // them, with only a small plaque instead of the panel.
@@ -452,7 +477,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   peopleFoundRef.current=[];setPeopleFound([]);
   peopleMissingRef.current=[];setPeopleMissing([]);setPeopleCursor(null);
   navigate(path);
-  requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
+  requestAnimationFrame(smoothScrollToTop);
   setPeople({label:action.label,section:action.section??'',
    path:path.split('?')[0],names,phase:'loading',current:0,stopped:false});
   return true;
@@ -497,19 +522,26 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[people?.phase,people?.path]);
  // Frames track scrolling, resizing and late/manual edits in the
- // section: re-find on a slow tick, never restart the cursor walk.
+ // section. Measuring is rAF-throttled (scroll/resize/mutations), no
+ // interval: a timer re-measuring layout during the user's scroll
+ // was part of the scroll stutter.
  useEffect(()=>{
   if(!people||people.phase==='loading')return;
+  let frame=0;
   const measure=()=>{
+   frame=0;
    if(window.location.pathname!==people.path)return;
    applyPeopleFind(people.names,Date.now()-peopleFallbackAtRef.current>2000);
   };
-  const interval=window.setInterval(measure,400);
-  window.addEventListener('resize',measure);
-  window.addEventListener('scroll',measure,true);
-  return()=>{window.clearInterval(interval);
-   window.removeEventListener('resize',measure);
-   window.removeEventListener('scroll',measure,true)};
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(measure)};
+  const observer=new MutationObserver(schedule);
+  const main=document.querySelector('main');
+  if(main)observer.observe(main,{childList:true,subtree:true});
+  window.addEventListener('resize',schedule);
+  window.addEventListener('scroll',schedule,true);
+  return()=>{if(frame)cancelAnimationFrame(frame);observer.disconnect();
+   window.removeEventListener('resize',schedule);
+   window.removeEventListener('scroll',schedule,true)};
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[people?.phase,people?.path]);
  // The visible cursor visits the framed people in order, scrolling
@@ -526,6 +558,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pick=found[people.current];
   const el=peopleElsRef.current.get(pick.name);
+  if(!reduced)guardSmoothScroll();
   el?.scrollIntoView({block:'center',behavior:reduced?'auto':'smooth'});
   const timers=[
    window.setTimeout(()=>{
@@ -537,7 +570,15 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
      ?{...current,current:current.current+1}:current);
    },reduced?700:1650),
   ];
-  return()=>timers.forEach(timer=>window.clearTimeout(timer));
+  // The person's own touch takes over: stop the walk, frames stay.
+  const onTouch=()=>{
+   setPeople(current=>current&&current.phase==='showing'
+    ?{...current,stopped:true}:current);
+   setPeopleCursor(null);
+  };
+  window.addEventListener('touchstart',onTouch,{capture:true,passive:true});
+  return()=>{timers.forEach(timer=>window.clearTimeout(timer));
+   window.removeEventListener('touchstart',onTouch,true)};
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[people?.phase,people?.current,people?.stopped]);
  useEffect(()=>{
@@ -632,6 +673,7 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
       if(step.path&&window.location.pathname!==step.path)navigate(step.path);
       break;
      }
+     if(!reduced)guardSmoothScroll();
      link.scrollIntoView({block:'center',inline:'center',behavior:reduced?'auto':'smooth'});
      await wait(reduced?60:380);
      if(!alive())return;
@@ -725,25 +767,37 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     // element must end above it, never underneath it.
     const reserve=window.innerWidth<=640?(tourCardCollapsed?110:Math.min(260,window.innerHeight*0.42)):90;
     const visibleBottom=window.innerHeight-reserve;
-    if(primary.top+primary.height>visibleBottom)
+    if(primary.top+primary.height>visibleBottom){
+     guardSmoothScroll();
      window.scrollBy({top:primary.top+primary.height-visibleBottom+12,behavior:'smooth'});
-    else if(primary.top<76)
+    }else if(primary.top<76){
+     guardSmoothScroll();
      window.scrollBy({top:primary.top-76,behavior:'smooth'});
+    }
    }
   };
   closeMenu();
   measure();
-  // Re-probe while the step is shown: the section may still be loading,
-  // and async rendering/scrolling must never leave a stale frame.
-  const interval=window.setInterval(measure,350);
-  const onResize=()=>measure();
-  window.addEventListener('resize',onResize);
-  window.addEventListener('scroll',onResize,true);
+  // Re-probe while the section loads (timeout chain, stops once
+  // ready); after that only rAF-throttled scroll/resize re-measures,
+  // so no timer fights the user's scroll with layout reads.
+  let frame=0;let poll=0;
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;measure()})};
+  const pollWhileLoading=()=>{
+   if(cancelled||tourStepStartRef.current.readyAt!==null)return;
+   measure();
+   if(tourStepStartRef.current.readyAt===null)
+    poll=window.setTimeout(pollWhileLoading,400);
+  };
+  poll=window.setTimeout(pollWhileLoading,400);
+  window.addEventListener('resize',schedule);
+  window.addEventListener('scroll',schedule,true);
   const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setTour(null)};
   window.addEventListener('keydown',onKey);
-  return()=>{cancelled=true;window.clearInterval(interval);
-   window.removeEventListener('resize',onResize);
-   window.removeEventListener('scroll',onResize,true);
+  return()=>{cancelled=true;window.clearTimeout(poll);
+   if(frame)cancelAnimationFrame(frame);
+   window.removeEventListener('resize',schedule);
+   window.removeEventListener('scroll',schedule,true);
    window.removeEventListener('keydown',onKey)};
   // tourLoad.epoch restarts the wait on "wait longer"; other tourLoad
   // changes are outputs of this effect, not inputs.
@@ -913,8 +967,8 @@ export function AiAssistant({organizationId,section,role='worker',kind='agency',
     if(action.highlight?.length&&showPeople(action))return;
     navigate(path);
     setOpen(false);setCollapsed(false);
-    requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
-    window.setTimeout(()=>window.scrollTo({top:0,behavior:'smooth'}),350);
+    requestAnimationFrame(smoothScrollToTop);
+    window.setTimeout(smoothScrollToTop,350);
     followCursorToHeading(action.label,path);
    });
   }

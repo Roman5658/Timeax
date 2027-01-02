@@ -98,7 +98,7 @@ test('tour highlights the section heading, closes the menu, re-measures',()=>{
  assert.match(assistant,/data-tour-section="\$\{step\.target\}"/);
  assert.match(assistant,/closeMenu\(\)/);
  assert.match(assistant,/portal-mobile-close/);
- assert.match(assistant,/setInterval\(measure,350\)/); // re-probes load, no stale frame
+ assert.match(assistant,/pollWhileLoading/); // re-probes load, no stale frame, no interval fighting scroll
  assert.match(assistant,/setTourRect\(null\)/); // cleared when tour ends
  assert.doesNotMatch(assistant,/portal-mobile-menu'\]\)/); // never opens menu over the tour
  // data-tour-section is used when present, with real-structure

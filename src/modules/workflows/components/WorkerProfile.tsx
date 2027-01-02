@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../../shared/scroll-lock";
 import { getVisibleMessageThreads } from "../demo-store";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
@@ -59,9 +60,8 @@ function WorkerProfileDialog({ workerId, onClose }: { workerId: string; onClose:
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKeyDown); document.body.style.overflow = previousOverflow; };
+    const unlockScroll = lockBodyScroll();
+    return () => { window.removeEventListener("keydown", onKeyDown); unlockScroll(); };
   }, [onClose]);
 
   const employmentPeriods = viewer.role === "worker"
